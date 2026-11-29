@@ -24,12 +24,16 @@ def main():
     ap.add_argument('--level', required=True)
     ap.add_argument('--shape-dir', required=True)
     ap.add_argument('--svg', required=True)
+    ap.add_argument('--exclude', default='', help='逗号分隔的顶层层名，合成时跳过（例：BOOM）')
     args = ap.parse_args()
+    skip = {s for s in args.exclude.split(',') if s}
     level = json.loads(Path(args.level).read_text(encoding='utf-8'))
     shape_dir = Path(args.shape_dir)
     paths, missing, used = [], 0, set()
     for top, entry in walk(level['objects']):
         if entry.get('targetKind') != 'other':
+            continue
+        if top in skip:
             continue
         cid, matrix = entry.get('characterId'), entry.get('worldMatrix')
         if not cid or not matrix:

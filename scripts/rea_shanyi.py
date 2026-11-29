@@ -54,10 +54,19 @@ def read_uint(data, offset, size):
 
 
 def read_fixed(bits, nbits):
+    """FIXED16.16：比例/旋转这类字段用它。"""
     raw = bits.read(nbits)
     if nbits and raw & (1 << (nbits - 1)):
         raw -= 1 << nbits
     return raw / 65536.0
+
+
+def read_sbits(bits, nbits):
+    """SB[nbits]：有符号整数。MATRIX 的平移用它，单位 twips。"""
+    raw = bits.read(nbits)
+    if nbits and raw & (1 << (nbits - 1)):
+        raw -= 1 << nbits
+    return float(raw)
 
 
 def read_matrix(data, offset):
@@ -76,9 +85,13 @@ def read_matrix(data, offset):
         rot_skew1 = read_fixed(bits, nbits)
     else:
         rot_skew0 = rot_skew1 = 0.0
+    # 平移是 SB[nbits] 的**整数 twips**，不是 FIXED16.16。
+    # 证据：本 SWF 里 camera1 的矩阵 NTranslateBits=14，14 bit 的 16.16 定点
+    # 只能表示 0，不可能容纳一个真实坐标；换成整数读法后 640 个摆放对象的
+    # 平移落在 0…2718 px，和 Level1 基准图 2903 px 宽度吻合。
     nbits = bits.read(5)
-    tx = read_fixed(bits, nbits)
-    ty = read_fixed(bits, nbits)
+    tx = read_sbits(bits, nbits)
+    ty = read_sbits(bits, nbits)
     bits.align()
     return {
         'scaleX': round(scale_x, 4), 'scaleY': round(scale_y, 4),

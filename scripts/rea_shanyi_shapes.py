@@ -16,6 +16,10 @@ from pathlib import Path
 from rea_shanyi import Bits, iter_tags, read_matrix, read_uint, read_rect, parse_swf, collect
 
 CURVE_SEGMENTS = 6
+CLOSE_TOL = 12.0      # twips：首末点视为重合的距离
+BOUNDS_TOL = 8.0      # twips：轮廓允许超出 RECT 的容差
+AREA_RATIO_MIN = 0.25  # 轮廓总面积 / RECT 面积的下限
+AREA_RATIO_MAX = 1.75  # 上限（1.0 = 形状正好铺满 RECT）
 FILL_SOLID = 0x00
 FILL_GRADIENT = {0x10, 0x12, 0x13}
 FILL_BITMAP = {0x40, 0x41, 0x42, 0x43}
@@ -98,6 +102,7 @@ def signed(bits, n):
 
 
 def _parse_records(data, base, num_fill_bits, num_line_bits, skip_bits):
+    """返回 (轮廓列表, 结束位, 是否读到 EndShapeRecord)。读不动时返回 None。"""
     bits = Bits(data[base:])
     if skip_bits:
         bits.read(skip_bits)
@@ -131,10 +136,10 @@ def _parse_records(data, base, num_fill_bits, num_line_bits, skip_bits):
             flags = bits.read(5)
             if flags == 0:
                 flush()
-                return contours, bits.pos
-            if flags & 0x10:          # NewStyles：本实现到此收尾
+                return contours, bits.pos, True
+            if flags & 0x10:          # NewStyles：本实现不跟进，判为截断
                 flush()
-                return contours, bits.pos
+                return contours, bits.pos, False
             if flags & 0x01:
                 nbits = bits.read(5)
                 if nbits == 0 or nbits > 20:
@@ -175,10 +180,17 @@ def _parse_records(data, base, num_fill_bits, num_line_bits, skip_bits):
 
 
 def parse_shape(data, offset, shape_type):
-    """返回 (轮廓列表, shapeId, bounds, 记录区版本)。读不到时抛 ValueError。
+    """返回 (轮廓列表, shapeId, bounds, 记录区偏移)。读不到有效轮廓时抛 ValueError。
 
     样式表之后可能还有几位的填充位（不同导出器不一致），这里对 0..7 bit
-    逐个尝试，选第一个能走到 EndShapeRecord、且轮廓面积合理的结果。
+    逐个尝试，但选择标准改成三条格式不变量（而不是「谁面积大」）：
+
+    1. 必须真的读到 EndShapeRecord（flags == 0），碰到 NewStyles 不算；
+    2. 每条填充轮廓必须闭合（首末点重合）；
+    3. 轮廓并集包围盒必须落在 RECT 声明范围内。
+
+    三条都过之后再比「面积比是否接近 1」。三条不满足的候选一律不采纳——
+    按面积挑最大的做法会选中局部轮廓（79 号方块就是这样坏的）。
     """
     has_alpha = shape_type in (32, 83)
     shape_id, cursor = _u16(data, offset)
@@ -194,8 +206,6 @@ def parse_shape(data, offset, shape_type):
     num_fill_bits = head.read(4)
     num_line_bits = head.read(4)
     base = cursor + 1
-    # 正确偏移的标志：轮廓总面积应当接近 RECT 声明的面积（方块类尤其明显），
-    # 只比「谁面积大」会把局部轮廓选中，这里改成「谁更接近声明面积」。
     rect_area = abs(bounds['width'] * bounds['height']) or 1
     best = None
     for skip in range(8):
@@ -205,16 +215,32 @@ def parse_shape(data, offset, shape_type):
             continue
         if not result:
             continue
-        contours, end_pos = result
+        contours, end_pos, terminated = result
+        if not contours or not terminated:
+            continue
+        xs = [p[0] for c in contours for p in c['points']]
+        ys = [p[1] for c in contours for p in c['points']]
+        if (min(xs) < bounds['xMin'] - BOUNDS_TOL or max(xs) > bounds['xMax'] + BOUNDS_TOL
+                or min(ys) < bounds['yMin'] - BOUNDS_TOL or max(ys) > bounds['yMax'] + BOUNDS_TOL):
+            continue
+        if not all(_closed(c['points']) for c in contours):
+            continue
         area = sum(polygon_area(c['points']) for c in contours)
-        error = abs(area - rect_area) / rect_area if area > 0 else 9
-        # 先看解析是否走得远（end_pos），再看是否接近声明面积；两者都要。
-        score = (end_pos, -error)
-        if best is None or score > best[0]:
-            best = (score, contours, skip)
+        ratio = area / rect_area
+        if not (AREA_RATIO_MIN <= ratio <= AREA_RATIO_MAX):
+            continue
+        error = abs(ratio - 1.0)
+        if best is None or error < best[0]:
+            best = (error, contours, skip)
     if best is None:
-        raise ValueError('no record offset produced a terminating parse')
+        raise ValueError('no record offset satisfied the shape invariants')
     return best[1], shape_id, bounds, best[2]
+
+
+def _closed(points, tol=CLOSE_TOL):
+    if len(points) < 4:
+        return False
+    return abs(points[0][0] - points[-1][0]) <= tol and abs(points[0][1] - points[-1][1]) <= tol
 
 
 def polygon_area(points):

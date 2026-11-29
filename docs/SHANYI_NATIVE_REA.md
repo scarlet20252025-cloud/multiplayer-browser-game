@@ -67,6 +67,9 @@ id=79  RECT(-500..500)  fills=1(solid FFFF00)  lines=0  nf=1 nl=0
 的启发式在方块类形状上仍会选错（选到了局部轮廓）。下一步要把判定改成「必须闭合且轮廓面积接近 RECT 面积」，
 而不是单纯比大小。
 
+> 2026-11-29 更正：上面这个「489/490 通过」的判据只是「能读完就算过」。按格式不变量重算后是 5/490，加上面积判据是 0/490。
+> 详见文末「2026-11-29」一节；这一段的数字不要再当结论用。
+
 **矩阵已经定位到具体原因**：`Ground` 的矩阵是 `hasScale=1 nbits=1, hasRotate=1 nbits=21`——
 它带**旋转**，而合成器只累加了平移和缩放，所以 6 块地形全部叠在原点。
 `箱子`、`深度 90` 的对象则是 `hasRotate=0 nbits=16`。下一步必须按矩阵的 a/b/c/d 做完整变换
@@ -74,6 +77,9 @@ id=79  RECT(-500..500)  fills=1(solid FFFF00)  lines=0  nf=1 nl=0
 
 **形状几何已换成可靠来源**：新增 `scripts/rea_shanyi_svg_shapes.py`，直接读 FFDec 导出的
 `core-decompiled/shape/<id>.svg`（M/L/H/V/Q/C/Z + 外层 matrix），不再手写边记录。
+
+> 2026-11-29 更正：目录名写错了。这个包的对应导出在 `lightning-decompiled/shape/`（490 个，id 全对得上）；
+> `core-decompiled/shape` 是另一个构建（1335 个，只有 327 个 id 重叠）。下面的尺寸数字来自错的那份，需要重测。
 实测：79 号地形 16.3×33.6px / 18 条子路径，291 号箱子 69.5×69.2px，262 号 887×138.6px，
 258 号传送门 173×33.9px / 46 条子路径——尺寸都对得上。
 
@@ -139,3 +145,92 @@ FFDec 导出 `DefineSprite_317_game.pages.levels.Level1` 得到的基准图：
 - 高度差集中在背景/装饰，不属于可碰撞地形；Ground 层宽度已与基准一致。
 
 结论：碰撞几何的横向尺度可用，纵向缺口需要区分「背景美术」与「运行时生成的地形」。下一步先按 Ground 层单独叠基准图验证碰撞，再补运行时对象。
+
+## 2026-11-29：三项更正 + 矩阵平移修复（本轮唯一真实增量）
+
+这一轮把前几节里两个被当成「已通过」的结论推翻了，并修掉了矩阵平移。按证据强弱排列。
+
+### 1. 形状几何的来源搞错了：`core-decompiled/shape` 不是这个包
+
+同目录下还有一份 `lightning-decompiled/shape`，那份才是 `extracted-C-lightning.swf` 的同构建导出：
+
+| 目录 | SVG 数 | 与 SWF 的 shape id 重叠 | 79 号形状 |
+| --- | --- | --- | --- |
+| `core-decompiled/shape` | 1335 | 327 / 499（SVG 独有 1008） | 16.3×33.6 px，红色装饰块 |
+| `lightning-decompiled/shape` | 490 | 490 / 490 | 50×50 px，`#ffff00` 方块 |
+
+用 `core-decompiled/shape` 合成时 `missing=115`、bbox 1268×1234；换 `lightning-decompiled/shape` 变成 `missing=0`、bbox 3066×1202。
+所以文档早先写的「补导出 490 个 SVG 后 missing 从 115 降到 0」并不是补导出，而是**换了目录**——`core-decompiled/shape` 有 1335 个文件却仍然缺 115 个 id，它本来就不属于这个包。
+
+**结论：几何一律从 `lightning-decompiled/shape/<id>.svg` 取。** `rea_shanyi_svg_shapes.py`、`rea_shanyi_layers.py` 都必须显式传这个目录，不要再传 `core-decompiled/shape`。
+
+### 2. RECT 解码是对的（490/490），这条可以钉死了
+
+拿 `lightning-decompiled/shape/<id>.svg` 的 `width`/`height` 和 `read_rect()` 的 twips/20 逐条比：
+
+- **宽高都落在 0.6 px 内：490 / 490（100%）**；
+- 79 号：RECT `-500…500 × -500…500` → 50×50 px，和 SVG 的 50×50 完全一致，填充色 `FFFF00` 也对上。
+
+同样的比较换成 `core-decompiled/shape` 只有 1/324 对得上——这反过来印证了第 1 条。
+**RECT 可信，`read_rect()` 不需要改；之前所有基于「RECT 可能读错」的猜测都可以停。**
+
+### 3. 矩阵平移不是 FIXED16.16，是整数 twips（本轮修的就是这里）
+
+`camera1` 那条摆放记录的矩阵是 5 字节 `1c fd bb 58 20`，紧跟其后就是字符串 `"camera1"`，所以矩阵确实只占 5 字节。
+按位读出来 `NTranslateBits = 14`：
+
+- 14 bit 的 **FIXED16.16 只能表示 0**，不可能装下一个真实坐标；
+- 读成整数后 `tx = 8119 twips = 406 px`、`ty = -3742 twips = -187 px`，是个正常位置。
+
+改 `read_matrix()` 的平移为 `read_sbits()`（新增函数），其余字段（Scale / RotateSkew）仍是 FIXED16.16。改完的效果：
+
+| 指标 | 改前（÷65536） | 改后（整数 twips） |
+| --- | --- | --- |
+| 640 个摆放对象的世界 `|tx|` | 最大 0.09 px（**全部挤在原点**） | 最大 2718 px |
+| 分层合成 bbox | 3066×1202（宽高比 2.55） | 7343×4062 |
+| 排除 `BOOM` 层 | — | 3295×2255（宽 +13.5%，高 +17.0% vs 基准） |
+| 再排除 `Flash` 层 | — | **2920×1818（宽 +0.6%，高 −5.7%）** |
+
+基准图有效像素 2903×1927。改前那个 3066 不是「接近」，而是所有对象叠在原点靠缩放撑出来的假数字；改后宽度只差 0.6%，纵向差 5.7%。
+
+剩余越界来自 **`BOOM` 层**（爆炸特效 sprite，最深一层粒子的平移到 5697 px）和 **`Flash` 层**（296 个对象 / 10986 条路径的覆盖层）。这两层属于运行时特效，不该参与地形校准——`rea_shanyi_layers.py` 新增 `--exclude BOOM,Flash`。
+
+### 4. 形状记录解析器：0/490 通过，不要再往里投时间
+
+`scripts/rea_shanyi_shapes.py` 的偏移判据已按待办 (a) 改成四条格式不变量（读到 EndShapeRecord / 轮廓闭合 / 落在 RECT 内 / 面积接近 RECT），并新增 `scripts/rea_shanyi_shape_check.py` 单独量化：
+
+| 不变量 | 通过 |
+| --- | --- |
+| 能解析出轮廓 | 420 / 490（85.7%） |
+| 读到 EndShapeRecord | 106 / 490（21.6%） |
+| 全部轮廓闭合 | 51 / 490（10.4%） |
+| 包围盒落在 RECT 内 | 104 / 490（21.2%） |
+| 四条全过 | **5 / 490（1.0%）** |
+| 再加「面积比 ≥ 0.25」 | **0 / 490** |
+
+所以上一节写的「489/490 通过、392 个多边形」只是因为当时的判据是「能读完就算过」。判据收紧后 `rea_shanyi_shapes.py` 现在输出 `{"shapes": 0, "polygons": 0}`——**这不是回归，是把假的 392 个多边形撤掉了**。
+
+79 号方块是个干净的失败样本，可以复现：它是 50×50 px 的实心方块，正确记录流应当是 32 bit 的 MoveTo(-500,-500) + 4 条边 + 6 bit EndShapeRecord，总长 114 bit = 15 字节，正好等于 tag body 去掉样式表后的剩余长度。但按现行读法第一条边读出 `numbits=9 / dx=250`（9 位窗口），而真正的 dx=1000 需要把窗口放宽到 11 位（bit 40…50 正好是 `01111101000` = 1000）。也就是说字节流里 `numbits` 读出来的 9 和实际需要的 11 对不上，样式表之后的游标仍偏。**下一步要试的不是换偏移，而是把 `NumFillBits/NumLineBits` 那个字节的位置按 3 种可能各解一遍，用「必须恰好吃完 15 字节」当判据。**
+
+在解析器修好之前，**不要用它的输出去做碰撞**；几何用 FFDec SVG。
+
+### 复现命令
+
+```bash
+python scripts/rea_shanyi.py "E:/肥鱼不乐园/flash-archive/01-shanyi-binary/extracted-C-lightning.swf" \
+  --level game.pages.levels.Level1 --output local/rea/level1.json --depth 3
+python scripts/rea_shanyi_layers.py --level local/rea/level1.json \
+  --shape-dir "E:/肥鱼不乐园/flash-archive/01-shanyi-binary/lightning-decompiled/shape" \
+  --exclude BOOM,Flash --svg local/rea/layers.svg
+python scripts/rea_shanyi_shape_check.py \
+  "E:/肥鱼不乐园/flash-archive/01-shanyi-binary/extracted-C-lightning.swf" --json local/rea/shape-check.json
+```
+
+注意 `--level` 要写全类名 `game.pages.levels.Level1`，写 `Level1` 会报 `Level1 not found; candidates: []`。
+
+### 下一步
+
+1. 收掉 `BOOM` 层的越界：确认那 2 条路径是不是特效粒子的极端矩阵，把特效层排除在地形校准之外（`--exclude` 已支持）。
+2. 用 `-exclude BOOM,Flash` 的合成结果和 `local/rea/level1-reference.png` 做叠加，给出「地形覆盖率 / 偏移」两个数字——这一步现在才有意义，因为矩阵和几何来源都对了。
+3. DefineShape 解析器按上面 79 号的字节预算重做一次样式表游标定位；修不好就明确放弃，长期以 SVG 为几何源。
+4. 仍然不能声称「已脱离 SWF」：原生模拟还没有和原版做逐帧轨迹对照。
