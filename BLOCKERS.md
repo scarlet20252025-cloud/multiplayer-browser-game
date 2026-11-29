@@ -61,6 +61,12 @@ local/tools/as3-probe/apache-flex-sdk-4.16.1-bin/bin/mxmlc.bat   -output=local/p
 
 编译出 wrapper 后，用现有 `scripts/verify-shanyi-mirror.mjs` 跑一次并记录英雄坐标序列，即可开始参数拟合。
 
+## 门的坐标：精灵内容坐标 ≠ 世界坐标
+
+- 实测：把 alpha bbox (84,357) 当世界坐标画出来，门悬在地面下方约 400px（截图 `_door.png` 已确认）。
+- `Door.as` 里没有位置赋值，门是 sensor，位置来自关卡显示对象；但显示对象的矩阵平移接近 0，说明真实位置由运行时（关卡脚本或 Stage 坐标）决定。
+- 结论：**不能用精灵内容 bbox 定位门**。需要运行轨迹，或反编译出 `Level1` 构建门的那段逻辑（当前 core-decompiled 版本里没有 `.x=` 赋值，可能在被混淆的 `§§` 段里）。
+
 ## 已关闭
 
 - 大厅入口与静态宿主均已通过 E2E，`listed` 已开启。剩余未完成项见 TASKS.md（Hero 参数对照、门、黄金轨迹）。

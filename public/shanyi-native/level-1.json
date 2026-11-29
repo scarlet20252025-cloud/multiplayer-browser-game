@@ -610,5 +610,16 @@
    "h": 8.0,
    "layer": "ground"
   }
+ ],
+ "triggers": [
+  {
+   "kind": "door",
+   "x": 84,
+   "y": 357,
+   "w": 181,
+   "h": 40,
+   "source": "DefineSprite_258 alpha bbox",
+   "verified": false
+  }
  ]
 }

@@ -98,6 +98,14 @@ function draw() {
     ctx.fillStyle = '#b07a3c';
     ctx.fillRect(b.x * scale, b.y * scale + 120, b.w * scale, b.h * scale);
   }
+  // 触发器：只画已验证的。门目前来自精灵内容包围盒，实测悬空，不画。
+  for (const t of level.triggers ?? []) {
+    if (!t.verified) continue;
+    ctx.fillStyle = 'rgba(90,169,255,.28)';
+    ctx.strokeStyle = 'rgba(90,169,255,.9)';
+    ctx.fillRect(t.x, t.y + 120, t.w, t.h);
+    ctx.strokeRect(t.x, t.y + 120, t.w, t.h);
+  }
   // 角色
   for (const p of players) {
     const h = p.hero;

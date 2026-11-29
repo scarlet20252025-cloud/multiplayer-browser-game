@@ -61,3 +61,9 @@
 - 从 `hero/Hero.as` 与 `wck/World.as` 取到原版物理常量：世界重力 10、跑动冲量 0.15/帧、最大水平速度 1.1、跳跃 `velocity.y=-2.8`（外加 -1.6 冲量）、无输入时每帧减速 0.15、|v|<=0.05 归零；每个值都带行号写进 `data/shanyi/hero.json`。
 - 换算比例 200 px/unit 是从「角色 34px、跳跃顶点 0.392 unit」反推的，未用轨迹验证；据此得到 gravity 2000、runSpeed 220、accel 1800、jumpSpeed 560、顶点 78px、280ms 到顶。
 - `sim.mjs` 的 HERO 常量已换成这组值；三个模拟测试文件共 12 项仍全部通过。
+
+### 2026-11-29 门的定位尝试（失败，已如实记录）
+
+- `Door.as` 确认门是 `isSensor=true` 的传感器，继承自 `Box`，尺寸来自显示对象；位置不在类里设置。
+- 用 FFDec 导出的 `DefineSprite_258_传送门_光` alpha bbox（84,357)-(265,397）作为世界坐标写进 `triggers`，**实测渲染悬空在地面下方约 400px**，说明精灵内容坐标不是世界坐标。
+- 因此 `triggers[].verified` 保持 false，客户端不绘制未验证触发器；这条继续等运行轨迹或关卡脚本。
