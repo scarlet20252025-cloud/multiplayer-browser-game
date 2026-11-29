@@ -5,6 +5,7 @@ import {parseArgs} from 'node:util';
 import {chromium} from 'playwright';
 import {startGameLobby} from './start-game-lobby.mjs';
 import {ORIGINAL_SWF_BYTES, ORIGINAL_SWF_PATH} from '../experiments/bomb-it-netplay/original-file.mjs';
+import {CHECKPOINT_FRAMES} from '../public/lockstep/protocol.mjs';
 
 const {values} = parseArgs({options: {
   url: {type: 'string'}, room: {type: 'string', default: 'Bomb It local test'},
@@ -26,6 +27,10 @@ const {values} = parseArgs({options: {
   mode: {type: 'string'},
 }});
 const preview = path.resolve(values.preview);
+// Sample past the second checkpoint so the run covers several authoritative hashes
+// without depending on a hard-coded frame number.
+const SAMPLE_FRAME = CHECKPOINT_FRAMES * 2;
+const SAMPLE_START = CHECKPOINT_FRAMES;
 const room = values.room;
 const password = values.password;
 const dpr = Number(values.dpr);
@@ -75,7 +80,7 @@ try {
           const send = socket.send.bind(socket);
           socket.send = raw => {
             const message = JSON.parse(raw);
-            if (message.type === 'ack' && message.frame >= 31 && message.frame <= 180)
+            if (message.type === 'ack' && message.frame > SAMPLE_START && message.frame <= SAMPLE_FRAME)
               processing.push(performance.now() - receivedAt);
             return send(raw);
           };
@@ -106,7 +111,7 @@ try {
       socket.on('framesent', ({payload}) => {
         const message = JSON.parse(payload);
         if (['ready', 'resume'].includes(message.type)) handshake.push(message);
-        if (message.type === 'ack' && message.frame <= 180) processed.set(message.frame, performance.now());
+        if (message.type === 'ack' && message.frame <= SAMPLE_FRAME) processed.set(message.frame, performance.now());
         if (message.type === 'ack' && message.hash) acks.set(message.frame, message.hash);
       });
     });
@@ -282,24 +287,24 @@ try {
     await sendKey(page, 'keydown', 'Space');
     await sendKey(page, 'keyup', 'Space');
   }));
-  const deadline = performance.now() + 40_000;
-  while (!peers.every(peer => peer.acks.has(180)) && performance.now() < deadline)
+  const deadline = performance.now() + 120_000;
+  while (!peers.every(peer => peer.acks.has(SAMPLE_FRAME)) && performance.now() < deadline)
     await new Promise(resolve => setTimeout(resolve, 100));
   for (const peer of peers.slice(1))
-    assert.deepEqual([...peer.acks].filter(([frame]) => frame <= 180),
-      [...peers[0].acks].filter(([frame]) => frame <= 180));
-  if (!peers.every(peer => peer.acks.has(180))) {
+    assert.deepEqual([...peer.acks].filter(([frame]) => frame <= SAMPLE_FRAME),
+      [...peers[0].acks].filter(([frame]) => frame <= SAMPLE_FRAME));
+  if (!peers.every(peer => peer.acks.has(SAMPLE_FRAME))) {
     const state = await Promise.all(peers.map(async ({page, acks, errors}) => ({
       status: await page.locator('#match-status').textContent(), frames: [...acks.keys()], errors: errors.slice(-6),
     })));
-    throw new Error('Missing confirmed frame 180: ' + JSON.stringify(state));
+    throw new Error('Missing confirmed frame '+SAMPLE_FRAME+': ' + JSON.stringify(state));
   }
-  assert.ok(new Set([...peers[0].acks].filter(([frame]) => frame >= 30 && frame <= 180).map(([, hash]) => hash)).size > 1,
+  assert.ok(new Set([...peers[0].acks].filter(([frame]) => frame >= SAMPLE_START && frame <= SAMPLE_FRAME).map(([, hash]) => hash)).size > 1,
     'The original match stayed paused after startup');
   const rate = await Promise.all(peers.map(async ({page, processed}) => {
     const frameMs = (await page.evaluate(() => window.__lockstepFrameTimes)).sort((a, b) => a - b);
     return {
-      fps: Number((150_000 / (processed.get(180) - processed.get(30))).toFixed(1)),
+      fps: Number((((SAMPLE_FRAME - SAMPLE_START) * 1000) / (processed.get(SAMPLE_FRAME) - processed.get(SAMPLE_START))).toFixed(1)),
       medianMs: Math.round(frameMs[75]), p95Ms: Math.round(frameMs[142]),
     };
   }));
@@ -375,7 +380,7 @@ try {
     return {size: bytes.byteLength, phases};
   });
   assert.deepEqual(cached, {size: ORIGINAL_SWF_BYTES, phases: ['cache', 'cache']});
-  console.log(JSON.stringify({passed: true, runtime: 'Bomb It 7 SWF', playerCount, startupMs, confirmedFrame: 180, cachedReentry: true, volume: 0.5}));
+  console.log(JSON.stringify({passed: true, runtime: 'Bomb It 7 SWF', playerCount, startupMs, confirmedFrame: SAMPLE_FRAME, cachedReentry: true, volume: 0.5}));
 } finally {
   await browser?.close();
   await app?.close();

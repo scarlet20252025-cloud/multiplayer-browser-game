@@ -1,6 +1,9 @@
 export const LOCKSTEP_RUNTIME = 'browser-lockstep';
 export const FRAME_RATE = 30;
-export const CHECKPOINT_FRAMES = 30;
+// Reading a state hash out of the Flash movie is a synchronous, expensive call.
+// At 30 frames it stalled the page for ~0.6 s several times a second, so keep
+// divergence checks frequent enough to catch desyncs but rare enough to play.
+export const CHECKPOINT_FRAMES = 120;
 // How many frames the server may run ahead of the slowest acknowledgement.
 // Four frames (100 ms at 40 Hz) stalls on any public-route round trip, so keep
 // enough slack to absorb a ~250 ms ack while the client catches up.

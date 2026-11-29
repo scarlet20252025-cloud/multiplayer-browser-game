@@ -19,7 +19,11 @@ let corePromise;
 
 function injectStylesheet() {
   const href = new URL('loader.css', HERE).href;
-  if (document.querySelector(`link[data-carnival-loader]`)) return;
+  // 页面可能已经手动引了 loader.css；再插一份会让 .cl-card 的样式排到
+  // 适配层之后，把 .cl-slot 的宽度覆盖掉，所以先按 href 去重。
+  const existing = [...document.querySelectorAll('link[rel="stylesheet"]')]
+    .some((link) => link.href === href);
+  if (existing || document.querySelector('link[data-carnival-loader]')) return;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
   link.href = href;
@@ -71,6 +75,28 @@ export async function createCarnivalLoader(host, { layout = 'overlay', compact =
 
   const slot = document.createElement('div');
   slot.className = 'cl-slot';
+  if (layout === 'overlay') {
+    // 部署包的 loading-scene 装饰层：云慢速漂移、光点错峰呼吸，全部 CSS。
+    const scene = document.createElement('div');
+    scene.className = 'cl-landscape';
+    scene.setAttribute('aria-hidden', 'true');
+    scene.innerHTML = `
+      <div class="cl-cloud cl-cloud-left"></div>
+      <div class="cl-cloud cl-cloud-right"></div>
+      <div class="cl-cloud cl-cloud-small"></div>
+      <div class="cl-hill cl-hill-a"></div>
+      <div class="cl-hill cl-hill-b"></div>
+      <div class="cl-hill cl-hill-c"></div>
+      <div class="cl-bush cl-bush-a"></div>
+      <div class="cl-bush cl-bush-b"></div>
+      <div class="cl-flower cl-flower-a"></div>
+      <div class="cl-flower cl-flower-b"></div>
+      <div class="cl-flower cl-flower-c"></div>
+      <div class="cl-ambient" style="left:64%;top:22%;animation-delay:-1s"></div>
+      <div class="cl-ambient" style="left:78%;top:58%;width:9px;height:9px;animation-delay:-2.4s"></div>
+      <div class="cl-ambient" style="left:36%;top:68%;width:7px;height:7px;animation-delay:-3.2s"></div>`;
+    overlay.append(scene);
+  }
   overlay.append(slot);
   host.append(overlay);
 

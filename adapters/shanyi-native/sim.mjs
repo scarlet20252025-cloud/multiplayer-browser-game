@@ -13,14 +13,16 @@ export const DT = 1 / TICK_HZ;
 export const HERO = Object.freeze({
   width: 22,
   height: 34,
-  runSpeed: 210,
-  accel: 2400,
-  airAccel: 1500,
-  friction: 2600,
-  gravity: 1900,
+  // 取自 hero/Hero.as（见 data/shanyi/hero.json）：1.1 / 0.15 / 2.8 / 10，
+  // 按 200 px/unit 换算。
+  runSpeed: 220,
+  accel: 1800,
+  airAccel: 1800,
+  friction: 1800,
+  gravity: 2000,
   maxFall: 1200,
-  jumpSpeed: 620,
-  doubleJumpSpeed: 540,
+  jumpSpeed: 560,
+  doubleJumpSpeed: 560,
 });
 
 export function createHero(x, y) {

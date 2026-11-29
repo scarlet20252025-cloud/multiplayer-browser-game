@@ -5,7 +5,9 @@ import {
   isCheckpoint, isFrameRate, isLockstepPlayerCount, isStateHash, isWinner,
 } from '../public/lockstep/protocol.mjs';
 
-const SETUP_TIMEOUT_MS = 90_000;
+// First-time play downloads the 8.7 MB original and then boots Ruffle; that can
+// legitimately take 70-80 s on a slow uplink, so leave headroom before failing.
+const SETUP_TIMEOUT_MS = 180_000;
 const FRAME_TIMEOUT_MS = 8_000;
 const RECONNECT_TIMEOUT_MS = 20_000;
 const CATCH_UP_TIMEOUT_MS = 60_000;

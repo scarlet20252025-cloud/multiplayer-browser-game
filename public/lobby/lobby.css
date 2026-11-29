@@ -375,6 +375,8 @@ button.danger:hover:not(:disabled) { background: #fdd7e5 }
 .glorton-room-thumbnail { display: grid; place-items: center; color: #fff8dc; font-size: 18px }
 .catalog-room-copy { min-width: 0 }
 .catalog-room-copy b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+/* 房间名前的游戏名：中括号包住，紧贴房间名，不再单独占一行。 */
+.catalog-room-copy .room-game-tag { margin-right: 4px; color: var(--muted); font-weight: 750 }
 .catalog-room-copy small { display: block; font-size: 10px; line-height: 1.3 }
 .catalog-room.live .catalog-room-copy small { color: #087951; font-weight: 750 }
 .catalog-room .catalog-room-copy .spectate-status { margin-top: 2px; color: var(--muted); font-weight: 500 }

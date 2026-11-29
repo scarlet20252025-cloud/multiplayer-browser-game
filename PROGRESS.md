@@ -55,3 +55,9 @@
   3. 观看端 `ensureGame` 不认识原生条目，要把它从 games 列表里排除；
   4. 客户端拼 ws 地址时重复加了 `/ws`，导致连不上——改成幂等拼接。
 - `config/games/shanyi-native.json` 的 `listed` 已翻为 **true**。
+
+### 2026-11-29 Hero 参数从反编译源码导出
+
+- 从 `hero/Hero.as` 与 `wck/World.as` 取到原版物理常量：世界重力 10、跑动冲量 0.15/帧、最大水平速度 1.1、跳跃 `velocity.y=-2.8`（外加 -1.6 冲量）、无输入时每帧减速 0.15、|v|<=0.05 归零；每个值都带行号写进 `data/shanyi/hero.json`。
+- 换算比例 200 px/unit 是从「角色 34px、跳跃顶点 0.392 unit」反推的，未用轨迹验证；据此得到 gravity 2000、runSpeed 220、accel 1800、jumpSpeed 560、顶点 78px、280ms 到顶。
+- `sim.mjs` 的 HERO 常量已换成这组值；三个模拟测试文件共 12 项仍全部通过。
