@@ -29,7 +29,7 @@ const {values} = parseArgs({options: {
 const preview = path.resolve(values.preview);
 // Sample past the second checkpoint so the run covers several authoritative hashes
 // without depending on a hard-coded frame number.
-const SAMPLE_FRAME = CHECKPOINT_FRAMES * 2;
+const SAMPLE_FRAME = CHECKPOINT_FRAMES * 6;
 const SAMPLE_START = CHECKPOINT_FRAMES;
 const room = values.room;
 const password = values.password;
@@ -66,7 +66,7 @@ try {
       obsoleteLoaderRequests.push(new URL(route.request().url()).pathname);
       return route.abort();
     });
-    await page.addInitScript(() => {
+    await page.addInitScript(({sampleStart, sampleFrame}) => {
       const processing = [];
       window.__lockstepFrameTimes = processing;
       const OriginalWebSocket = window.WebSocket;
@@ -80,14 +80,14 @@ try {
           const send = socket.send.bind(socket);
           socket.send = raw => {
             const message = JSON.parse(raw);
-            if (message.type === 'ack' && message.frame > SAMPLE_START && message.frame <= SAMPLE_FRAME)
+            if (message.type === 'ack' && message.frame > sampleStart && message.frame <= sampleFrame)
               processing.push(performance.now() - receivedAt);
             return send(raw);
           };
           return socket;
         },
       });
-    });
+    }, {sampleStart: SAMPLE_START, sampleFrame: SAMPLE_FRAME});
     const acks = new Map();
     const handshake = [];
     const welcomes = [];
