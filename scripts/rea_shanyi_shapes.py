@@ -20,6 +20,11 @@ CLOSE_TOL = 12.0      # twips：首末点视为重合的距离
 BOUNDS_TOL = 8.0      # twips：轮廓允许超出 RECT 的容差
 AREA_RATIO_MIN = 0.25  # 轮廓总面积 / RECT 面积的下限
 AREA_RATIO_MAX = 1.75  # 上限（1.0 = 形状正好铺满 RECT）
+# 这个构建的 StraightEdgeRecord 里 NumBits 字段比真实 delta 宽度小 2：
+# 79 号方块的四条边 numbits 都读成 9，但实际每条边占 11 位、值正好是 ±1000 twips
+# （= RECT 的 1000），四条边读完恰好在第 114 bit 落到 EndShapeRecord。
+# 因此把「numbits + 0」和「numbits + 2」都当候选，由不变量裁决。
+NUMBITS_EXTRA_CANDIDATES = (0, 2)
 FILL_SOLID = 0x00
 FILL_GRADIENT = {0x10, 0x12, 0x13}
 FILL_BITMAP = {0x40, 0x41, 0x42, 0x43}
@@ -101,8 +106,13 @@ def signed(bits, n):
     return value
 
 
-def _parse_records(data, base, num_fill_bits, num_line_bits, skip_bits):
-    """返回 (轮廓列表, 结束位, 是否读到 EndShapeRecord)。读不动时返回 None。"""
+def parse_records(data, base, num_fill_bits, num_line_bits, skip_bits=0, numbits_extra=0,
+                  has_alpha=False):
+    """返回 (轮廓列表, 结束位, 是否读到 EndShapeRecord)。读不动时返回 None。
+
+    numbits_extra：给边记录的 NumBits 加上这个修正量。本构建需要 +2（见文件头注释）。
+    has_alpha：DefineShape3/4 的颜色是 RGBA，NewStyles 内联样式表时要按对宽度读。
+    """
     bits = Bits(data[base:])
     if skip_bits:
         bits.read(skip_bits)
@@ -137,9 +147,6 @@ def _parse_records(data, base, num_fill_bits, num_line_bits, skip_bits):
             if flags == 0:
                 flush()
                 return contours, bits.pos, True
-            if flags & 0x10:          # NewStyles：本实现不跟进，判为截断
-                flush()
-                return contours, bits.pos, False
             if flags & 0x01:
                 nbits = bits.read(5)
                 if nbits == 0 or nbits > 20:
@@ -153,10 +160,26 @@ def _parse_records(data, base, num_fill_bits, num_line_bits, skip_bits):
                 fill1 = bits.read(num_fill_bits)
             if flags & 0x08 and num_line_bits:
                 bits.read(num_line_bits)
+            if flags & 0x10:
+                # NewStyles：位流对齐到字节边界后，内联一张新的填充/描边样式表，
+                # 再用新的一字节 NumFillBits/NumLineBits 继续读记录。
+                # 之前这里直接判截断，导致 191 个形状（Level1 的 600px 地形块全在内）失败。
+                bits.align()
+                at = base + (bits.pos >> 3)
+                try:
+                    _, at = read_fill_styles(data, at, has_alpha)
+                    at = read_line_styles(data, at, has_alpha)
+                except Exception:
+                    return None
+                if at >= len(data):
+                    return None
+                num_fill_bits = data[at] >> 4
+                num_line_bits = data[at] & 0x0F
+                bits.pos = (at + 1 - base) * 8
             continue
         straight = bits.read(1)
-        num_bits = bits.read(4)
-        if num_bits == 0:
+        num_bits = bits.read(4) + numbits_extra
+        if num_bits <= 0 or num_bits > 24:
             return None
         if straight:
             if bits.read(1):
@@ -180,17 +203,19 @@ def _parse_records(data, base, num_fill_bits, num_line_bits, skip_bits):
 
 
 def parse_shape(data, offset, shape_type):
-    """返回 (轮廓列表, shapeId, bounds, 记录区偏移)。读不到有效轮廓时抛 ValueError。
+    """返回 (轮廓列表, shapeId, bounds, 诊断字典)。读不到有效轮廓时抛 ValueError。
 
     样式表之后可能还有几位的填充位（不同导出器不一致），这里对 0..7 bit
-    逐个尝试，但选择标准改成三条格式不变量（而不是「谁面积大」）：
+    逐个尝试；边记录的 NumBits 同时按 +0 / +2 两档尝试（本构建是 +2）。
+    选择标准是四条格式不变量（而不是「谁面积大」）：
 
     1. 必须真的读到 EndShapeRecord（flags == 0），碰到 NewStyles 不算；
     2. 每条填充轮廓必须闭合（首末点重合）；
-    3. 轮廓并集包围盒必须落在 RECT 声明范围内。
+    3. 轮廓并集包围盒必须落在 RECT 声明范围内；
+    4. 轮廓面积 / RECT 面积落在 [0.25, 1.75] 内，并取最接近 1 的那个。
 
-    三条都过之后再比「面积比是否接近 1」。三条不满足的候选一律不采纳——
-    按面积挑最大的做法会选中局部轮廓（79 号方块就是这样坏的）。
+    三条不满足的候选一律不采纳——按面积挑最大的做法会选中局部轮廓
+    （79 号方块就是这样坏的）。
     """
     has_alpha = shape_type in (32, 83)
     shape_id, cursor = _u16(data, offset)
@@ -207,31 +232,46 @@ def parse_shape(data, offset, shape_type):
     num_line_bits = head.read(4)
     base = cursor + 1
     rect_area = abs(bounds['width'] * bounds['height']) or 1
+    # RECT 是这个形状的精确外框（490/490 与 SVG 尺寸吻合），所以正确解析的轮廓
+    # 包围盒必须**四个边都贴到** RECT。只判「落在 RECT 内」会放过局部轮廓，
+    # 只判「面积接近 RECT」会误杀稀疏形状（316 号是 1532×657 px 的细长件，
+    # 面积只占 4.6%，但 bbox 和 RECT 逐位相同）。
+    tol_x = max(BOUNDS_TOL, bounds['width'] * 0.02)
+    tol_y = max(BOUNDS_TOL, bounds['height'] * 0.02)
     best = None
-    for skip in range(8):
-        try:
-            result = _parse_records(data, base, num_fill_bits, num_line_bits, skip)
-        except Exception:
-            continue
-        if not result:
-            continue
-        contours, end_pos, terminated = result
-        if not contours or not terminated:
-            continue
-        xs = [p[0] for c in contours for p in c['points']]
-        ys = [p[1] for c in contours for p in c['points']]
-        if (min(xs) < bounds['xMin'] - BOUNDS_TOL or max(xs) > bounds['xMax'] + BOUNDS_TOL
-                or min(ys) < bounds['yMin'] - BOUNDS_TOL or max(ys) > bounds['yMax'] + BOUNDS_TOL):
-            continue
-        if not all(_closed(c['points']) for c in contours):
-            continue
-        area = sum(polygon_area(c['points']) for c in contours)
-        ratio = area / rect_area
-        if not (AREA_RATIO_MIN <= ratio <= AREA_RATIO_MAX):
-            continue
-        error = abs(ratio - 1.0)
-        if best is None or error < best[0]:
-            best = (error, contours, skip)
+    for extra in NUMBITS_EXTRA_CANDIDATES:
+        for skip in range(8):
+            try:
+                result = parse_records(data, base, num_fill_bits, num_line_bits, skip, extra,
+                                       has_alpha)
+            except Exception:
+                continue
+            if not result:
+                continue
+            contours, end_pos, terminated = result
+            if not contours or not terminated:
+                continue
+            xs = [p[0] for c in contours for p in c['points']]
+            ys = [p[1] for c in contours for p in c['points']]
+            x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+            if (x0 < bounds['xMin'] - BOUNDS_TOL or x1 > bounds['xMax'] + BOUNDS_TOL
+                    or y0 < bounds['yMin'] - BOUNDS_TOL or y1 > bounds['yMax'] + BOUNDS_TOL):
+                continue
+            if not all(_closed(c['points']) for c in contours):
+                continue
+            # 四边贴合误差（twips），任何一边没贴住就说明只解到了局部
+            gaps = (abs(x0 - bounds['xMin']) / tol_x, abs(x1 - bounds['xMax']) / tol_x,
+                    abs(y0 - bounds['yMin']) / tol_y, abs(y1 - bounds['yMax']) / tol_y)
+            if max(gaps) > 1.0:
+                continue
+            area = sum(polygon_area(c['points']) for c in contours)
+            ratio = area / rect_area
+            error = (max(gaps), abs(ratio - 1.0))
+            if best is None or error < best[0]:
+                best = (error, contours, {'skip': skip, 'numbitsExtra': extra,
+                                          'areaRatio': round(ratio, 4),
+                                          'bboxGapPx': round(max(gaps) * max(tol_x, tol_y) / 20.0, 2),
+                                          'contours': len(contours)})
     if best is None:
         raise ValueError('no record offset satisfied the shape invariants')
     return best[1], shape_id, bounds, best[2]
@@ -264,14 +304,22 @@ def main():
     symbols, sprites, _ = collect(swf)
     polygons = []
     shapes = {}
+    failures = []
+    extra_used = {0: 0, 2: 0}
+    total_shapes = 0
     for code, body, _ in iter_tags(swf['tags']):
         if code not in (2, 22, 32, 83):
             continue
+        total_shapes += 1
         try:
-            contours, shape_id, bounds, _ = parse_shape(body, 0, code)
+            contours, shape_id, bounds, diag = parse_shape(body, 0, code)
         except Exception as exc:
+            failures.append({'tag': code, 'len': len(body), 'reason': str(exc)[:80]})
             continue
-        shapes[shape_id] = {'contours': len(contours), 'bounds': bounds}
+        extra_used[diag['numbitsExtra']] = extra_used.get(diag['numbitsExtra'], 0) + 1
+        shapes[shape_id] = {'contours': len(contours), 'bounds': bounds,
+                            'skip': diag['skip'], 'numbitsExtra': diag['numbitsExtra'],
+                            'areaRatio': diag['areaRatio']}
         for contour in contours:
             pts = contour['points']
             area = polygon_area(pts)
@@ -291,10 +339,18 @@ def main():
         if args.limit and len(polygons) >= args.limit:
             break
 
+    all_x = [p['boundsTwips']['xMin'] for p in polygons] + [p['boundsTwips']['xMax'] for p in polygons]
+    all_y = [p['boundsTwips']['yMin'] for p in polygons] + [p['boundsTwips']['yMax'] for p in polygons]
     report = {
         'swf': str(Path(args.swf).name),
         'shapesParsed': len(shapes),
         'polygons': len(polygons),
+        'shapeTags': total_shapes,
+        'failures': len(failures),
+        'numbitsExtra': {'0': extra_used.get(0, 0), '2': extra_used.get(2, 0)},
+        'bboxPx': None if not polygons else {
+            'xMin': round(min(all_x) / 20.0, 1), 'xMax': round(max(all_x) / 20.0, 1),
+            'yMin': round(min(all_y) / 20.0, 1), 'yMax': round(max(all_y) / 20.0, 1)},
         'items': polygons,
     }
     text = json.dumps(report, ensure_ascii=False)
