@@ -87,16 +87,53 @@ def read_fill_styles(data, offset, has_alpha):
     return fills, offset
 
 
-def read_line_styles(data, offset, has_alpha):
+def read_line_styles(data, offset, has_alpha, line_style2=False):
+    """跳过描写样式表。
+
+    DefineShape4（tag 83）用的是 LineStyle2：width(UI16) 之后还有一个 2 字节的
+    flags 字（startCap 2b / joinStyle 2b / hasFill / noHScale / noVScale /
+    pixelHinting / 保留 5b / noClose 2b / endCap 2b），joinStyle==2 时再跟
+    miterLimitFactor，hasFill 时跟一条 FillStyle 而不是 RGBA。
+    之前按 LineStyle1（width + 颜色）读，每条描边少跳 2 字节，直接导致
+    145 个 DefineShape4 的记录区游标偏后——Level1 的 141 号大件、以及 9..39
+    这一整段失败样本都是这个原因（141 的游标因此停在 0xff 上）。
+    """
     count = data[offset]
     offset += 1
     if count == 0xFF:
         count = read_uint(data, offset, 2)
         offset += 2
     for _ in range(count):
-        offset += 2  # width
-        offset = _skip_rgba(data, offset, has_alpha)
+        offset += 2  # width UI16
+        if not line_style2:
+            offset = _skip_rgba(data, offset, has_alpha)
+            continue
+        flags = read_uint(data, offset, 2)
+        offset += 2
+        join_style = (flags >> 12) & 0x03
+        has_fill = (flags >> 11) & 0x01
+        if join_style == 2:
+            offset += 2  # miterLimitFactor FIXED8
+        if has_fill:
+            offset = _skip_fill_record(data, offset, has_alpha)
+        else:
+            offset = _skip_rgba(data, offset, has_alpha)
     return offset
+
+
+def _skip_fill_record(data, offset, has_alpha):
+    kind = data[offset]
+    offset += 1
+    if kind == FILL_SOLID:
+        return _skip_rgba(data, offset, has_alpha)
+    if kind in FILL_GRADIENT:
+        offset += _read_matrix_at(data, offset)
+        offset = _read_gradient(data, offset, has_alpha)
+        return offset + (2 if kind == 0x13 else 0)
+    if kind in FILL_BITMAP:
+        offset += 2
+        return offset + _read_matrix_at(data, offset)
+    raise ValueError('unknown fill type 0x%02x' % kind)
 
 
 def signed(bits, n):
@@ -107,7 +144,7 @@ def signed(bits, n):
 
 
 def parse_records(data, base, num_fill_bits, num_line_bits, skip_bits=0, numbits_extra=0,
-                  has_alpha=False):
+                  has_alpha=False, line_style2=False):
     """返回 (轮廓列表, 结束位, 是否读到 EndShapeRecord)。读不动时返回 None。
 
     numbits_extra：给边记录的 NumBits 加上这个修正量。本构建需要 +2（见文件头注释）。
@@ -117,22 +154,46 @@ def parse_records(data, base, num_fill_bits, num_line_bits, skip_bits=0, numbits
     if skip_bits:
         bits.read(skip_bits)
     contours = []
-    current = None
     fill0 = fill1 = 0
     pen = (0, 0)
-    subpath_start = (0, 0)
+    # 填充路径按 fill0 / fill1 两条并行跟踪：同一条边同时属于「右侧填充」的正向路径
+    # 和「左侧填充」的反向路径。路径在 MoveTo、对应 fill 变化、NewStyles、形状结束时
+    # 隐式闭合（SWF 的填充路径没有显式回起点的边），所以这里在收尾时补上起点。
+    run1 = run0 = None      # 正向点序列，run[0] 就是路径起点
+    run_fill1 = run_fill0 = 0
+    run_line1 = 0
+    line_style = 0
 
-    def flush():
-        nonlocal current
-        if current and len(current['points']) >= 3:
-            contours.append(current)
-        current = None
+    def finish(run, fill, reverse, stroke=False):
+        if run is None or len(run) < 2:
+            return
+        pts = list(reversed(run)) if reverse else list(run)
+        pts.append(list(run[-1] if reverse else run[0]))
+        if len(pts) < 4:
+            return
+        contours.append({'fill': fill, 'points': pts, 'stroke': stroke})
+
+    def flush1():
+        nonlocal run1
+        if run1 is not None:
+            if run_fill1:
+                finish(run1, run_fill1, False)
+            elif run_line1 and not run_fill0:
+                # 两侧都没有填充、只有描写样式：这是纯描边路径（如 Level1 的 141 号
+                # 1601x601 地形块，fills=0/lines=1）。它的轮廓同样要收进多边形，
+                # 否则这一整块地形在碰撞几何里是空的。
+                finish(run1, 0, False, stroke=True)
+        run1 = None
+
+    def flush0():
+        nonlocal run0
+        if run0 is not None and run_fill0:
+            finish(run0, run_fill0, True)
+        run0 = None
 
     def add_point(point):
-        nonlocal current
-        if current is None:
-            current = {'fill': fill1 or fill0 or 1, 'points': [list(subpath_start)]}
-        current['points'].append([point[0], point[1]])
+        run1.append([point[0], point[1]])
+        run0.append([point[0], point[1]])
 
     guard = 0
     while True:
@@ -145,30 +206,36 @@ def parse_records(data, base, num_fill_bits, num_line_bits, skip_bits=0, numbits
         if is_edge == 0:
             flags = bits.read(5)
             if flags == 0:
-                flush()
+                flush1()
+                flush0()
                 return contours, bits.pos, True
             if flags & 0x01:
                 nbits = bits.read(5)
                 if nbits == 0 or nbits > 20:
                     return None
                 pen = (signed(bits, nbits), signed(bits, nbits))
-                flush()
-                subpath_start = pen
+                flush1()
+                flush0()
             if flags & 0x02 and num_fill_bits:
                 fill0 = bits.read(num_fill_bits)
+                flush0()
             if flags & 0x04 and num_fill_bits:
                 fill1 = bits.read(num_fill_bits)
+                flush1()
             if flags & 0x08 and num_line_bits:
-                bits.read(num_line_bits)
+                line_style = bits.read(num_line_bits)
             if flags & 0x10:
                 # NewStyles：位流对齐到字节边界后，内联一张新的填充/描边样式表，
                 # 再用新的一字节 NumFillBits/NumLineBits 继续读记录。
                 # 之前这里直接判截断，导致 191 个形状（Level1 的 600px 地形块全在内）失败。
+                # 样式表换了一整套，旧的 fill 索引不再有意义，两条路径都在这里收尾。
+                flush1()
+                flush0()
                 bits.align()
                 at = base + (bits.pos >> 3)
                 try:
                     _, at = read_fill_styles(data, at, has_alpha)
-                    at = read_line_styles(data, at, has_alpha)
+                    at = read_line_styles(data, at, has_alpha, line_style2)
                 except Exception:
                     return None
                 if at >= len(data):
@@ -181,6 +248,13 @@ def parse_records(data, base, num_fill_bits, num_line_bits, skip_bits=0, numbits
         num_bits = bits.read(4) + numbits_extra
         if num_bits <= 0 or num_bits > 24:
             return None
+        if run1 is None:
+            run1 = [list(pen)]
+            run_fill1 = fill1
+            run_line1 = line_style
+        if run0 is None:
+            run0 = [list(pen)]
+            run_fill0 = fill0
         if straight:
             if bits.read(1):
                 pen = (pen[0] + signed(bits, num_bits), pen[1] + signed(bits, num_bits))
@@ -226,7 +300,7 @@ def parse_shape(data, offset, shape_type):
         cursor += used
         cursor += 1
     fills, cursor = read_fill_styles(data, cursor, has_alpha)
-    cursor = read_line_styles(data, cursor, has_alpha)
+    cursor = read_line_styles(data, cursor, has_alpha, shape_type == 83)
     head = Bits(data[cursor:])
     num_fill_bits = head.read(4)
     num_line_bits = head.read(4)
@@ -243,7 +317,7 @@ def parse_shape(data, offset, shape_type):
         for skip in range(8):
             try:
                 result = parse_records(data, base, num_fill_bits, num_line_bits, skip, extra,
-                                       has_alpha)
+                                       has_alpha, shape_type == 83)
             except Exception:
                 continue
             if not result:
@@ -331,6 +405,7 @@ def main():
                 'shapeId': shape_id,
                 'className': symbols.get(shape_id),
                 'fill': contour['fill'],
+                'stroke': bool(contour.get('stroke')),
                 'areaTwips': round(area, 1),
                 'pointsTwips': [[round(x, 1), round(y, 1)] for x, y in pts],
                 'boundsTwips': {'xMin': min(xs), 'xMax': max(xs),

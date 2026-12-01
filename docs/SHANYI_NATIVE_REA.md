@@ -398,3 +398,142 @@ python scripts/rea_shanyi_shape_check.py \
   --json local/rea/shape-check.json
 ```
 
+
+## 2026-12-01：三处记录层修正（287 → 365 个形状，Level1 形状覆盖 51/58）
+
+本轮按上一节的待办 1、2 走，实际改了三处，都在 `scripts/rea_shanyi_shapes.py`。每处单独跑数字，
+再改下一处；三处都不是「放宽判据换数字」，而是把读法改对。
+
+### 起点
+
+`{"shapes": 287, "polygons": 1574}`，与上一轮一致，无回归。`rea_shanyi_shape_check.py` 的四条
+不变量：`fully-valid 287/490`，失败 203 = 不闭合 71 + no-candidate 91 + 局部 30 + 越界 10 + 1。
+
+### 改动 1：填充路径隐式闭合 + fill0/fill1 分开跟踪（287 → 322）
+
+8 号的记录流逐位走一遍就看清了病因：路径**从来不靠一条显式边回到起点**。第 42 条记录在
+pen=(348,992)（正是第 1 条 MoveTo 的起点）上只改了 `fill0=6`，此后继续往下画——这是 SWF 的
+常规写法：一条填充路径在 `MoveTo`、对应 fill 变化、`NewStyles`、形状结束时**隐式闭合**，
+闭合边是渲染器补的，字节流里没有。旧实现只在 `MoveTo` 处分段、且要求末点等于起点，
+所以 8 号这种「多段填充拼出来的外形」每条子路径都判不闭合。
+
+改成：`fill1` 正向、`fill0` 反向两条路径并行跟踪，收尾时补上起点。
+
+```
+8 号：contours=26，全部闭合，bbox 贴四边（gap 0.09 px），area/rect 0.584
+      首个轮廓 [[348,992] … ] 首末点相同
+```
+
+| 指标 | 改前 | 改后 |
+| --- | --- | --- |
+| shapes | 287 | **322** |
+| polygons | 1574 | **3077** |
+| Level1 形状覆盖 | 17/58 | **21/58** |
+| Level1 实例覆盖 | 42/251 | **83/251** |
+
+闭合变成「结构上必然成立」之后，防「只解到局部轮廓」的担子全部落到**四边贴 RECT**这条上
+（它是独立的、不依赖闭合）。下面两处改动后 SVG 独立校验仍是 359/365 吻合，没有放出局部轮廓。
+
+### 改动 2：DefineShape4 的 LineStyle2 少跳 2 字节（322 → 362）
+
+141 号（1601×601 px 的描边地形块）的样式表走到 `fillCount=0` → `lineCount=1` → 游标停在
+`0xFF` 上，上一轮记成「游标还差一字节」。逐字节对下来是**差 2 字节**：
+
+```
+23..24  width  14 00        = 20 twips (1 px)
+25..26  flags  00 00        ← 这 2 字节旧实现完全没跳
+27..30  RGBA   ff ff ff ff
+31      numFillBits/numLineBits = 0x01  (nf=0, nl=1)   ← 正确位置
+```
+
+`LineStyle2` 在 width 之后有一个 2 字节 flags 字（startCap 2b / joinStyle 2b / hasFill /
+noHScale / noVScale / pixelHinting / 保留 5b / noClose 2b / endCap 2b），joinStyle==2 时再跟
+miterLimitFactor，hasFill 时跟一条 FillStyle 而不是 RGBA。旧实现按 LineStyle1 读（width + 颜色）。
+
+影响面不是 1 个形状：**145 个 DefineShape4 带描边**，正是 9..39 这一段「no-candidate 低号簇」。
+修完后 `hasFill` 取位也要注意是 bit11（`(flags >> 11) & 1`）；先写成 bit10 会把 noHScale 当成
+hasFill，读出 `unknown fill type 0xa8` 直接崩，这一条记在这里免得下次再踩。
+
+| 指标 | 改前 | 改后 |
+| --- | --- | --- |
+| shapes | 322 | **362** |
+| polygons | 3077 | **6249** |
+| Level1 形状覆盖 | 21/58 | **49/58** |
+| Level1 实例覆盖 | 83/251 | **209/251** |
+| no-candidate | 138 | 92 |
+
+### 改动 3：纯描边路径也收进多边形（362 → 365）
+
+141 号修好游标后仍然不过：它 `fills=0`，而旧实现只在 `run_fill != 0` 时收轮廓，纯描边形状
+一个多边形都产不出来。改成：一条路径两侧都没有填充、但有描写样式时，按描边收一条轮廓
+（`stroke: true`，`fill: 0`）。带填充的形状不受影响（避免同一块几何进出两次）。
+
+```
+141 号：1 条轮廓 stroke=True，[[32000,12000],[0,12000],[0,0],[32000,0],…] = 1600×600 px 矩形
+        RECT 是 1601×601 —— 差 1 px 正是描边宽度（中心线两侧各让 10 twips）
+```
+
+### 全量数字（本轮）
+
+```
+shapes             490
+parsed             404 (82.4%)   no-candidate 86
+end-shape-record   390 (79.6%)
+all-contours-closed 390 (79.6%)     ← 闭合现在是构造性的，不再是有区分度的指标
+bbox-inside-rect   371 (75.7%)
+bbox-touches-rect  365 (74.5%)
+fully-valid 4-inv  365 (74.5%)
+VS SVG 尺寸一致    359/365（描边宽度差 5，真不一致 1，缺 SVG 0）
+```
+
+SVG 交叉校验里新增一类「描边宽度差」：RECT 是描边后的外框，而轮廓是路径中线，所以宽高各小
+一个 strokeWidth（本包是 1.0 px，5 个形状同差 1.0）。唯一真不一致是 670 号（0.74 / 1.0 px）。
+
+轮廓坐标范围（px）：x **-342.8 … 2828.1**、y **-234.0 … 1801.4**，与上一轮一致，没有因新放行的
+形状越界。
+
+### Level1 覆盖（本轮真正的验收项）
+
+```
+引用的不同形状 58，有轮廓 51        ← 上一轮 21
+实例 251，覆盖 211                 ← 上一轮 83
+缺失 7 个: 12, 15, 16, 19, 99, 116, 127   全是 25×41 px 以内的小件
+```
+
+**600 px 地形块 + 141 号（1601×601）全部拿到轮廓**，地形层在 Level1 里不再有大洞。
+`scripts/rea_shanyi_level_coverage.py` 是本轮新增的量具（读 level1-twips.json + shapes.json）。
+
+### 失败分类（125 个，按可修性排序）
+
+| 原因 | 数量 | 样本 / 判断 |
+| --- | --- | --- |
+| no-candidate | 86 | 12（nf/nl 读成 0/0，样式表游标偏）、19、99（nf=4/nl=4 看着对，记录区失败）|
+| 超出 RECT | 19 | 731/733/734/742/757…（700+ 号，多是背景大件）|
+| 样式表越界 | 14 | `unknown fill type 0x28 / 0x1e / 0x14`，476/477/752/759/760/820… 填充表游标差一字节 |
+| 只解到局部 | 6 | 277/739/741/747/748/749，gap 1.75–11.6（刚好卡在容差外）|
+
+### 下一步（下一轮从这里接）
+
+1. **样式表越界这 14 个**（`unknown fill type 0x14/0x1e/0x28`）。这几种值不像合法类型，像是
+   填充表游标少跳了一个字节；先拿 820 号把 `read_fill_styles` 的每种类型逐个字节对数，
+   重点查 `0x13`（focal gradient）的 focalPoint 与 `0xFF` 扩展计数。
+2. **12 号的 nf/nl = 0/0**：同样的偏字节症状，修完 1 大概一起好。
+3. 19/99 的 nf=4/nl=4 是正确的，失败在记录区——需要单独看它们是不是在记录里再遇到 `NewStyles`
+   并内联了渐变表（当前 `NewStyles` 只读填充/描写表的长度，没有再逐个跳类型）。
+4. `fully-valid` 从 74.5% 上到 90% 之后才动待办 (c) 的叠加对比；动手前先修
+   `scripts/rea_shanyi_level.py` 的 `viewBoxPx` 没有除以 20 的问题。
+5. 仍然不能声称「已脱离 SWF」。
+
+### 复现命令（本轮）
+
+```bash
+python scripts/rea_shanyi_shapes.py \
+  "E:/肥鱼不乐园/flash-archive/01-shanyi-binary/extracted-C-lightning.swf" \
+  --output local/rea/shapes.json            # -> {"shapes": 365, "polygons": 6271}
+python scripts/rea_shanyi_shape_check.py \
+  "E:/肥鱼不乐园/flash-archive/01-shanyi-binary/extracted-C-lightning.swf" \
+  --svg-dir "E:/肥鱼不乐园/flash-archive/01-shanyi-binary/lightning-decompiled/shape" \
+  --json local/rea/shape-check.json
+python scripts/rea_shanyi_level_coverage.py --level local/rea/level1-twips.json \
+  --shapes local/rea/shapes.json --check local/rea/shape-check.json
+```

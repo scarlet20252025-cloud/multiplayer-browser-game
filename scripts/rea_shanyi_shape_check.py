@@ -72,9 +72,10 @@ def analyse(body, shape_type):
             cursor += used
             cursor += 1
         fills, cursor = S.read_fill_styles(body, cursor, has_alpha)
-        cursor = S.read_line_styles(body, cursor, has_alpha)
-    except IndexError:
-        return {'shapeId': shape_id, 'bounds': bounds, 'ok': False, 'reason': 'style-overrun'}
+        cursor = S.read_line_styles(body, cursor, has_alpha, shape_type == 83)
+    except Exception as exc:
+        return {'shapeId': shape_id, 'bounds': bounds, 'ok': False,
+                'reason': 'style-overrun: %s' % str(exc)[:40]}
     head = Bits(body[cursor:])
     num_fill_bits = head.read(4)
     num_line_bits = head.read(4)
@@ -85,7 +86,7 @@ def analyse(body, shape_type):
         for skip in range(8):
             try:
                 result = S.parse_records(body, base, num_fill_bits, num_line_bits, skip, extra,
-                                         has_alpha)
+                                         has_alpha, shape_type == 83)
             except Exception:
                 continue
             if not result:
@@ -179,7 +180,7 @@ def main():
 
     svg_report = None
     if args.svg_dir:
-        match = mismatch = missing = 0
+        match = mismatch = missing = stroke_border = 0
         bad = []
         for r in ok:
             dims = svg_dims(args.svg_dir, r['shapeId'])
@@ -190,14 +191,20 @@ def main():
             w, h = (x1 - x0) / 20.0, (y1 - y0) / 20.0
             if abs(w - dims[0]) <= 0.8 and abs(h - dims[1]) <= 0.8:
                 match += 1
-            else:
-                mismatch += 1
-                bad.append({'shapeId': r['shapeId'], 'got': [round(w, 2), round(h, 2)],
-                            'svg': list(dims)})
-        svg_report = {'match': match, 'mismatch': mismatch, 'missing': missing,
-                      'mismatches': bad[:20]}
-        print("VS SVG 尺寸一致    %d/%d（不一致 %d，缺 SVG %d）"
-              % (match, match + mismatch, mismatch, missing))
+                continue
+            # 带描边的形状：RECT 是描边后的外框（路径中线两侧各让出 strokeWidth/2），
+            # 所以轮廓比 SVG 宽高各小一个描边宽度。四个方向同一个差值，是解释得通的。
+            dw, dh = dims[0] - w, dims[1] - h
+            if 0 < dw <= 3.0 and abs(dw - dh) <= 0.05:
+                stroke_border += 1
+                continue
+            mismatch += 1
+            bad.append({'shapeId': r['shapeId'], 'got': [round(w, 2), round(h, 2)],
+                        'svg': list(dims)})
+        svg_report = {'match': match, 'strokeBorder': stroke_border, 'mismatch': mismatch,
+                      'missing': missing, 'mismatches': bad[:20]}
+        print("VS SVG 尺寸一致    %d/%d（描边宽度差 %d，真不一致 %d，缺 SVG %d）"
+              % (match, match + stroke_border + mismatch, stroke_border, mismatch, missing))
 
     bad_rows = [r for r in rows if not r.get('ok')]
     print("\n失败样本（前 %d）:" % args.samples)
