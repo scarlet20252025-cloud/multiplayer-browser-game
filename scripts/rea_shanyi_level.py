@@ -54,18 +54,23 @@ def main():
         matrix = entry.get('worldMatrix') or [1, 0, 0, 1, 0, 0]
         a, b, c, d, tx, ty = matrix
         source = None
+        # 两个来源的坐标单位不同：FFDec 的 SVG 是像素（要走 ×20 换成 twips），
+        # rea_shanyi_shapes.py 的 pointsTwips 已经是 twips。之前对后者也乘了 20，
+        # 结果套完矩阵再 ÷20 等于原样输出，viewBoxPx 变成 twips 量级（32009 宽）。
+        scale = 1.0
         if cid in svg_shapes:
             source = [p['points'] for p in svg_shapes[cid].get('polygons', [])]
+            scale = 20.0
         elif cid in polygons:
             source = [[[x, y] for x, y in poly['pointsTwips']] for poly in polygons[cid]]
         if not source:
             continue
         for points in source:
-            # SVG 是像素；矩阵是 twips。先换成 twips，套矩阵，再换回像素。
+            # 统一先换成 twips，套矩阵，再换回像素。
             pts = []
             for x, y in points:
-                wx = a * (x * 20) + c * (y * 20) + tx
-                wy = b * (x * 20) + d * (y * 20) + ty
+                wx = a * (x * scale) + c * (y * scale) + tx
+                wy = b * (x * scale) + d * (y * scale) + ty
                 pts.append([round(wx / 20, 1), round(wy / 20, 1)])
             if len(pts) < 3:
                 continue

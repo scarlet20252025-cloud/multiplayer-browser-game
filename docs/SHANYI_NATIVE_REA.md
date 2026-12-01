@@ -520,8 +520,8 @@ SVG 交叉校验里新增一类「描边宽度差」：RECT 是描边后的外�
 2. **12 号的 nf/nl = 0/0**：同样的偏字节症状，修完 1 大概一起好。
 3. 19/99 的 nf=4/nl=4 是正确的，失败在记录区——需要单独看它们是不是在记录里再遇到 `NewStyles`
    并内联了渐变表（当前 `NewStyles` 只读填充/描写表的长度，没有再逐个跳类型）。
-4. `fully-valid` 从 74.5% 上到 90% 之后才动待办 (c) 的叠加对比；动手前先修
-   `scripts/rea_shanyi_level.py` 的 `viewBoxPx` 没有除以 20 的问题。
+4. `fully-valid` 从 74.5% 上到 90% 之后才动待办 (c) 的叠加对比。`rea_shanyi_level.py`
+   的 `viewBoxPx` 单位问题本轮已修（见下），(c) 的前置条件只剩「覆盖率到 90%」。
 5. 仍然不能声称「已脱离 SWF」。
 
 ### 复现命令（本轮）
@@ -537,3 +537,25 @@ python scripts/rea_shanyi_shape_check.py \
 python scripts/rea_shanyi_level_coverage.py --level local/rea/level1-twips.json \
   --shapes local/rea/shapes.json --check local/rea/shape-check.json
 ```
+
+### 附：`rea_shanyi_level.py` 的 viewBox 单位（旧待办 4，本轮已修）
+
+旧代码对两个坐标来源都乘了 20：FFDec SVG 的点是像素（该乘），`pointsTwips` 已经是 twips
+（不该乘）。结果套完矩阵再 ÷20 等于原样输出，`viewBoxPx` 变成 twips 量级。按来源分别给
+`scale`（SVG=20、twips=1）之后：
+
+| 输出 | 改前 | 改后 |
+| --- | --- | --- |
+| Ground 层 `viewBoxPx` | `[-15210, -5741, 32009, 12021]` | **`[-30, -52, 1630, 632]`** |
+| 全层 `viewBoxPx` | — | `[-459, -384, 6767, 3406]`（含 BOOM/Flash，仍未剔除）|
+
+Ground 层的 6 条路径现在读得出结构，而不是几块互相盖住的大灰块：
+
+```
+左墙 x -30..0    y -41..559      右墙 x 1570..1600 y -20..580
+地板 x -10..1590 y 497..547      天花板 x -1..1599 y -52..-1.9
+平台 x -2..90    y 269..499      平台 x 1333..1570 y 264..505
+```
+
+房间净尺寸 1600×600 px，和 141 号的 RECT 同量级，说明地形层的坐标尺度已经自洽。
+**这还不是 (c) 的叠加验收**——没有和 `level1-reference.png` 做覆盖率/偏移对比，(c) 仍然押后。
