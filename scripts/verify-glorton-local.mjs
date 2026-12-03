@@ -15,6 +15,7 @@ const roomName='本地渲染测试-'+randomBytes(3).toString('hex');
 const compareFile=process.env.GLORTON_COMPARE_FILE;
 const bootTimeout=Number(process.env.GLORTON_BOOT_TIMEOUT_MS??50_000);
 const verifyProvider=process.env.GLORTON_VERIFY_PROVIDER==='1';
+const verifyLocalRuntime=process.env.GLORTON_VERIFY_LOCAL_RUNTIME==='1';
 const stallTest=process.env.GLORTON_VERIFY_STALL==='1';
 const verifyInputBurst=process.env.GLORTON_VERIFY_INPUT_BURST==='1';
 const verifyPrepCanvas=process.env.GLORTON_VERIFY_PREP_CANVAS==='1';
@@ -44,19 +45,29 @@ async function until(check,message,ms=20_000){
 function trace(page){
   const log={errors:[],loads:[],binary:0,checkpoints:new Map(),frames:new Map(),received:[],desyncs:[],snapshots:[],welcomes:[],state:null,
     roomState:null,roomStatesReceived:0,matchMap:null,matchFighterCount:null,firstMatchClock:null,matchStarts:new Map(),results:[],wire:[],local:[],publisherParts:new Set(),shellSizes:[],
-    inputs:[],firstMoveEchoMs:null};
+    inputs:[],firstMoveEchoMs:null,githubResources:new Set(),localRuntimeAssets:new Set(),packageIndexLogs:[]};
   page.on('pageerror',error=>log.errors.push(error.message));
   page.on('requestfailed',request=>{
     const {pathname}=new URL(request.url());
     if(pathname==='/glorton-online/browser-health')log.errors.push(pathname+' '+request.failure()?.errorText);
   });
   page.on('console',message=>{
+    if(/LOCAL GLO PACKAGE INDEX|async_repos|referenced packages|PKG_INDEXES|PyConfig\.pkg_indexes/.test(message.text()))
+      log.packageIndexLogs.push(message.text());
     if(message.type()==='error'||/Traceback|Error:|Exception/.test(message.text()))log.errors.push(message.text());
     else log.loads.push(message.text());
+  });
+  page.on('request',request=>{
+    const url=new URL(request.url());
+    if(/(^|\.)github(?:usercontent)?\.com$|(^|\.)github\.io$/.test(url.hostname))
+      log.githubResources.add(url.hostname+url.pathname);
   });
   page.on('response',response=>{
     const url=new URL(response.url());
     if(response.status()>=400)log.errors.push(response.status()+' '+url.pathname);
+    if(url.origin===origin&&response.ok()&&url.pathname.includes('/glorton-local/pygbag-runtime/archives/0.9/')&&
+      /(?:browserfs\.min\.js|pythonrc\.py|vt\/xterm\.js|cpython312\/main\.wasm)$/.test(url.pathname))
+      log.localRuntimeAssets.add(url.pathname);
     if(verifyProvider&&response.ok()){
       if(url.hostname==='james123wang5.github.io'&&/\/chunks\/app-\d{3}\.bin$/.test(url.pathname))
         log.publisherParts.add(url.pathname);
@@ -431,7 +442,11 @@ async function publicRoom(code){
   }
 }
 
-const browser=await chromium.launch({channel:process.env.GLORTON_CHROMIUM_CHANNEL});
+const browser=await chromium.launch({
+  channel:process.env.GLORTON_CHROMIUM_CHANNEL,
+  args:['--disable-background-timer-throttling','--disable-renderer-backgrounding',
+    '--disable-backgrounding-occluded-windows'],
+});
 try{
   const pages=await Promise.all(Array.from({length:playerCount},()=>browser.newPage()));
   const [host,guest]=pages;
@@ -599,7 +614,7 @@ try{
     if(verifyMapVote)assert(tiedMaps.includes(tiedMapWinner)&&logs.every(log=>log.matchMap===tiedMapWinner),
       'The authority did not choose a synchronized map from the tied votes');
     await until(async()=>(await Promise.all(pages.map(measure))).every(item=>item?.tick>=265),
-      'The browser battle simulations did not advance',30_000);
+      `The browser battle simulations did not advance; metrics=${JSON.stringify(await Promise.all(pages.map(measure)))} frames=${JSON.stringify(logs.map(log=>({count:log.frames.size,last:Math.max(0,...log.frames.keys()),received:log.received.slice(-20)})))}`,30_000);
 
     await Promise.all(pages.map(page=>page.locator('#canvas').click({position:{x:40,y:40}})));
     const current=Math.max(0,...logs.flatMap(log=>[...log.frames.keys()]));
@@ -703,6 +718,13 @@ try{
       assert(log.shellSizes.length>0&&log.shellSizes.every(size=>size>0&&size<256_000),
         'The lobby must serve only the small client bootstrap');
     }
+    if(verifyLocalRuntime)for(const log of logs){
+      assert.equal(log.githubResources.size,0,
+        `A Glorton browser requested game resources from GitHub: ${JSON.stringify([...log.githubResources])}`);
+      for(const suffix of ['/browserfs.min.js','/pythonrc.py','/vt/xterm.js','/cpython312/main.wasm'])
+        assert([...log.localRuntimeAssets].some(path=>path.endsWith(suffix)),
+          `The browser did not load same-origin runtime resource ${suffix}`);
+    }
     assert.equal(new URL(lastPage.url()).hash,'#room='+room);
     const rematch=verifyRematch?await checkRematch(pages,logs,room,tiedMapWinner):null;
     console.log(JSON.stringify({origin,players:playerCount,roomLimit,automaticRoster:true,roomSearchByNameAndCode:true,sharedRoomNames:true,guestSeatReleased:true,centeredStage:true,syncedSelection:true,
@@ -719,7 +741,9 @@ try{
       ...(movement?{movement}:{}),
       ...(inputBurst?{inputBurst}:{}),
       ...(rematch?{rematch}:{}),
-      ...(verifyProvider?{publisherHostedAssets:true,bootstrapBytes:logs[0].shellSizes[0]}:{})}));
+      ...(verifyProvider?{publisherHostedAssets:true,bootstrapBytes:logs[0].shellSizes[0]}:{}),
+      ...(verifyLocalRuntime?{selfHostedRuntime:true,githubGameResourceRequests:logs.map(log=>log.githubResources.size),
+        localRuntimeResources:logs.map(log=>[...log.localRuntimeAssets])}:{})}));
     if(movement)assert(movement.moving.medianFps>=minimumMovingFps,
       `Moving-camera median was ${movement.moving.medianFps} FPS, minimum ${minimumMovingFps} FPS`);
   }catch(error){
@@ -729,7 +753,8 @@ try{
     }))));
     console.error(JSON.stringify(logs.map((log,index)=>({state:log.state,welcomes:log.welcomes,
       checkpoints:log.checkpoints.size,snapshots:log.snapshots,desyncs:log.desyncs.length,metrics:diagnostics[index].value,
-      received:log.received.slice(-12),errors:log.errors.slice(-15),startup:log.loads.slice(-18)}))));
+      received:log.received.slice(-12),errors:log.errors.slice(-15),
+      packageIndexLogs:log.packageIndexLogs,startup:log.loads.slice(-18)}))));
     throw error;
   }finally{
     if(compareFile){

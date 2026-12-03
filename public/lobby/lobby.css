@@ -147,10 +147,51 @@ button.danger:hover:not(:disabled) { background: #fdd7e5 }
   background: var(--avatar-bg, #783af0);
 }
 .profile-chip .avatar { width: 31px; height: 31px; border: 2px solid #fff9 }
-.site-main { width: min(var(--content), calc(100% - 48px)); margin: 0 auto }
+.site-main { position: relative; z-index: 1; width: min(var(--content), calc(100% - 48px)); margin: 0 auto }
+.site-footer { position: relative; z-index: 1 }
+.network-choice { position: relative; transition: transform .18s ease, filter .18s ease }
+.network-choice:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.04) }
+.network-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  aspect-ratio: 1;
+  color: #5d36b3;
+  background: #ffe44a;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px #33206a40;
+}
+.network-check .icon { width: 15px; height: 15px; stroke-width: 3 }
+.lobby-foreground {
+  position: fixed;
+  z-index: 0;
+  inset: auto 0 0;
+  height: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+.lobby-foreground img {
+  position: absolute;
+  bottom: -7px;
+  width: min(12vw, 164px);
+  max-height: 34vh;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 2px #163e5a35);
+  animation: corner-float 4.8s ease-in-out infinite alternate;
+}
+.lobby-foreground .flag-mascot { left: 0; transform-origin: 35% 100% }
+.lobby-foreground .treasure { right: 0; width: min(17vw, 238px); animation-delay: -1.7s }
+@keyframes corner-float {
+  from { translate: 0 0 }
+  to { translate: 0 -5px }
+}
 .site-footer {
   width: min(var(--content), calc(100% - 48px));
-  margin: 22px auto;
+  margin: 8px auto 12px;
+  padding: 0 8px;
   font-size: 12px;
   font-weight: 750;
   color: #172f66;
@@ -172,7 +213,12 @@ button.danger:hover:not(:disabled) { background: #fdd7e5 }
   object-fit: contain;
   object-position: bottom;
   filter: drop-shadow(0 4px 2px #2749a232);
+  animation: hero-idle 3.6s ease-in-out infinite alternate;
 }
+.hero > img:nth-of-type(2) { animation-delay: -1.2s }
+.hero > img:nth-of-type(3) { animation-delay: -2.3s }
+.hero > img:nth-of-type(4) { animation-delay: -1.8s }
+@keyframes hero-idle { from { translate: 0 0 } to { translate: 0 -5px } }
 .hero-boy { width: 20%; left: 8%; bottom: -14px }
 .hero-corgi { width: 11%; left: 23%; bottom: 8px }
 .hero-sprout { width: 10%; right: 24%; bottom: 10px }
@@ -730,8 +776,10 @@ body.tab-hidden .float-piece { animation-play-state: paused !important }
   transform: none !important;
   transition: none !important;
 }
+@media (max-width: 800px) {
+  .lobby-foreground img { width: 72px; max-height: 18vh; opacity: .72 }
+  .lobby-foreground .treasure { width: 104px }
+}
 @media (prefers-reduced-motion: reduce) {
-  .float-piece { animation: none !important }
-  .lobby-wall-art,
-  .float-layer { transform: none !important; transition: none !important }
+  .lobby-foreground img { animation: none }
 }

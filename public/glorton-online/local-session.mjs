@@ -261,7 +261,12 @@ export function createLocalSession({room,seat,url,Socket=WebSocket,keyboard,onPa
     report(status,tick,corrections,renderMs,presented){
       Object.assign(model,{status,tick,corrections,
         renderMs:renderMs>0?renderMs:null,
-        frameBacklog:status==='battle'?Math.max(0,(current?.latestTick??0)-tick):0});
+        frameBacklog:status==='battle'?Math.max(0,(current?.latestTick??0)-tick):0,
+        latestTick:current?.latestTick??0,
+        lastAck:current?.lastAck??-1,
+        round:current?.round??0,
+        frameAck:current?.frameAck===true,
+        queuedMessages:current?Math.max(0,current.events.length-current.first):0});
       reportFrameRate(status,presented);
       publishMetrics();
     },

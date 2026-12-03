@@ -39,17 +39,34 @@ test('原生房：两席位入场、模拟推进、输入生效', async t => {
 
   const first = await waitFor(a, 'state');
   const tick0 = first.tick;
-  await new Promise(r => setTimeout(r, 800));
   const latest = ws => ws.messages.filter(m => m.type === 'state').at(-1);
-  const later = latest(a);
-  assert.ok(later.tick > tick0 + 5, '服务端应持续推进 tick');
-  assert.ok(later.players[0].onGround, '入场后应落在地面上');
+  const groundDeadline = Date.now() + 1800;
+  let later = null;
+  while (Date.now() < groundDeadline) {
+    await new Promise(r => setTimeout(r, 40));
+    const candidate = latest(a);
+    if (candidate?.players[0]?.onGround) {
+      later = candidate;
+      break;
+    }
+  }
+  assert.ok(later?.tick > tick0 + 5, '服务端应持续推进 tick');
+  assert.ok(later?.players[0]?.onGround, '入场后应在超时内落在地面上');
 
   const startX = later.players[0].x;
   a.send(JSON.stringify({type: 'input', left: false, right: true, jump: false}));
-  await new Promise(r => setTimeout(r, 600));
-  const moved = latest(a);
-  assert.ok(moved.players[0].x > startX + 40, `P1 应右移，实际 ${moved.players[0].x} vs ${startX}`);
+  const movedDeadline = Date.now() + 1800;
+  let moved = null;
+  while (Date.now() < movedDeadline) {
+    await new Promise(r => setTimeout(r, 40));
+    const candidate = latest(a);
+    if (candidate?.players[0]?.x > startX + 40) {
+      moved = candidate;
+      break;
+    }
+  }
+  assert.ok(moved?.players[0]?.x > startX + 40,
+    `P1 应右移，实际 ${moved?.players[0]?.x ?? latest(a)?.players[0]?.x} vs ${startX}`);
 });
 
 test('原生房：/health 报告席位与 tick', async t => {

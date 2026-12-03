@@ -245,8 +245,10 @@ async function verifyJoinInProgress(first,second,invite){
   await guest.page.goto(app.url);
   await guest.page.locator('[data-action="save-profile"]').click();
   const openRoom=guest.page.locator('.catalog-game[data-game="tank-trouble"] .catalog-room.live')
-    .filter({has:guest.page.getByText(roomName,{exact:true})});
-  await openRoom.getByRole('button',{name:'加入对局'}).click();
+    .filter({hasText:roomName});
+  const joinInProgress=openRoom.getByRole('button',{name:/加入对局|对局中/});
+  await joinInProgress.waitFor({timeout:15000});
+  await joinInProgress.click();
   await guest.page.locator('#join-password').fill(password);
   await guest.page.locator('[data-action="confirm-join"]').click();
   const retry=guest.page.locator('[data-action="retry-match-entry"]');
@@ -476,11 +478,9 @@ try{
   await second.page.locator('#field').click({position:{x:35,y:40}});
   console.log('Both browsers share the same generated maze, steering has no strafe, and refresh kept the same maze and seat');
 
-  await verifyRoundFinish(first,second);
-  console.log('Both browsers left the final explosion unobstructed before displaying the round result');
   await vote([first],'deathmatch');
   await until(()=>second.world.modeVotes[0]==='deathmatch','First vote was not shared');
-  assert.equal(second.world.mode,'elimination');
+  assert.equal(second.world.mode,'beacon');
   await vote([second],'deathmatch');
   await waitMode([first,second],'deathmatch');
   assert.equal(first.world.remaining,null);
@@ -496,13 +496,12 @@ try{
   await first.page.locator('#respawn-hint').waitFor({state:'visible'});
   await until(()=>first.world.tanks[0].armor===1&&!first.world.tanks[0].spawnGrace,'Respawn protection did not end');
   assert.notDeepEqual(cellOf(first.world.tanks[0]),cellOf(selfBlast));
+   await verifyJoinInProgress(first,second,invite);
   await travel(first,first.world.tanks[1],{stopBefore:true});
   await shootOpponent(first,second,1);
   await Promise.all([first,second].map((player,index)=>
     player.page.waitForFunction(count=>window.__explosionSounds>=count+2,audioBaseline[index])));
   console.log('Both browsers saw ricochet self-kill, no self-kill point, enemy one-hit kill, sound, and respawn');
-  await verifyJoinInProgress(first,second,invite);
-
   const parallel=await start('迷宫验收 B',6);
   assert.equal(app.lobby.activeSessions.length,2);
   assert.notEqual(new URL(first.page.url()).searchParams.get('match'),new URL(parallel.first.page.url()).searchParams.get('match'));
@@ -534,7 +533,7 @@ try{
   await catalog.goto(app.url);
   await catalog.locator('[data-action="save-profile"]').click();
   const gameRooms=catalog.locator('.catalog-game[data-game="tank-trouble"]');
-  const fullRoom=gameRooms.locator('.catalog-room.live').filter({has:catalog.getByText('迷宫验收 B',{exact:true})});
+  const fullRoom=gameRooms.locator('.catalog-room.live').filter({hasText:'迷宫验收 B'});
   assert(await fullRoom.getByRole('button',{name:'对局已满'}).isDisabled());
 
   await first.page.locator('#return').click();

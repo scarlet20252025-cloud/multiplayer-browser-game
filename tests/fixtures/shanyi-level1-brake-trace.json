@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "sourceReport": "local/tmp/shanyi-launcher/artifacts/level1-brake-trace.json",
+  "level": "Level1",
+  "hero": "FireMan",
+  "coordinateUnits": {
+    "position": "SWF display pixels local to Hero parent",
+    "velocity": "Box2D world units per second"
+  },
+  "input": {
+    "key": "D",
+    "requestedDownFrame": 2,
+    "requestedReleaseFrame": 8,
+    "observedReleaseFrame": 9,
+    "observedMotionOnsetFrame": 4
+  },
+  "sourcePhysics": {
+    "worldScalePixelsPerUnit": 60,
+    "worldStepSeconds": 0.05,
+    "levelStageFrameRate": 30,
+    "normalRunVelocityX": 1.5
+  },
+  "fitWindow": {
+    "firstFrame": 12,
+    "lastFrame": 20,
+    "environmentNote": "flat starting floor; fit window starts at the first frame after the explicit high-speed brake drop and ends before the Level1 terrain step"
+  },
+  "samples": [
+    {"frame":1,"x":65,"y":178.35,"vx":0},
+    {"frame":2,"x":65,"y":178.35,"vx":0},
+    {"frame":3,"x":65,"y":178.35,"vx":0},
+    {"frame":4,"x":69.4,"y":178.35,"vx":1.4690160751342773},
+    {"frame":5,"x":73.8,"y":178.35,"vx":1.4690160751342773},
+    {"frame":6,"x":78.2,"y":178.35,"vx":1.4690160751342773},
+    {"frame":7,"x":82.6,"y":178.35,"vx":1.4690160751342773},
+    {"frame":8,"x":87,"y":178.35,"vx":1.4690160751342773},
+    {"frame":9,"x":91.4,"y":178.35,"vx":1.4690160751342773},
+    {"frame":10,"x":95.8,"y":178.35,"vx":1.4690160751342773},
+    {"frame":11,"x":100.25,"y":178.35,"vx":1.4690160751342773},
+    {"frame":12,"x":101.65,"y":178.3,"vx":0.46901607513427734},
+    {"frame":13,"x":102.95,"y":178.3,"vx":0.43803220987319946},
+    {"frame":14,"x":104.15,"y":178.3,"vx":0.4070483446121216},
+    {"frame":15,"x":105.3,"y":178.3,"vx":0.3760644793510437},
+    {"frame":16,"x":106.35,"y":178.3,"vx":0.3450806140899658},
+    {"frame":17,"x":107.3,"y":178.3,"vx":0.31409674882888794},
+    {"frame":18,"x":108.15,"y":178.3,"vx":0.28311288356781006},
+    {"frame":19,"x":108.9,"y":178.3,"vx":0.2521290183067322},
+    {"frame":20,"x":109.55,"y":178.3,"vx":0.2211451530456543}
+  ]
+}

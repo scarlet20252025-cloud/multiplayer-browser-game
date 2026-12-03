@@ -280,3 +280,17 @@ test('two valid advance votes select same action, clear old leases and reject mi
   assert.equal(newRoom.roundAction,null);
   assert.deepEqual(newRoom.ready,[false,false]);
 });
+test('an auto restart survives a viewer detach during the restart window',()=>{
+  const x=room();x.attach('client-aaaa');x.attach('client-bbbb');
+  x.markReady('client-aaaa');x.markReady('client-bbbb');
+  x.suspend('CHARACTER_DYING');
+  assert.equal(x.prepareAutoRestart().action,'restart');
+  // A refresh/reconnect during the 5s auto-restart window must not cancel the
+  // approved round: detach() used to treat the empty vote set as "no approval".
+  x.detach('client-bbbb');
+  assert.equal(x.publicState().restartPending,true);
+  const next=x.beginNewRound({force:true});
+  assert.equal(next.completedAction,'restart');
+  assert.equal(next.roundNumber,1);
+  assert.equal(next.suspendedReason,null);
+});

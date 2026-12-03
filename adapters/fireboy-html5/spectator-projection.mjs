@@ -4,7 +4,7 @@
  * Never advances local gameplay. Does not provide a complete render-state sync.
  */
 const CATEGORIES=['characters','diamonds','doors','mechanisms'];
-const mechanismTypes=new Set(['lever','pusher','platform','box']);
+const mechanismTypes=new Set(['lever','pusher','platform','box','hanging','pulley','roman']);
 const valueAtPath=(root,path)=>{
   if(typeof path!=='string')return undefined;
   // Authoritative observations use only these explicit known container paths.
@@ -16,6 +16,8 @@ const valueAtPath=(root,path)=>{
   if(m)return root.level.objects?.[Number(m[1])];
   m=path.match(/^game\.layers\.underGround\.children\[(\d+)\]$/);
   if(m)return root.layers?.underGround?.children?.[Number(m[1])];
+  m=path.match(/^game\.MechManager\.deviceGroups\["(.+)"\]\[(\d+)\]$/);
+  if(m)return root.MechManager?.deviceGroups?.[m[1]]?.[Number(m[2])];
   return undefined;
 };
 const isNumber=value=>typeof value==='number'&&Number.isFinite(value);
@@ -44,7 +46,11 @@ function applySprite(sprite,display,{applyPosition=true,applyRotation=true,smoot
     if(!isNumber(display[key]))continue;
     if(!applyRotation&&key==='rotation')continue;
     if(smooth&&isNumber(sprite[key])&&key==='rotation'){
-      sprite[key]+=(display[key]-sprite[key])*smooth.factor;
+      // Shortest-path angle blend. Raw linear interpolation across the ±π wrap
+      // (or a 0↔2π target) spins the sprite the long way round, which shows up
+      // as an unexplained backflip during jumps.
+      const delta=Math.atan2(Math.sin(display[key]-sprite[key]),Math.cos(display[key]-sprite[key]));
+      sprite[key]+=delta*smooth.factor;
     }else sprite[key]=display[key];
   }
   if(typeof display.visible==='boolean')sprite.visible=display.visible;
@@ -69,6 +75,9 @@ function spriteOf(kind,obj){
   if(kind==='pusher')return obj.button;
   if(kind==='lever')return obj.body?.sprite;
   if(kind==='platform'||kind==='box')return obj.sprite;
+  // Hanging/pulley platforms keep their sprite either directly or on the body.
+  if(kind==='hanging'||kind==='pulley'||kind==='roman')
+    return obj.platform?.sprite??obj.platform??obj.sprite??obj.body?.sprite;
   return null;
 }
 function applyEntity(entity,obj,options){
@@ -231,9 +240,7 @@ export function installHtml5Spectator(game,{devices=globalThis.Devices,smooth=fa
     if(!active||game.level!==level)throw Error('Spectator scene changed or is closed');
     if(!game.paused)throw Error('Spectator gameplay resumed locally; refusing projection');
   }
-  function initialize(snapshot){
-    assertLive();verifyInitial(snapshot);
-    if(initialized)throw Error('Spectator already initialized');
+  function mapScene(snapshot){
     if(snapshot.characters.length!==2||snapshot.doors.length!==2)
       throw Error('Expected two characters and two doors');
     const mapping=new Map();
@@ -291,7 +298,23 @@ export function installHtml5Spectator(game,{devices=globalThis.Devices,smooth=fa
         mapping.set(entry.id,{category,object:local});
       }
     }
-    initialized=true;entities=mapping;epoch={session:snapshot.sessionEpoch,level:snapshot.levelEpoch};
+    return mapping;
+  }
+  function initialize(snapshot){
+    assertLive();verifyInitial(snapshot);
+    if(initialized)throw Error('Spectator already initialized');
+    entities=mapScene(snapshot);
+    initialized=true;epoch={session:snapshot.sessionEpoch,level:snapshot.levelEpoch};
+    return apply(snapshot,{snap:true});
+  }
+  // Rebind the already-frozen local scene to a NEW authority round of the SAME
+  // map: no native rebuild, no new WebGL drawable, only presentation re-mapping.
+  function rebind(snapshot){
+    assertLive();verifyInitial(snapshot);
+    if(!initialized)throw Error('Spectator not initialized');
+    if(!epoch||snapshot.sessionEpoch!==epoch.session)throw Error('Session epoch changed');
+    entities=mapScene(snapshot);
+    epoch={session:snapshot.sessionEpoch,level:snapshot.levelEpoch};
     return apply(snapshot,{snap:true});
   }
   function cameraTargetFor(observed){
@@ -419,5 +442,5 @@ export function installHtml5Spectator(game,{devices=globalThis.Devices,smooth=fa
     entities.clear();
     return true;
   }
-  return Object.freeze({initialize,apply,inspect,setLocalInput,setLocalSeat,uninstall});
+  return Object.freeze({initialize,rebind,apply,inspect,setLocalInput,setLocalSeat,uninstall});
 }

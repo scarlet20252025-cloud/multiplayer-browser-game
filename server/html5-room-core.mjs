@@ -30,6 +30,7 @@ export class Html5RoomCore {
     this.roundNumber=0;
     this.restartVotes=new Set();
     this.restartPending=false;
+    this.restartLocked=false;
     this.restartRequestedBy=null;
     this.roundAction=null;
     this.returnVotes=new Set();
@@ -108,6 +109,10 @@ export class Html5RoomCore {
       throw new Error('NATIVE_WIN_REQUIRED');
     this.roundAction=action;
     this.restartPending=true;
+    // An auto-restart is approved by the room itself, not by member votes, so a
+    // viewer reconnecting during the restart window must not be able to clear it
+    // (detach() sees an empty vote set and would otherwise cancel the round).
+    this.restartLocked=true;
     this.restartVotes.clear();
     this.restartRequestedBy=null;
     return {action,roundNumber:this.roundNumber};
@@ -195,6 +200,7 @@ export class Html5RoomCore {
     this.userPaused=false;
     this.suspendedReason=null;
     this.restartPending=false;
+    this.restartLocked=false;
     this.roundAction=null;
     this.restartVotes.clear();
     this.restartRequestedBy=null;
@@ -219,7 +225,7 @@ export class Html5RoomCore {
     this.members[seat].input.resetPending();
     this.restartVotes.delete(memberId);
     if(this.restartRequestedBy===memberId)this.restartRequestedBy=null;
-    if(!this.restartVotes.size){this.restartPending=false;this.roundAction=null;this.restartRequestedBy=null;}
+    if(!this.restartVotes.size&&!this.restartLocked){this.restartPending=false;this.roundAction=null;this.restartRequestedBy=null;}
     if(!this.returnApproved){
       this.returnVotes.delete(memberId);
       if(this.returnRequestedBy===memberId||!this.returnVotes.size){

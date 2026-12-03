@@ -60,6 +60,11 @@ function gateShow(title,detail,percent){
 // 原版 SWF 没有可读的加载进度：按阶段推进，数字只向前，等真正就绪再补满。
 let gateShown=8,gateTarget=8;
 gateShow('正在加载游戏', '正在等待 Ruffle 运行时。', gateShown);
+function gateProgressTo(percent){
+  gateTarget=Math.max(gateTarget,percent);
+  gateShown=Math.max(gateShown,gateTarget);
+  gateShow('正在加载游戏','正在等待 Ruffle 运行时。',gateShown);
+}
 const gateCreep=setInterval(()=>{
   if(localBooted||closed){clearInterval(gateCreep);return;}
   gateTarget=Math.min(90,gateTarget+1.4);

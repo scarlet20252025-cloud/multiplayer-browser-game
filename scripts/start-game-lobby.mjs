@@ -132,7 +132,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1]
       'public-viewer-port':{type:'string'},'public-lobby-port':{type:'string'},
       'lan-viewer-origin':{type:'string'},'wan-viewer-origin':{type:'string'},
       'authority-port':{type:'string'},'authority-public-port':{type:'string'},
-      'mirror-port':{type:'string'},'mirror-public-port':{type:'string'},
+      'mirror-port':{type:'string'},'mirror-public-port':{type:'string'},'glorton-local-web-root':{type:'string'},
     }});
     const app=await startGameLobby({
       root:values.root,
@@ -151,6 +151,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(path.resolve(process.argv[1]
       ...(values['authority-public-port']?{authorityPublicPort:Number(values['authority-public-port'])}:{}),
       ...(values['mirror-port']?{mirrorPort:Number(values['mirror-port'])}:{}),
       ...(values['mirror-public-port']?{mirrorPublicPort:Number(values['mirror-public-port'])}:{}),
+       ...(values['glorton-local-web-root']?{glortonLocalWebRoot:values['glorton-local-web-root']}:{}),
       ...(values['shanyi-root']?{shanyiRoot:values['shanyi-root']}:{}),
       ...(values['ruffle-dir']?{ruffleDir:values['ruffle-dir']}:{}),
       ...(values['bomb-it-swf']?{bombItSwf:values['bomb-it-swf']}:{}),

@@ -509,6 +509,10 @@ class MultiplayerRoom(Room):
                 # Writes to the loopback tunnel may complete without yielding. Let input
                 # handlers run between catch-up ticks and bound bursts after a stall.
                 await asyncio.sleep(max(0.0, deadline - now))
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Glorton match task stopped unexpectedly")
+            raise
         finally:
             if asyncio.current_task() is self.match_task:
                 self.match_task = None

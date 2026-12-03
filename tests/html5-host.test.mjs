@@ -58,6 +58,27 @@ test('HTML5 host: exposes one existing instance only in responses and preserves 
   assert.equal(Number(head.headers['content-length']),source.body.length);
 });
 
+test('HTML5 host: maps Glorton package-index paths to the local PyGBag repo',async t => {
+  const f=await fixture(t);
+  const localRoot=path.join(f.temporary,'glorton');
+  const wheel=Buffer.from('wheel-fixture');
+  await mkdir(path.join(localRoot,'pygbag-runtime/archives/repo/cp312'),{recursive:true});
+  await writeFile(path.join(localRoot,'pygbag-runtime/archives/repo/cp312/demo.whl'),wheel);
+  let app;
+  t.after(async()=>{await app?.close();await rm(f.temporary,{recursive:true,force:true});});
+  app=await startHtml5ResearchHost({root:f.root,port:0,
+    games:[{id:'forest',script:'js/game.js',requireScript:'bower_components/requirejs/require.js',entryPath:'/forest/index.html'}],
+    lobbyWsUrl:'ws://127.0.0.1:1234/lobby',glortonLocalWebRoot:localRoot});
+
+  const response=await request(app.url,'/glorton-local/cp312/demo.whl');
+  assert.equal(response.status,200);
+  assert.deepEqual(response.body,wheel);
+  assert.match(response.headers['content-type'],/application\/octet-stream/);
+  assert.equal((await request(app.url,'/glorton-local/cp312/missing.whl')).status,404);
+  assert.equal((await request(app.url,'/glorton-online/provider-loader.mjs')).status,404);
+});
+
+
 test('HTML5 host: refuses missing inputs and ambiguous instance anchors before listening',async t => {
   const f = await fixture(t);
   await assert.rejects(startHtml5ResearchHost({}),{code:'HTML5_ROOT_REQUIRED'});
@@ -127,6 +148,71 @@ test('HTML5 host: adapter modules only come from the fixed repository allowlist'
   assert.notEqual(response.body.toString(),fake);
 });
 
+
+test('Ruffle host: serves hashed core chunks and wasm without opening arbitrary files',async t=>{
+  const temporary=await mkdtemp(path.join(os.tmpdir(),'html5-ruffle-host-'));
+  const root=path.join(temporary,'games');
+  const serveRoot=path.join(temporary,'private');
+  const gameDir=path.join(serveRoot,'shanyi');
+  const ruffleDir=path.join(temporary,'ruffle');
+  await Promise.all([mkdir(root,{recursive:true}),mkdir(gameDir,{recursive:true}),mkdir(ruffleDir,{recursive:true})]);
+  await writeFile(path.join(gameDir,'shanyi-host.swf'),'wrapper');
+  await writeFile(path.join(gameDir,'core_4_abc.swf'),'game');
+  const assets=new Map([
+    ['ruffle.js',Buffer.from('ruffle')],
+    ['core.ruffle.16d61072ac7fdc4d5013.js',Buffer.from('core-a')],
+    ['core.ruffle.994eeef0a471a88cd0e3.js',Buffer.from('core-b')],
+    ['172de42e6619eac8f371.wasm',Buffer.from('wasm-a')],
+    ['878d548199cddef07035.wasm',Buffer.from('wasm-b')],
+  ]);
+  await Promise.all([...assets].map(([name,bytes])=>writeFile(path.join(ruffleDir,name),bytes)));
+  const game={id:'shanyi',title:'Shanyi',runtime:'flash-ruffle',dir:'shanyi',serveRoot,
+    wrapperFile:'shanyi-host.swf',gameFile:'core_4_abc.swf',entryPath:'/shanyi/index.html'};
+  let app;
+  t.after(async()=>{await app?.close();await rm(temporary,{recursive:true,force:true});});
+  app=await startHtml5ResearchHost({root,games:[game],lobbyWsUrl:'ws://127.0.0.1:1234/lobby',ruffleDir});
+  for(const [name,bytes] of assets){
+    const response=await request(app.url,'/__ruffle__/'+name);
+    assert.equal(response.status,200,name);
+    assert.deepEqual(response.body,bytes,name);
+    if(name.endsWith('.wasm'))assert.equal(response.headers['content-type'],'application/wasm');
+  }
+  assert.equal((await request(app.url,'/__ruffle__/not-allowed.wasm')).status,404);
+  assert.equal((await request(app.url,'/__ruffle__/core.ruffle.not-a-hash.js')).status,404);
+  for(const asset of ['girl.png','flag-mascot.png','treasure.png']){
+    const response=await request(app.url,'/__lobby__/art/'+asset);
+    assert.equal(response.status,200,asset);
+    assert.equal(response.headers['content-type'],'image/png',asset);
+    assert.ok(response.body.length>10_000,asset);
+  }
+  assert.equal((await request(app.url,'/__lobby__/art/not-allowed.png')).status,404);
+});
+
+
+test('Ruffle host: serves nightly wasm filenames without opening arbitrary files',async t=>{
+  const temporary=await mkdtemp(path.join(os.tmpdir(),'html5-nightly-ruffle-host-'));
+  const root=path.join(temporary,'games');
+  const serveRoot=path.join(temporary,'private');
+  const gameDir=path.join(serveRoot,'shanyi');
+  const ruffleDir=path.join(temporary,'ruffle');
+  await Promise.all([mkdir(root,{recursive:true}),mkdir(gameDir,{recursive:true}),mkdir(ruffleDir,{recursive:true})]);
+  await writeFile(path.join(gameDir,'shanyi-host.swf'),'wrapper');
+  await writeFile(path.join(gameDir,'core_4_abc.swf'),'game');
+  const assets=['ruffle_web-wasm_mvp_bg.V2SS23MS.wasm','ruffle_web_bg.TQKM5WED.wasm'];
+  await Promise.all(assets.map(name=>writeFile(path.join(ruffleDir,name),name)));
+  const game={id:'shanyi',title:'Shanyi',runtime:'flash-ruffle',dir:'shanyi',serveRoot,
+    wrapperFile:'shanyi-host.swf',gameFile:'core_4_abc.swf',entryPath:'/shanyi/index.html'};
+  let app;
+  t.after(async()=>{await app?.close();await rm(temporary,{recursive:true,force:true});});
+  app=await startHtml5ResearchHost({root,games:[game],lobbyWsUrl:'ws://127.0.0.1:1234/lobby',ruffleDir});
+  for(const name of assets){
+    const response=await request(app.url,'/__ruffle__/'+name);
+    assert.equal(response.status,200,name);
+    assert.equal(response.body.toString(),name,name);
+    assert.equal(response.headers['content-type'],'application/wasm',name);
+  }
+  assert.equal((await request(app.url,'/__ruffle__/not-a-runtime.wasm')).status,404);
+});
 
 test('archive layout serves shared RequireJS and assets while protecting unmodified originals',async t=>{
   const temp=await mkdtemp(path.join(os.tmpdir(),'html5-archive-layout-'));

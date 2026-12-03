@@ -236,3 +236,34 @@ test('diamond spawn roster survives children-array shifts and preserves live IDs
   assert.deepEqual(after.diamondRoster.find(d=>d.id===second.id).spawn,{x:160,y:165});
   assert.equal(after.diamonds[0].sourcePaths[0], 'game.layers.underGround.children[0]');
 });
+test('hanging and pulley platforms are projected instead of dropped', () => {
+  const { game, options } = fixture();
+  // Real Forest chain points expose no top-level body/sprite: the anchor is in
+  // .pos and the movable platform (with its own body) is in .platform.
+  const hanging = {
+    options: { type: 'hanging', id: 31, properties: { group: 3 } },
+    pos: { x: 384, y: 408 },
+    platform: { ...sprite(384, 408), body: body(384, 408) },
+    state: 0, lights: [],
+  };
+  const pulley = {
+    options: { type: 'pulley', id: 32, properties: { group: 3 } },
+    pos: { x: 864, y: 424 },
+    platform: { ...sprite(864, 424), body: body(864, 424) },
+    state: 0, lights: [],
+  };
+  game.level.objects.push(hanging, pulley);
+  game.MechManager.deviceGroups['3'] = [hanging, pulley];
+  const output = createSnapshotExporter(game, options).capture();
+  const projected = output.mechanisms.find(x => x.kind === 'hanging');
+  assert.ok(projected, 'hanging platform must be projected');
+  assert.ok(output.mechanisms.some(x => x.kind === 'pulley'), 'pulley platform must be projected');
+  assert.ok(Number.isFinite(projected.position.x) && Number.isFinite(projected.position.y),
+    'hanging position must come from .pos/.platform.body, not a missing top-level body');
+  assert.equal(projected.position.x, 384);
+  assert.equal(projected.display.x, 384);
+  assert.equal(output.coverage.allObservedPositionsFinite, true);
+  assert.equal(output.coverage.playableCore, true);
+  assert.ok(!output.unsupported.some(x => String(x.reason).includes('hanging')));
+  assert.ok(!output.unsupported.some(x => String(x.reason).includes('pulley')));
+});

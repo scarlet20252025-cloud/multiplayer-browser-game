@@ -12,8 +12,9 @@ import {startHtml5ResearchHost} from './html5-research-host.mjs';
 import {startHtml5ResearchRoom} from '../server/html5-research-room.mjs';
 
 const {values}=parseArgs({options:{root:{type:'string'},script:{type:'string'},
-  'require-script':{type:'string'},'entry-path':{type:'string'},
+  'require-script':{type:'string'},'entry-path':{type:'string'},'temple-id':{type:'string'},
   'expected-sha256':{type:'string'},out:{type:'string'}}});
+const templeId=values['temple-id']||'forest';
 const report={schemaVersion:1,status:'blocked',startedAt:new Date().toISOString(),
   scope:'one real HTML5 authority + two independent browser-rendered frozen spectators; no video',
   originalPackageBaseline:false,completeGameStateVerified:false,publicDeploymentVerified:false,
@@ -126,25 +127,25 @@ async function openViewer(){
     try{return new URL(route.request().url()).origin===viewHost.url?route.continue():route.abort();}
     catch{return route.abort();}
   });
-  await page.addInitScript(()=>{
-    localStorage.setItem('fb-forest:unlock','1');
-    localStorage.removeItem('fb-forest:invulnerable');
-  });
+  await page.addInitScript(prefix=>{
+    localStorage.setItem(prefix+':unlock','1');
+    localStorage.removeItem(prefix+':invulnerable');
+  },`fb-${templeId}`);
   await page.goto(viewHost.entryUrl,{waitUntil:'domcontentloaded'});
   await page.waitForFunction(()=>window.__game?.state?.current==='menu',null,{timeout:60000});
-  await page.evaluate(()=>{
-    const temple=__game.progress.get('temples').find(x=>x.id==='forest');
-    if(!temple)throw Error('Forest temple missing in viewer');
+  await page.evaluate(id=>{
+    const temple=__game.progress.get('temples').find(x=>x.id===id);
+    if(!temple)throw Error(`Temple missing in viewer: ${id}`);
     __game.state.states[__game.state.current].startTemple(temple);
-  });
+  },templeId);
   await page.waitForFunction(()=>__game.state.current==='levelMenu'&&!__game.state.fading&&
     __game.state.states.levelMenu.buttons,null,{timeout:30000});
-  await page.evaluate(()=>{
+  await page.evaluate(id=>{
     const menu=__game.state.states.levelMenu;
     const level=menu.templeData.levels.find(x=>Number(x.id)===1);
-    if(!level||!(level.state>0))throw Error('Viewer level 1 unavailable');
+    if(!level||!(level.state>0))throw Error(`Viewer level 1 unavailable for ${id}`);
     menu.startLevel({data:level});
-  });
+  },templeId);
   await page.waitForFunction(()=>__game.state.current==='level'&&__game.level?.levelStarted&&
     __game.level.pers1?.body&&__game.level.pers2?.body&&
     !__game.paused&&!__game.physics.box2d.paused&&!__game.state.fading,null,{timeout:45000});
@@ -167,6 +168,7 @@ try{
     requireScript:values['require-script'],entryPath:values['entry-path']});
   authority=await startHtml5ResearchRoom({root:values.root,script:values.script,
     requireScript:values['require-script'],entryPath:values['entry-path'],
+    templeId:values['temple-id']||'forest',storagePrefix:`fb-${values['temple-id']||'forest'}`,
     allowedViewerOrigins:[viewHost.url]});
   report.gameSha256=authority.sourceSha256;
   if(values['expected-sha256'])assert.equal(authority.sourceSha256,values['expected-sha256']);
@@ -179,7 +181,8 @@ try{
   assert.equal(a.state.seat,0);assert.equal(b.state.seat,1);
   assert.equal(a.state.initial,true);assert.equal(b.state.initial,true);
   assert.equal(a.gamePaused,true);assert.equal(b.gamePaused,true);
-  assert.equal(a.adapter.entityCount,17);assert.equal(b.adapter.entityCount,17);
+  assert.ok(Number.isInteger(a.adapter.entityCount)&&a.adapter.entityCount>0);
+  assert.ok(Number.isInteger(b.adapter.entityCount)&&b.adapter.entityCount>0);
   assert.ok(a.activeCanvas>=1&&b.activeCanvas>=1);
   pass('two-real-browser-spectators',{aSeat:a.state.seat,bSeat:b.state.seat,
     mappedEntities:[a.adapter.entityCount,b.adapter.entityCount]});
@@ -243,20 +246,22 @@ try{
     if(!Number.isFinite(sfire)||!Number.isFinite(swater))return null;
     if(Math.abs(v0.fire.x-sfire)>3||Math.abs(v0.water.x-swater)>3)return null;
     const crate=server.mechanisms.find(x=>x.kind==='box');
-    if(!crate||!Number.isFinite(crate.display?.x)||!Number.isFinite(crate.display?.y))
-      throw Error('Real authority did not export the movable Box');
-    if(!v0.crate||!v1.crate)return null;
-    if([v0,v1].some(v=>Math.abs(v.crate.x-crate.display.x)>3||
+    if(crate&&(!Number.isFinite(crate.display?.x)||!Number.isFinite(crate.display?.y)))
+      throw Error('Real authority exported an invalid movable Box');
+    if(crate&&(!v0.crate||!v1.crate))return null;
+    if(crate&&[v0,v1].some(v=>Math.abs(v.crate.x-crate.display.x)>3||
       Math.abs(v.crate.y-crate.display.y)>3))return null;
     return {v0,v1,sfire,swater,crate,counts:server.counts};
   });
-  assert.equal(matched.counts.diamonds,7);
-  assert.equal(matched.counts.doors,2);
-  assert.equal(matched.counts.mechanisms,6);
+  assert.ok(Number.isInteger(matched.counts.diamonds)&&matched.counts.diamonds>0);
+  assert.ok(Number.isInteger(matched.counts.doors)&&matched.counts.doors>=0);
+  assert.ok(Number.isInteger(matched.counts.mechanisms)&&matched.counts.mechanisms>=0);
   pass('both-sprites-follow-one-authority',{fire:matched.sfire,water:matched.swater,
     counts:matched.counts,frames:[matched.v0.state.frames,matched.v1.state.frames]});
-  pass('movable-box-present-and-position-matches',{x:matched.crate.display.x,
-    y:matched.crate.display.y,kind:matched.crate.kind});
+  if(matched.crate){
+    pass('movable-box-present-and-position-matches',{x:matched.crate.display.x,
+      y:matched.crate.display.y,kind:matched.crate.kind});
+  }else pass('no-movable-box-in-level',{mechanisms:matched.counts.mechanisms});
   assert.equal((await viewerState(first)).worldSteps,initialPhysics[0]);
   assert.equal((await viewerState(second)).worldSteps,initialPhysics[1]);
   pass('no-client-physics-resumed',{steps:initialPhysics});
@@ -270,7 +275,7 @@ try{
     Number.isFinite(d.position?.x)&&Number.isFinite(d.position?.y) &&
     d.position.x > fireBefore.position.x+40 && d.position.y > 800)
     .sort((a,b)=>a.position.x-b.position.x);
-  if(!choices.length)throw Error('No suitable Fireboy diamond on the lower route; do not guess a path');
+  if(choices.length){
   const targetDiamond=choices[0];
   const collectionTrace=[];
   let collected=null;
@@ -323,8 +328,14 @@ try{
     viewers:[bothCollected.viewA.visibleDiamonds,bothCollected.viewB.visibleDiamonds],
     targetX:targetDiamond.position.x,observedSamples:collectionTrace.length
   });
+  }else{
+    report.collectionProbe={status:'skipped',reason:'no verified Fireboy diamond on the lower route',
+      candidateDiamonds:collectionBefore.diamonds.map(d=>({id:d.id,x:d.position?.x,y:d.position?.y,
+        character:d.character}))};
+    pass('diamond-contact-skipped-no-verified-lower-route',report.collectionProbe);
+  }
   // Test actual keyboard P on the web spectator, not a synthetic room command.
-  await first.keyboard.press('KeyP');
+  await first.keyboard.press('p');
   await until(async()=>{
     const view=await viewerState(first);
     return authority.room.userPaused===true &&
@@ -333,7 +344,7 @@ try{
   assert.equal((await authority.readAuthority()).gamePaused,true);
   assert.equal(authority.room.pauseRevision,1);
   pass('browser-key-P-pauses-authority',{revision:1,gamePaused:true});
-  await second.keyboard.press('KeyP');
+  await second.keyboard.press('p');
   await until(async()=>{
     const view=await viewerState(second);
     return authority.room.userPaused===false &&

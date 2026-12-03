@@ -559,3 +559,69 @@ Ground 层的 6 条路径现在读得出结构，而不是几块互相盖住的�
 
 房间净尺寸 1600×600 px，和 141 号的 RECT 同量级，说明地形层的坐标尺度已经自洽。
 **这还不是 (c) 的叠加验收**——没有和 `level1-reference.png` 做覆盖率/偏移对比，(c) 仍然押后。
+
+## 2026-12-01 接收审计更正：分析用的包不是运行时用的包
+
+在继续 (c) 之前必须先记录一个方向性错误，否则后面所有“关卡里没有门/冰翼”的结论都会错。
+
+用两个只读脚本做了接收审计（参考 `SWF-Netplay-Field-Guide/docs/03-SWF结构与接收审计.md` 的要求：主 SWF、加载器 SWF、共享 SWF 要分别确认）：
+
+- `local/tmp/swf_symbols.py`：独立解析 SymbolClass（tag 76），建立 characterId → 类名。
+- `local/tmp/swf_strings.py`：在解压后的 ABC 常量池里搜类名字符串。AS3 把 namespace 与类名分开存放，所以纯代码类不会出现在 SymbolClass 里，必须单独查。
+
+结果：
+
+| 名字 | `extracted-C-lightning.swf` | `core_4_abc.swf`（运行时实际加载） |
+|---|---|---|
+| GotoArea | 0 | 6 |
+| FireDoor | 0 | 2 |
+| IceDoor | 0 | 2 |
+| FlashWing | 0 | 8 |
+| 关卡类 | 仅 Level1 有 SymbolClass | `Level1`–`Level14` 全在 |
+| AllPassPage / SelectLevelPage | — | 有 |
+| QuestionAndAnswerDoor / ElectronicDoor | — | 有 |
+
+- `extracted-C-lightning.swf` 的 SymbolClass 只有 125 项，`levels` 只有 `game.pages.levels.Level1` 与 `Level1_BeginningScriptClass`。它是**资源与部分绑定**的包。
+- `core_4_abc.swf` 只有 1 个 SymbolClass 项（`      fw`），是加载器壳；但它的 ABC 里含**完整逻辑类**，包括 14 个关卡类与门/冰翼类。
+- 所以：形状与关卡几何解析继续用 `extracted-C-lightning.swf` 是对的（它带完整 shape 与 SymbolClass 绑定）；**但只要涉及“游戏里有没有门/冰翼/后续关卡”，必须以 `core_4_abc.swf` 为准**。
+
+### 由此得到的真实运行事实（双席位 Ruffle 实测）
+
+- `Level1` 的 `GotoArea#__id21_` 触发链有效：两名 Hero body 进入后 `gotoBody=true`、`haveHeros=true`，`delayTime` 从 `50` 递减，归零后约 `1.5–1.8s` 页面切成 `Level2`（`scripts/verify-shanyi-mirror.mjs` 的 `goto-teleport` 模式，报告 `local/tmp/shanyi-launcher/artifacts/level1-goto-teleport.json`）。
+- `Level2` 运行时对象清单直接给出冰翼：`baowu::RedFlashWing#instance9182 local=955,209.5 type=ice visible=true disabled=false`；该关出口 `GotoArea#__id55_ local=13.55,271.35 gotoPageName=Level3`。
+- 镜像模式下每个页面只拥有自己那一席的控制权：P1 页移动 FireMan、P2 页移动 IceMan，另一名角色由镜像跟进；直接改本页对方角色会被下一帧覆盖。
+
+### 对原生还原的直接影响
+
+1. 原生模拟的关卡数据必须按“完整核心包”重建，不能只看带 SymbolClass 的那个包；否则会缺门、冰翼和 Level2+。
+2. 冰翼现在有确切关卡与坐标（Level2, local 955,209.5），`Hero.as:484-520` 的能力条件可以据此做行为对照，而不是继续在 Level1 盲试。
+3. Level1 的正常按键路线仍受几何限制（上方约 9px 狭缝 < Hero body 约 23px）；原生实现可以按 `level1-twips.json` 的解析几何直接判定可达性，不必依赖 Ruffle 里试走。
+
+### 待办（更新后的顺序）
+
+1. 用完整核心包重建 Level2 及之后的关卡几何（`rea_shanyi_level.py --level game.pages.levels.Level2`），确认冰翼所在平台与可达路径。
+2. ~~验证 IceMan 拾取冰翼后的二段跳~~ —— **已完成（2026-12-01）**：IceMan 在 Level2 移到 `(975,218)` 拾取 `RedFlashWing` 后对象从清单消失；两次 `ArrowUp` 时下落中 `vy` 由 `+1.2` 翻成 `-0.8`（`t=840ms`），二段跳真实生效。剩余：第二枚冰翼后的 `girlCanFly` 飞行。
+3. ~~定位 `FireDoor` / `IceDoor` 的实际关卡实例~~ —— **已收敛（2026-12-01）**：`local/tmp/swf_setprop.py` 提取 `core_4_abc.swf` 的 `266` 条 `__setProp_` 记录覆盖 `Level1`–`Level14`，无任何 `fireDoor`/`iceDoor` 实例名；两类只作类型引用且无 `new`。该版本通关走 `GotoArea` 链，不存在开门交互。
+4. (c) 的叠加对比仍按原门槛执行：形状覆盖率到 90% 之后再做，不提前。
+
+### 附：Level2 运行时对象清单（首 40 条中与玩法相关的部分）
+
+```
+35: baowu::RedFlashWing#instance9241  xy=955,209.5   bounds=955,206.85,40,23.05   visible=true
+36: jiguan::GotoArea#__id55_          xy=13.55,271.35 bounds=13.55,271.3,262,78   → Level3
+39..53: Blue/RedDiamond 若干，x 从 847.6 到 2288.2
+```
+
+`shanyiDoors` 在 `Level2` 返回 `none`，与静态审计一致。
+
+## 2026-12-01 Level1 走位可达性（线 B）：静态树不含阻挡物，sim 必须运行时补入
+
+报告 `local/tmp/level1-walkability.md`。对原生还原的三条硬约束：
+
+1. **ba2 / MapBox / Ladder / GotoArea / 梯子顶站立面(y231.8) 都是运行时动态创建**，不在 `level1-twips.json`。静态树在 x766..786、y92..257 扫描线无 solid；纯走位带静态开放。因此原生 sim 的 solids 不能只从静态树导出，必须运行时枚举补入这些对象（宽度待补测）。
+2. **`bound1`(cid141) 是 (0,0)-(1600,600) 完整实心矩形**，但运行时英雄可移动 → 它是不可见边界/遮罩，**绝不能写进 solids**，否则整关填实。`#316` 越出关卡顶为装饰层排除。7 个缺失形状 [12,15,16,19,99,116,127] 全属 flash1 皮肤小件，非地形。
+3. **`worldTwips` 对旋转/缩放对象不可靠**：右墙 `__id2_` 静态 worldTwips 给 y255..305（错），worldMatrix 变换 pointsTwips 给 (1570,-20)-(1600,580)（吻合）。一律以 worldMatrix 为准。
+
+走位结论：正常单跳不可达 GotoArea。跳跃通道被 ba2+MapBox 封死（跳顶 body 与 ba2 重叠）；上方 y<92 无可站平台（需升程>139.8 ≫ 跳高 62.4）；右侧底部走廊 x1151 被箱子挡、右台阶升程 66–86px 均>62.4、x1042..1328 在 y179..257 为 286px 空带不连通。需二段跳(≥68.75px)或冰翼飞行，Level1 英雄皆无。旧“9px 狭缝”修正为 ba2 底与 MapBox 顶重叠 7.25px。
+
+sim solids 建议：静态 36 多边形（Ground×6 + #315 28 矩形 + 箱子 + #262，右台阶逐矩形）+ 运行时 ba2/MapBox/站立面；Ladder 作可攀爬区、GotoArea 作触发器；排除 bound1/#316/BG2/CPS/传送门/camera/flash/boom。

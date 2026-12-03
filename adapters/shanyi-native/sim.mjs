@@ -1,8 +1,8 @@
 /**
  * 闪翼双星：原生固定步长模拟（第一版，不依赖 SWF）。
  *
- * 这一版只做两名角色的平台物理与地形碰撞，参数取自原版观测值，后面要用
- * 黄金轨迹逐帧校正。设计约束：
+ * 这一版已拟合 Level1 普通水平移动、单跳、地面制动和 FireMan 碰撞前的空中松键片段；二段跳、fasting、IceMan 飞行、着地碰撞瞬间及其他交互仍是临时近似。
+ * 设计约束：
  * - 固定 60 Hz，只吃「这一 tick 的输入」，不读 wall clock；
  * - 碰撞体是关卡导出的 AABB 列表；
  * - 跳跃是边沿触发，支持二段跳（原版冰娃能力）。
@@ -13,21 +13,29 @@ export const DT = 1 / TICK_HZ;
 export const HERO = Object.freeze({
   width: 22,
   height: 34,
-  // 取自 hero/Hero.as（见 data/shanyi/hero.json）：1.1 / 0.15 / 2.8 / 10，
-  // 按 200 px/unit 换算。
-  runSpeed: 220,
-  accel: 1800,
-  airAccel: 1800,
-  friction: 1800,
-  gravity: 2000,
+  // Normal run, gravity, and jump speed are Level1 native-tick fits.
+  // Double-jump speed, max fall, and other branches remain provisional.
+  runSpeed: 132.211447,
+  // FireMan's Hero body has zero linear damping. Above the source 1.0
+  // velocity threshold Hero.as subtracts one Box2D unit per source step;
+  // below it, Level1's contact friction produces the measured slow decay.
+  groundBrakePerNativeTick: 45,
+  friction: 83.656436,
+  groundBrakeThreshold: 90,
+  airBrakePerNativeTick: 6.75,
+  airBrakeThreshold: 18,
+  airBrakeStopThreshold: 4.5,
+  gravity: 540,
   maxFall: 1200,
-  jumpSpeed: 560,
+  jumpSpeed: 267.75,
   doubleJumpSpeed: 560,
 });
 
 export function createHero(x, y) {
   return {x, y, vx: 0, vy: 0, w: HERO.width, h: HERO.height,
-    onGround: false, jumps: 0, facing: 1, jumpHeld: false};
+    onGround: false, jumps: 0, facing: 1, jumpHeld: false,
+    groundBrakeTicks: 0, groundBrakeHighThisFrame: false,
+    airBrakeTicks: 0};
 }
 
 const overlaps = (a, b) =>
@@ -86,12 +94,29 @@ export function stepHero(hero, solids, input, dt = DT, boxes = null) {
   const axis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   if (axis) {
     hero.facing = axis;
-    const accel = hero.onGround ? HERO.accel : HERO.airAccel;
-    hero.vx += axis * accel * dt;
-    hero.vx = Math.max(-HERO.runSpeed, Math.min(HERO.runSpeed, hero.vx));
+    hero.vx = axis * HERO.runSpeed;
+    hero.groundBrakeTicks = 0;
+    hero.groundBrakeHighThisFrame = false;
+    hero.airBrakeTicks = 0;
   } else if (hero.onGround) {
-    const drop = HERO.friction * dt;
-    hero.vx = Math.abs(hero.vx) <= drop ? 0 : hero.vx - Math.sign(hero.vx) * drop;
+    hero.airBrakeTicks = 0;
+    hero.groundBrakeTicks += 1;
+    if (hero.groundBrakeTicks % 2 === 1) {
+      hero.groundBrakeHighThisFrame = Math.abs(hero.vx) >= HERO.groundBrakeThreshold;
+      if (hero.groundBrakeHighThisFrame) {
+        const drop = HERO.groundBrakePerNativeTick * 2;
+        hero.vx = Math.abs(hero.vx) <= drop ? 0 : hero.vx - Math.sign(hero.vx) * drop;
+      } else {
+        const drop = HERO.friction * dt;
+        hero.vx = Math.abs(hero.vx) <= drop ? 0 : hero.vx - Math.sign(hero.vx) * drop;
+      }
+    } else {
+      if (!hero.groundBrakeHighThisFrame) {
+        const drop = HERO.friction * dt;
+        hero.vx = Math.abs(hero.vx) <= drop ? 0 : hero.vx - Math.sign(hero.vx) * drop;
+      }
+      hero.groundBrakeHighThisFrame = false;
+    }
   }
 
   const jumpPressed = input.jump && !hero.jumpHeld;
@@ -105,6 +130,20 @@ export function stepHero(hero, solids, input, dt = DT, boxes = null) {
       hero.vy = -HERO.doubleJumpSpeed;
       hero.jumps = 2;
     }
+  }
+
+  if (!axis && !hero.onGround && hero.jumps > 0) {
+    hero.airBrakeTicks += 1;
+    if (hero.airBrakeTicks % 2 === 1) {
+      const speed = Math.abs(hero.vx);
+      const drop = HERO.airBrakePerNativeTick * 2;
+      if (speed > HERO.airBrakeThreshold) {
+        hero.vx = hero.vx - Math.sign(hero.vx) * drop;
+        if (Math.abs(hero.vx) <= HERO.airBrakeStopThreshold) hero.vx = 0;
+      }
+    }
+  } else if (hero.onGround) {
+    hero.airBrakeTicks = 0;
   }
 
   hero.vy = Math.min(HERO.maxFall, hero.vy + HERO.gravity * dt);

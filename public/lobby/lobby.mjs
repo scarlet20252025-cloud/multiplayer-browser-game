@@ -219,6 +219,7 @@ function wallpaper(){
 }
 function shell(inner){
   return `${wallpaper()}${topbar()}<main class="site-main">${inner}</main>
+    <div class="lobby-foreground" aria-hidden="true"><img class="flag-mascot" src="${art}flag-mascot.png" alt="" decoding="async"><img class="treasure" src="${art}treasure.png" alt="" decoding="async"></div>
     <footer class="site-footer">肥鱼乐园 <span>·</span> ${onLan?'局域网大厅':onWan?'公网大厅':'联机大厅'}</footer>
     ${profileModal()}`;
 }
@@ -226,7 +227,8 @@ function shell(inner){
 function hero(){
   return `<section class="hero" aria-labelledby="hero-title">
     <h1 id="hero-title"><img src="${art}title.webp" alt="联机大厅" fetchpriority="high" decoding="async"></h1>
-    ${['boy','corgi','sprout','girl'].map(name=>`<img class="hero-${name}" src="${art}${name}.webp" alt="" decoding="async">`).join('')}
+    ${['boy','corgi','sprout'].map(name=>`<img class="hero-${name}" src="${art}${name}.webp" alt="" decoding="async">`).join('')}
+    <img class="hero-girl" src="${art}girl.png" alt="" decoding="async">
   </section>`;
 }
 
@@ -481,10 +483,10 @@ function renderNetworkChoice(){
   return `<nav class="lobby-networks" aria-label="大厅入口">
     <button type="button" class="network-choice" data-action="switch-lan" data-reachability="${lanReachability}"
       ${onLan?'aria-current="page"':''} ${lanReachability!=='reachable'||onLan?'disabled':''}>
-      ${icon('monitor')}<span><b>局域网大厅</b><small id="lan-reachability" role="status">${lanStatusText()}</small></span></button>
+      ${icon('monitor')}<span><b>局域网大厅</b><small id="lan-reachability" role="status">${lanStatusText()}</small></span>${onLan?`<span class="network-check" aria-hidden="true">${icon('check')}</span>`:''}</button>
     <button type="button" class="network-choice" data-action="switch-wan"
       ${onWan?'aria-current="page"':''} ${!wanOrigin||onWan?'disabled':''}>
-      ${icon('globe')}<span><b>公网大厅</b><small>${onWan?'当前入口':wanOrigin?'通过互联网与好友联机':'未配置'}</small></span></button>
+      ${icon('globe')}<span><b>公网大厅</b><small>${onWan?'当前入口':wanOrigin?'通过互联网与好友联机':'未配置'}</small></span>${onWan?`<span class="network-check" aria-hidden="true">${icon('check')}</span>`:''}</button>
   </nav>`;
 }
 function updateLanChoice(){

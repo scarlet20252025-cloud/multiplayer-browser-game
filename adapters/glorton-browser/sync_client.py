@@ -222,7 +222,7 @@ async def main():
                     self.runtime.fight_timer_accumulator_ms = continuation["fight_timer_accumulator_ms"]
                     self.runtime.match_loading_elapsed_ms = continuation["match_loading_elapsed_ms"]
                     self.runtime.countdown_focus_indices = continuation["countdown_focus_indices"]
-                bridge.acknowledge(snapshot["tick"], True, self.round_number)
+                bridge.acknowledge(snapshot["tick"], True)
 
         async def _handle_event(self, event):
             # The browser owns selection, Ready and rematch controls.
@@ -315,7 +315,7 @@ async def main():
 
                     tick = self.runtime.simulation.tick_index if self.runtime is not None else 0
                     if self.mode == "battle":
-                        bridge.acknowledge(tick, False, self.round_number)
+                        bridge.acknowledge(tick, False)
                     if now >= resize_probe:
                         resize_probe = now + 0.5
                         size = browser_display_size(window, stage)

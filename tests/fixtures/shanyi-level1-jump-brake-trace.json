@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "sourceReport": "local/tmp/shanyi-launcher/artifacts/level1-jump-brake-trace.json",
+  "level": "Level1",
+  "hero": "FireMan",
+  "coordinateUnits": {
+    "position": "SWF display pixels local to Hero parent",
+    "velocity": "Box2D world units per second"
+  },
+  "input": {
+    "jumpKey": "W",
+    "runKey": "D",
+    "jumpDownFrame": 2,
+    "jumpUpFrame": 5,
+    "runUpFrame": 33,
+    "landingFrame": 37,
+    "dHeldThroughLanding": false
+  },
+  "sourcePhysics": {
+    "worldScalePixelsPerUnit": 60,
+    "worldStepSeconds": 0.05,
+    "levelStageFrameRate": 30
+  },
+  "fitWindow": {
+    "firstFrame": 38,
+    "lastFrame": 43,
+    "surfaceY": 157.35,
+    "note": "post-landing frames on an elevated Level1 surface; air-braking and the preceding step collision are excluded from the fit"
+  },
+  "samples": [
+    {"frame":38,"x":186.35,"y":157.35,"vx":0.42339271306991577,"vy":-8.300571938439161e-25},
+    {"frame":39,"x":187.55,"y":157.35,"vx":0.3924088478088379,"vy":-1.4909490481182446e-17},
+    {"frame":40,"x":188.65,"y":157.35,"vx":0.36142498254776,"vy":1.7755732942193708e-17},
+    {"frame":41,"x":189.6,"y":157.35,"vx":0.33044111728668213,"vy":1.7755726324748808e-17},
+    {"frame":42,"x":190.5,"y":157.35,"vx":0.29945725202560425,"vy":1.7755726324748808e-17},
+    {"frame":43,"x":191.3,"y":157.35,"vx":0.26847338676452637,"vy":1.7755726324748808e-17}
+  ]
+}

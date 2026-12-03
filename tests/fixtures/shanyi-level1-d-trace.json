@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "sourceReport": "local/tmp/shanyi-launcher/artifacts/level1-hero-trace.json",
+  "level": "Level1",
+  "hero": "FireMan",
+  "coordinateUnits": {
+    "position": "SWF display pixels local to Hero parent",
+    "velocity": "Box2D world units per second"
+  },
+  "input": {
+    "key": "D",
+    "requestedDownFrame": 2,
+    "requestedReleaseFrame": 38,
+    "observedMotionOnsetFrame": 4
+  },
+  "sourcePhysics": {
+    "worldScalePixelsPerUnit": 60,
+    "worldStepSeconds": 0.05,
+    "levelStageFrameRate": 30,
+    "normalRunVelocityX": 1.5
+  },
+  "fitWindow": {
+    "firstFrame": 3,
+    "lastFrame": 14,
+    "environmentNote": "y remains 178.35 and vx remains approximately 1.469 within this window"
+  },
+  "samples": [
+    {"frame": 1, "x": 65, "y": 178.35, "vx": 0, "vy": 1.7755726324748808e-17},
+    {"frame": 2, "x": 65, "y": 178.35, "vx": 0, "vy": 1.7755726324748808e-17},
+    {"frame": 3, "x": 65, "y": 178.35, "vx": 0, "vy": 1.7755726324748808e-17},
+    {"frame": 4, "x": 69.4, "y": 178.35, "vx": 1.4690160751342773, "vy": 1.7755726324748808e-17},
+    {"frame": 5, "x": 73.8, "y": 178.35, "vx": 1.4690160751342773, "vy": 1.7755726324748808e-17},
+    {"frame": 6, "x": 78.2, "y": 178.35, "vx": 1.4690160751342773, "vy": 1.7755726324748808e-17},
+    {"frame": 7, "x": 82.6, "y": 178.35, "vx": 1.4690160751342773, "vy": 1.7755726324748808e-17},
+    {"frame": 8, "x": 87, "y": 178.35, "vx": 1.4690160751342773, "vy": 1.7755726324748808e-17},
+    {"frame": 9, "x": 91.4, "y": 178.35, "vx": 1.4690160751342773, "vy": 1.7755726324748808e-17},
+    {"frame": 10, "x": 95.8, "y": 178.35, "vx": 1.4690160751342773, "vy": 1.7755726324748808e-17},
+    {"frame": 11, "x": 100.25, "y": 178.35, "vx": 1.4690160751342773, "vy": 1.7755726324748808e-17},
+    {"frame": 12, "x": 104.65, "y": 178.35, "vx": 1.4690160751342773, "vy": 1.7755726324748808e-17},
+    {"frame": 13, "x": 109.05, "y": 178.35, "vx": 1.4690160751342773, "vy": 1.7755726324748808e-17},
+    {"frame": 14, "x": 113.45, "y": 178.35, "vx": 1.4690160751342773, "vy": 1.7755726324748808e-17}
+  ]
+}

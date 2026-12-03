@@ -39,12 +39,29 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
   let displayPort=publicPort;
   const allowedHostNames=new Set([advertiseHost,'127.0.0.1','localhost']);
   let host,browser,page;
+  const startupDiagnostics={console:[],pageErrors:[],failedRequests:[],badResponses:[]};
   try{
     host=await startHtml5ResearchHost({root,script,requireScript,entryPath});
     const launch={timeout:20000};
     if(process.env.CHROMIUM_PATH)launch.executablePath=process.env.CHROMIUM_PATH;
     browser=await chromium.launch(launch);
     page=await browser.newPage({viewport:{width:1280,height:960}});
+    page.on('console',message=>{
+      if(['error','warning'].includes(message.type())&&startupDiagnostics.console.length<20)
+        startupDiagnostics.console.push({type:message.type(),text:message.text().slice(0,400)});
+    });
+    page.on('pageerror',error=>{
+      if(startupDiagnostics.pageErrors.length<20)
+        startupDiagnostics.pageErrors.push(String(error?.message??error).slice(0,400));
+    });
+    page.on('requestfailed',request=>{
+      if(startupDiagnostics.failedRequests.length<20)
+        startupDiagnostics.failedRequests.push({url:request.url().slice(-240),reason:request.failure()?.errorText??'unknown'});
+    });
+    page.on('response',response=>{
+      if(response.status()>=400&&startupDiagnostics.badResponses.length<20)
+        startupDiagnostics.badResponses.push({url:response.url().slice(-240),status:response.status()});
+    });
     await page.route('**/*',route=>{
       try{return new URL(route.request().url()).origin===host.url?route.continue():route.abort();}
       catch{return route.abort();}
@@ -54,7 +71,19 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
       localStorage.removeItem(prefix+':invulnerable');
     },storagePrefix);
     await page.goto(host.entryUrl,{waitUntil:'domcontentloaded'});
-    await page.waitForFunction(()=>window.__game?.state?.current==='menu',null,{timeout:60000});
+    try{
+      await page.waitForFunction(()=>window.__game?.state?.current==='menu',null,{timeout:60000});
+    }catch(error){
+      const state=await page.evaluate(()=>({
+        readyState:document.readyState,title:document.title,body:document.body?.innerText?.slice(0,500),
+        gameType:typeof window.__game,current:window.__game?.state?.current??null,
+        requireType:typeof window.require,phaserType:typeof window.Phaser,
+        canvasCount:document.querySelectorAll('canvas').length,
+        scripts:[...document.scripts].map(script=>script.src).filter(Boolean),
+      })).catch(e=>({evaluateError:String(e)}));
+      const details=`Startup diagnostics: ${JSON.stringify({state,...startupDiagnostics})}`;
+      throw new Error(`${error.message}\n${details}`,{cause:error});
+    }
     await page.evaluate(templeId=>{
       const temple=__game.progress.get('temples').find(x=>x.id===templeId);
       if(!temple)throw Error('Temple missing: '+templeId);
@@ -136,6 +165,12 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
       if(!__game?.level?.togglePause)throw Error('Native pause handler missing');
       if(__game.paused!==value)__game.level.togglePause();
       if(__game.paused!==value)throw Error('Native pause handler failed');
+      // Level.togglePause does not always release Box2D's own paused flag after a
+      // native scene rebuild; the authority input bridge refuses to consume input
+      // while physics.paused is true, so a restarted round would look frozen even
+      // though the room is running.
+      if(__game.physics?.box2d && __game.physics.box2d.paused!==value)
+        __game.physics.box2d.paused=value;
     },paused);
     const syncPause=async()=>{await enginePause(room.effectivePaused);notify();};
     const inspectMechanisms=()=>page.evaluate(()=>{
@@ -336,7 +371,8 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
       const body=JSON.stringify({researchOnly:true,gameAssetsHosted:false,noVideo:true,
         room:room.publicState(),reserved:presence.reservedSlots(),resumeGraceMs,
         gameId,templeId,gameSha256:host.sourceSha256,
-        servedSha256:host.servedSha256,failed:!!failed,lastError});
+        servedSha256:host.servedSha256,failed:!!failed,lastError,
+        ticks:serverTicks,pendingTick});
       res.writeHead(okay?200:404,{'content-type':'application/json; charset=utf-8',
         'cache-control':'no-store','content-length':Buffer.byteLength(body)});
       res.end(req.method==='HEAD'?undefined:body);
@@ -488,15 +524,18 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
         if(closed||failed||!room.suspendedReason)return;
         try{
           room.prepareAutoRestart('restart');
-          void restartNativeRound({auto:true}).catch(error=>{
+          // Run through the serial queue like manual restarts: a concurrent tick
+          // or socket close must not interleave page.evaluate with the reload.
+          void enqueue(()=>restartNativeRound({auto:true})).catch(error=>{
             failed=true;lastError=error.message;notify();
           });
         }catch(error){failed=true;lastError=error.message;notify();}
-      },700);
+      },5000);
       autoRestartTimer.unref?.();
     };
     const TICK_MS=25;
     let timer=null;
+    let serverTicks=0;
     // Windows 的定时器粒度约 15.6 ms：setTimeout(32) 实际会落到 ~47 ms。
     // 用绝对截止时间累加，让周期稳定在 TICK_MS 的整数倍附近，而不是被每次取整放大。
     let nextDeadline=performance.now();
@@ -519,29 +558,59 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
         // by the real update loop, then snapshot in the same evaluate.
         const result=await page.evaluate(async ({inputs,resets})=>{
           const appliedAt=performance.now();
-          for(const seat of resets)window.__html5RoomInput.resetSlot(seat);
-          inputs.forEach((input,slot)=>{if(input.seq>=0)window.__html5RoomInput.accept(slot,input);});
+          const attachBridge=async()=>{
+            const {installHtml5AuthorityInput}=await import(
+              '/adapters/fireboy-html5/authority-input.mjs');
+            window.__html5RoomInput=installHtml5AuthorityInput(window.__game);
+          };
+          const applyOnce=()=>{
+            for(const seat of resets)window.__html5RoomInput.resetSlot(seat);
+            inputs.forEach((input,slot)=>{if(input.seq>=0)window.__html5RoomInput.accept(slot,input);});
+          };
+          let inputStale=null;
+          try{applyOnce();}
+          catch(error){
+            // A native retry can replace the level once more after the bridge was
+            // installed, so the bridge stays latched to the previous scene and
+            // every input is refused as stale. Rebind it once, then retry.
+            try{await attachBridge();applyOnce();}
+            catch(error2){inputStale={stale:true,reason:'rebind:'+error2.message,slots:[]};}
+          }
           if(typeof requestAnimationFrame==='function')
             await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
-          let input;
-          try{input=window.__html5RoomInput.inspect();}
-          catch(error){
-            // The existing input bridge is bound to the PREVIOUS level. Surface
-            // its staleness so the server can halt before applying any old inputs.
-            input={stale:true,reason:String(error.message),slots:[]};
+          let input=inputStale;
+          if(!input){
+            try{input=window.__html5RoomInput.inspect();}
+            catch(error){
+              // The existing input bridge is bound to the PREVIOUS level. Surface
+              // its staleness so the server can halt before applying any old inputs.
+              input={stale:true,reason:String(error.message),slots:[]};
+            }
           }
           const snapshot=window.__html5RoomSnapshot.capture();
           return {applyMs:performance.now()-appliedAt,
             state:{snapshot,input,gamePaused:window.__game.paused,
               physicsPaused:window.__game.physics.box2d.paused}};
         },sampled);
+        if(process.env.HTML5_ROOM_DEBUG){
+          try{
+            const {appendFileSync}=await import('node:fs');
+            appendFileSync(process.env.HTML5_ROOM_DEBUG_FILE||'local/tmp/tickdbg.log',
+              JSON.stringify({t:Date.now(),
+                sampled:{inputs:sampled.inputs.map(x=>({seat:x.seat,seq:x.seq,moveX:x.moveX,buttons:x.buttons})),
+                  resets:sampled.resets},
+                slots:result.state.input?.slots,
+                gamePaused:result.state.gamePaused,physicsPaused:result.state.physicsPaused,
+                roomReady:room.publicState().ready,round:room.roundNumber})+'\n');
+          }catch{}
+        }
         const t2=performance.now();
         // One post-input snapshot per tick is the room's clock. If the native
         // scene turned terminal during this tick, latch it now and stop; the
         // next round still requires a fresh baseline and both ready votes.
         if(await evaluateBoundary(result.state))return;
-        broadcast({type:'state',roomEpoch,broadcastSeq:++broadcastSeq,
-          ...result.state,ack:result.state.input.slots.map(x=>x.ackSeq)});
+        broadcast({type:'state',roomEpoch,broadcastSeq:++broadcastSeq,serverTick:++serverTicks,
+          room:room.publicState(),...result.state,ack:result.state.input.slots.map(x=>x.ackSeq)});
         if(process.env.HTML5_ROOM_PROFILE)console.error('TICK '+JSON.stringify({
           applyInputs:+result.applyMs.toFixed(1),capture:+(t2-t0).toFixed(1),
           total:+(performance.now()-t0).toFixed(1)}));

@@ -24,11 +24,11 @@ const MODULE_NAMES = new Set(['pause-bridge.mjs', 'state-snapshot.mjs', 'jump-ob
 const MODULE_PREFIX = 'adapters/fireboy-html5/';
 const LOBBY_FILES = new Set(['index.html','lobby.mjs','lobby.css','game-chat.mjs','decor.mjs']);
 const GLORTON_LOCAL_PREFIX='/glorton-local/';
-const GLORTON_LOCAL_FILES=new Set(['.html','.js','.mjs','.css','.json','.webmanifest','.wasm','.zip','.apk','.data','.png','.ico','.whl','.txt']);
+const GLORTON_LOCAL_FILES=new Set(['.html','.js','.mjs','.css','.json','.webmanifest','.wasm','.zip','.apk','.data','.png','.ico','.whl','.txt','.py']);
 const LOBBY_COVERS = ['forest','light','ice','crystal','shanyi','tank-trouble','bvn33','platform-brawl','bomb-it-7','glorton'];
 const LOBBY_ART = new Set([
-  'art/carnival.webp', 'art/title.webp', 'art/boy.webp', 'art/girl.webp',
-  'art/corgi.webp', 'art/sprout.webp', 'art/sprite.svg',
+  'art/carnival.webp', 'art/title.webp', 'art/boy.webp', 'art/girl.webp', 'art/girl.png',
+  'art/corgi.webp', 'art/sprout.webp', 'art/sprite.svg', 'art/flag-mascot.png', 'art/treasure.png',
   ...LOBBY_COVERS.map(id => 'art/covers/'+id+'.webp'),
   ...Array.from({length:8}, (_, id) => 'art/bomb-it-7/wardrobe/robot-'+id+'.webp'),
   ...['FashionShop','Cake','Classroom','Forest','Race','Ranch','ToyShop','Christmas','Sand']
@@ -54,7 +54,7 @@ const TYPES = {
   '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif',
   '.webp':'image/webp', '.svg':'image/svg+xml', '.mp3':'audio/mpeg', '.ogg':'audio/ogg',
   '.wav':'audio/wav', '.m4a':'audio/mp4', '.aac':'audio/aac', '.fnt':'application/xml; charset=utf-8',
-  '.xml':'application/xml; charset=utf-8', '.ttf':'font/ttf', '.woff':'font/woff', '.woff2':'font/woff2',
+  '.xml':'application/xml; charset=utf-8', '.py':'text/x-python; charset=utf-8', '.ttf':'font/ttf', '.woff':'font/woff', '.woff2':'font/woff2',
 };
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 function failure(code, message, status = 400) {
@@ -753,7 +753,11 @@ export async function startHtml5ResearchHost({root, script, port = 0, publicPort
           const relative=pathname.slice(GLORTON_LOCAL_PREFIX.length)||'index.html';
           const ext=path.extname(relative);
           if(!GLORTON_LOCAL_FILES.has(ext))return reply(404,'text/plain; charset=utf-8','Not Found');
-          const bytes=await readContainedFile(glortonLocalWebRoot,relative);
+          const localPackageMatch=/^(?:cp312|pkg|vendor)\/.+/.test(relative);
+          const servedRelative=localPackageMatch
+            ?`pygbag-runtime/archives/repo/${relative}`
+            :relative;
+          const bytes=await readContainedFile(glortonLocalWebRoot,servedRelative);
           if(relative==='index.html'){
             const html=bytes.toString('utf8');
             const module='<script type="module" src="/glorton-online/local-session.mjs"></script>';
@@ -869,7 +873,7 @@ export async function startHtml5ResearchHost({root, script, port = 0, publicPort
           await readContainedFile(REPO_ROOT, 'scripts/shanyi-mirror-client.mjs'));
       if (flashGames.size && pathname.startsWith('/__ruffle__/')) {
         const name = pathname.slice('/__ruffle__/'.length);
-        if (!/^(ruffle\.js(\.map)?|ruffle_web[a-zA-Z0-9_.-]*\.wasm|LICENSE_[A-Z]+|README\.md|package\.json)$/.test(name))
+        if (!/^(ruffle\.js(\.map)?|core\.ruffle\.[a-f0-9]{20}\.js(\.map)?|[a-f0-9]{20}\.wasm|ruffle_web(?:[_-])[A-Za-z0-9_.-]+\.wasm|LICENSE_[A-Z]+|README\.md|package\.json)$/.test(name))
           return reply(404, 'text/plain; charset=utf-8', 'Not Found');
         const type = name.endsWith('.wasm') ? 'application/wasm'
           : name.endsWith('.js') ? 'text/javascript; charset=utf-8'

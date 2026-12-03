@@ -48,15 +48,41 @@ def git_output(root: Path, *arguments: str) -> bytes:
     ).stdout
 
 
+def filesystem_candidates(root: Path) -> set[bytes]:
+    candidates: set[bytes] = set()
+    for current, directories, files in os.walk(root, topdown=True, followlinks=False):
+        current_path = Path(current)
+        directories[:] = [name for name in directories
+                          if name not in EXCLUDED_DIRECTORIES]
+        for name in files:
+            path = current_path / name
+            try:
+                if path.is_symlink() or not path.is_file():
+                    continue
+                candidates.add(os.fsencode(path.relative_to(root)))
+            except OSError:
+                continue
+    return candidates
+
+
+def candidate_names(root: Path) -> tuple[set[bytes], str]:
+    try:
+        actual_root = Path(os.fsdecode(git_output(root, "rev-parse", "--show-toplevel")).strip()).resolve()
+        if actual_root != root:
+            raise ValueError(f"Expected repository root {root}, received {actual_root}")
+        names = set(git_output(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z").split(b"\0"))
+        return names - {b""}, "git"
+    except subprocess.CalledProcessError:
+        return filesystem_candidates(root), "filesystem"
+
+
 def check_repository(root: Path) -> tuple[int, int, list[str]]:
     """Return (checked text files, skipped candidates, validation failures)."""
     root = root.resolve()
-    actual_root = Path(os.fsdecode(git_output(root, "rev-parse", "--show-toplevel")).strip()).resolve()
-    if actual_root != root:
-        raise ValueError(f"Expected repository root {root}, received {actual_root}")
-
-    names = set(git_output(root, "ls-files", "--cached", "--others", "--exclude-standard", "-z").split(b"\0"))
+    names, source = candidate_names(root)
     checked = 0
+    skipped = 0
+    failures: list[str] = []
     skipped = 0
     failures: list[str] = []
     for raw_name in sorted(names - {b""}):
