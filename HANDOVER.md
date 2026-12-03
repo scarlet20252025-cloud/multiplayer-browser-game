@@ -72,6 +72,8 @@ python scripts\check_utf8.py                       # 当前 329 个文本文件
 
 ## 4. 未解决问题（用户已提出，下一个会话继续）
 
+> 这四条都属于**整个 Fireboy & Watergirl 系列**（四款神庙共用同一 adapter 与同一套引擎代码），不要按单款神庙各修一遍。系列级证据与通用方案见第 8 节。
+
 ### 4.1 死亡后自动重开等待太长
 
 - 现状：`evaluateBoundary()` 死亡后 `scheduleAutoRestart()` 固定 `5000ms` 再自动重开（`server/html5-research-room.mjs`，`autoRestartTimer = setTimeout(..., 5000)`）。
@@ -128,3 +130,59 @@ python scripts\check_utf8.py                       # 当前 329 个文本文件
 - 联机链路 3 条中危：在线 >6h token 过期但席位仍占用、E2E 默认端口 8797/8798 与并行任务冲突且无占用检测、结算/会话仅在进程内 Map（lobby 重启会丢进行中会话）。
 - 公网无 TLS/鉴权，属可信测试环境。
 - WorkBuddy 分享页正文此前不可得；本次通过 `import_chat` 导入了本机 WorkBuddy 会话，可查阅 `docs/SHANYI_NATIVE_REA.md` 相关记录。
+
+## 8. 系列级通用修复（正确答案在这里，别按单款神庙修）
+
+### 8.1 为什么是通用的
+
+四款神庙是同一套 Fireboy & Watergirl HTML5 引擎的四个内容包：
+
+| 包 | game.js 大小 | SHA-256 前 12 位 |
+|---|---|---|
+| 1-forest-temple | 2,273,198 | `98666CF49947` |
+| 2-light-temple | 2,274,993 | `8555C8A58347` |
+| 3-ice-temple | 2,275,187 | `2ED1AF4BC944` |
+| 4-crystal-temple | 2,276,960 | `5E741621B1D5` |
+
+差异只在关卡数据与图集，**adapter 层（`adapters/fireboy-html5/`）与权威房间（`server/html5-research-room.mjs`）是共用的**。所以机关类型、投影、动画、输入、重开这些修复都应在共用层做一次，四款自动受益。
+
+### 8.2 关卡机关类型分布（全量扫描，实测）
+
+扫描 `games/<包>/data/<temple>/levels/*.json` 的 `layers[].objects[].type`：
+
+```
+1-forest  => (无 type):994, platform:223, hanging:20, pulley:11, roman:6, window:2
+2-light   => (无 type):717, platform:143, slider:12, pulley:9, hanging:3, roman:3
+3-ice     => (无 type):1031, platform:245, pulley:13, slider:11, hanging:10, beamer:2, window:1, roman:1, infinitemirror:1
+4-crystal => (无 type):1067, platform:95, pulley:4, roman:1, hanging:1, slider:1
+5-elements/6-fairy-tales 也出现 cover / decal 等
+```
+
+结论：
+
+- 当前白名单（`lever,pusher,platform,box,hanging,pulley,roman`）**仍缺少 `slider`、`beamer`、`infinitemirror`、`cover`、`window`、`decal`**。
+- 光明神殿的激光/镜子很可能正是 `slider`（12 个）或 `type` 为空的具名对象；冰神殿的 `beamer`（2）与 `infinitemirror`（1）是同类机关的明确类型名。**先补类型，再去查具体关卡**，比按神庙逐个猜更有效。
+- 大量 `type` 为空的 object 是地形/装饰/危险物，必须有选择地纳入，不能一股脑投影（否则 `playableCore` 和路径映射会出问题）。
+
+### 8.3 通用实现方案（一次改完，四款共用）
+
+1. **类型白名单集中一处**：把 `slider/beamer/infinitemirror/cover` 加进 `state-snapshot.mjs` 的 `SUPPORTED_MECHANISMS` 与 `spectator-projection.mjs` 的 `mechanismTypes`（两处必须同步，否则会“采样有、投影无”或者反过来）。
+2. **通用位置/精灵解析**（替换现在按 kind 写的分支）：按顺序尝试 `object.body` → `object.platform?.body` → `object.sprite` → `object.platform` → `object.base`，取第一个带有限 `x/y` 的作为 position；sprite 取第一个是显示对象且带 `frame/x` 的。hanging 的 `platform/pos` 特例可以并进这个解析器。
+3. **危险物动画（水/火/毒）**：在快照里新增 `hazards` 类别（或给 mechanism 增加 `animation` 字段），采集 `sprite.frame` / `animations.currentFrame.index` / `currentAnim.name`；投影端 `applySprite` 只写显示帧，不推进本地动画时钟。先按 8.4 的方法确认原版是否本来就在动。
+4. **激光**：`beamer`/`slider` 若带 `state`/`open`/`enabled` 属性，一并放进快照；投影端按状态切换帧或可见性。射线本体若是单独对象（如 `VRay` 类似的线），需要按 8.2 的扫描结果补类别。
+5. **镜子方块**：`infinitemirror`/镜子若属于“可推动/可旋转”交互，先确认权威端是否有对应输入映射；没有就需要新增交互键位并在 `authority-input.mjs` 里扩按钮位，而不是只改投影。
+
+### 8.4 先做一次“原版是否也这样”的对照（避免改错方向）
+
+1. 用本地静态服务直接打开 `2-light-temple/index.html`（不联机、不注入 spectator），观察同一关的水/火/毒/激光是否在动；
+2. 记录 `window.__game.level` 里对应对象的 `frame`、`currentAnim.name`、`state` 是否随时间变化；
+3. 若原版也不动 → 是素材/关卡本身如此，不要补投影动画；若原版在动 → 按 8.3 第 3 条补。
+
+### 8.5 验收要求（与本次一致）
+
+任何机关类型/动画/交互改动，都必须：
+
+1. 跑 §3 的本地两轮重开闸门（连跑两次 `status=passed`）；
+2. 全量 `node --test tests/*.test.mjs`（当前 317）+ `python scripts/check_utf8.py`；
+3. 至少两款神庙（建议 forest + light）各做一次真实浏览器进关截图，确认 `playableCore=true`、`mechanisms` 数量合理、`unsupported` 不再出现新类型的 `not-projected`；
+4. 过了再发版；发版后按 §3 做公网冒烟与两房间重开验收。
