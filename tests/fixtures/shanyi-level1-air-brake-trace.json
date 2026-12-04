@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "sourceReport": "local/tmp/shanyi-launcher/artifacts/level1-air-brake-trace.json",
+  "level": "Level1",
+  "hero": "FireMan",
+  "coordinateUnits": {
+    "position": "SWF display pixels local to Hero parent",
+    "velocity": "Box2D world units per source step"
+  },
+  "input": {
+    "jumpKey": "W",
+    "runKey": "D",
+    "jumpDownFrame": 2,
+    "runDownFrame": 8,
+    "observedRunReleaseFrame": 15,
+    "fitStartFrame": 20,
+    "fitEndFrame": 29
+  },
+  "sourcePhysics": {
+    "worldScalePixelsPerUnit": 60,
+    "worldStepSeconds": 0.05,
+    "levelStageFrameRate": 30,
+    "levelGravityY": 4,
+    "airBrakePerSourceStep": 0.15,
+    "airBrakeThreshold": 0.2
+  },
+  "environmentNote": "FireMan remains airborne from fitStartFrame through fitEndFrame. Frame 30 onward is excluded because terrain collision begins.",
+  "fitWindow": {"firstFrame": 20, "lastFrame": 29},
+  "samples": [
+    {"frame":20,"x":114.5,"y":117.15,"vx":1.5,"vy":0.4},
+    {"frame":21,"x":118.55,"y":118.95,"vx":1.35,"vy":0.6},
+    {"frame":22,"x":122.15,"y":121.35,"vx":1.2,"vy":0.8},
+    {"frame":23,"x":125.3,"y":124.35,"vx":1.05,"vy":1.0},
+    {"frame":24,"x":128,"y":127.95,"vx":0.9,"vy":1.2},
+    {"frame":25,"x":130.25,"y":132.15,"vx":0.75,"vy":1.4},
+    {"frame":26,"x":132.05,"y":136.95,"vx":0.6,"vy":1.6},
+    {"frame":27,"x":133.4,"y":142.35,"vx":0.45,"vy":1.8},
+    {"frame":28,"x":134.3,"y":148.35,"vx":0.3,"vy":2.0},
+    {"frame":29,"x":134.75,"y":154.95,"vx":0.15,"vy":2.2}
+  ]
+}
