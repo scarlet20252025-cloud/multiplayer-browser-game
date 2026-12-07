@@ -1,0 +1,146 @@
+/* 适配层的遮罩与卡片定位；星星本体样式全部来自 loader.css。
+   场景（天空、云、山丘、灌木、花、光点）照搬部署包的 loading-scene，
+   只在游戏加载遮罩里出现；大厅自己用 carnival 背景。 */
+.cl-overlay {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: clamp(10px, 3vw, 26px);
+  background:
+    radial-gradient(ellipse at 50% 64%, #caedff 0%, #a6dafa 30%, transparent 68%),
+    linear-gradient(180deg, #6db1f2 0%, #a8d6fb 52%, #c8eaff 100%);
+  box-sizing: border-box;
+  isolation: isolate;
+}
+
+.cl-landscape {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cl-cloud {
+  position: absolute;
+  width: 320px;
+  height: 90px;
+  background: linear-gradient(#fff9ff, #f6f3ff);
+  border-radius: 60% 65% 35% 40%;
+  opacity: .88;
+  animation: cl-cloud-drift 18s ease-in-out infinite alternate;
+}
+.cl-cloud::before,
+.cl-cloud::after {
+  content: '';
+  position: absolute;
+  background: inherit;
+  border-radius: 50%;
+}
+.cl-cloud::before { width: 47%; height: 170%; left: 10%; bottom: 0 }
+.cl-cloud::after { width: 60%; height: 130%; right: 6%; bottom: -4% }
+.cl-cloud-left { left: -140px; top: 21%; transform: rotate(12deg) }
+.cl-cloud-right { right: -130px; top: 11%; width: 350px; animation-delay: -7s }
+.cl-cloud-small { left: 18%; top: 13%; width: 85px; height: 25px; opacity: .5; animation-duration: 24s; animation-delay: -11s }
+
+.cl-hill {
+  position: absolute;
+  bottom: -80px;
+  left: -10%;
+  width: 64%;
+  height: 190px;
+  border-radius: 50% 65% 0 0;
+  background: linear-gradient(#cde982, #a4d96a);
+  transform: rotate(8deg);
+}
+.cl-hill-b { left: auto; right: -12%; width: 68%; bottom: -78px; transform: rotate(-8deg); background: linear-gradient(#d8ef92, #b8de70) }
+.cl-hill-c { width: 90%; left: 10%; bottom: -130px; background: #b7df70; transform: none }
+
+.cl-bush {
+  position: absolute;
+  bottom: -38px;
+  width: 130px;
+  height: 140px;
+  border-radius: 60% 65% 0 0;
+  background: #84c66f;
+}
+.cl-bush-a { left: -25px; transform: rotate(-22deg) }
+.cl-bush-b { right: -30px; transform: rotate(26deg); background: #95ce77 }
+
+.cl-flower {
+  position: absolute;
+  bottom: 34px;
+  width: 15px;
+  height: 15px;
+  background: #ffd447;
+  border-radius: 50%;
+  box-shadow: 0 -10px 0 3px #fffdf1, 10px -1px 0 3px #fffdf1, 5px 10px 0 3px #fffdf1,
+    -8px 8px 0 3px #fffdf1, -11px -2px 0 3px #fffdf1;
+}
+.cl-flower-a { left: 7% }
+.cl-flower-b { right: 8%; bottom: 44px; transform: scale(.82) }
+.cl-flower-c { left: 16%; bottom: 14px; transform: scale(.48) }
+
+.cl-ambient {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff6bc;
+  opacity: .65;
+  animation: cl-ambient 4s ease-in-out infinite;
+}
+
+@keyframes cl-cloud-drift {
+  from { translate: -8px 0 }
+  to { translate: 20px 0 }
+}
+@keyframes cl-ambient {
+  0%, 100% { translate: 0 0; opacity: .55 }
+  50% { translate: 0 -9px; opacity: .9 }
+}
+
+/* 减少动画时，场景整体停住。 */
+@media (prefers-reduced-motion: reduce) {
+  .cl-landscape * { animation: none !important }
+}
+
+.cl-overlay[hidden] {
+  display: none;
+}
+
+/* 全屏遮罩：host 不是定位父级时也能盖住视口。 */
+.cl-overlay--fixed {
+  position: fixed;
+  z-index: 2147483000;
+}
+
+.cl-overlay--inline {
+  position: static;
+  inset: auto;
+  padding: 0;
+  background: none;
+  display: block;
+}
+
+.cl-slot {
+  width: min(100%, 560px);
+  padding: clamp(14px, 3vw, 24px);
+  border: 2px solid #fff;
+  border-radius: 24px;
+  background: linear-gradient(160deg, #fff, #f7f2ff);
+  box-shadow: 0 6px 0 #b7a6e6, 0 16px 40px #110a32a6;
+  box-sizing: border-box;
+}
+
+.cl-overlay--inline .cl-slot {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}

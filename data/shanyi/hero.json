@@ -1,0 +1,32 @@
+{
+  "source": "flash-archive/01-shanyi-binary/core-decompiled/script/scripts/hero/Hero.as",
+  "units": "Box2D world units (metres). Pixel scale S is not stored in the SWF; 200 px/unit is inferred from the 34 px hero and the 0.392 unit jump apex.",
+  "raw": {
+    "worldGravityY": 10,
+    "runImpulsePerFrame": 0.15,
+    "maxRunVelocity": 1.1,
+    "jumpVelocityY": -2.8,
+    "jumpImpulseY": -1.6,
+    "airControl": "same impulse branch as ground movement",
+    "frictionPerFrame": 0.15,
+    "stopThreshold": 0.05
+  },
+  "provenance": {
+    "worldGravityY": "wck/World.as:66 (gravityY = 10, level may override e.g. Level9 = 2)",
+    "runImpulsePerFrame": "hero/Hero.as:1396 / :1498 (ApplyImpulse ±0.15)",
+    "maxRunVelocity": "hero/Hero.as:1639-1645 (clamped at ±1.1)",
+    "jumpVelocityY": "hero/Hero.as:1573-1574 (m_linearVelocity.y = -2.8)",
+    "jumpImpulseY": "hero/Hero.as:1572 (ApplyImpulse -1.6)",
+    "frictionPerFrame": "hero/Hero.as:1671-1681 (decelerate 0.15, zero below 0.05)"
+  },
+  "pixelsPerUnit": 200,
+  "derivedPixels": {
+    "gravity": 2000,
+    "runSpeed": 220,
+    "runAccel": 1800,
+    "friction": 1800,
+    "jumpSpeed": 560,
+    "jumpApexHeight": 78.4,
+    "timeToApexMs": 280
+  }
+}

@@ -15,7 +15,7 @@
 export const SNAPSHOT_SOURCE_SHA256 = '337125629748bace45e23b040e54b0d206e4cd78c9c8709d7785faa637e00677';
 const CATEGORIES = ['characters', 'diamonds', 'doors', 'mechanisms'];
 // HTML5 first-level Box/BoxPrototype is a movable Box2D entity, not a static tile.
-const SUPPORTED_MECHANISMS = new Set(['lever', 'pusher', 'platform', 'box']);
+const SUPPORTED_MECHANISMS = new Set(['lever', 'pusher', 'platform', 'box', 'hanging', 'pulley', 'roman']);
 const objectLike = value => value !== null && (typeof value === 'object' || typeof value === 'function');
 const ownData = (object, key) => {
   if (!objectLike(object)) return undefined;
@@ -250,8 +250,14 @@ export function createSnapshotExporter(game, {
       const options = ownData(object, 'options');
       const properties = ownData(options, 'properties');
       const button = ownData(object, 'button');
-      const body = kind === 'pusher' ? ownData(button, 'body') : ownData(object, 'body');
-      const sprite = kind === 'pusher' ? button : kind === 'lever' ? ownData(body, 'sprite') : ownData(object, 'sprite');
+      const platform = ownData(object, 'platform');
+      const hangingLike = kind === 'hanging' || kind === 'pulley' || kind === 'roman';
+      const baseBody = kind === 'pusher' ? ownData(button, 'body') : ownData(object, 'body');
+      const baseSprite = kind === 'pusher' ? button : kind === 'lever' ? ownData(baseBody, 'sprite') : ownData(object, 'sprite');
+      // Hanging/pulley/roman chain points carry no top-level body or sprite:
+      // the movable part lives under .platform and the anchor under .pos.
+      const body = hangingLike ? (baseBody ?? ownData(platform, 'body') ?? ownData(object, 'pos')) : baseBody;
+      const sprite = hangingLike ? (baseSprite ?? ownData(platform, 'sprite') ?? platform) : baseSprite;
       const entity = {
         id, kind, sourcePaths: paths,
         position: position(body, `${path}.${kind === 'pusher' ? 'button.body' : 'body'}`),

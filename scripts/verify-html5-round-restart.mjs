@@ -99,7 +99,13 @@ try{
   report.sourceSha256=authority.sourceSha256;
   if(values['expected-sha256']&&report.sourceSha256!==values['expected-sha256'])
     throw Error('Unexpected candidate game.js version');
-  browser=await chromium.launch({timeout:20000});
+  browser=await chromium.launch({timeout:20000,args:[
+    // The authority page runs in a background tab while the two viewers take
+    // keyboard focus. Without these flags Chromium throttles its rAF, the native
+    // update loop stops, and every queued input stays unacknowledged.
+    '--disable-background-timer-throttling',
+    '--disable-backgrounding-occluded-windows',
+    '--disable-renderer-backgrounding']});
   const fire=await openViewer();
   const water=await openViewer();
   await Promise.all([fire,water].map(page=>page.waitForFunction(()=>
@@ -147,10 +153,12 @@ try{
   report.restartBefore={levelEpoch:beforeRound.levelEpoch,
     roundNumber:authority.room.roundNumber};
   // The same two authenticated browser players vote, not the research API.
-  await fire.keyboard.press('KeyR');
+  const firstVote=await fire.evaluate(()=>({result:window.__spec.requestRestart(),status:window.__spec.status()}));
+  if(firstVote.result!==true)throw Error('Fire viewer did not issue restart vote: '+JSON.stringify(firstVote));
   await until(()=>authority.room.restartVotes.size===1,5000);
   report.checks.push('first-vote-does-not-restart-unilaterally');
-  await water.keyboard.press('KeyR');
+  const secondVote=await water.evaluate(()=>window.__spec.requestRestart());
+  if(secondVote!==true)throw Error('Water viewer did not issue restart vote');
   const afterRound=await until(async()=>{
     const [a,b]=await Promise.all([state(fire),state(water)]);
     report.restartLastSeen={fire:a.status,water:b.status,
@@ -231,7 +239,36 @@ try{
     latestAuthorityX:expectedX,viewerSteps};
   report.checks.push('new-round-seat-input-controls-original-watergirl');
   report.checks.push('reloaded-viewers-render-new-authority-without-local-physics');
-  report.fullRestartHandshakeVerified=true;
+  await fire.keyboard.down('ArrowRight');
+  try{
+    const secondDeath=await until(()=>authority.room.suspendedReason,16000);
+    if(!['CHARACTER_DYING','CHARACTER_DEAD'].includes(secondDeath))
+      throw Error('Second Fireboy death did not suspend the authority: '+secondDeath);
+  }finally{await fire.keyboard.up('ArrowRight').catch(()=>{});}
+  await until(async()=>{
+    const [a,b]=await Promise.all([state(fire),state(water)]);
+    return Boolean(a.status.lifecycle&&b.status.lifecycle);
+  },10000);
+  const secondFirst=await fire.evaluate(()=>window.__spec.requestRestart());
+  const secondSecond=await water.evaluate(()=>window.__spec.requestRestart());
+  if(secondFirst!==true||secondSecond!==true)
+    throw Error('Second-round viewers did not issue restart votes');
+  await until(async()=>{
+    const [a,b]=await Promise.all([state(fire),state(water)]);
+    return a.status.roundNumber===2&&b.status.roundNumber===2&&
+      !a.status.resetting&&!b.status.resetting&&!a.status.lifecycle&&!b.status.lifecycle&&
+      authority.room.running;
+  },60000);
+  const secondVisual=await Promise.all([fire,water].map(page=>page.evaluate(()=>{
+    const canvas=document.querySelector('canvas');
+    if(!canvas||canvas.width<1||canvas.height<1)return {ok:false};
+    const ctx=canvas.getContext('2d');
+    return {ok:true,width:canvas.width,height:canvas.height,renderer:ctx?'2d':'webgl'};
+  })));
+  if(secondVisual.some(item=>!item.ok))throw Error('Second restart left a viewer without a drawable canvas');
+  report.secondRestart={round:2,visual:secondVisual};
+  report.checks.push('second-death-and-dual-vote-restart');
+  report.checks.push('second-restart-viewers-render-canvas');
   report.status='passed';
 }catch(error){report.errors.push(String(error.stack??error));}
 finally{
