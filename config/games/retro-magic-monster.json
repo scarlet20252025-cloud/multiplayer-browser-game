@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "retro-magic-monster",
+  "title": "神奇小妖怪",
+  "subtitle": "Square Meal · 双人闯关",
+  "runtime": "flash-authority",
+  "adapter": "flash-authority",
+  "order": 25,
+  "seats": 2,
+  "online": true,
+  "capabilities": {
+    "serverAuthority": true
+  },
+  "package": {
+    "dir": "retro-mirror",
+    "entry": "pages/mirror.html",
+    "levels": "levels.json",
+    "templeId": "retro",
+    "storagePrefix": "retro"
+  },
+  "notes": "吃苹果过关的双人横版闯关，菜单用鼠标点。"
+}

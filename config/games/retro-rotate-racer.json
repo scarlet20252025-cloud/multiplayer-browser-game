@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "retro-rotate-racer",
+  "title": "双人旋转赛车",
+  "subtitle": "Flipside · 分屏竞速",
+  "runtime": "flash-authority",
+  "adapter": "flash-authority",
+  "order": 23,
+  "seats": 2,
+  "online": true,
+  "capabilities": {
+    "serverAuthority": true
+  },
+  "package": {
+    "dir": "retro-mirror",
+    "entry": "pages/mirror.html",
+    "levels": "levels.json",
+    "templeId": "retro",
+    "storagePrefix": "retro"
+  },
+  "notes": "重力翻转的双人赛车，分屏同场竞速。"
+}

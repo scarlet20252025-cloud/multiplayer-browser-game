@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>经典 Flash · 肥鱼乐园</title>
+<link rel="stylesheet" href="/retro-mirror/retro.css">
+</head>
+<body>
+<header class="r-topbar">
+  <div class="r-topbar-inner">
+    <a class="r-brand" href="/"><span class="r-logo">🎮</span>肥鱼乐园</a>
+    <span class="r-game">经典 Flash</span>
+    <span class="r-spacer"></span>
+    <a class="r-btn sm" href="/">进入联机大厅</a>
+  </div>
+</header>
+
+<main class="r-main">
+  <section class="r-hero">
+    <span class="r-kicker">经典 FLASH · 双人同屏</span>
+    <h1>六款经典 Flash 双人游戏<br><span>在联机大厅里一起玩</span></h1>
+    <p>这些游戏已接入联机大厅：在「创建房间」里选一款，邀请好友进房、准备、开局。P1 的设备运行原版游戏，P2 实时看到画面并用自己的键位一起玩。</p>
+  </section>
+
+  <div class="r-grid" id="games"></div>
+
+  <div class="r-notice">
+    <b>怎么开始：</b>打开 <a href="/">联机大厅</a> → 在「选择游戏」里点一款经典 Flash 的 <b>＋</b> 创建房间 → 把邀请链接发给朋友 → 房间页里点「开始」并等对方确认。
+  </div>
+
+  <footer class="r-footer">肥鱼乐园 · 经典 Flash · Ruffle 0.7.1 + WebRTC 画面流</footer>
+</main>
+
+<script>
+const games = [
+  { id: 'retro-double-edged', title: '双刃战士', tag: '双人闯关', cover: 'covers/double-edged.png',
+    p1: '←→↑↓ + < >', p2: 'WASD + G/H',
+    note: '双人合作清版动作。进关：Enter → 2 → Enter。' },
+  { id: 'retro-bad-ice-cream', title: '坏蛋冰淇淋', tag: '雪地合作', cover: 'covers/bad-ice-cream.png',
+    p1: '←→↑↓ + Space', p2: 'WASD + F',
+    note: '两人合作吃光水果。进关：Enter → Enter → 2 → Enter → 1。' },
+  { id: 'retro-rotate-racer', title: '双人旋转赛车', tag: '分屏竞速', cover: 'covers/rotate-racer.png',
+    p1: '←→ + ↑', p2: 'A/D + W',
+    note: '重力翻转的双人赛车。进关：Enter → 2 → 1。' },
+  { id: 'retro-chaos-faction', title: '混乱大枪战', tag: '平台射击', cover: 'covers/chaos-faction.png',
+    p1: '←→↑↓ + Z/X', p2: 'WASD + T/Y',
+    note: '两人对枪混战。进关：标题 → 多人游戏 → 自由交战 → 继续 → START，每个按钮点两次。' },
+  { id: 'retro-magic-monster', title: '神奇小妖怪', tag: '横版闯关', cover: 'covers/magic-monster.png',
+    p1: '←→↑↓ + Space', p2: 'WASD + Ctrl',
+    note: '吃苹果过关的双人闯关。菜单用鼠标点，进关后键盘操作。' },
+  { id: 'retro-dino-run', title: '地震小恐龙', tag: '跑跳闯关', cover: 'covers/dino-run.png',
+    p1: '←→ + ↑', p2: 'A/D + Space',
+    note: 'H5 版自动进入教程关，两人同屏跑跳。' },
+];
+
+const list = document.getElementById('games');
+// 服务端权威：8890 是同主机上的 headless 权威房；客户端页进入后自动 /authority/start。
+const isLocalHost = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+// 本地直连 8890；公网走 frp 映射的 10016。
+const AUTHORITY = location.protocol + '//' + location.hostname + (isLocalHost ? ':8890' : ':10016');
+function openAuthority(gameId) {
+  const room = 'r' + Math.random().toString(36).slice(2, 6);
+  const url = '/retro-mirror/pages/mirror.html?game=' + encodeURIComponent(gameId)
+    + '&room=' + encodeURIComponent(room)
+    + '&authority=' + encodeURIComponent(AUTHORITY);
+  window.open(url, '_blank', 'noopener');
+}
+for (const game of games) {
+  const card = document.createElement('article');
+  card.className = 'r-game-card';
+  card.innerHTML = `
+    <div class="r-game-art"><img src="/retro-mirror/${game.cover}" alt="${game.title}" loading="lazy"></div>
+    <div class="r-game-body">
+      <div class="r-game-title"><h3>${game.title}</h3><span class="r-tag">${game.tag}</span></div>
+      <p>${game.note}</p>
+      <div class="r-keys">
+        <span class="r-key">P1 <b>${game.p1}</b></span>
+        <span class="r-key">P2 <b>${game.p2}</b></span>
+      </div>
+      <div class="r-row">
+        <a class="r-btn sm" href="/">去大厅开房</a>
+        <button class="r-btn sm" type="button" data-authority="${game.id}">权威联机（新房间）</button>
+      </div>
+    </div>`;
+  card.querySelector('[data-authority]')?.addEventListener('click', e => openAuthority(e.currentTarget.dataset.authority));
+  list.appendChild(card);
+}
+</script>
+</body>
+</html>

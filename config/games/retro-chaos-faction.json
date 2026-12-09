@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "retro-chaos-faction",
+  "title": "混乱大枪战",
+  "subtitle": "Chaos Faction 2 · 双人对战",
+  "runtime": "flash-authority",
+  "adapter": "flash-authority",
+  "order": 24,
+  "seats": 2,
+  "online": true,
+  "capabilities": {
+    "serverAuthority": true
+  },
+  "package": {
+    "dir": "retro-mirror",
+    "entry": "pages/mirror.html",
+    "levels": "levels.json",
+    "templeId": "retro",
+    "storagePrefix": "retro"
+  },
+  "notes": "平台射击对战，菜单按钮需要点两次。"
+}

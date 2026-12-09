@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "retro-double-edged",
+  "title": "双刃战士",
+  "subtitle": "Double Edged · 双人闯关",
+  "runtime": "flash-authority",
+  "adapter": "flash-authority",
+  "order": 21,
+  "seats": 2,
+  "online": true,
+  "capabilities": {
+    "serverAuthority": true
+  },
+  "package": {
+    "dir": "retro-mirror",
+    "entry": "pages/mirror.html",
+    "levels": "levels.json",
+    "templeId": "retro",
+    "storagePrefix": "retro"
+  },
+  "notes": "双人合作清版动作，P1 本机运行原版 SWF，P2 看实时画面并在游戏内操作。"
+}

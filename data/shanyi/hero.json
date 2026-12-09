@@ -1,0 +1,108 @@
+{
+  "source": "flash-archive/01-shanyi-binary/core-decompiled/script/scripts/hero/Hero.as",
+  "units": "Hero position is in SWF display pixels; Box2D velocity and gravity are in world units. WCK World.scale converts between them.",
+  "simulation": {
+    "worldScalePixelsPerUnit": 60,
+    "worldStepSeconds": 0.05,
+    "levelStageFrameRate": 30,
+    "nativeTickHz": 60,
+    "nativeTicksPerSourceFrame": 2,
+    "sourceWorldTimeScalePerWallSecond": 1.5,
+    "note": "Source values are per Box2D simulation time; the native model preserves its 60Hz cadence and maps two ticks to one Level1 frame."
+  },
+  "raw": {
+    "worldGravityY": 10,
+    "level1GravityY": 4,
+    "level9GravityY": 2,
+    "runImpulsePerFrame": 0.15,
+    "normalRunVelocityX": 1.5,
+    "fastingRunVelocityX": 3,
+    "iceFlightMaxVelocityX": 1.1,
+    "jumpVelocityY": -2.8,
+    "jumpImpulseY": -1.6,
+    "groundBrakePerStep": 1,
+    "lowSpeedGroundFrictionDropPerStep": 0.03098386526107788,
+    "airBrakePerStep": 0.15,
+    "airBrakeThreshold": 0.2,
+    "airBrakeStopThreshold": 0.05
+  },
+  "provenance": {
+    "worldScalePixelsPerUnit": "wck/World.as:56 (default 60); no Level1 override found",
+    "worldStepSeconds": "wck/World.as:58, :405-416",
+    "levelStageFrameRate": "Level.as:715",
+    "worldGravityY": "wck/World.as:66 default; Level.as:364 sets 4 for levels and :365-367 overrides Level9 to 2",
+    "runImpulsePerFrame": "hero/Hero.as:1396 / :1498; applied before direct normal run velocity assignment",
+    "normalRunVelocityX": "hero/Hero.as:1409-1416 / :1503-1510 (sets horizontal velocity to +/-1.5)",
+    "fastingRunVelocityX": "hero/Hero.as:1511-1514 (sets horizontal velocity to 3 while fasting)",
+    "iceFlightMaxVelocityX": "hero/Hero.as:1633-1645 (IceMan flight branch only; not normal run speed)",
+    "jumpVelocityY": "hero/Hero.as:1570-1575 (applies -1.6 impulse, then sets velocity.y=-2.8)",
+    "groundBrakePerStep": "hero/Hero.as:1652-1668 (subtract one world velocity unit while grounded, idle, and |vx|>=1)",
+    "lowSpeedGroundFrictionDropPerStep": "measured from Level1 ENTER_FRAME samples 12-20 on the flat start floor; contact friction/dynamics path, not a Hero.as constant",
+    "airBrakePerStep": "hero/Hero.as:1669-1681"
+  },
+  "pixelsPerUnit": 60,
+  "derivedPixelsPerSimulationSecond": {
+    "level1Gravity": 240,
+    "normalRunSpeed": 90,
+    "fastingRunSpeed": 180,
+    "iceFlightSpeedCap": 66,
+    "jumpInitialSpeed": 168,
+    "jumpApexHeightContinuousEstimate": 58.8,
+    "timeToApexMs": 700
+  },
+  "runtimeEvidence": {
+    "entry": "/shanyi/index.html",
+    "reachedPage": "Level1",
+    "tracePath": "local/tmp/shanyi-launcher/artifacts/level1-hero-trace.json",
+    "traceSampleCount": 46,
+    "requestedInputFrames": {"down": 2, "release": 38, "held": 36},
+    "observedMotionOnsetFrame": 4,
+    "fitWindowFrames": [3, 14],
+    "observedFireManVelocityX": 1.4690160751342773,
+    "scaleEstimatePixelsPerUnit": {"median": 59.9, "mean": 60.46, "samples": 34},
+    "nativeRunSpeedPixelsPerWallSecond": 132.211447,
+    "fit": {
+      "inputOffsetFrames": 2,
+      "positionSampleAlignmentFrames": 0,
+      "xMeanAbsoluteErrorPixels": 0.022098616666711497,
+      "xMaxAbsoluteErrorPixels": 0.04933763333339414,
+      "meanVxErrorPixelsPerSimulationSecond": 1.4539251935730135e-7
+    },
+    "jumpFit": {
+      "tracePath": "local/tmp/shanyi-launcher/artifacts/level1-jump-trace.json",
+      "inputOffsetFrames": 2,
+      "positionSampleAlignmentFrames": 0,
+      "yMeanAbsoluteErrorPixels": 1.0499999999999992,
+      "yMaxAbsoluteErrorPixels": 2.0999999999999943,
+      "meanVyErrorPixelsPerSimulationSecond": 1.4482758620689655,
+      "nativeGravityPixelsPerSecondSquared": 540,
+      "nativeJumpSpeedPixelsPerSecond": 267.75,
+      "note": "Effective 60Hz native model fit for the Level1 trace; these are not replacements for source gravityY=4 or jump velocity=-2.8."
+    },
+    "groundBrakeFit": {
+      "tracePath": "local/tmp/shanyi-launcher/artifacts/level1-brake-trace.json",
+      "sourceRunInputFrames": 7,
+      "sourceExplicitBrakeDropVelocityUnitsPerStep": 1,
+      "sourceSlowFrictionDropVelocityUnitsPerStep": 0.03098386526107788,
+      "nativeGroundBrakeDropPixelsPerSecondPerSourceStep": 90,
+      "nativeSlowFrictionPixelsPerSecondSquared": 83.656436,
+      "xMeanAbsoluteErrorPixels": 0.1055047818289757,
+      "xMaxAbsoluteErrorPixels": 0.20307977973661195,
+      "meanVxErrorPixelsPerSimulationSecond": 1.8214254401035152e-8,
+      "note": "Effective fit for Level1 FireMan on the flat starting floor. Hero.as subtracts 1 Box2D velocity unit per source step while |vx| is at least 1; below that, observed Level1 contact friction reduces vx by about 0.0309839 units per source step. Does not fit air braking or other surfaces."
+    },
+    "airBrakeFit": {
+      "tracePath": "local/tmp/shanyi-launcher/artifacts/level1-air-brake-trace.json",
+      "fixturePath": "tests/fixtures/shanyi-level1-air-brake-trace.json",
+      "fitFrames": [20, 29],
+      "sourceBrakeDropVelocityUnitsPerStep": 0.15,
+      "nativeBrakeDropPixelsPerSecondPerSourceStep": 13.5,
+      "nativeStopThresholdPixelsPerSecond": 4.5,
+      "xMeanAbsoluteErrorPixels": 6.32e-15,
+      "xMaxAbsoluteErrorPixels": 2.84e-14,
+      "meanVxErrorPixelsPerSimulationSecond": 0,
+      "note": "Level1 FireMan remains airborne through frame 29; frame 30 onward is excluded due to terrain/contact effects. Effective 60Hz model fit only for this airborne release segment."
+    },
+    "note": "Level1 ordinary right-run, single-jump, flat-floor ground braking, post-landing ground braking, and the sampled airborne release segment are fitted. Double jump, fasting, IceMan flight, landing impact, collisions and other states remain provisional in the native simulator."
+  }
+}

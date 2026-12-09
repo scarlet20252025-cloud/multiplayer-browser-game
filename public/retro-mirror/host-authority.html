@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>retro host authority</title>
+<style>
+  html, body { margin: 0; background: #000; }
+  ruffle-player { display: block; }
+</style>
+</head>
+<body>
+<script src="/retro-mirror/runtime/ruffle.js"></script>
+<script>
+// 服务端权威实例（AS3 宿主版）：加载 retro-host.swf，
+// 宿主再用 ApplicationDomain 加载原版 SWF 并通过 trace 上报状态。
+const SWF = {
+  'retro-double-edged': 'double-edged-4399-drive12.swf',
+  'retro-bad-ice-cream': 'bad-ice-cream-proj4.swf',
+  'retro-chaos-faction': 'chaos-faction-proj1.swf',
+  'retro-magic-monster': 'magic-monster-proj1.swf',
+  'retro-rotate-racer': 'rotate-racer-proj1.swf',
+};
+// 每款游戏的原版 Controller 全限定类名（宿主用它 getDefinition 读 root）。
+const CONTROLLER = {
+  'retro-double-edged': 'com.nitrome.beatemup.Controller',
+  'retro-bad-ice-cream': 'com.nitrome.badicecream.Controller',
+  'retro-rotate-racer': 'com.nitrome.flipside.Controller',
+};
+const q = new URLSearchParams(location.search);
+const game = q.get('game') || 'retro-double-edged';
+const room = q.get('room') || 'authority';
+
+(async () => {
+  const ruffle = window.RufflePlayer?.newest?.();
+  if (!ruffle) { document.title = 'no-ruffle'; return; }
+  const player = ruffle.createPlayer();
+  player.style.display = 'block';
+  player.config = {autoplay: 'on', unmuteOverlay: 'hidden', allowScriptAccess: false, allowNetworking: 'internal', letterbox: 'on', scale: 'showAll', logLevel: 'info'};
+  player.volume = 0;
+  document.body.appendChild(player);
+  // AS2 游戏（没有 Controller 类）不能套 AS3 宿主，直接播放打补丁的 SWF：
+  // 补丁自己在 frame_2 里装填并 gotoAndStop(10) 进对局，并每 3 帧 trace RETRO_STATE。
+  const RAW = new Set(['retro-chaos-faction', 'retro-magic-monster']);
+  if (RAW.has(game)) {
+    const raw = new URL('/g/' + (SWF[game] || SWF['retro-chaos-faction']), location.origin);
+    await player.load({url: raw.href, base: new URL('.', raw).href, parameters: {room, authority: ''}});
+    window.__authorityReady = true;
+    console.log('AUTHORITY_READY raw ' + game + ' ' + room);
+    return;
+  }
+  const host = new URL('/g/retro-host.swf', location.origin);
+  await player.load({
+    url: host.href,
+    base: new URL('.', host).href,
+    parameters: {
+      originalUrl: '/g/' + (SWF[game] || SWF['retro-double-edged']),
+      room,
+      // 客户端 SWF 会轮询这个地址拿服务端算出的状态（authority 模式）。
+      // 权威端自己就是状态源，不能再轮询 /authority/state（否则自己覆写自己 -> NaN）。
+      authority: '',
+      drive: q.get('drive') || '1',
+      controller: CONTROLLER[game] || CONTROLLER['retro-double-edged'],
+    },
+  });
+  window.__authorityReady = true;
+  console.log('AUTHORITY_READY host ' + game + ' ' + room);
+})().catch(error => console.log('AUTHORITY_ERR ' + error.message));
+</script>
+</body>
+</html>

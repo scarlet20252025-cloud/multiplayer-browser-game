@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>retro authority</title>
+<style>
+  html, body { margin: 0; background: #000; }
+  #stage { line-height: 0; }
+  #stage ruffle-player { display: block; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="/retro-mirror/runtime/ruffle.js"></script>
+<script>
+// 服务端权威实例：headless 浏览器只负责跑游戏。
+// 输入由服务端通过 CDP 注入（Ruffle 只认真实事件），
+// 状态由 SWF 补丁每帧 trace("RETRO_STATE ...") 输出，服务端从 console 抓取。
+const SWF = {
+  'retro-double-edged': 'double-edged-4399-drive12.swf',
+  'retro-bad-ice-cream': 'bad-ice-cream-proj4.swf',
+  'retro-chaos-faction': 'chaos-faction-proj1.swf',
+  'retro-magic-monster': 'magic-monster-proj1.swf',
+  'retro-rotate-racer': 'rotate-racer-proj1.swf',
+};
+// 客户端页直接加载游戏 SWF，SWF 自己驱动（drive + authority 轮询），
+// 不需要宿主；controller 只有换成宿主模式（retro-host.swf）时才用得上。
+const CONTROLLER = {
+  'retro-double-edged': 'com.nitrome.beatemup.Controller',
+  'retro-bad-ice-cream': 'com.nitrome.badicecream.Controller',
+};
+const q = new URLSearchParams(location.search);
+const game = q.get('game') || 'retro-double-edged';
+const room = q.get('room') || 'authority';
+const authorityBase = q.get('authority') || 'http://127.0.0.1:8890';
+
+// AS2 游戏（chaos / mm）在 headless Ruffle 里收不到键盘：页面在 capture 阶段
+// 把 down/up 边沿直接发给权威主机 /authority/state?edges=39d,39u，
+// 由服务端注入 headless 里的游戏；SWF 只负责轮询 state 并覆写。
+const AS2_EDGE_GAMES = new Set(['retro-chaos-faction', 'retro-magic-monster']);
+if (AS2_EDGE_GAMES.has(game)) {
+  const downKeys = new Set();
+  const sendEdge = (code, down) => {
+    const edge = code + (down ? 'd' : 'u');
+    const target = `${authorityBase}/authority/state?room=${encodeURIComponent(room)}&edges=${encodeURIComponent(edge)}`;
+    fetch(target, {mode: 'cors', cache: 'no-store'}).catch(() => {});
+  };
+  window.addEventListener('keydown', event => {
+    if (downKeys.has(event.keyCode)) return;
+    downKeys.add(event.keyCode);
+    sendEdge(event.keyCode, true);
+  }, true);
+  window.addEventListener('keyup', event => {
+    if (!downKeys.has(event.keyCode)) return;
+    downKeys.delete(event.keyCode);
+    sendEdge(event.keyCode, false);
+  }, true);
+}
+
+(async () => {
+  const ruffle = window.RufflePlayer?.newest?.();
+  if (!ruffle) { document.title = 'no-ruffle'; return; }
+  const player = ruffle.createPlayer();
+  player.style.display = 'block';
+  player.config = {autoplay: 'on', unmuteOverlay: 'hidden', allowScriptAccess: false, allowNetworking: 'internal', letterbox: 'on', scale: 'showAll', logLevel: 'info', renderer: 'canvas'};
+  player.volume = 0;
+  document.getElementById('stage').appendChild(player);
+  const swf = new URL('/g/' + (SWF[game] || SWF['retro-double-edged']), location.origin);
+  await player.load({
+    url: swf.href,
+    base: new URL('.', swf).href,
+    parameters: { seat: '0', room, authority: authorityBase, controller: CONTROLLER[game] || '' },
+  });
+  window.__authorityReady = true;
+  console.log('AUTHORITY_READY ' + game + ' ' + room);
+})().catch(error => console.log('AUTHORITY_ERR ' + error.message));
+</script>
+</body>
+</html>

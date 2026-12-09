@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "status": "passed",
+  "recordedAt": "2026-11-30T19:34:06.154Z",
+  "scope": "Authored AS3 probe and local synthetic delays only; original games and real Internet networks are not validated",
+  "environment": {
+    "node": "v24.21.0",
+    "network": "loopback and application-level fixed delay relay"
+  },
+  "checks": [
+    {
+      "name": "real WebSocket inputs reach a real AS3 authority",
+      "status": "passed",
+      "detail": {
+        "room": "D22ABB",
+        "initialTick": 2
+      }
+    },
+    {
+      "name": "room capacity, build compatibility and resume ownership enforced",
+      "status": "passed",
+      "detail": {}
+    },
+    {
+      "name": "seat spoofing, client state replacement and stale input rejected",
+      "status": "passed",
+      "detail": {}
+    },
+    {
+      "name": "down and up in one tick survive WebSocket, Node buffer and AS3",
+      "status": "passed",
+      "detail": {
+        "timingAttempts": 1,
+        "tick": 7,
+        "pressedCount": 1,
+        "releasedCount": 1
+      }
+    },
+    {
+      "name": "silent client releases held keys after input timeout",
+      "status": "passed",
+      "detail": {
+        "configuredTimeoutMs": 600
+      }
+    },
+    {
+      "name": "loopback input-to-authoritative-ack measurement",
+      "status": "passed",
+      "detail": {
+        "count": 12,
+        "samplesMs": [
+          46.018,
+          46.613,
+          47.723,
+          46.967,
+          49.525,
+          43.622,
+          46.092,
+          44.372,
+          47.137,
+          45.561,
+          45.745,
+          46.19
+        ],
+        "p50Ms": 46.092,
+        "p95Ms": 49.525
+      }
+    },
+    {
+      "name": "disconnect pauses room and token resumes original seat",
+      "status": "passed",
+      "detail": {
+        "slot": 0,
+        "room": "D22ABB"
+      }
+    },
+    {
+      "name": "inputs and authoritative acknowledgements cross a 40 ms each-way delay relay",
+      "status": "passed",
+      "detail": {
+        "simulatedOneWayMs": 40,
+        "simulatedBaseRoundTripMs": 80,
+        "count": 12,
+        "samplesMs": [
+          138.017,
+          139.918,
+          139.364,
+          141.203,
+          140.215,
+          138.474,
+          138.881,
+          141.005,
+          138.775,
+          140.105,
+          136.151,
+          139.471
+        ],
+        "p50Ms": 139.364,
+        "p95Ms": 141.203,
+        "meaning": "Input send to acknowledged authoritative snapshot arrival; excludes browser render/paint; no packet loss or jitter model"
+      }
+    }
+  ],
+  "metrics": {
+    "createdRooms": 2,
+    "rejectedMessages": 5,
+    "staleInputs": 1,
+    "droppedSnapshots": 0,
+    "statePayloadBytes": 49480,
+    "stateMessages": 152,
+    "missedTickSlots": 0,
+    "inputMessages": 28,
+    "stepSamples": 76,
+    "stepP50Ms": 3.851,
+    "stepP95Ms": 6.197,
+    "activeRooms": 1,
+    "nodeRssBytes": 151003136
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "retro-bad-ice-cream",
+  "title": "坏蛋冰淇淋",
+  "subtitle": "Bad Ice Cream · 双人合作",
+  "runtime": "flash-authority",
+  "adapter": "flash-authority",
+  "order": 22,
+  "seats": 2,
+  "online": true,
+  "capabilities": {
+    "serverAuthority": true
+  },
+  "package": {
+    "dir": "retro-mirror",
+    "entry": "pages/mirror.html",
+    "levels": "levels.json",
+    "templeId": "retro",
+    "storagePrefix": "retro"
+  },
+  "notes": "两人合作吃光水果，菜单用键盘进关。"
+}

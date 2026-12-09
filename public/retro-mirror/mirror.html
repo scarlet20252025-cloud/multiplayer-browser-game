@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>经典 Flash · 双端输入镜像</title>
+<link rel="stylesheet" href="/retro-mirror/pages/game-shell.css">
+<style>
+  #stage{position:relative;background:#000;line-height:0;overflow:hidden;border-radius:10px}
+  #player,#player>ruffle-player{display:block;width:100%!important;height:100%!important}
+  #player>ruffle-player{background:#000}
+  #retro-boot{position:absolute;inset:0;display:grid;place-items:center;padding:18px;background:#0b081e;color:#e8e2ff;text-align:center;z-index:5}
+  #retro-boot[hidden]{display:none}
+  #retro-boot b{display:block;font-size:16px;margin-bottom:6px;color:#ffdb5f}
+  #retro-boot p{margin:0;color:#c9bce9;font-size:12px;line-height:1.6}
+  #retro-status.ready{color:#0c7a4b}
+  #retro-status.wait{color:#8a6500}
+  #retro-status.bad{color:#9e2c54}
+  #retro-portrait{display:none}
+</style>
+</head>
+<body class="game-has-sidebars flash-shell">
+<div id="game-center">
+  <div id="stage">
+    <div id="player"></div>
+    <div id="retro-boot"><div><b>正在加载游戏…</b><p>两端各跑一份原版 SWF，没有画面传输</p></div></div>
+  </div>
+</div>
+
+<aside id="game-left" class="game-left">
+  <div>
+    <div class="game-side-kicker">经典 FLASH · 双端输入镜像</div>
+    <h2 id="retro-title">经典 Flash</h2>
+    <div id="retro-room"></div>
+  </div>
+  <section class="game-side-section">
+    <div class="game-side-label">当前状态</div>
+    <div id="retro-status" aria-live="polite">正在加载 Ruffle 运行时…</div>
+    <div id="retro-peer"></div>
+  </section>
+  <section class="game-side-section">
+    <div class="game-side-label">按键提示</div>
+    <div class="game-side-hint" id="retro-keys">加载中…</div>
+  </section>
+  <section class="game-side-section">
+    <div class="game-side-label">操作</div>
+    <div class="game-side-actions">
+      <button id="retro-back" type="button">返回选关大厅</button>
+    </div>
+  </section>
+  <div class="game-side-foot">每位玩家各跑一份本地游戏；按键两边镜像，没有画面传输。菜单由各自操作（鼠标点击不镜像）。</div>
+</aside>
+
+<aside id="game-right" class="game-chat-side">
+  <div class="game-chat-head"><div><b>房间聊天</b><span id="game-chat-status">连接中…</span></div><span class="game-chat-dot"></span></div>
+  <div class="game-chat-log" id="game-chat-log"></div>
+  <form class="game-chat-form" id="game-chat-form"><input id="game-chat-input" maxlength="200" placeholder="发送消息…" autocomplete="off"><button type="submit">发送</button></form>
+</aside>
+
+<script src="/retro-mirror/runtime/ruffle.js"></script>
+<script>if (window.RufflePlayer) window.RufflePlayer.config = { allowScriptAccess: "always" };</script>
+<script src="/__lobby__/game-chat.mjs"></script>
+<script type="module" src="/retro-mirror/pages/mirror-client.mjs"></script>
+</body>
+</html>

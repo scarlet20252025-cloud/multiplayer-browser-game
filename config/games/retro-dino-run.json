@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "retro-dino-run",
+  "title": "地震小恐龙",
+  "subtitle": "Dino Quake · 双人跑跳",
+  "runtime": "flash-authority",
+  "adapter": "flash-authority",
+  "order": 26,
+  "seats": 2,
+  "online": true,
+  "capabilities": {
+    "serverAuthority": true
+  },
+  "package": {
+    "dir": "retro-mirror",
+    "entry": "pages/mirror.html",
+    "levels": "levels.json",
+    "templeId": "retro",
+    "storagePrefix": "retro"
+  },
+  "notes": "H5 版跑跳闯关，自动进入教程关。"
+}

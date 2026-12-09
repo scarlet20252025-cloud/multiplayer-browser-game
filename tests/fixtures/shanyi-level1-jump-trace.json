@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "sourceReport": "local/tmp/shanyi-launcher/artifacts/level1-jump-trace.json",
+  "level": "Level1",
+  "hero": "FireMan",
+  "coordinateUnits": {"position": "SWF display pixels", "velocity": "Box2D world units per second"},
+  "input": {"key": "W", "requestedDownFrame": 2, "observedReleaseFrame": 5, "observedMotionOnsetFrame": 4},
+  "sourcePhysics": {"worldScalePixelsPerUnit": 60, "worldStepSeconds": 0.05, "levelStageFrameRate": 30, "levelGravityY": 4},
+  "fitWindow": {"firstFrame": 3, "lastFrame": 31},
+  "samples": [
+    [1, 178.35, 0], [2, 178.35, 0], [3, 178.35, 0],
+    [4, 169.95, -2.8], [5, 162.15, -2.6], [6, 154.95, -2.4],
+    [7, 148.35, -2.2], [8, 142.35, -2.0], [9, 136.95, -1.8],
+    [10, 132.15, -1.6], [11, 127.95, -1.4], [12, 124.35, -1.2],
+    [13, 121.35, -1.0], [14, 118.95, -0.8], [15, 117.15, -0.6],
+    [16, 115.95, -0.4], [17, 115.35, -0.2], [18, 115.35, 0],
+    [19, 115.95, 0.2], [20, 117.15, 0.4], [21, 118.95, 0.6],
+    [22, 121.35, 0.8], [23, 124.35, 1.0], [24, 127.95, 1.2],
+    [25, 132.15, 1.4], [26, 136.95, 1.6], [27, 142.35, 1.8],
+    [28, 148.35, 2.0], [29, 154.95, 2.2], [30, 162.15, 2.4],
+    [31, 169.95, 2.6]
+  ]
+}

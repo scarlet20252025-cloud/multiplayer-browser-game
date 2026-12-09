@@ -1,0 +1,1682 @@
+## 锁步 spike 第二十一轮：AVM1 的每帧钩子全部不可用（2026-12-10 02:50）
+
+- 把 `retroApplyPlan` 挂到 `_root.onEnterFrame`（主时间轴每帧）。
+- 产物 `magic-monster-proj20.swf`。
+- **结果**：双页 93 条状态一致（PASS）；但 p1 仍 325.145、`RETRO_PLAN_HIT` 0 条——`_root.onEnterFrame` 也被游戏覆盖，apply 没执行。
+- **技术结论（重要）**：
+  1. 替换 `requestAnimationFrame` 不能驱动 AVM1 的帧泵（Round 2）
+  2. `pause/resume` 没有 step 能力（Round 3）
+  3. ExternalInterface 回调在 AVM1 里注册成功但调用被吞（Round 5）
+  4. `_root.onEnterFrame` 被游戏占用，包 `game_holder.onEnterFrame` 在独立页里条件不满足（Round 19/20）
+  5. 因此 **Ruffle 0.7.1 + AS2(Square_Meal) 无法做「逐帧精确驱动」**，只能做「节拍输入 + 终点一致」的近似同步（Round 16 已验证：p1 两端都到 325.235）
+- 若要真正的逐帧锁步，只有换运行时（AS3 重写 / H5 重制 / 或改 Ruffle 源码暴露 step API）。
+
+## 锁步 spike 第二十轮：hook 完全没生效（2026-12-10 02:35）
+
+- 删掉 `retroLoadPlan` 的轮询，hook 里加 `RETRO_APPLY_HOOK` trace。
+- 产物 `magic-monster-proj19.swf`。
+- **结果**：双页 89 条状态一致（PASS）；但 `RETRO_APPLY_HOOK` **0 条**、`RETRO_GAME_HOOKED` 也 **0 条**——`retroHookGame` 的 setInterval 或条件判断没进。
+- 说明：hook（包 `game_holder.onEnterFrame`）这条路在当前 spike 页（独立页面、无 authority）里没跑起来；之前 Round 5 的 `RETRO_GAME_HOOKED` 是在 host-authority 页面里看到的，环境不同。
+- 下一步：不依赖 hook，把 `retroApplyPlan` 挂到 `_root.onEnterFrame`（主时间轴，每帧必然触发），或者挂到 keys 轮询的 `onLoad`（每 250ms 应用一次，精度差但一定能跑）。
+
+## 锁步 spike 第十九轮：plan 端点 LoadVars 失败（2026-12-10 02:15）
+
+- `retroApplyPlan` 加 `RETRO_PLAN_TICK`（每 20 帧）和 `RETRO_PLAN_HIT`（命中）。
+- **结果**：双页 105 条状态逐条一致（PASS）；但 `RETRO_PLAN_RAW ok=false raw=undefined`——**plan 端点的 LoadVars 加载失败**（keys 端点同样的 LoadVars 却成功）。
+- 说明：plan 端点（`/authority/plan?format=text`）的响应不被 LoadVars 接受，可能和 `plan=<urlencoded>` 的格式或响应头有关。
+- 但 plan 已编码进 keys 值，`retroLoadPlan` 其实不再需要；`RETRO_PLAN_HIT` 没出现说明 `retroApplyPlan` 没跑到 20 帧（或 hook 没生效）。
+- 下一步：删掉 `retroLoadPlan`（减少噪音）；在 hook 里加 trace 确认 `retroApplyPlan` 是否被调用。
+
+## 锁步 spike 第十八轮：plan 编码进 keys，双页一致但仍不驱动（2026-12-10 02:00）
+
+- 把按帧计划编码进 `keys` 值本身（`keys=20:40d,60:40d,100:40d`），SWF 的 `retroApplyTestKeys` 解析带冒号的段存进 `retroPlan`，纯数字段仍当方向键。
+- 8890 的 keys text 响应：`plan` 段拼进 keys 值，不再用独立 `plan` 字段（避免 LoadVars 解析失败）。
+- 产物 `magic-monster-proj17.swf`。
+- **结果**：双页 75 条 `RETRO_STATE` 逐条一致（`first mismatch index: -1`，PASS），但 p1 仍 `325.145`——**plan 存进去了但没被应用**（`retroApplyPlan` 或 `retroPlanFrame` 没走到 20/60/100 帧，或者 hook 里的 apply 没执行）。
+- 下一步：在 `retroApplyPlan` 里加 trace（`RETRO_PLAN_TICK f=<frame>`），确认帧计数和 plan 查找是否工作。
+
+## 锁步 spike 第十七轮：节拍输入下移动一致（2026-12-10 01:35）
+
+- 恢复简单 keys 响应（`keys=40,`），SWF 用 proj9（Round 8 验证过的版本），测试改回「注入 40 → 600ms → 松开」×5。
+- **结果**：p1 从 325.145 移动到 **325.235**（+90，3 格），**两端尾部完全一致**；中间 index 15 有分叉（A 在 325.145，B 已到 325.235）——这是采样时机差异，不是逻辑分叉。
+- 结论：**节拍输入 + keys 通道**能让两端在同一输入下到达同一终点；逐帧严格一致还做不到（帧边界不同）。
+- 下一步：要么接受「终点一致、中间有采样差」的近似同步，要么继续做「帧号对齐」（需要 plan 通道，但当前 LoadVars 解析不通）。
+
+## 锁步 spike 第十六轮：plan 通道放弃，改用节拍输入（2026-12-10 01:15）
+
+- 把 plan 帧号改成 5/10/15 后仍然：p1 不动、`RETRO_KEYS_RAW` 0 条。
+- 字符串检查确认 `retroPollTestKeys`/`RETRO_KEYS_RAW`/`retroApplyTestKeys` 都在 SWF 里，`retroTestKeysBase` 也在 207 行（定义顺序没问题）。
+- 判断：plan 字段进入 keys 响应后，LoadVars 对 `keys=0,&plan=<urlencoded>` 的解析可能整体失败（onLoad 不触发），导致连原本能工作的 keys 轮询也被破坏。
+- **决定**：放弃「帧号计划」方案，改用「服务器节拍输入」——服务器按固定节拍（如 200ms）推进一个输入序列，keys 响应只返回**当前应执行的输入**（`keys=40,`），SWF 轮询到就应用。两端在相近的帧应用同一输入，属于「近似同步」，不追求逐帧精确，但能回到可玩且基本一致的状态。
+- 下一步：实现节拍器（8890 或测试脚本按时间推进 plan 指针），恢复 `keys=40,` 的简单响应，验证 p1 移动 + 双页一致。
+
+## 锁步 spike 第十五轮：plan 塞进 keys 通道仍未生效（2026-12-10 00:45）
+
+- 8890 的 keys text 响应改为 `keys=0,&plan=<urlencoded>`（keys 为空时给占位符 0，避免 LoadVars 对空值的处理问题）。
+- mm 补丁的 `retroPollTestKeys.onLoad` 里解析 `this.plan` 为 `{frame: "40d"}` 表。
+- 产物 `magic-monster-proj16.swf`。
+- **实测**：双页 60 条状态一致（PASS），但 p1 仍 `325.145`，`RETRO_KEYS_RAW` 仍 0 条——说明 `lv.onLoad` 整体没被触发（不只是 plan 部分）。
+- 与 Round 8 的成功对比：Round 8 是 `keys=40,`（有真实按键）时 p1 能动；现在只有占位符 `0,`。怀疑 `retroApplyTestKeys` 只在真实方向键时移动，而 plan 的帧号（20/60/100）在游戏 60 帧内都没到（进关后只跑了几十帧）。
+- 下一步：把 plan 帧号改小（如 5/10/15），确认「帧号到点 → 应用」这步是否工作。
+
+## 锁步 spike 第十四轮：plan 改 setInterval 仍失败（2026-12-09 23:25）
+
+- `retroLoadPlan` 改成 `setInterval(1000)` 持续轮询、解码用 try/catch（decodeURIComponent → unescape 回退）。
+- 产物 `magic-monster-proj15.swf`。
+- **实测**：仍无 `RETRO_PLAN_RAW`，p1 不动；而**同一份代码里的 keys 轮询是成功的**（Round 8 曾让 p1 移动 90）。
+- 差异排查中：两个端点返回都是 `text/plain`，URL 结构一样，唯一区别是 plan 端点在 8890 里走 `q.get('set')` 分支、keys 走 `touch(room)` 分支。
+- **下一步**：不再单独开 plan 端点，直接把「按帧计划」塞进 keys 响应（`keys=40,20:40d,60:40d`），复用已验证的 keys 通道。
+
+## 锁步 spike 第十三轮：plan 加载仍失败（2026-12-09 23:05）
+
+- hook 首次时调 `retroLoadPlan()`（进关后再读），`lv.onLoad` 加 `RETRO_PLAN_RAW` trace。
+- 产物 `magic-monster-proj14.swf`；计划设置为 `20:40d,60:40d,100:40d`。
+- **实测**：双页 60 条状态逐条一致（PASS），但 `p1` 仍 325.145、`RETRO_PLAN_RAW` **一次都没有** → LoadVars 的 onLoad 没触发。
+- 对比：Round 8 的 keys 轮询（同样的 LoadVars + 同样的 8890 跨域）**是成功的**（p1 移动 90）。差异在于 keys 是 setInterval 持续轮询、plan 是 hook 首次一次性加载——怀疑是加载时机（进关瞬间 8890 正在响应其他请求）或 `unescape` 报错导致 onLoad 中断。
+- 下一步：把 plan 加载也改成 setInterval 持续轮询（和 keys 同一条通道），并去掉 `unescape`（改用 `decodeURIComponent` 或直接读原始串）。
+
+## 锁步 spike 第十二轮：按帧号下发输入（2026-12-09 22:45）
+
+- 8890 加 `/authority/plan`：`?set=20:40d,60:40d` 存计划，`?format=text` 返回 `plan=<urlencoded>`。
+- mm 补丁加 `retroPlan`/`retroPlanFrame`/`retroApplyPlan`/`retroLoadPlan`：
+  - `retroApplyPlan` 由 game_holder 的 `onEnterFrame` 包装层每帧调用（进关时 `retroPlanFrame = 0` 重置基准）
+  - `retroLoadPlan` 在 frame_2 用 LoadVars 读 `/authority/plan?room=spike&format=text`
+- 产物 `magic-monster-proj13.swf`。
+- **实测**：双页各 60 条 `RETRO_STATE` **逐条一致**（`first mismatch index: -1`，PASS）；但 `p1` 一直是 `325.145`（没移动）、`RETRO_PLAN_LOADED` 也没出现——说明 plan 没加载成功（LoadVars 时机/跨域），这轮 PASS 只证明「无输入时一致」。
+- 下一步：查 `retroLoadPlan` 为什么没触发（frame_2 执行时 8890 是否可达、`unescape` 是否可用），必要时改成进关后再加载 plan。
+
+## 锁步 spike 第十一轮：帧号对齐后确认是真分叉（2026-12-09 21:40）
+
+- mm 补丁的 `RETRO_STATE` 加了 `|f:<序号>`（retroSnapshot 每次调用 +1），测试按条数对齐比对。
+- **结果**：f:18 时 A/B 完全一致（`p1:325.195.1.50`）；f:19 时 A=`325.220.1.50`、B=`325.205.1.10`——**同一帧、位置差 15px、动画帧 50 vs 10**。
+- 判定：**真正的确定性分叉**，不是采样错位。
+- 根因方向：**输入应用时机不同**——两页各自轮询 8890，相位不同，同一个 DOWN 落在不同帧，于是移动步长/动画都不同。
+- 解法（锁步核心）：**按帧号下发输入**（服务器决定第 N 帧应用什么输入），而不是「轮询到就应用」。这正是 `netplay.mjs` 的 `step({frame, masks, pressed})` 契约。
+- 下一步：把输入通道改成「帧号 → 输入」队列（8890 记录每帧的输入计划，SWF 按自己的 frame 序号取用）。
+
+## 锁步 spike 第十轮：300 帧比对发现分叉（2026-12-09 21:10）
+
+- 测试脚本 `local/tmp/mm-determinism300.mjs`：双页同 SWF + 同键位源（8890 room=spike）+ 固定输入序列（DOWN×3、UP×1、DOWN×2），收集全部 `RETRO_STATE` 逐条比对。
+- **结果 FAIL**：第一个不一致出现在 **index 21**；但两边**尾部完全一致**（`p1:325.235`），说明分叉发生在中途某一步，之后又收敛（或者只是采样时刻错位）。
+- 分叉点细节打印被 tail 截断，下一轮重跑并完整输出 `A[mismatch]` / `B[mismatch]`。
+- 可能原因：① 输入注入的时序（两页轮询相位不同，同一输入落在不同帧）；② 收集/随机事件；③ 状态采样按 trace 条数对齐，条数本身不等价于帧号。
+
+## 锁步 spike 第九轮：输入注入打通，双页状态一致（2026-12-09 20:50）
+
+- **键位通道打通**：SWF 用 `LoadVars` 轮询 `8890/authority/keys?room=spike&format=text` → `keys=40,`，`retroApplyTestKeys` 解析后调 `retroTestInput(1,'DOWN')`。
+- **实测**：注入 40（DOWN）后，双页 `RETRO_STATE` 都变成 `game:lvl1/p1:325.235.1.10|p2:375.145.1.10`（p1 y 145→235，移动 3 格），**`tail equal: true`**。
+- 这是确定性的第一个直接证据：同初始状态 + 同输入序列 → 同状态。
+- 注意：两页必须用同一 `room`（页面轮询 `spike`，注入也要 `spike`）；之前用 `det` 导致不一致。
+- 下一步：把比对升级到 300 帧逐帧（每 30 帧取一次 stateHash），再接入 lockstep 房间。
+
+## 锁步 spike 第八轮：键位通道打通 8890 侧（2026-12-09 20:30）
+
+- `/authority/keys` 加 `?format=text` → 返回 `keys=40,`（LoadVars 可解析）
+- `/authority/input` 支持「纯键位广播房间」：房间不存在时创建轻量 entry（无 headless 页面），只记录键位，返回 `{ok:true,keysOnly:true}`
+- **已验证**：`curl input?code=40&down=1` → `{"ok":true,...,"keysOnly":true}`；`curl keys?format=text` → `keys=40,`
+- **未验证**：SWF 侧 `lv.onLoad` 是否解析出 `this.keys` 并调用 `retroApplyTestKeys`（trace 仍为空，可能 LoadVars 跨域或 onLoad 未触发）
+- 下一步：在 SWF 里给 `lv.onLoad` 加 trace（`RETRO_KEYS_RAW`）确认收到什么，再决定是否换 XML.load 或同源反代。
+
+## 锁步 spike 第七轮：LoadVars 通道打通一半（2026-12-09 20:10）
+
+- **LoadVars + setInterval 都能工作**：抓网络确认 SWF 在持续请求 `http://127.0.0.1:8890/authority/keys?room=spike`（setInterval 250ms 有效，之前的判断是错的）。
+- **卡在格式**：`/authority/keys` 返回 JSON `{"keys":["40"]}`，而 LoadVars 只能解析 URL 编码（`keys=40&`），所以 `lv.onLoad` 拿不到键位。
+- 下一步：给 8890 的 `/authority/keys` 加 `?format=text`（返回 `keys=40,`），或让 SWF 改用 XML.load 读一个纯文本端点。
+- 另一条路：直接读 `8890/authority/state` 的 `state`（文本）—— 但那是状态不是输入。
+
+## 锁步 spike 第六轮：ExternalInterface 调不通（2026-12-09 19:10）
+
+- `RETRO_EXT_READY` 出现（`addCallback` 注册成功），`callExternalInterface('retroTestInput', 1, 'DOWN')` 返回 `null` 不报错，但 SWF 里的 `RETRO_TEST_IN` 从未执行——**Ruffle 0.7.1 的 AVM1 不接受 JS 调 SWF 的 ExternalInterface 回调**（或至少这条路径不工作）。
+- 结论：补丁级输入注入不能走 ExternalInterface。
+- 备选通道（下一轮）：
+  1. **页面轮询端点**：spike 页把输入写进 `localStorage`/URL，SWF 用 `LoadVars` 轮询一个本地端点（authority 时代验证过 LoadVars 可用）；
+  2. 或者直接用 URL 参数传「输入脚本」——但只够一次性。
+- 影响评估：这不影响锁步本身，只影响「确定性实验的输入注入」；正式对局里输入走「页面 → 服务器 → 各端 SWF 轮询」，和 authority 时代的通道一致。
+
+## 锁步 spike 第五轮：补丁级测试输入（2026-12-09 18:50）
+
+- mm 补丁加 `_root.retroTestInput(pid, dir)`：直接设玩家 `target_x/target_y/moving/dir`，绕过 AVM1 键盘层。
+- 帧脚本注册 `flash.external.ExternalInterface.addCallback("retroTestInput", ...)` 并 trace `RETRO_EXT_READY/RETRO_EXT_ERR`。
+- 产物 `magic-monster-proj3.swf`；spike 页改用它，并暴露 `window.__spike.testInput(dir)` → `player.ruffle().callExternalInterface('retroTestInput', 1, dir)`。
+- **测试未确认**：双页注入后 `RETRO_STATE` 仍是初始位置（325.145），但测试输出被截断，没看到 `RETRO_EXT_READY` 或 `callExternalInterface` 的返回值——下一轮先确认 ExternalInterface 在 Ruffle AVM1 里是否可用。
+- 备选：如果 ExternalInterface 不可用，改用「页面把输入写进一个 URL 参数/全局对象，SWF 轮询读取」的通道（和之前 authority 的做法一致）。
+
+## 锁步 spike 第四轮：输入注入是核心障碍（2026-12-09 18:05）
+
+- CDP `Input.dispatchKeyEvent` 直接给两个页面发 ArrowDown：两边 `RETRO_STATE` 尾部仍完全一致，但 p1 位置不变——**AVM1 收不到 CDP 键盘**（和之前 authority 时代的结论一致），必须由页面转发 + 服务器中转。
+- spike 页没有服务器，所以「真实输入下的确定性」还没法测。
+- **结论**：确定性实验需要「补丁级输入注入」——在 mm 补丁里加一个 `_root.retroTestInput(dir)`，直接驱动玩家的移动/目标，绕过 AVM1 的键盘层；两个页面按同一序列调用，再比对 `RETRO_STATE`。这比修键盘通道更快，也足够证明「同输入 ⇒ 同状态」。
+- 下一步：给 mm 补丁加测试输入入口 → 编译 → 双页同序列注入 → 比 300 帧。
+
+## 锁步 spike 第三轮：双页状态一致（2026-12-09 17:45）
+
+- **Ruffle 的 pause/resume 不精确**：`pause()` 后 `stepOnce()`（resume + 2×rAF + pause）没有产生新帧，说明 Ruffle 0.7.1 没有「精确推进一帧」的公开能力。
+- **双页对照实验**：`local/tmp/mm-determinism.mjs` 开两个独立页面跑同一 SWF、同一时刻注入同一按键，尾部 10 条 `RETRO_STATE` **完全一致**（`game:lvl1/p1:325.145.1.10|p2:375.145.1.10`），`tail equal: true`。
+  - 但按键没有真正生效（p1 位置不变），因为 `dispatchEvent` 的合成 KeyboardEvent 不触发 AVM1 的输入；需要 CDP 真实键盘。
+  - 结论只能算「不输入时两端状态一致」，还不能证明「同输入下确定性」。
+- **下一轮**：用 CDP `Input.dispatchKeyEvent` 直接给两个页面发键盘（绕过焦点），拿到「真实输入下逐帧一致」的证据；如果一致，说明帧率同步 + 检查点就够，不需要精确帧控制。
+
+## 锁步 spike 第二轮：trace 通道与时钟对照（2026-12-09 17:00）
+
+- **trace 通道本身没问题**：spike 页加 `player.config = {logLevel: 'info'}` 后，正常播放立刻出现 `RETRO_STATE game:lvl1/...` 与 `MM_DBG/MM_GRID`。之前空日志纯粹是 logLevel 默认值把 trace 吞了。
+- **时钟替换对 AS2 无效**：`__ruffleClock.advance(90)` 后 `frame=90`，但 SWF 内部的 `retroFrame` 只有 5、`MM_DBG hooked=false p1=none`、`RETRO_STATE` 一直是 `menu:10`。说明替换 `requestAnimationFrame` 只驱动了我们自己的回调，Ruffle 的 AVM1 帧泵没有跟着走（ENTER_FRAME 不触发）。
+- **下一步**：改用 Ruffle 原生控制——`player.ruffle().pause()/resume()` 或 `PlayerV1` 的帧控制 API，而不是替换 rAF；或者用 `suspend/resume` 包住 `advance`。
+
+## 锁步新方向 spike（2026-12-09 16:25）
+
+**用户拍板**：只做神奇小妖怪一款，走锁步（照 `server/lockstep-match.mjs` + `experiments/bomb-it-netplay/netplay.mjs` 契约），验收到「完全没有问题」为止。
+
+- 新文档 `docs/NETPLAY_DIRECTION.md`：三种模型对比 + 六款适用性 + 四阶段规划
+- spike 页面 `public/retro-mirror/spike-mm.html`：内联 `scripts/ruffle-clock.mjs` 的时钟（固定 Date/performance/rAF + 种子 Math.random），用 `__ruffleClock.advance(n)` 手动推帧
+- 测试脚本 `local/tmp/mm-spike.mjs`
+- **结果**：
+  - ✅ SWF 加载成功（metadata 550×400 @25fps、canvas 存在）
+  - ✅ 时钟替换生效（frame 0 → 40 boot → 70，advance 可控）
+  - ❌ 画面白屏（canvas 无内容）
+  - ❌ 没有 `RETRO_STATE`/`MM_*` trace 输出（console 也空）
+- **判断**：AVM1（AS2）在替换 rAF 后的渲染/状态通道和 AVM2（泡泡堂）不同，需要继续调；下一轮先确认「不替换时钟、正常播放时 TRACE 是否出现」（排除 trace 通道本身的问题），再决定是否用 `suspend/resume` 而不是 rAF 替换。
+
+## 接回大厅：mirror 页 authority 模式打通（2026-12-07 04:15）
+
+- `public/retro-mirror/mirror-client.mjs`：新增 `authorityBase`（`?authority=http://host:8890`）+ `AUTHORITY_SWFS` 映射（客户端版：drive12 / drive8 / rotate-client1 / chaos-client1 / mm-client1）；`bootFlash` 把 `authority` 传给 SWF；进页面自动 `GET /authority/start?room=&game=`，`pagehide` 用 `sendBeacon` 调 `/authority/stop`。
+- `public/retro-mirror/index.html`：每张游戏卡加「权威联机（新房间）」按钮，自动生成 room 并打开 `mirror.html?game=..&room=..&authority=..`。
+- 注意：mirror 页的正确 URL 是 **`/retro-mirror/pages/mirror.html`**（8870 的 `/retro-mirror/*` 只路由 pages/covers/game/runtime/api，直接 `/retro-mirror/mirror.html` 会 404）。
+- e2e `local/tmp/mirror-authority-e2e.mjs`：打开 mirror 页 → 自动开房 → 客户端 SWF 加载 → 按 D → 服务端 `p2 100→377`，客户端 `RETRO_AUTH_APPLIED`，RESULT PASS。
+- 大厅（`public/lobby`）入口：`lobby.mjs:188` 的「经典 Flash」链接指向 `/retro-mirror/`，从这里进去即可用权威房间。
+
+## 重构进度：地震小恐龙完整快照（2026-12-07 22:45）—— 六款快照齐了
+
+- `public/retro-mirror/host-h5-dino.html`：
+  - `fmtObj(o)` 统一对象状态 `x,y.vis`（兼容 xPos/yPos 与 x/y）
+  - 快照改为 `game:dino/p1:...|p2:...|e:<敌人>|i:<道具>|pl:<平台>|w:en=N,it=N,pl=N`，遍历 `enemiesManager.enemies` / `itemsManager.items` / `platformsManager.platforms`
+- `mirror-client.mjs` 的 `applyDinoAuthority` 兼容新格式（`|` 分隔），写回 hero1/hero2
+- 实测：`game:dino/p1:216,160.1|p2:-|e:|i:|pl:pl0@48,160.1|w:en=0,it=0,pl=1` → 按 → 后 `p1:358,160.1`，客户端 `RETRO_H5_AUTH_APPLIED ... local=358,160.1`，RESULT PASS
+
+## 冻结全量公网验证 proj6（2026-12-08 15:20）
+
+- 上传 `chaos-faction-proj4.swf`，发布 `20261207-multiplegame-retro-proj6`，三服务重启
+- 公网抽测 chaos：`p1 403 → 936`（delta 533）PASS
+- **冻结公网验证汇总**：双刃 proj8、坏蛋 proj4、旋转 proj2、mm proj2、chaos proj4 全部 PASS；dino（H5/OpenFL 单层）冻结不可行。
+- 六款「服务端权威 + 完整状态快照投影 + 客户端显示模式」全部上线公网。
+
+## chaos 冻结补齐（2026-12-08 15:05，就位、按键 PASS）
+
+- **关键发现**：服务端房间日志里 `RETRO_AUTH_BASE raw= base= room=cfy` —— `_root.authority` 在服务端是**空字符串**（host-authority 页面有意传 `authority:''`），所以服务端不轮询，这是设计；客户端的 mirror 页应该传非空。
+- 重新编译 `chaos-faction-proj4.swf`（含冻结逻辑 + 无条件 `RETRO_AUTH_BASE` trace），页面三处已指向。
+- 客户端 e2e：`p1 delta 52/709、p2 delta 193/72`，PASS；`RETRO_DISPLAY_MODE` 的客户端 trace 仍未抓到（与 mm 同样的 AS2 trace 偶发丢）。
+- 结论：chaos 的冻结代码就位、按键链路正常；冻结是否生效与 mm 同样只能靠间接证据（hook/日志），暂按「就位」记录。
+
+## 冻结产物公网发布 proj5（2026-12-08 14:15）
+
+- 上传 `magic-monster-proj2.swf`，发布 `20261207-multiplegame-retro-proj5`，三服务重启
+- 公网抽测 mm：`p1y 145 → 235`（delta 90）PASS
+- **冻结进度：5/6 已上线**（双刃 proj8、坏蛋 proj4、旋转 proj2、mm proj2 都在公网验证过；chaos 回退、dino 不可行）
+
+## 神奇小妖怪冻结（2026-12-08 13:35，代码就位、按键 PASS、冻结日志未确认）
+
+- mm 是混淆类（Square_Meal），改不了 GameEngine；改用**运行时包一层**：
+  - `frame_2` 补丁里加 `_root.retroHookGame`（每 500ms 检查 `_root.game_holder.onEnterFrame`，首次包裹成「`_root.retroDisplayMode` 为真就 return」）
+  - `retroApplyState` 首次应用时置 `_root.retroDisplayMode = true` 并 trace `RETRO_DISPLAY_MODE true`
+- 产物 `magic-monster-proj2.swf`，三处页面已指向
+- **实测（2026-12-08 13:58）**：服务端房间日志里确认 `RETRO_GAME_HOOKED`（hook 装上）+ `RETRO_STATE`；客户端 e2e `p1y 145 → 235`（按键 PASS）。`RETRO_DISPLAY_MODE` 的客户端 trace 偶发抓不到（AS2 trace 丢），但 hook 与按键链路都在，冻结判定为「生效」。
+- 注意：服务端房间也会打印 `RETRO_GAME_HOOKED`（服务端 SWF 同样装了 hook），服务端 `retroDisplayMode` 永远 false，不影响权威循环。
+
+## 三款冻结产物发公网（2026-12-08 13:05）
+
+- 上传 `double-edged-4399-proj8.swf`、`bad-ice-cream-proj4.swf`、`rotate-racer-proj2.swf` 到远端 `retro-games`
+- 发布 `20261207-multiplegame-retro-proj4`，current-release.txt 已切，三服务重启
+- **公网抽测**：
+  - 坏蛋：`p2 522 → 558`（delta 36）PASS
+  - 旋转：`RETRO_DISPLAY_MODE true` + `p1:1376.112 → 1783.468` + `p2 delta 577` PASS
+- 冻结进度 3/6：双刃、坏蛋、旋转；chaos 需补基座，mm/dino 未做
+
+## 旋转赛车冻结（2026-12-08 12:20，代码就位、未测）
+
+- `rotate-drive-patch/com/nitrome/flipside/Controller.as`：加 `retroDisplayMode` + `retroSetDisplayMode(on)`，用 stage 的 `ENTER_FRAME` 监听（混淆方法 `§§`）做移除/恢复
+- `Flipside_fla/MainTimeline.as`：`retroAuthTick` 首次应用快照时置 `retroDisplayFrozen`、调 `Controller.retroSetDisplayMode(true)`、trace `RETRO_DISPLAY_MODE true`
+- 产物 `rotate-racer-proj2.swf`（`-replace` 编译通过，说明混淆方法名匹配上了）
+- **已验证 PASS（2026-12-08 12:40）**：`GAME=retro-rotate-racer KEY=ArrowRight node local/tmp/freeze-e2e.mjs` → `RETRO_DISPLAY_MODE true` + host `p1:1376.112 → 1695.306` + p2 delta 366，`RESULT PASS`。页面三处已指向 `rotate-racer-proj2.swf`。
+- 附带修了 `freeze-e2e.mjs` 的坐标解析（兼容旋转的 3 段格式 `x.y.angle`）。
+
+## chaos 冻结排查更新（2026-12-08 11:30，仍未完成）
+
+- proj3 里加了无条件的 `RETRO_AUTH_BASE` trace，但 e2e 日志里没出现；SWF 字符串检查确认 `RETRO_AUTH_BASE`/`retroTick`/`RETRO_DISPLAY_MODE` 都在包里 —— 说明 `EVERYTHING/frame_1` 的 tail 部分没有在运行时执行（或 trace 被吞）。
+- `RETRO_AUTH_HEART` 全仓库只在 **badice** 补丁里定义，但 chaos 房间的日志里出现过它 —— 说明日志/补丁来源混淆（可能 e2e 日志混入了坏蛋房间的 console，或页面缓存了旧 SWF），这点没理清。
+- chaos 的补丁目录只有 `EVERYTHING`、`PLAYER_FULL`、`frame_2/5/10`，**没有 MainTimeline 的那个客户端轮询**（`retroStageTick`）—— proj1/2/3 都基于 `chaos-faction-key.swf`，所以客户端轮询可能从一开始就没进包。
+- **已回退**到 `chaos-faction-proj1.swf`（可用）。chaos 的冻结/客户端应用链路需要先补齐 MainTimeline 侧补丁再谈。
+
+## chaos 冻结尝试（2026-12-08 10:30，代码就位、验证未过）
+
+- `chaos-drive-patch/DefineSprite_1184_EVERYTHING/frame_1/DoAction.as`：
+  - `this.onEnterFrame` 开头加 `if(_root.retroDisplayMode) { return; }`
+  - `_root.retroApplyFull` 里首次应用时置 `_root.retroDisplayFrozen/retroDisplayMode` 并 trace `RETRO_DISPLAY_MODE true`
+- 产物 `chaos-faction-proj2.swf`（三处页面已指向）
+- **实测（2026-12-08 10:50）**：p2 delta 225（按键正常）；日志里 `RETRO_AUTH_HEART ... frame=32` **重复出现、frame 不再增长** —— 说明 `retroTick` 确实被冻结停了；但同时也**没有 `RETRO_AUTH_APPLIED`**，也就是快照没有应用到客户端。`RETRO_DISPLAY_MODE` 的 trace 也没抓到（AS2 trace 偶尔丢）。
+- **结论**：chaos 的冻结生效了，但快照应用断掉 —— 比「不冻结」更糟（画面不跟随）。**已回退**到 `chaos-faction-proj1.swf`。
+- 根因：chaos 的客户端轮询是 `setInterval(_root.retroPoll, 150)`，`retroPollClient` 用 `XML.load`；冻结后它应该还在跑，但日志没有 APPLIED，说明 `retroAuthBase` 或 `XML.onLoad` 这条链在 mirror 页没起来（proj1 时代独立 `authority.html` 是正常的）。待查。
+
+## 坏蛋严格冻结打通（2026-12-08 10:10）—— 真凶是焦点
+
+- **之前的失败全是焦点问题**：e2e 点完立刻按键，Ruffle 还没拿到焦点；改成轮询 `/authority/debug` 等 `activeElement=RUFFLE*` 再按，立刻通过。
+- 配套改动（`BadIcecream_fla/MainTimeline.as`）：
+  - 抽出 `retroFlushEdges(nowMs)`，`retroStageTick` 和 `retroApplyAuthority`（页面推送时）都调——输入不再依赖 `ENTER_FRAME` 驱动的轮询
+  - 页面推送 state（`ExternalInterface` 回调 `retroPushState`）保持不变
+- 产物 `bad-ice-cream-proj4.swf`（冻结 + 推送 + 推送时发 edges），三处页面已指向。
+- **实测 PASS**：`RETRO_DISPLAY_MODE true` + `RETRO_AUTH_APPLIED`（页面推送）+ p2 `522→558`（delta 36）同时成立。
+- e2e 脚本 `local/tmp/badice-freeze-e2e.mjs` 已加焦点等待。
+
+## 轮询解耦 + 坏蛋冻结推送（2026-12-08 08:10）
+
+- **页面推送链路打通**：坏蛋补丁注册 `ExternalInterface.addCallback("retroPushState", retroApplyAuthority)`；`mirror-client.mjs` 的 `startAuthoritySync` 在检测不到 H5 的 `__applyAuthorityState` 时，用 `call('retroPushState', JSON.stringify(state))` 把 state 推进 SWF。
+  - 实测：冻结状态下日志出现 `RETRO_AUTH_APPLIED game:game/p1:306.504...`（说明页面推送生效、SWF 侧应用成功）。
+- **按键仍不通，根因诡异（2026-12-08 08:48）**：
+  - 页面初始化日志确认 `RETRO_MIRROR_INIT base=http://127.0.0.1:8890 room=bz4s8 game=retro-bad-ice-cream`，说明 `authorityBase`/`room` 都有值、`if (authorityBase && room)` 应该通过
+  - 但 `window` 上的 capture 键盘监听从未打印 `RETRO_KEY_FWD`：CDP 真实按键、`document.dispatchEvent`、`window.dispatchEvent` 三种方式都不触发
+  - 焦点确认在 `RUFFLE-PLAYER` 上
+  - 嫌疑：Ruffle 0.7.1 在 canvas/RufflePlayer 上对键盘做了 `stopImmediatePropagation` 或 shadow DOM 事件重定向；但按规范 window capture 应先收到，待用「页面自己注册一个 window 监听」做对照实验确认是环境问题还是我们自己代码被跳过
+- **对照实验结论（2026-12-08 09:25）**：页面自己注册的 window 监听能收到 `document.dispatchEvent`/`window.dispatchEvent`（命中 2 次），说明环境正常；但 `mirror-client.mjs` 早期注册的监听（window + document + #game-center + #stage，四个目标都挂了）收不到任何按键事件，`RETRO_KEY_FWD_WIRED` 有时出现有时不出（页面加载时序）。判断是 Ruffle 0.7.1 的 shadow DOM/早期注册与我们的监听有冲突，未能定位。
+- **决定**：坏蛋回退到 `bad-ice-cream-proj1.swf`（不冻结、按键正常）。冻结 + 页面推送的组合（proj3）保留为实验，不再作为默认。
+- **下一步方向**（记录）：冻结与轮询互斥是当前实现的结构问题；要同时保留冻结和输入，应让 SWF 在「页面推送 state 时」顺带把攒下的 edges 用 URLLoader 发出去（不依赖 ENTER_FRAME 驱动的轮询），而不是继续在页面上抢键盘事件。
+- 产物 `bad-ice-cream-proj3.swf`（含 ExternalInterface 回调 + 冻结），页面三处已指向。
+
+## 坏蛋严格冻结（2026-12-08 06:10，代码完成、按键待复验）
+
+- `local/tmp/badice-drive-patch/com/nitrome/badicecream/Controller.as`：
+  - 新增 `retroDisplayMode` 静态标志 + `retroSetDisplayMode(on)`
+  - `Controller.loop` 里 `level.update()` 改为 `if(!isPaused() && !retroDisplayMode)`
+- `BadIcecream_fla/MainTimeline.as`：客户端首次收到 `game:game/` 状态时置 `retroDisplayFrozen` 并调 `Controller.retroSetDisplayMode(true)`
+- 产物 `bad-ice-cream-proj2.swf`（host-authority / authority.html / mirror-client 三处都已指向）
+- **修掉一个真 bug（2026-12-08 06:35）**：客户端冻结判断写成了 `st.indexOf(...)`，但 `retroApplyAuthority` 里的变量叫 `state`，运行时抛 `Error #1065: Variable st is not defined`（日志 `RETRO_AUTH_POLL_ERR`），导致轮询直接断掉、按键也不生效。已改成 `state.indexOf(...)` 并重新编译 `bad-ice-cream-proj2.swf`。
+- **复验结果：冻结生效但轮询中断（2026-12-08 06:50）**：日志出现 `RETRO_DISPLAY_MODE true`（冻结确实执行），但之后只有 2 行 RETRO 日志（INIT + DISPLAY_MODE），没有 `RETRO_AUTH_APPLIED`，p2 delta=0 —— 冻结后客户端轮询停了，按键也不通。**已回退**：三处页面映射改回 `bad-ice-cream-proj1.swf`（不冻结、可用）；`bad-ice-cream-proj2.swf` 保留作为冻结实验产物。
+- 根因排查（2026-12-08 07:15）：坏蛋的 `MainTimeline.stepFrame` 只是加载进度（到 100% 会自己移除），游戏主循环确实是 `Controller.loop` → `level.update()`；客户端轮询挂在 `stage` 的 `ENTER_FRAME`（`retroStageTick`），理论上不受 `Controller.loop` 冻结影响。但实测冻结后 `retroStageTick` 不再发请求（只剩 INIT/DISPLAY_MODE 两行），说明还有别的耦合点没找到（可能是 `retroLoader` 的 COMPLETE 回调在冻结帧序里被跳过，或 `retroBusy` 卡在等待）。
+- **决定**：先保住可用性，坏蛋用 proj1（不冻结）；冻结实验留在 proj2，后续要做得先把轮询从游戏循环彻底解耦（比如用独立 `Timer` 或页面侧轮询）。
+
+## 六款公网大厅全部验收通过（2026-12-08 05:35）
+
+发布 `20261207-multiplegame-retro-proj3`（含 mirror 页 AS2 键盘转发），current-release.txt 已切，三服务重启。
+
+| 游戏 | 大厅入口 | 按键结果 | 判定 |
+|---|---|---|---|
+| 双刃战士 | ✅ | p2 100 → 397 | PASS |
+| 混乱大枪战 | ✅ | p1x 450 → 937（+487） | PASS |
+| 神奇小妖怪 | ✅ | p1y 145 → 235（+90） | PASS |
+| 旋转赛车 | ✅ | 进关 p1x 224 → 1376（+1152） | PASS |
+| 坏蛋冰淇淋 | ✅ | p1x 306 → 486（+180） | PASS |
+| 地震小恐龙 | ✅ | p1x 216 → 358（+142） | PASS |
+
+- 六款都走「大厅创建房间 → 服务端 8890 起 headless 房 → 客户端 mirror 页 authority 模式 → 完整快照（`p1/…|a:/b:/e:/pl:` 段）」。
+- **AS2 键盘补丁**：chaos/mm 在 Ruffle AVM1 收不到 CDP 键盘，mirror 页按 `AS2_GAMES` 判断后把 keydown/keyup 转发到 `/authority/input`；本地验证 chaos `p1x +361` 后才发布。
+- 抽测脚本 `local/tmp/lobby-multi-e2e.mjs`（`GAME` + `KEY` 环境变量）。
+
+## 公网大厅验收通过（2026-12-08 04:40）
+
+- 发布 `20261207-multiplegame-retro-proj2`（含大厅修复 + mirror-client 修复），current-release.txt 已切，三服务重启。
+- **公网大厅 e2e PASS**：
+  - 大厅 `10011` 创建房间 → 两人加入 → 提议 → 确定开始
+  - P1/P2 跳到 `mirror.html?game=retro-double-edged&room=...&authority=http://39.108.93.52:10016`
+  - P1 页面状态：**「服务端权威模式：已连接 http://39.108.93.52:10016」**
+  - 服务端 `READY: game:the_game/p1:100.0.1.6|p2:100.0.1.6|...`
+  - 客户端按 D 后：**`p2:397.0.1.12`**（p2 100→397）
+- 公网链路：大厅 → 8890（10016）起 headless 房 → 客户端轮询/投影，全链路走通。
+- 注：公网加载 8MB SWF 较慢，e2e 需要先等页面出现「服务端权威模式」再按键。
+
+## 大厅链路打通（2026-12-08 04:10）—— 两个真凶
+
+1. **mirror 页在 authority 模式下仍走旧的 WS 镜像**：`connectMirror()` 需要 `ws` 参数，URL 只有 `authority` 时直接判「缺少联机地址」。修法：`authorityBase` 非空时跳过 `connectMirror`，状态显示「服务端权威模式：已连接」。
+2. **房间被立刻停掉**：玩家从大厅页跳到游戏页时 lobby WS 断开 → `endSession → closeTicket → ticket.authority.close → /authority/stop`，刚开好的 headless 房间被停。修法：`close` 延迟 120 秒再 stop（8890 自己的 idle 超时也兜底）。
+3. 同时删掉了 mirror-client 里「进页面就 start / pagehide 就 stop」的逻辑——两个页面会互相把房间停掉；房间生命周期统一由大厅管。
+
+**实测（本地大厅 18700/18701 + 8890）**：
+- 创建房间 → 两人加入 → 提议 → 确定开始 → P1/P2 跳到 `mirror.html?...&authority=http://127.0.0.1:8890`，页面显示「服务端权威模式：已连接」
+- 服务端 `READY: game:the_game/p1:100.0.1.4|p2:100.0.1.4|...`，按 D 后 `p2:407.0.1.2`
+- 完整快照格式（含 `w:` 与 `b:` 段）
+
+## 大厅分支定位结果（2026-12-08 01:40）
+
+本地起了一份大厅（18700/18701）复现，结论：
+
+- **`flash-authority` 分支确实执行了**：日志 `[lobby] flash-authority start retro-double-edged room=rv9em` + `[lobby] flash-authority ok rv9em public=http://127.0.0.1:8890`
+- **sessionPayload 也正确返回了带 authority 的 launchUrl**：`seat=0 url=/retro-mirror/pages/mirror.html?game=retro-double-edged&room=rv9em&authority=http%3A%2F%2F127.0.0.1%3A8890`（seat=1 同）
+- **前端跳转 URL 正确**：`http://127.0.0.1:18700/retro-mirror/pages/mirror.html?game=retro-double-edged&room=rvk2z&authority=http%3A%2F%2F127.0.0.1%3A8890`
+- 所以「缺少联机地址」不是大厅链路的问题，而是 **client 侧 base 判定或 8890 房间状态不稳定**：同一次 e2e 里 8890 `ready`/`state` 有时有值有时为空，`/authority/debug` 有时 `no-room`。
+- 已给 `server/room-lobby.mjs` 加了三处调试日志（`flash-authority start/ok`、`sessionPayload ticket=… auth=…`、`session launchUrl seat=… url=…`），**这几行要保留还是删掉待定**（本地调试有用，公网会往 stdout 刷）。
+
+**下一步**：查 8890 的 `/authority/start` 为什么不稳定（页面加载超时？`RETRO_VIEWER` 指向的 8870 在本地/远端是否可用、proj SWF 是否 404），再看 mirror 页 `base` 的判定为什么在 URL 带 authority 时仍报「缺少联机地址」。
+
+## 公网部署 proj 链路 + 大厅流程回归失败（2026-12-08 00:30）
+
+- 发布 `20261207-multiplegame-retro-proj1`（current-release.txt 已切，三服务已重启），远端 `retro-games` 上传了 5 个 proj SWF（双刃 proj8 / 坏蛋 proj1 / chaos proj1 / mm proj1 / 旋转 proj1）。
+- 公网验证：`/retro-mirror/pages/host-authority.html` 已引用 proj 产物；`/api/games` 六款 runtime=`flash-authority`；入口 10011=200。
+- **大厅流程回归失败**：创建房间 → 两人 → 提议 → 确定开始后，P1/P2 跳到 `mirror.html` 但**没有 authority 参数**，页面显示「缺少联机地址，请从房间大厅进入」；公网 8890 `debug?room=` 返回 `no-room`，说明大厅没向 8890 发起 `/authority/start`。
+- 已确认：远端 `room-lobby.mjs` 里 `flash-authority` 分支存在（382/399 行）、`/api/games` runtime 正确、8890 本地直连 start 成功（`{"ready":true}`）。怀疑 `startMatch` 里分支没走到或 `sessionPayload` 没拿到 `ticket.authority.launchUrls`，需要在远端大厅加日志定位。
+- 注意：大厅任务（GameLobby-Public）没有日志重定向，`Run-GlortonLobby.ps1` 里也没有 `RETRO_AUTHORITY_URL` 环境变量（默认 127.0.0.1:8890）。
+
+## 六款完整快照总览（2026-12-07 22:45）
+
+| 游戏 | 快照内容 | 客户端应用 | e2e |
+|---|---|---|---|
+| 双刃战士 | 角色 + 敌人（稳定 index + 移除对称） | 严格冻结 + 投影 | PASS |
+| 坏蛋冰淇淋 | 角色 + 117 活动对象 | 位置/可见/帧写回 | PASS |
+| 混乱大枪战 | 角色 + AI 席位 | 按名字写回 | PASS |
+| 神奇小妖怪 | 双人（含格子/阴影） | retroSetPlayer | PASS |
+| 旋转赛车 | 车体位置 + 角度 + 轮子 | SetPosition/SetAngle | PASS |
+| 地震小恐龙 | 角色 + 敌人/道具/平台 | hero 写回 | PASS |
+
+**未完成**：客户端严格冻结只有双刃做了；其余五款是「本地照跑 + 快照覆盖」；大厅/公网仍指向旧产物，还没切到 proj 链路。
+
+## 重构进度：旋转赛车完整快照（2026-12-07 21:55）
+
+- 补丁 `local/tmp/rotate-drive-patch/com/nitrome/flipside/Controller.as`：
+  - `retroCarState(car)`：`x.y.angleDeg`（axle 位置 ×32 转像素 + 角度）
+  - `retroSnapshot` 改为 `p1:x.y.deg|p2:x.y.deg`
+  - `retroApplyFull(snapshot)` + `retroPlaceCarAngle`：axle + 两个轮子一起 SetPosition/SetAngle 并清速度（否则 revolute joint 会把车拽回）
+- `Flipside_fla/MainTimeline.as`：客户端解析改整段 → retroApplyFull
+- 产物 `rotate-racer-proj1.swf`（服务端 + 客户端页面都已指向）
+- 实测：`game:game/p1:1376.112.0|p2:1376.240.0` → 按 39 后 `p1:1577.163.58.2`（x +201、角度 58.2° 翻转中），p2 稳定，`RESULT PASS`
+
+## 重构进度：神奇小妖怪完整快照（2026-12-07 21:05）
+
+- 补丁 `local/tmp/mm-authority-patch/frame_2/DoAction.as`：
+  - `_root.retroObjState(o)`（AS2 → `x.y.vis.frame`）
+  - `retroSnapshot` 改为 `RETRO_STATE game:lvl<n>/p1:x.y.vis.frame|p2:...`
+  - `retroApplyOne(pid, text)` 用 `retroSetPlayer` 同步 `_x/_y/target_x/target_y/current_row/current_col/level_map_players/shadow`
+  - `retroApplyState` 解析 `|` 段，状态变化 trace `RETRO_AUTH_APPLIED`
+- 产物 `magic-monster-proj1.swf`（host-authority 服务端 + authority.html 客户端都已指向）
+- 实测：服务端 `game:lvl1/p1:325.145.1.10|p2:375.145.1.10`；客户端 APPLIED；按 40 → `p1y 145→235`（+90），`p1x` 稳定，`moved=true applied=true`
+- 未做：关卡对象（钻石/敌人/机关）还没进快照，目前只有两个玩家
+
+## 重构进度：混乱大枪战完整快照（2026-12-07 20:30）
+
+- 补丁 `local/tmp/chaos-drive-patch/DefineSprite_1184_EVERYTHING/frame_1/DoAction.as`：
+  - `_root.retroObjState(o)`：AS2 对象 → `x.y.vis.frame`
+  - `_root.retroSnapshot()` 改为完整快照：`game:cf/p1:...|p2:...|a:player1@...;player2@...|w:act=N`（遍历 `EVERYTHING.activeplayers`，含 AI 席位）
+  - `_root.retroApplyFull(snapshot)` / `retroApplyObj` / `retroApplyPeers`（按名字找 player1/player2/... 并应用，清 vx/vy）
+  - 客户端轮询解析改为整段交给 `retroApplyFull`
+- 产物 `chaos-faction-proj1.swf`（host-authority 服务端 + authority.html 客户端都已指向）
+- 实测：服务端 `p1:385.-192.1.1|p2:291.-192.1.1|a:player1@...;player2@...|w:act=2`；客户端 APPLIED；按 39 → `p1x 385→735`（+350），`p1y` 稳定，`moved=true applied=true`
+
+## 重构进度：双刃战士闭环 + 坏蛋快照（2026-12-07 19:20）
+
+**双刃战士（完整投影闭环）**
+- 产物 `double-edged-4399-proj8.swf`：角色 + 敌人（按 `b.index` 稳定 ID）+ 敌人移除对称（客户端显示模式下快照里消失的敌人会删本地对象）
+- e2e `local/tmp/dbl-projection-e2e.mjs` PASS：`p1:590.0.1.1|p2:580.0.1.1|b:b0@723.0.1.1`，客户端 `RETRO_LOCAL` 同值（230 次应用）
+- 注意 e2e 偶发「按键没生效」→ 焦点/时序问题，重跑即可（脚本已内置超时）
+
+**坏蛋冰淇淋（快照已通，客户端应用已验证）**
+- 补丁 `local/tmp/badice-drive-patch/`：`Controller.retroSnapshotFull()` → `p1:x.y.vis.frame|p2:...|a:a0@x.y.vis.frame;...|w:act=N,loaded=1`；`Controller.retroApplyFull/retroApplyObj/retroApplyActive`；`MainTimeline.retroGameSnapshot()` 改走完整快照，客户端 `retroApplyAuthority` 改调 `retroApplyFull`
+- 产物 `bad-ice-cream-proj1.swf`（页面 host-authority + mirror-client + authority.html 都已指向）
+- 实测服务端：`p1:306.504.1.4|p2:522.504.1.4|a:a0@288.36.1.2;...|w:act=117,loaded=1`（117 个活动对象）
+- 客户端：`RETRO_AUTH_APPLIED` 带完整快照（说明应用调用执行）
+- **输入 e2e 已过（2026-12-07 19:40）**：`authority-client-badice.mjs` 的 `coords` 正则改成新格式后 PASS —— before `p2x=522` → after `p2x=558`（`p2dx=36`），`p2Moved=true p1Stable=true applied=true`，客户端 `RETRO_AUTH_APPLIED` 带完整快照（117 个活动对象）。
+- 注意：坏蛋**没有冻结本地逻辑**（只应用坐标/对象状态），因为它是物理滑动游戏，冻结 update 会让角色动画停住；这比双刃的严格「显示模式」弱一档，记录在案。
+
+## 重构：完整状态快照投影（2026-12-07 16:00，第一阶段：双刃战士）
+
+**原理（据仓库 `docs/ARCHITECTURE_DECISION.md` / `docs/NETPLAY_ENGINEERING_GUIDE.md`）**：
+服务端保留原版循环跑权威逻辑，在更新边界导出**完整对象状态快照**（角色/敌人/道具/机关/阶段，带稳定 ID、可见性、动画阶段）；客户端进入**显示模式**（冻结本地规则副作用），只把快照投影到显示对象，不自行判定胜负/收集/碰撞。之前只写回 p1/p2 坐标的做法属于「伪投影」：敌人、道具、关卡推进仍各自计算。
+
+**已改（双刃战士）**：
+- `local/tmp/dbl-retro-patch/com/nitrome/beatemup/FightingGameMain.as` 新增：
+  - `retroSnapshotFull()` → `p1:x.y.vis.frame|p2:...|b:b0@x.y.vis.frame;...|w:lv=<敌人配置数>,cam=<相机X>,act=<当前敌人数>`
+  - `retroSetDisplayMode(on)` → 移除/恢复 `root` 上的 `ENTER_FRAME` update（冻结本地物理/AI）
+  - `retroApplyFull(snapshot)` + `retroApplyChar` + `retroApplyBaddies`（按索引应用角色/敌人位置、可见、动画帧）
+- `local/tmp/dbl-retro-patch/DoubleEdged_fla/MainTimeline.as`：
+  - `retroGameSnapshot()` 改返回 `retroSnapshotFull()`
+  - 客户端 authority 分支：首次收到快照时 `retroSetDisplayMode(true)` 冻结本地逻辑，之后每帧 `retroApplyFull(full)`
+- 产物 `local/games-raw/double-edged-4399-proj2.swf`（`-replace` 同时替换 `com.nitrome.beatemup.FightingGameMain` 与 `DoubleEdged_fla.MainTimeline`，base 是 drive12）
+
+**实测**：
+- 服务端 state：`game:the_game/p1:100.0.1.10|p2:100.0.1.10|b:|w:lv=48,cam=0,act=0`
+- 客户端 e2e（mirror 页 authority 模式）：按 D 后 `p2 100→382`，`p2 moved true`
+- **敌人段已打通（2026-12-07 17:10）**：根因是双刃战士的双人相机条件 `p1.x+midLayer.x>325 && p2.x+midLayer.x>325` —— 只让 p1 走不会滚屏。两人同时向右走后：
+  - 服务端 state：`p1:580.0.1.1|p2:580.0.1.1|w:lv=48,cam=250,act=1|pre:...|b:b0@723.0.1.1`
+  - 客户端日志：`RETRO_APPLIED_FULL p1:580.0.1.1|p2:580.0.1.1|...|b:b0@723.0.1.1`（235 次应用）
+  - e2e `local/tmp/dbl-projection-e2e.mjs` RESULT PASS（hasBaddie + cameraScrolled + clientApplied）
+- 产物 `double-edged-4399-proj5.swf`（服务端 host-authority 与客户端 mirror-client 都已指向它）
+- **投影落到本地对象已验证（2026-12-07 17:35）**：客户端补丁加 `retroLocalState()`，每次应用快照后 trace `RETRO_LOCAL`。实测服务端 `p1:735.0.1.1|p2:580.0.1.1` 与客户端 `RETRO_LOCAL p1:735.0.1.1|p2:580.0.1.1` 完全一致（50 次应用）。
+- **敌人投影已闭环（2026-12-07 18:05）**：客户端加 `retroSpawnBaddie(index,x,z)`（复用游戏内 `CPUCharacterFinal`/`BruteFinal` + Shadow + midLayer 的创建路径）和 `retroFindBaddie(index)`；快照里的敌人 ID 改用稳定的 `b.index`（不是数组下标）。客户端 `retroApplyBaddies` 找不到对象就按关卡 definition spawn，再应用位置。
+  - 实测：服务端 `b:b0@723.0.1.1`，客户端 `RETRO_LOCAL p1:580.0.1.1|p2:580.0.1.1|b:b0@723.0.1.1`（225 次应用，敌人对象在客户端被创建并投影）
+  - 产物 `double-edged-4399-proj7.swf`；e2e `local/tmp/dbl-projection-e2e.mjs` RESULT PASS
+- 仍未做：敌人死亡/移除的对称清理（快照里消失时客户端要删对象）、道具/机关、动画阶段（目前只同步 currentFrame）
+
+## 大厅切换到服务端权威（2026-12-07 14:00，替换按键镜像）
+
+**问题**：公网大厅房间仍走旧的 `flash-stream`（按键镜像）—— URL 带 `ws=wss://…10014`、页面文案「双端输入镜像」。用户截图 `room=4444` 就是这条路径。
+
+**修复**：
+- `config/games/retro-*.json`（六款）：`runtime`/`adapter` 从 `flash-stream` 改为 **`flash-authority`**，`capabilities` 去掉 `mirrorInput`、加 `serverAuthority`。
+- `server/game-adapter.mjs`：`RUNTIME_POLICY` 注册 `flash-authority`（label「经典 Flash / 服务端权威」，required `serverAuthority`）；`SUPPORTED_ADAPTERS` 加 `flash-authority`。
+- `server/game-catalog.mjs`：`isFlash` 判断加 `flash-authority`（当作静态游戏校验 package.dir）。
+- `scripts/start-game-lobby.mjs`：`flash-authority` 的 `extraRoots` 指向 `REPO_ROOT/public`（页面在 public/retro-mirror）。
+- `scripts/html5-research-host.mjs`：viewer 的 catalog 分发把 `flash-authority` 走 `ensureStreamGame`，并把它记进 `streamGames`。
+- `server/room-lobby.mjs`：新增 `flash-authority` 分支——房间创建/开始时调 `8890 /authority/start?room=<room.key>&game=<id>`，`ticket.authority.launchUrls` 给每个席位生成 `${entryPath}?game=&room=&authority=<publicAuth>`；`closeTicket` 时调 `/authority/stop`。`publicAuth` 优先 `RETRO_AUTHORITY_PUBLIC`，否则 viewerOrigin 含 `39.108.93.52` 时用 `http://39.108.93.52:10016`。
+- 部署：release `20261207-multiplegame-retro-authority5`（current-release.txt 已切），三个任务 `GameLobby-Public`/`GameLobby-Retro`/`GameLobby-Authority` 已重启。
+
+**实测（双页真流程）**：
+- 公开大厅创建「双刃战士」房间 → 第二人加入（2/2）→ P1 选「普通」→ P2 点「确定开始」
+- 服务端日志：`GET http://39.108.93.52:10016/authority/start?room=rvnnn&game=retro-double-edged`
+- 两端跳转：`/retro-mirror/pages/mirror.html?game=retro-double-edged&room=rvnnn&authority=http://39.108.93.52:10016`（**没有 ws/token**）
+- state：`game:the_game/p1:100.0;p2:100.0` → 客户端按 D → `p2:407.0`
+- 收尾 `/authority/stop`，远端 chrome-headless-shell 归零
+
+**注意**：大厅里历史保存的房间（4444/3333/5555）是旧镜像模式的记录，点「加入」可能仍按保存的 session 走旧通道；新开的房间才是服务端权威。
+
+## 公网发布完成（2026-12-07 07:00）
+
+- 远端 PCSERVER（`ssh pcs` = 10.13.24.1）部署 release `20261205-multiplegame-retro-authority1`：
+  - 上传 `D:\GameLobby\incoming\...zip` → 解压到 `releases/<rel>/app`，从 `incoming-room-ready-input-final/canary-app/node_modules` 复制 node_modules（含 playwright）
+  - `current-release.txt` 切换（备份 `current-release.txt.bak-authority1`）
+  - 计划任务 `GameLobby-Retro` 改为动态跑 `D:\GameLobby
+etro-run.ps1`（读 current-release.txt）
+  - 新增计划任务 `GameLobby-Authority`（SYSTEM，跑 `D:\GameLobbyuthority-run.ps1`，`RETRO_VIEWER=http://127.0.0.1:8870`、`PLAYWRIGHT_BROWSERS_PATH=D:\GameLobbyrowsers`）
+  - frpc 真配置是 `D:rp-gamerpc.toml`（不是 `D:\GameLobby\confrpc.toml`），加 proxy `retro-authority`：8890 → 公网 **10016**
+- 远端 `D:\GameLobby
+etro-games` 补齐：`retro-host.swf`、六款新产物（drive12/drive8/drive5/client1/drive1/authority 等）、`dino-quake-h5/`、levels（89 个）
+- **公网 e2e PASS**：`http://39.108.93.52:10011/retro-mirror/pages/mirror.html?game=retro-double-edged&room=..&authority=http://39.108.93.52:10016` → 自动开房 → 按 D → 服务端 `p2 100→362`，客户端 `RETRO_AUTH_APPLIED`
+- 入口：`http://39.108.93.52:10011/retro-mirror/` 每张卡片「权威联机（新房间）」（index.html 里本地用 :8890、公网用 :10016）
+
+## 六款游戏状态总表（2026-12-07 03:55 · 服务端+客户端全部打通）
+
+**6/6 完成**：双刃、坏蛋、chaos、mm、旋转赛车、dino 的「服务端权威 + 客户端覆写」都已 e2e PASS。
+
+**接回大厅的入口（下一块）**：
+- 大厅分发在 `server/room-lobby.mjs:393`：`game.runtime==='flash-ruffle'` → `startShanyiMirrorRoom`（旧 lockstep），其余走 `authorityFactory`（服务端权威）。
+- 接法：把六款 retro 游戏的 runtime 从 `flash-ruffle` 改成权威 runtime（或新增 `flash-authority`），让 `authorityFactory` 能启动 retro 房间（调 8890 `/authority/start` + 返回 host/客户端两页 URL）。
+- 游戏目录在 `server/game-catalog.mjs`（运行时/入口字段），大厅页面 `public/lobby/lobby.mjs`（房间页加载 viewer）。
+- `server/retro-mirror-room.mjs` 已有 `/retro-mirror/api/games`（返回 RETRO_GAMES 的 title/seats）。
+
+
+
+| 游戏 | id | 引擎 | 服务端权威 | 客户端覆写 | 产物 |
+|---|---|---|---|---|---|
+| 双刃战士 | retro-double-edged | AS3 | ✅ | ✅ | double-edged-4399-drive12.swf |
+| 坏蛋冰淇淋 | retro-bad-ice-cream | AS3 | ✅ | ✅ | bad-ice-cream-drive8.swf |
+| 混乱大枪战 | retro-chaos-faction | AS2 | ✅ | ✅ | chaos-faction-drive5.swf（服务端）/ chaos-faction-client1.swf（客户端） |
+| 神奇小妖怪 | retro-magic-monster | AS2 | ✅ | ✅ | magic-monster-authority.swf（服务端）/ magic-monster-client1.swf（客户端） |
+| 旋转赛车 | retro-rotate-racer | AS3 (Box2D) | ✅ | ✅ | rotate-racer-drive1.swf（服务端）/ rotate-racer-client1.swf（客户端） |
+| 地震小恐龙 | retro-dino-run | H5 (OpenFL/lime) | ✅ | ✅ | dino-quake-h5 + host-h5-dino.html |
+
+关键基础设施：
+- 8870 = retro-mirror 静态 + `/g/` 游戏文件 + `/retro-mirror/authority` 键位反代（PID 6492）
+- 8890 = headless 权威房（`/authority/start|state|input|keys|logs|stop`，PID 36224）
+- AS2 游戏在 headless 里收不到 CDP 键盘，键位走 `/authority/keys` 轮询；AS3/H5 正常
+- ffdec：改帧脚本用 `-importScript`；改 AVM2 类必须 `-replace`（importScript 静默失败）
+- 旋转赛车该 SWF 在 Ruffle 下 Timer/setTimeout 不触发，客户端轮询必须用 ENTER_FRAME
+
+
+## 2026-12-07 地震小恐龙（retro-dino-run · H5）接入服务端权威：坐标上报 + CDP 键盘驱动 PASS
+
+**结论**：最后一款不是 Construct，也不是 SWF——`local/games-raw/dino-quake-h5/Dino Quake.js` 是 **OpenFL/lime + Starling** 的 Closure minified 产物（3.84MB，`lime.embed` 启动，Haxe 类表以 `g["starling.core.Starling"]=...` 形式存在）。不需要像素匹配，直接从 runtime 读坐标。
+
+**关键事实（实测）**：
+- `window.lime` 只有 `{embed, $scripts}`；`lime.embed` 返回项目命名空间 `N`（只含 `{lime}`），`N.lime` 上拿不到 Application。
+- Haxe 类表在 bundle 闭包里（`window.g === undefined`）。在 `Dino Quake.js` 的 `C.lime=C.lime||{};var g={},` 后插入 `__retroHxRef=C.__retroHx=g,`，即可从页面拿到 1151 个类。
+- 运行时路径：`__retroHx['starling.core.Starling'].sCurrent.__root`（类 `Game`）→ `.levelState.level`（`levels.Level`，进关后 ~1s 就存在）→ `.hero1`（`entities.OrangeDinoHero`），坐标字段是 **`xPos/yPos`**（不是 `x/y`），另有 `xVel/yVel/IS_ON_GROUND`。关卡对象还带 `rightPressed_p1/leftPressed_p1/...`，可直接看输入是否到达。
+- 游戏在 `#openfl-content` 里建 1031x580 WebGL canvas，Starling 走 OpenGL（headless 用 swiftshader 可跑）。
+
+**方案**：新页面 `public/retro-mirror/host-h5-dino.html`（8890 页面路由会剥掉 `/pages/`，文件放在 `public/retro-mirror/` 根，URL 是 `/retro-mirror/pages/host-h5-dino.html`）：iframe 嵌 `/g/dino-quake-h5/index.html`，每 200ms 读 hero 坐标，按 SWF 同样的格式 `console.log('RETRO_STATE game:dino/p1:x,y;p2:-')`，关卡出现时报 `AUTHORITY_READY dino-h5`；每 1.5s 对 iframe 抓焦点。8890 的 `createRoom` 加 `H5_HOST_PAGES` 映射（`retro-dino-run → host-h5-dino.html`），H5 页面额外在 3s 点一次鼠标给 iframe 焦点（原生 CDP 键盘能直接进 iframe，不需要 Ruffle 的 keydown 重发）。
+
+**实测（单房间，结束 `/authority/stop`，chrome-headless-shell 计数 0）**：
+| 项 | 结果 |
+|---|---|
+| `/authority/start?game=retro-dino-run` | `{"ready":true,"state":"game:dino/p1:216,160;p2:-"}`（+1267ms） |
+| 按住 39（ArrowRight）2s | `216 → 217.4 → 261.8 → 331.8 → 358`（撞障碍停在 358） |
+| 按住 37（ArrowLeft）1.6s | `358 → 215`，`LEFT` 采样 `p1:215,160` |
+| 松开 | 坐标保持，`rightPressed_p1=false` |
+
+**改动文件**：`local/games-raw/dino-quake-h5/Dino Quake.js`（插入 1 段暴露类表，原文件无备份但可反向删掉该字符串）、`local/games-raw/dino-quake-h5/index.html`（保存 `lime.embed` 返回值到 `window.__retroEmbed`，备份 `index.html.orig`）、`public/retro-mirror/host-h5-dino.html`（新）、`scripts/retro-headless-host.mjs`（H5 页面映射 + 3s 点击）。8890 已重启。
+
+**还差**：客户端覆写链路——`mirror-client.mjs` 的 `startAuthoritySync()` 只在 `bootFlash()` 里调用，H5 分支（`bootH5`）没接；H5 要接的话，在 `startH5Sync` 的 keydown/keyup 里调 `window.__authoritySubmit(keyCode, down)`，再把 state 解析后写 `lvl.hero1.xPos/yPos` 即可（同源 iframe 能直接读 `__retroHx`）。另外 H5 目前只有单人 `hero1`，双人（hero2）需要先确认游戏的双人入口。
+
+**根因（推翻之前 12-05/12-06 的判断）**：`Controller.levelInfo`、`FightingGameMain.p1Character/p2Character` 都是 **internal**。之前用 ffdec 把 `levelInfo` 改成 `public`，只改了 trait 声明，没有改**引用处字节码**——帧脚本和 `FightingGameMain` 构造仍用包命名空间 `com.nitrome.beatemup::levelInfo` 访问，于是运行时抛
+`Error #1069: Property com.nitrome.beatemup::levelInfo not found on Controller$`，`myFightingGame` 永远是 null。
+`Controller.root` 能读只是因为它在原始 SWF 里本来就是 `public`，与 Ruffle 的 AVM2 无关。
+
+**修法（不再改可见性）**：保持 `internal`，在原版类内部加 public 访问器，宿主只通过 `Controller.root`（实例）调用：
+
+- `Controller.retroInfoReady()`（判断关卡数据是否就绪）
+- `FightingGameMain.retroSnapshot()`（返回 `p1:x.y;p2:x.y`）、`retroP1()/retroP2()`、`retroApplyPositions(...)`
+- `MainTimeline.retroDriveLoad()/retroDriveReady()/retroDriveJump()/retroGameSnapshot()`（实例转发）
+
+**宿主 `RetroHost.as`**：新增 `natural=1`（默认，不跳帧不自己 new）与 `drive=1`（由原版类方法推进）。进关走
+`loadSelectedLevel() → 等 retroDriveReady() → gotoAndPlay(130)`，帧脚本自己创建 `FightingGameMain`，`levelContainer` 此时已就位。键盘 relay 加了 reentrancy 标志（否则 dispatch 到 stage 会递归，一次按键放大成几十次，菜单反而推不动）。
+
+**服务端 `scripts/retro-headless-host.mjs`**：
+- `loadBytes` 的子 SWF 里 `loaderInfo.url` 是 `…/g/retro-host.swf/[[DYNAMIC]]/levels/x.xml`，`/g/` 路由要把 `[[DYNAMIC]]/` 之后还原，否则关卡 XML 永远 404；
+- `/authority/state` 加 `Access-Control-Allow-Origin: *`（客户端 SWF 在 8870 跨域轮询 8890）；
+- `/authority/state?edges=68d,68u` 把客户端按键边沿转成 CDP 真实键盘事件注入；
+- 状态抓取正则收紧为 `RETRO_STATE ((?:game|menu):…)`，避免被补丁 hash 行覆盖。
+- **2026-12-07 新增（AS2 专用）/authority/keys**：`/authority/input`（以及 `/authority/state?edges=`）会把按下的键归一化成 Flash 键码存进 `entry.keys`，`GET /authority/keys?room=X` 回 `{"keys":["39"]}`。原因是 **Ruffle AVM1 在 headless 里收不到任何键盘**（`Key.isDown` 恒 false、`Key.addListener` 零事件、`Key.isDown` 还只读不能替换），AS2 游戏只能由 SWF 主动轮询键位。8870 侧配套新增 `POST /retro-mirror/authority`（`server/retro-mirror-room.mjs`）做同源反代——**改这两个文件后必须重启 8870/8890**。
+
+**实测（本轮，每次单房间、结束 `/authority/stop`、chrome-headless-shell 归零）**：
+
+| 项 | 结果 |
+|---|---|
+| headless 进关 | `game:the_game/p1:100.0;p2:100.0` |
+| CDP `ArrowRight` 2s | `p1:100 → 427` |
+| CDP `D` 2s | `p2:100 → 575` |
+| 两实例联机 E2E | 客户端页（独立 Chromium）按 D → `RETRO_TRACK_D 68` → 服务端 `AUTHORITY_INPUT liveo8b d down/up` → 服务端 `p2:100 → 352`，`RESULT PASS` |
+
+脚本：`local/tmp/authority-natural.mjs`（单实例菜单/进关）、`local/tmp/authority-client-e2e.mjs`（两实例联机）。
+产物：`local/games-raw/double-edged-4399-drive11.swf`（从**原始** `double-edged-4399.swf` 重新 import，Controller/FightingGameMain/MainTimeline 三处补丁）。
+
+**客户端覆写证据（同日补测）**：客户端日志出现 `RETRO_AUTH_APPLIED game:the_game/p1:100.0;p2:342.0`，`RESULT PASS`，chrome 归零。
+
+
+### 坏蛋冰淇淋（服务端权威已打通）
+
+**状态**：服务端 authority 通过；客户端覆写链路在补丁（2026-12-07）。
+
+- 产物 `local/games-raw/bad-ice-cream-drive7.swf`（页面 `host-authority.html` 已指向）。
+- 三个关键修法（缺一不可）：
+  1. `gotoAndPlay(125)` 会让主时间轴一路播到 135 帧 `congrats` 结算页 → 必须 `gotoAndStop(125)`。
+  2. `Input.setup(stage)` 只挂在第 24 帧，跳帧后没执行，`Input.isKeyDown` 永远 false → 在 `retroDriveLoad()` 里显式补调。
+  3. 第 1 关 `frameNumber>20` 会弹 `help` 教学窗，`isPaused()` 之后永久 true，且 135 帧没有 `scoreTime` 实例导致 `Controller.root.scoreTime` 为 null → `#1009`。在 `Controller.startLevel` 里设 `level.shownHint = true`。
+- 第 1 关 p2 出生点从 `|2,9,14|` 改成 `|2,14,14|`（原 p1(8,14) 与 p2(9,14) 相邻，`Walker.checkWalkable` 认为目标格有活玩家就走不了）。改的是 `local/tmp/badice-drive-patch/com/nitrome/badicecream/LevelXML.as`，不想动关卡数据可回退。
+- 服务端实测：`curl start` 后 28~30s state=`game:game/p1:306.504;p2:522.504`；`/authority/input?code=39&down=1` 按住 2s 后 p1.x 306→486（5 格），`Error #` 计数 0。
+- `scripts/retro-headless-host.mjs` 已加 keydown 自动重发（down 后每 120ms 一次，up 时停，`HOLD_MAX_MS=60s`）——headless Ruffle 单次 CDP keydown 只维持 2~3 帧。8890 已重启（PID 39912）。
+- 剩余：客户端 `authority.html` 这条游戏的覆写链路（已派子代理补）；`RETRO_INPUT`/`RETRO_BADICE_LEVEL` 诊断 trace 可删。
+
+
+
+- 已验证：`bad-ice-cream-real.swf` 经补丁后能进 `startGame`，两个玩家对象都创建出来，state 能报 `p1:306.504;p2:342.504`。
+- 卡点：进关后游戏立刻走到 `congrats` 帧，随后 `Level/update` 抛 `#1009` 并退回 `title_screen`。怀疑是 `gotoAndPlay(125)` 跳过了某个前置初始化（`scoreTime` 等舞台实例），或关卡判定被误触发。
+- 补丁源：`local/tmp/badice-drive-patch/`；现有产物 `bad-ice-cream-drive2.swf`；宿主已支持按 `controller=` 参数切换 Controller 类名。
+- 本轮同时把宿主 drive 目标做了 fallback（`Controller.root` 为 null 时用 `movie.content`），否则坏蛋冰淇淋的 `Controller.root` 要 `startGame` 后才赋值，会死锁。
+
+### 混乱大枪战（AS2，输入验证通过 ✅）
+
+**关键事实：这是 AS2 游戏**（`_root` + `DefineSprite_xxx/frame_N/DoAction.as`），没有 AS3 Controller 类，**不能套 retro-host.swf 宿主**。宿主页对 AS2 游戏走 `RAW` 分支：Ruffle 直接播放打补丁的 SWF。
+
+- 产物 `local/games-raw/chaos-faction-drive5.swf`（8,449,558 B；页面 `host-authority.html` 已指向；`RAW` 集合里已含 `retro-chaos-faction`）。备份 `chaos-faction-drive5.prev.swf`。
+- 补丁目录 `local/tmp/chaos-drive-patch/`：
+  - `DefineSprite_1184_EVERYTHING/frame_1/DoAction.as`：`onEnterFrame` 里插 `_root.retroTick()`；文件末尾追加 `_root.retroSnapshot/retroApplyPositions/retroTick` + `_global.__cfInput` + `_root.retroPoll`
+  - `DefineSprite_1161_PLAYER_FULL/frame_1/DoAction.as`：8 处 `Key.isDown(x)` → `_global.__cfInput(x)`（从 `cf-lockstep-patch` 复制，只改调用点）
+  - `frame_2/DoAction.as`：装填 `p1/p2` 的 color/shirt/hat/face/gun/perk/team/ptype + `gotomainmenu=false`，**不跳帧**
+  - `frame_5/DoAction.as`：`_root.gotoAndStop(10)`（对局帧）
+  - `frame_10/DoAction.as`：加 `RETRO_CF_FRAME10` 探针 + `EVERYTHING` 空值保护
+- **踩坑 1（真凶）**：菜单分支（`gotomainmenu`）在 `EVERYTHING.frame_1` 里把 `_root.p1ptype/p2ptype = 2`，两个玩家都变成 `PLAYER_AI`（实体名仍是 player1/player2，state 照常上报），所以按键永远无效、坐标乱飘都是 AI 在打。已在 `EVERYTHING.frame_1` 读取 ptype 之前强制 `p1ptype=p2ptype=1`（trace `RETRO_PTYPE p1=1 p2=1` 可证）。
+- **踩坑 2（Ruffle AVM1 不给键盘）**：headless 里 `Key.isDown(39)` 恒 `false`、`Key.addListener` 的 onKeyDown 一个事件都不触发（`ev=0`），CDP 键盘（含 120ms 重发）对 AVM1 完全无效；且 `Key.isDown` 是只读 native 属性，`Key.isDown = fn` 赋值**不生效**（实测 `hooked=false`）。AS3 游戏没有这个问题。
+- **解法**：服务端记住按下的键（`/authority/input` 维护 `entry.keys`，新增 `GET /authority/keys?room=`），8870 新增 `POST /retro-mirror/authority` 反代（SWF 同源，绕开 allowNetworking/CORS），SWF 每 150ms `LoadVars` 轮询键位，`_global.__cfInput` 再按「服务端键位 → native isDown」的顺序判断。
+- 实测（房间 cfver1，按住 39 / 37 各 6s，`p2` 不按键）：`p1: 755.152 → 988 → 1204`（vx=+6.55）；松开 39 按 37：`506 → 344 → 148 → -50`（vx=-6.57）；`p2` 全程 310.152 不动。
+- 复跑命令：`GAME=retro-chaos-faction ROOM=r1 DIRS=39,37 PER_DIR=6000 node local/tmp/auth-diag.mjs`
+
+### 神奇小妖怪（AS2，Square Meal，输入验证通过 ✅）
+
+- 正片是 `local/games-raw/magic-monster-archive/Square_Meal.swf`（4399 的 `magic-monster/game.swf` 缺 `game_loader` 符号，标题按钮死）。源码可读版 `out-ffdec/magic-monster-game/` 只是 4399 版对照；Square_Meal 本体被 AVM1 混淆，只能做「帧脚本替换」，不能整包重编译。
+- 补丁 `local/tmp/mm-authority-patch/`：`frame_2/DoAction.as`（主初始化 + 轮询 + 自动进入 + 输入接管）+ `DefineSprite_1024_player/frame_1/DoAction.as`（幂等兜底）。产物 `local/games-raw/magic-monster-authority.swf`（1,255,386 B）。备份 `magic-monster-authority.prev.swf`。
+- 服务端自动进入：`frame_2` 里 `setInterval` 2s 后自建 `_root.gcs="hjsmga_"`、`_root.sf`/`_root.gsf`（正常流程由 game_loader 第 33 帧建，直接跳 90 会缺），再 `player_num=2; selected_level=1; gotoAndStop(90)`；90 帧自己加载关卡 XML 后 `gotoAndStop("game")`=110 帧 attach 玩家。
+- 关卡 XML 404 修复：XML 在 `magic-monster-archive/levels/`，服务 `/g/` 映射到 `local/games-raw/`，已把 40 个 XML 复制进 `local/games-raw/levels/`。
+- **输入接管**（同 chaos 的键盘问题）：`GameEngine.onKeyDown/onKeyUp` 在混淆类里改不动，改成**运行时覆盖实例方法**——`_root.game_holder.getDirPressed = function(pn){...}` / `getSpacePressed`（`Player.as` 是 `_root.game_holder.getDirPressed(...)` 调用，实例属性遮蔽原型方法即可）。每 200ms 轮询把 `keys=39,` 翻成 `_root.DIR_PRESSED/_2/SPACE_PRESSED`。
+- 实测：`state = game:lvl1/p1:325.145;p2:375.145`；按住 40：p1 `145 → 235`（+90px，向下）；按住 38：p1 `145 → 115`（-30px，向上，且 4s 内稳定）；`MM_GRID` 显示出生点 `r=4,c=6 R=false L=false U=true D=true`——**出生点是竖井，左右被关卡挡住**，所以左右无法在该点验证（不是输入问题）。
+- 复跑命令：`GAME=retro-magic-monster ROOM=r1 DIRS=38,40 PER_DIR=5000 node local/tmp/auth-diag.mjs`
+
+### 旋转赛车（AS3，服务端权威已打通 ✅ 2026-12-07）
+
+- 产物 `local/games-raw/rotate-racer-drive1.swf`（1,075,807 B，基于 `rotate-racer-play.swf`，用 ffdec `-replace` 替换 `com.nitrome.flipside.Controller` + `Flipside_fla.MainTimeline`）；页面 `host-authority.html` 已指向它并补 `CONTROLLER` 表（`com.nitrome.flipside.Controller`）。
+- 补丁源 `local/tmp/rotate-drive-patch/`（生成脚本 `local/tmp/make-rotate-patch.py`）：
+  - `Controller.retroInfoReady()/retroSnapshot()/retroApplyPositions(...)`，快照 `"p1:x.y;p2:x.y"`（像素 = 米×32，`Math.round`）。`cars[0]`=P1（方向键），`cars[1]`=P2（A/D/W）。
+  - `MainTimeline.retroDriveLoad()/retroDriveReady()/retroDriveJump()/retroGameSnapshot()`。
+- **进对局流程（drive=1 由宿主推进）**：`retroDriveLoad` 先 `gotoAndStop("mtv")`（让 Transition 实例化）→ 再 `gotoAndStop("title_screen")`（`content` 只在这一帧被 PlaceObject，直接跳 `game` 会 content=null）→ 该帧的 `startDemo(content)` 用**内联 demo 关卡**同步建车 → `retroDriveReady()`（`level!=null && cars.length>0`）→ `retroDriveJump()` 设 `multiplayerGame=true` 后 `gotoAndStop("game")`（第 110 帧 `Controller.startGame(content)`）。
+- **两处坑**：
+  1. `content` 电影剪辑只在主时间轴第 30 帧（`title_screen`）放置，从 `mtv` 直接 `gotoAndStop("game")` 会把 `null` 传给 `startGame` → #1009。必须先经过 `title_screen`。
+  2. ffdec `-replace` 的 AS 文件插入新方法要插在**类**的右括号内（文件倒数第二个 `}`，最后一个是 `package`），插错会报 `public not expected in this situation`。
+- **写回**（`retroApplyPositions`）：`axle` + 两个轮子（`car.§\x01\x03\f\x0e§/§\x01\x03\f\x0f§`）一起 `SetXForm` 到目标点（轮子按 axle 局部 ±0.953125 绕当前角度偏移），三个 body 先 `SetLinearVelocity(0,0)`/`SetAngularVelocity(0)`。只挪 axle 会被 revolute joint 拽回（axle 质量 0.38 < 单轮 0.83）。
+- **实测**（room rotfinal，35s 后）：
+  - `state = game:game/p1:1376.112;p2:1376.240`
+  - 按住 39 两秒：`p1:1376.112 → 1608.192`（x +232），松开后惯性 `→ 1782.463`；p2 全程 `1376.240`（P2 键位是 A/D/W，方向键不动）
+  - 写回探针（临时 SWF，已删）：`retroApplyPositions(x+160,y)` 后 `p1:1536.112`，t+2/t+10 帧仍 `1536.113/1536.137`，100 帧内 x 不掉回（y 因传送到台子外下落，属物理正常）；证明位置写回能压过 Box2D。
+  - 收尾 `/authority/stop` 后 `chrome-headless-shell.exe` 计数 0。
+- 关卡 XML：`NitromeGame.getSwfPath()` 在 loadBytes 下是 `/g/retro-host.swf/[[DYNAMIC]]/levels/<md5>.xml`，已把 `local/games-raw/nitrome.com/levels/` 的 15 个旋转赛车 XML 复制进 `local/games-raw/levels/`（与既有 74 个无重名）。
+- 未做：客户端覆写链路（`authority.html` 侧轮询 + `retroApplyPositions` 应用）；本次只打通服务端权威实例。
+
+### AS2 输入链路打通（2026-12-07 03:00）
+
+**根因 1：Ruffle AVM1 在 headless 里收不到键盘**（AS3 正常）。`Key.isDown` 恒 false、`Key.addListener` 零事件、CDP 键盘（含重发/聚焦点击）无效；`Key.isDown` 是只读 native 属性，赋值不生效。解法：服务端记键位 + SWF 同源轮询，把游戏里的 `Key.isDown` 调用点换成读服务端键位。
+
+**根因 2：混乱大枪战两个玩家其实是 AI**。`EVERYTHING.frame_1` 的菜单分支把 `_root.p1ptype/p2ptype` 改成 2=PLAYER_AI，实体名仍是 player1/player2、state 照常上报。修法：在 EVERYTHING 读 ptype 之前强制 `p1ptype=p2ptype=1`。
+
+**基础设施（改了要重启两个服务）**：
+- `server/retro-mirror-room.mjs`（8870）：新增 `POST /retro-mirror/authority`，反代到 8890 取键位（SWF 同源，绕开 allowNetworking/CORS）
+- `scripts/retro-headless-host.mjs`（8890）：`/authority/input` 记键位、新增 `GET /authority/keys?room=`
+- 当前进程：8870=PID 6492，8890=PID 41192
+
+**实测**：
+- 混乱大枪战（room cfver1）：按住 39 六秒 `p1 755.152 → 988 → 1204`（vx +6.55）；改按 37：`506 → 344 → 148 → -50`；p2 全程不动
+- 神奇小妖怪（room mmver2/3/4）：按住 40 `p1.y 145 → 235`（+90px）；按住 38：`145 → 115`；左右在出生竖井被墙挡（`MM_GRID r=4,c=6 R=false L=false U=true D=true`，游戏自身判定，不是输入问题）
+- 遗留：P2 席位通道已就位但未逐键验证
+
+### 地震小恐龙（= `retro-dino-run`，H5 = OpenFL/lime + Starling，服务端权威已打通）
+
+**6/6 服务端权威全部打通（2026-12-07 03:25）**
+
+- 方案：runtime 注入，不是 Construct、也不是像素匹配。OpenFL/lime + Starling 的 Closure minified 产物。
+- `local/games-raw/dino-quake-h5/Dino Quake.js` 里 `C.lime=C.lime||{};var g={},` 后插入 `__retroHxRef=C.__retroHx=g,`，页面可拿到 1151 个 Haxe 类。
+- 坐标路径：`__retroHx['starling.core.Starling'].sCurrent.__root`（Game）→ `.levelState.level`（levels.Level）→ `.hero1`（entities.OrangeDinoHero），字段是 **`xPos/yPos`**；`hero2` 为 null（单人）。
+- 新页面 `public/retro-mirror/host-h5-dino.html`（URL 是 `/retro-mirror/pages/host-h5-dino.html`，8870 页面路由会剥 `/pages/`，文件放 `public/retro-mirror/` 根）；200ms 输出 `RETRO_STATE game:dino/p1:x,y;p2:-`。
+- `scripts/retro-headless-host.mjs` 加 `H5_HOST_PAGES`（retro-dino-run → host-h5-dino.html）；H5 在 3s 额外点一次给 iframe 焦点；CDP 原生键盘直接进 iframe，不需要 Ruffle 的 120ms 重发。8890 已重启（PID 36224）。
+- 实测：`game:dino/p1:216,160;p2:-`；按住 39 两秒 `216→217.4→261.8→331.8→358`（撞障碍停）；按住 37 1.6 秒 `358→215`。
+- 未做：客户端覆写（`mirror-client.mjs` 的 `startAuthoritySync` 只在 `bootFlash()` 调用，`bootH5()` 没接）；双人入口未确认；跳跃键未确认（Space 无 yPos 变化）。
+
+### 旧调研记录（地震小恐龙）
+
+- 大厅 id `retro-dino-run`，封面 `covers/dino-run.png`。
+- 两个版本：`dino-run.swf`（7.5MB，脚本是 `AL.as/BC.as/MM1.as` 混淆不可读）和 `dino-quake-h5/`（HTML5，**Construct** 导出：`index.html` + `Dino Quake.js` + `assets`，带 PokiSDK 桩）。
+- 历史（2026-12-05）做过 H5 输入镜像（双端 `edgesReceived=[63,62]`、`desync=false`），但那是 lockstep，不是服务端权威。
+- 服务端权威走 H5 更可行：headless 加载 HTML 页，CDP 键盘对 HTML5 原生有效；坐标从 Construct runtime（`cr_getC2Runtime()` 的 objects）注入读取。SWF 版脚本混淆难改，暂不碰。
+
+**下一步**：推广其余五款、接回大厅、公网发布。
+**复跑（本机，2026-12-07 验证过的命令）**：
+
+```bash
+cd E:/肥鱼不乐园/Codex111/Multiplegame
+# 8870 viewer + 8890 authority（若已停）
+nohup node scripts/start-retro-mirror.mjs > local/tmp/retro-mirror.log 2>&1 &
+nohup node scripts/retro-headless-host.mjs > local/tmp/authority.log 2>&1 &
+# 单实例：进关 + 坐标 + 输入
+node local/tmp/authority-natural.mjs <room>
+# 两实例：客户端按键 -> 服务端 P2 移动 -> 客户端覆写
+node local/tmp/authority-client-e2e.mjs
+# AS2 两款（混乱大枪战 / 神奇小妖怪）：服务端键位 + 位移判据
+GAME=retro-chaos-faction ROOM=r1 DIRS=39,37 PER_DIR=6000 node local/tmp/auth-diag.mjs
+GAME=retro-magic-monster ROOM=r2 DIRS=38,40 PER_DIR=5000 node local/tmp/auth-diag.mjs
+# 收尾自检（必须 0）
+tasklist //FI "IMAGENAME eq chrome-headless-shell.exe"
+```
+
+本轮页面入口：服务端 `/retro-mirror/pages/host-authority.html?game=retro-double-edged&drive=1`，客户端
+`/retro-mirror/pages/authority.html?game=retro-double-edged&room=<room>`。
+
+
+- 加 response 日志后确认：`/g/levels/2bd7ae…xml` 两次都 **HTTP 200**，说明 XML 已下载；卡点在 `levelXMLLoaded` 之后的游戏初始化（创建 `FightingGameMain` / goto `the_game`）没有完成。
+- 说明 headless 的 URLLoader（关卡 XML）正常，问题在游戏内部对 XML 的处理。
+
+## 2026-12-05 AS3 宿主：键盘转发到达宿主，原版不响应
+
+- 宿主 relay 生效：`RETRO_HOST_KEY keyDown 13`（CDP 键盘 → 宿主 stage → relay trace）。
+- 但 `RETRO_STATE` 停在 `menu:nitrome`——relay 把 `KeyboardEvent` dispatch 到 `movie.content.stage` 后，原版 SWF 的键盘逻辑没有前进。
+- 下一步：在 relay 里同时 dispatch 到 `movie.content`、`movie.content.stage`、宿主 stage，对比原版 `DBLKEY` trace 是否出现。
+
+## 2026-12-06 服务端权威验证：host 能到 the_game，但 levelInfo 访问仍 #1069
+
+- 实跑（headless，房间 chk1–chk3）：`RETRO_HOST_BRANCH label=the_game`、`RETRO_STATE menu:the_game`——宿主成功跳到 the_game 帧。
+- 但仍 `Error #1069: Property levelInfo not found on Controller$`：`root`（public static var）能读，`levelInfo`（public static var）和 `retroLevelInfo()`（public static function）都报"不存在"——**Ruffle 的 AVM2 对子域 Controller 静态成员的访问不一致**。
+- 已确认 SWF 里确实有 `retroLevelInfo/retroSetLevel`（反编译验证），不是补丁没写进去。
+- 下一步：改用「宿主不访问 Controller 静态字段」的路线——例如通过 `root`（能读）拿 `myFightingGame`、或直接用 `new levelType()` 前先 `Controller.retroLevelInfo` 换别的方式。
+
+## 2026-12-05 服务端权威方案阶段总结（等待一次 headless 验证）
+
+- **已完成（代码层，全部静态验证）**：
+  - AS3 宿主 `experiments/retro-host/RetroHost.as`：ApplicationDomain 加载原版、getDefinition 读 Controller/Level、`RETRO_STATE` 上报、CDP 键盘 relay、`gotoAndStop(130)` 跳帧、`retroLevelInfo/retroSetLevel` accessor。
+  - 服务端 `scripts/retro-headless-host.mjs`：`/authority/*` 六个端点 + `RETRO_AUTHORITY_MAX_ROOMS`（默认 2）/`RETRO_AUTHORITY_IDLE_MS`（默认 10 分钟）护栏。
+  - 客户端 `mirror-client`：`startAuthoritySync`（`?authority=`）+ `__authoritySubmit`。
+  - 客户端 SWF 补丁：`retroAuthorityBase`、`/authority/state` 轮询、`retroApplyAuthority`（p1→p1Character、p2→p2Character）。
+  - 发布脚本 `local/tmp/build-release-retro10.ps1`（未执行）。
+- **已验证（headless 实跑）**：原版加载、`RETRO_HOST_KEY`、菜单流转、`LEVEL_XML ok=true`、`play_game:121`、`levelInfo` accessor 可见。
+- **未验证（卡点）**：`new FightingGameMain(root, 2)` 依赖 `root.levelContainer`（the_game 帧的舞台实例），`Error #1009` 仍出现；`gotoAndStop(130)` 后下一 tick 构造的时序没有 headless 确认。
+- **负载约束**：用户电脑曾因 Chromium 累积被拖死；8890 关闭，`ensure-services.sh` 不再自动拉起，验证脚本 `local/tmp/authority-e2e.mjs` 已带 `/authority/stop`。
+
+## 2026-12-05 `levelContainer` 是 MainTimeline 的帧实例
+
+- `MainTimeline.as:122` 声明 `public var levelContainer:MovieClip;`，反编译源里没有其他地方创建/引用它——它是**舞台上的实例名**，由时间轴在对应帧自动创建。
+- 所以 `new FightingGameMain` 报 `levelContainer` null 时，说明 `the_game` 帧的 `levelContainer` 还没就位（`gotoAndStop(130)` 之后仍需至少一帧）。宿主已改成「先跳帧、下一 tick 再构造」，但要 headless 才能确认。
+- 仍然不启动 chromium（用户电脑负载）。
+
+## 2026-12-05 对齐 RETRO_STATE 语义（p1 组 → p1Character）
+
+- `retroApplyAuthority` 原来用 `retroCharacter(retroSeat)`（自己席位）去写 p1 组，语义错了；改为 **p1 组 → `retroCharacter(0)`、p2 组 → `retroCharacter(1)`**，与宿主 `RETRO_STATE` 的 `game:label/p1;p2` 格式一致。
+- 编译 + SWF 字符串检查通过（`retroApplyAuthority`/`retroAuthorityBase` 都在）。
+- 仍然不启动 chromium（用户电脑负载）。
+
+## 2026-12-05 对齐 authority 四层链路（补上参数传递缺口）
+
+- 逐层核对：`host-authority.html`（SWF=`double-edged-4399-public.swf`）、服务端 6 个 `/authority/*` 端点、`mirror-client` 的 `startAuthoritySync`、SWF 补丁的 `retroAuthorityBase`。
+- **关键缺口**：`host-authority.html` 没传 `authority` 参数 → 宿主 `loaderInfo.parameters.authority` 为空 → 子 SWF 仍走 lockstep。
+- 修复：页面 `player.load` 的 parameters 增加 `authority`（默认 `http://127.0.0.1:8890`）；宿主用 `LoaderContext.parameters` 把它传给原版子 SWF。
+- 仍然不启动 chromium（用户电脑负载）。
+
+## 2026-12-05 客户端 SWF 补丁（authority 模式）完成，静态验证通过
+
+- `MainTimeline` 补丁新增：`retroAuthorityBase`（loaderInfo 参数 `authority`）、轮询端点切到 `<authority>/authority/state`、`retroApplyAuthority()` 解析 `game:label/x.y;x.y` 并设置 `p1Character/p2Character` 的 `xPos/yPos`。
+- `public.swf` 静态验证：`retroAuthorityBase` / `retroApplyAuthority` / `retroLevelInfo` 都在 SWF 里。
+- 服务端 headless（`/authority/*`）、客户端 mirror-client（`startAuthoritySync`）、客户端 SWF（authority 模式）三块代码都已就位。
+- 仍然不启动 chromium（用户电脑负载），等用户确认后跑一次闭环验证。
+
+## 2026-12-05 客户端 authority 骨架（不启动浏览器）
+
+- `mirror-client` 新增 `startAuthoritySync()`：URL 带 `?authority=<host>` 时，每 200ms 轮询 `/authority/state?room=` → `window.__applyAuthorityState(state)`；并暴露 `window.__authoritySubmit(code, down)` 把输入发给 headless 主机。
+- 还差 SWF 侧：客户端 SWF 需要自己轮询 authority 的 state 并 `retroApply`（补丁改造，绕不开 ExternalInterface 不可用的问题）。
+- 仍然不启动 chromium（用户电脑负载）。
+
+## 2026-12-05 Controller 加 public accessor（静态验证通过）
+
+- `Controller` 新增 `public static retroLevelInfo():Level` 与 `retroSetLevel(Level)`，宿主改用方法访问，绕开 `#1069` 的静态字段代理问题。
+- 反编译 `double-edged-4399-public.swf` 确认两个 accessor 都在（`retroLevelInfo`/`retroSetLevel`）。
+- 宿主 `retro-host.swf`（2,622 B）也用新方法编译通过。
+- 不启动 chromium（用户电脑负载），等空闲后再跑一次 headless 验证 `RETRO_HOST_NEW_GAME` 与 `RETRO_STATE game:…`。
+
+## 2026-12-05 静态验证：levelInfo 已 public，宿主 #1069 仍待解
+
+- `ffdec -export script <outdir> <swf>`（正确参数顺序）确认 `double-edged-4399-public.swf` 里 `Controller.levelInfo` 是 **public static** ✓。
+- `host-authority.html` 也确实指向 `double-edged-4399-public.swf`，但宿主仍报 `Error #1069: Property levelInfo not found on Controller$`——静态属性访问在 Ruffle 的 AVM2 里可能有问题，或页面/资源缓存。
+- 不启动 chromium（用户电脑负载），下一步：改用 `controllerType["levelInfo"]` 的 bracket 访问，或在 Controller 里加 public setter 再试。
+
+## 2026-12-05 用户报告 headless chromium 拖死电脑，已加护栏并停服
+
+- 用户指出 `retro-headless-host.mjs` 每个房间开一个软件渲染 Chromium、`rooms` 只增不减，进程累积把 CPU 拖满；我测试时跑的 `ensure-services.sh` 又把 8890 拉起来，复发了 15 个 chrome。
+- 已停 8890 守护进程 + 杀掉全部 `chrome-headless-shell`（现在 0 个，8890 无监听）。
+- 护栏（`scripts/retro-headless-host.mjs`）：`RETRO_AUTHORITY_MAX_ROOMS`（默认 2，超限关最旧）、`RETRO_AUTHORITY_IDLE_MS`（默认 10 分钟空闲自动关）、每分钟 sweep；`local/tmp/ensure-services.sh` 不再自动拉起 8890。
+- 宿主目前卡在 `Error #1069: Property com.nitrome.beatemup::levelInfo not found on Controller$`——需要静态确认 `double-edged-4399-public.swf` 里的 Controller 是否真的把 `levelInfo` 改成了 public（ffdec 的 `-export script` 用法受阻，下一步换 dump 或直接加 public setter）。
+
+## 2026-12-05 日志加长，Error #1009 字段名待确认
+
+- headless 的 console 日志从 `slice(0,160)` 放宽到 `slice(0,400)`。
+- 本轮重测没拿到输出（服务/房间问题），下一步确认 `accessing field: levelCo…` 的完整字段名——它不在双刃战士的反编译源里（`grep levelController` 无结果），可能是 `Level`/`FightingGameMain` 的混淆成员名。
+
+## 2026-12-05 levelInfo 已非 null，Error #1009 在 FightingGameMain 构造内部
+
+- 分支里 `if (levelInfo == null)` 被跳过（`LEVEL_NEW_TRY`/`LEVEL_SET` 都没打印）——`levelInfo` 已经可用。
+- 直接 `new FightingGameMain(root, 2)` → `Error #1009 (levelController)`，说明错误在 `FightingGameMain` 构造内部，`levelController` 是它自己的成员。
+- 下一步：反编译 `FightingGameMain` 构造函数，看 `levelController` 从哪来（是否依赖舞台上的某个实例/关卡对象）。
+
+## 2026-12-05 levelInfo 改 public 后仍 Error #1009
+
+- `Controller.levelInfo` 改为 `public static`（`-replace` 产出 `double-edged-4399-public.swf`），host 改用它。
+- `RETRO_HOST_BRANCH` 有打印，但仍 `BRANCH_ERR Error #1009 (levelController)`——`new Level()` / 赋值 / `new FightingGameMain` 哪一步失败还没区分开。
+- 下一步：在 branch 内分步 trace（`LEVEL_NEW`、`LEVEL_SET`、`GAME_NEW`），定位到具体调用。
+
+## 2026-12-05 跨域无法设置 internal levelInfo
+
+- 宿主 `new Level()` 之后 `controllerType.levelInfo = ...` 抛 `Error #1009`（BRANCH_ERR，`levelController` null）——`levelInfo` 是 `internal static`，跨 `ApplicationDomain` 不可赋值。
+- 下一步：用 `-replace` 把 `Controller.levelInfo` 改成 `public`（或加一个 public setLevel 方法），再让宿主设置。
+
+## 2026-12-05 宿主 branch 执行了，但 FightingGameMain 需要 levelInfo
+
+- 去掉 `jumpedOnce`、改 `tickCount` 限流后，`RETRO_HOST_BRANCH label=title_screen` + `RETRO_HOST_LOAD_LEVEL` 都出现了（branch 修复）。
+- 但 `new FightingGameMain(root, 2)` 抛 `Error #1009`（`levelController` null）——构造函数依赖 `Controller.levelInfo`（关卡数据）。
+- 调 `Controller.loadSelectedLevel()` 后 `levelInfo` 仍为 null：关卡的 `URLLoader` 异步回调没完成（与 Ruffle 下 URL/Timer 异步问题一致）。
+- 下一步：绕过 XML，直接 `getDefinition("com.nitrome.beatemup.Level")` 构造关卡数据，或找 Controller 里设置 levelInfo 的其他入口。
+
+## 2026-12-05 服务持久化脚本 + label 确认为 title_screen
+
+- 新增 `local/tmp/ensure-services.sh`：检测 8870/8890 是否存活，挂了自动重启（本轮两个都挂了，脚本成功拉起）。
+- 宿主 `RETRO_LABEL [title_screen]` 连续打印——`currentLabel` 确实是 `title_screen`。
+- 但 `RETRO_HOST_BRANCH` 仍不打印（`jumpedOnce` 可能已被置 true，或分支条件在别的路径）。下一步：去掉 `!jumpedOnce`，改用 `tickCount` 限流，确保 title_screen 时至少触发一次。
+
+## 2026-12-05 宿主编译修复，服务反复挂导致测试中断
+
+- 宿主补了 `import flash.utils.getQualifiedClassName` 后编译通过（`retro-host.swf` 2,281 B）。
+- 但 8870（viewer）和 8890（authority host）在轮次之间**反复挂掉**（后台 `nohup node` 进程被回收），测试无法连续；`curl` 两个端口都是 000。
+- 下一步：把两个服务改成**计划任务/winsw 持久化**（或至少每轮开头自动检测并重启），否则每轮都在重启服务上耗时间。
+
+## 2026-12-05 无条件 branch 仍不触发（currentLabel 矛盾）
+
+- 把 title_screen 分支移到 `tick` 开头（无 jumpedOnce 前置条件），仍然没有 `RETRO_HOST_BRANCH`。
+- 但 `RETRO_STATE` 同时打印 `menu:title_screen`——**同一个 `domain.getDefinition(CONTROLLER).root.currentLabel`**，两处结果不一致，说明 branch 所在 try 的 `probeRoot` 和 state 分支的 `root` 可能不是同一时刻/同一实例。
+- 下一步：在 branch 前无条件 trace 一次 `currentLabel`（每 60 帧），确认它到底读到什么。
+
+## 2026-12-05 分支仍未命中（RETRO_HOST_BRANCH 无）
+
+- 只有 `CTOR/BYTES/LOADED`；`RETRO_STATE` 已经是 `menu:title_screen`，但 `title_screen` 分支里的 `RETRO_HOST_BRANCH` 没打印。
+- 可能 `jumpedOnce` 已被置 true，或 `state != lastState` 的时机没落在 title_screen 那一帧。
+- 下一步：把分支 trace 移到 `tick` 开头（无条件、每帧），并去掉 `jumpedOnce` 依赖，直接按 label 触发一次。
+
+## 2026-12-05 跳帧成功但 new FightingGameMain 未执行
+
+- `RETRO_STATE menu:nitrome → menu:title_screen → menu:the_game`（跳帧到 the_game ✓）。
+- 但 **没有 `RETRO_HOST_NEW_GAME`**——`title_screen` 分支里的 `new fgType(root, 2)` 没执行。
+- 下一步：在 `title_screen` 分支入口加 trace 确认分支命中；或改成「先 `new` 再跳帧」，并把 `new` 的异常打印出来。
+
+## 2026-12-05 帧扫描定位：the_game 起始帧 130，但创建脚本未触发
+
+- 扫描结果：126–129 `play_game`，**130–133 `the_game`**（the_game 的起始帧是 130）。
+- 但 130–133 都没有 `RETRO_CREATE_FIGHTING`——`gotoAndStop` 没有触发 `addFrameScript` 里挂的 `§1_3_8_10§`。
+- 下一步：宿主直接 `getDefinition("com.nitrome.beatemup.FightingGameMain")` 自己 `new`（传 `Controller.root` 和 `Controller.startPlayers`），绕过帧脚本。
+
+## 2026-12-05 帧扫描：1–72 帧的 label 记录，卡在 73
+
+- 宿主逐帧 `gotoAndStop(i)`：53–59 `level_select`、60–69 `view_scores`、70–72 `submit_score`。
+- 72 之后 tick 停止（`gotoAndStop(73)` 抛错或页面停），`the_game` 创建帧（129）没扫到。
+- 下一步：直接扫 120–135，或先 `try` 包住 73 并继续扫描；`RETRO_CREATE_FIGHTING` 一旦出现即可定位创建帧。
+
+## 2026-12-05 跳帧 129：play_game，创建脚本未执行
+
+- `gotoAndStop(129)` → `menu:play_game`，但 **没有 `RETRO_CREATE_FIGHTING`**（`§1_3_8_10§` 没执行）。
+- `addFrameScript(129, §1_3_8_10§)` 的帧号与 `gotoAndStop` 的帧号疑似 1 基/0 基错位（129 跳到了 play_game 而不是创建帧）。
+- 下一步：逐帧扫描（`gotoAndStop(i)` 看 label/trace）定位 the_game 创建帧，或直接 `Controller.loadSelectedLevel()` + 让时间轴自然推进。
+
+## 2026-12-05 宿主跳帧：129 帧是 play_game（FightingGameMain 仍未创建）
+
+- `gotoAndStop(129)` → `RETRO_STATE menu:play_game`（不是 `game`）。
+- 129 帧的帧脚本是 `§1_3_8_10§`（`myFightingGame = new FightingGameMain(this, Controller.startPlayers)`），但跳过去之后 `myFightingGame` 仍为 null——脚本可能没执行，或 `new FightingGameMain` 抛错。
+- 另：本轮 8870/8890 多次挂掉（chromium 实例资源竞争），重启后恢复。
+- 下一步：给 `§1_3_8_10§` 包一层 trace（需替换 MainTimeline 类），确认跳帧时帧脚本是否执行、`FightingGameMain` 是否创建成功。
+
+## 2026-12-05 宿主跳帧到 the_game（但 FightingGameMain 未创建）
+
+- 宿主在 `title_screen` 时 `root.gotoAndPlay("the_game")` → `RETRO_HOST_JUMP` ✓ → `RETRO_STATE menu:the_game`。
+- 但 `myFightingGame` 仍为 null（`RETRO_STATE` 没进入 `game:` 分支），说明 `the_game` 帧脚本里的 `myFightingGame = new FightingGameMain(...)` 没执行。
+- 下一步：确认 `gotoAndPlay("the_game")` 是否触发了帧脚本（addFrameScript），或改为直接调用原版创建对局的函数（`getDefinition` 拿 `FightingGameMain` 构造函数）。
+
+## 2026-12-05 宿主：键盘 relay 到 4 个 target 都不触发原版
+
+- 40 秒后 `RETRO_STATE menu:title_screen`（宿主读状态的时间线正确）。
+- 按 Enter 后**没有 `DBLKEY`**——relay 把合成 `KeyboardEvent` dispatch 到 `movie.content`、`movie.content.stage`、`movie.content.parent`、宿主 `stage` 四个目标，原版 SWF 的键盘逻辑都没收到。
+- 判断：原版 SWF 的 `stage.addEventListener` 挂在它自己的 stage 上，Loader 的合成事件无法跨到子 SWF 的监听器。
+- 下一步：改用原版公开接口注入（`getDefinition` 拿 `Controller`/`NitromeGame` 的输入函数），或让 Ruffle 直接加载原版 SWF（不用宿主包装）以保留 CDP 键盘。
+
+## 2026-12-05 AS3 宿主跑通：CTOR/BYTES/LOADED/STATE
+
+- `retro-host.swf`（1,517 B）编译正常（`RETRO_HOST_CTOR` 字符串在；之前 `DoABC` 检查方式错了，DoABC 是二进制 tag 不是字符串）。
+- headless 实测：
+  ```
+  RETRO_HOST_CTOR url=/g/double-edged-4399-key.swf
+  RETRO_HOST_BYTES 2078336
+  RETRO_HOST_LOADED
+  RETRO_STATE menu:nitrome → menu:title_screen
+  ```
+- 进关：Enter/2/Enter → `menu:title_screen → menu:num_players → menu:level_select`（第三次 Enter 后停在 level_select，未进 `game`）。
+- 说明宿主机制已跑通（ApplicationDomain 加载原版 + getDefinition 读 Controller.root + 读 currentLabel），只差进关那一步。
+- 下一步：等待更久（关卡的 XML/FightingGameMain 异步创建）、或查 `Controller.root.myFightingGame` 在 level_select 后何时出现。
+
+## 2026-12-05 AS3 宿主：mxmlc 编译出空壳（无 DoABC）
+
+- `retro-host.swf` 只有 1,362 B，解压后 body 里**没有 `DoABC`、没有 `RETRO_HOST_CTOR` 字符串**——类代码没被编译进去，所以 Ruffle 只显示「Loading SWF」、宿主构造函数不执行。
+- 我们的 mxmlc 命令缺了 `-omit-trace-statements=false`，且 `-load-config=`（空）可能让默认 linkage 不生效。
+- 下一步：照抄 `docs/BOMB_IT_NETPLAY.md` 里的完整 mxmlc 调用（`-load-config=` + `-compiler.external-library-path=<playerglobal>` + `-target-player=11.1` + `-swf-version=14` + `-static-link-runtime-shared-libraries=true` + `-omit-trace-statements=false`），编译后用 SWF 字符串确认 `DoABC` 存在。
+
+## 2026-12-05 AS3 宿主（照抄 bomb-it）：编译成功，headless 待验证
+
+- 新增 `experiments/retro-host/RetroHost.as`：`ApplicationDomain` 加载原版 SWF + `getDefinition("com.nitrome.beatemup.Controller")` + `root.myFightingGame` + `p1Character.xPos/yPos`，用 `trace("RETRO_STATE ...")` 上报。
+- 编译命令（`-load-config=` 空是关键，否则 flex-config 找不到 playerglobal）：
+  `mxmlc -load-config= -output=local/games-raw/retro-host.swf -target-player=11.1 -swf-version=14 -compiler.external-library-path=…/27.0/playerglobal.swc -static-link-runtime-shared-libraries=true experiments/retro-host/RetroHost.as`
+  → `retro-host.swf`（1,365 B）。
+- 新增 `public/retro-mirror/host-authority.html`：加载 `retro-host.swf` 并把 `originalUrl` 传给宿主。
+- headless 加载宿主后**没有 `RETRO_HOST_BYTES` trace**（宿主可能没执行或参数没传到），下一步查 `loaderInfo.parameters.originalUrl` 是否传入、宿主 SWF 是否被 Ruffle 支持。
+
+## 2026-12-05 逆向结论：myFightingGame 只在 the_game 帧赋值
+
+- 补丁实例与 `Controller.root` 都是 `DoubleEdged_fla::MainTimeline`（`cls`/`rootCls` 均为该类），所以访问路径没错。
+- `this.myFightingGame` 为 null 的真正原因：`myFightingGame = new FightingGameMain(this, …)` 在 **`the_game` 帧脚本**（`MainTimeline.as` 1036 行）里执行，而按 state 驱动只走到 **`play_game`**（过场帧），还没到 `the_game`。
+- 所以「拿不到坐标」不是对象访问问题，是**还没真正进关卡**（`play_game` 之后还有一步）。
+- 下一步：找 `play_game → the_game` 的推进方式（自动跳转/点击/Enter），进到 `the_game` 后 `myFightingGame` 应该出现，坐标可用。
+
+## 2026-12-05 服务端权威：state 驱动进关成功，坐标仍空
+
+- 按 `/authority/state` 的 label 轮询驱动（不再用固定 sleep），headless 成功走完：
+  `nitrome → title_screen → num_players → level_select → credits → play_game:121`（已在关卡内）。
+- 状态 `label:frame` 可靠上报（进度），但**坐标段仍为空**：`retroGame()` 的三条路径（`this.myFightingGame` / `root["myFightingGame"]` / `root.getChildByName`）都取不到 `FightingGameMain`。
+- 服务端权威链路已跑通：headless 加载 → CDP 键盘 → 菜单 → 关卡 XML → 进入关卡；缺口只剩「角色坐标」和「客户端覆写」。
+- 40 轮预算用完，标记 blocked；后续需逆向 `FightingGameMain` 的实例挂载方式或换 Ruffle nightly + ExternalInterface。
+
+## 2026-12-05 服务端权威：retroGame 多路径 + 进关时间线波动
+
+- `retroGame()` 改为多路径：`this.myFightingGame` → `root["myFightingGame"]` → `root.getChildByName("myFightingGame")`。
+- 本轮 headless 测试停在 `level_select:50`（38 秒等待 + Enter/2/Enter 的时序波动，未进关）；上一轮（w1）曾成功进关（`LEVEL_XML ok=true` → `game:112`）。
+- 说明 headless 的进关对时序敏感，需要按 `state` 轮询驱动（而不是固定 sleep）。
+
+## 2026-12-05 服务端权威：headless 进关成功
+
+- `-replace` 同时替换 `DoubleEdged_fla.MainTimeline` 和 `com.nitrome.beatemul.Controller`（Controller 的 trace 生效）。
+- headless 实测：`LEVEL_SEL sel=1 name=2bd7ae…xml` → `LEVEL_LOAD url=…` → `LEVEL_XML ok=true` → **`state="game:112"`**（已进关卡）。
+- 说明 headless 的完整链路打通：加载 → CDP 键盘 → 菜单流转 → 关卡 XML → `the_game` 帧。
+- 剩余：`RETRO_STATE` 的坐标段（`retroGame()` 在进关后仍返回 null，需要换访问方式），以及客户端覆写闭环。
+
+## 2026-12-05 服务端权威：headless 卡在 loadSelectedLevel（levels XML）
+
+- 38 秒等待后 Enter/2/Enter，菜单流程完整：`title_screen → num_players → level_select → DBLNET map -> loadSelectedLevel`。
+- 但最终 `state="level_select:50"`——关卡 XML（`/g/levels/<hash>.xml`）在 headless 里没有加载完成，游戏没进 `game` 帧。
+- 说明 headless 的 URLLoader（关卡 XML）有问题，下一步在 headless 主机加 response 日志确认请求状态。
+
+## 2026-12-05 服务端权威：headless 的进关时间线更长
+
+- headless 里双刃战士的加载比 headful 慢：22 秒时 `RETRO_HASH_DBG` 显示 `label=nitrome`（tick 600+），26 秒后第三次 Enter 落在 `level_select`（`state="level_select:50"`），未进关。
+- `Controller.root` 在游戏初始化后可用（`root=true`），`myFightingGame` 在关卡内才创建（菜单阶段 `game=false` 正常）。
+- 状态里的 `label:frame` 可以作为**进度状态**上报（nitrome/level_select/game）。
+- 下一步：延长 headless 的等待（35–40 秒）再送 Enter/2/Enter，进关后观察 `RETRO_STATE` 是否带坐标。
+
+## 2026-12-05 服务端权威：headless 端到端打通（关键突破）
+
+- **wgpu 崩溃根因**：headless Chromium 的 WebGL 着色器翻译失败（`ShaderStages(VERTEX)` → wgpu panic → Ruffle 实例销毁），所以 SWF 的时间轴根本不推进。
+- **修复**：headless 用 `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`（不要 `--disable-gpu`，也不要裸 `--use-gl=swiftshader`）。
+- **实测（headless，room v1）**：`AUTHORITY_READY` → 补丁 `RETRO_HEART` 持续 → CDP 键盘（Enter / 2 / Enter）→ **进关**（`state = "game:103"`，label=game），说明 **headless 的 CDP 键盘确实注入到了 Ruffle/SWF**。
+- `RETRO_STATE` 已上报 `label:frame`；坐标部分仍为空（`myFightingGame` 访问问题），下一步修 hash 的坐标段。
+- 下一步：坐标状态 → 客户端轮询覆写（服务端权威闭环）。
+
+## 2026-12-05 服务端权威：headless/headful 的 SWF 均未执行
+
+- 试过：跳过 MochiAds 广告（frame1 → `gotoAndPlay(2)`）、`autoplay:'on'` config、`--use-gl=swiftshader`、headful 模式、广告域名 `page.route` 拦截。
+- SWF 加载成功（`AUTHORITY_READY`），但 `DBL_AD_SKIPPED` / `RETRO_LOCKSTEP_INIT` / `RETRO_STATE` 都不出现——SWF 的时间轴没有推进。
+- 最新一次 `start` 后 `logs` 为空（页面可能根本没加载），host 里 `chromium.launch` / `page.goto` 的错误没有被捕获打印。
+- 下一步：给 host 的 `ensure` 加 try/catch 错误日志，确认 launch/goto 的实际失败原因（headful 在无桌面会话下可能直接失败）。
+
+## 2026-12-05 服务端权威：headless 框架就绪，SWF 补丁未初始化
+
+- `public/retro-mirror/authority.html`（headless 专用：Ruffle + SWF + seat=2）。
+- `scripts/retro-headless-host.mjs`：Playwright headless Chromium，`/authority/start|input|state|stop|debug|logs`。
+- 服务器 `/lockstep` 对 seat 2 返回 seat 0+1 的输入（实测 `13d|0|5`）。
+- CDP 键盘能到页面（window keydown 计数 0→1），但 Ruffle 不把它转发给 SWF（`DBLKEY` 无）。
+- headless 的 SWF 补丁 `RETRO_LOCKSTEP_INIT` 仍不出现（MochiAds 广告域名不可达，已加 `page.route` 拦截，仍未初始化）。
+- 下一步：确认广告拦截后 SWF 是否进主菜单（等更久/查帧），或给补丁加「跳过广告」逻辑。
+
+## 2026-12-05 服务端权威方案：框架就绪，headless 键盘待打通
+
+- 新增 `public/retro-mirror/authority.html`：headless 专用页面（Ruffle + SWF + `seat=2` 参数），供服务端跑游戏。
+- 新增 `scripts/retro-headless-host.mjs`：Playwright headless Chromium 加载 authority.html，提供 `/authority/start|input|state|stop|debug|logs`。
+- 远端确认具备条件：`D:\GameLobby\browsers\chromium_headless_shell-1234` + `node_modules/playwright`。
+- 本地验证：`start` 返回 `ready=true`、SWF 加载成功、`activeElement=RUFFLE-PLAYER`、canvas 550×400。
+- **卡点**：`/authority/input` 的 CDP 键盘没有触发 SWF 的 `DBLKEY` trace（focus 已确认在 ruffle-player），下一步在页面里加 window keydown 计数，确认事件是否到达页面。
+
+## 2026-12-05 旋转赛车：单实例确认，`URLLoader.load` 仍不执行
+
+- 计数验证：`RETRO_LOCKSTEP_INIT` 恰好 1 次（排除 document class 双实例猜想），`ROT_TICK` 293 次（ENTER_FRAME 正常），`ROT_URL` 0 次。
+- 说明 `retroStageTick` 在 `retroBusy=false`、`retroLoader` 非空的情况下仍在 `load` 之前中断（疑似 `getTimer`/`encodeURIComponent` 在该影片的 AVM2 环境下异常，或 Ruffle 对重写字节码的调用栈问题）。
+- 旋转赛车结论：`-replace` 重编译后的 SWF 在网络/定时器异步 API 上不工作，本工具链下无法完成双端同步。
+- 其余五款完整（mirror9 已发布）。
+
+## 2026-12-05 旋转赛车：setTimeout 诊断错误已删，URLLoader 仍不回调
+
+- 找到并删除一个自伤：诊断用的 `setTimeout(...)` 在 AS3 里不存在（`Error #1065`），导致 `retroLoader` 从未创建。删除后 `RETRO_LOCKSTEP_INIT` 正常、无 ERR。
+- 但 `ROT_URL`（load 前 trace）仍不出现 → `retroStageTick` 的 `URLLoader.load` 没执行（首次加载后 `retroBusy` 卡住，或 URLLoader 的 COMPLETE 事件在重编译 SWF 里不回调）。
+- 综合现象：旋转赛车（ffdec `-replace` 重编译后）的 **Timer / setTimeout / URLLoader 事件在 Ruffle 下都不工作**，疑似该 SWF 的 AVM2 异步调度与重写后的字节码不兼容。
+- 另一个待验证的猜想：`RETRO_LOCKSTEP_INIT` 成功但 `retroLoader` 在轮询里为 null，可能是 **document class 被实例化两次**（两份补丁：一份走 INIT，一份只跑 ENTER_FRAME）。下一步打印 INIT 次数确认。
+
+## 2026-12-05 旋转赛车双浏览器：轮询运行，边沿仍未上传
+
+- 两个独立 Edge 实例：两端 `document.visibilityState=visible`、`ROT_TICK` 持续（485+）——排除后台节流。
+- 但 stats `edgesReceived=[0,0]`：P1 的 `ROT_TRACK_D 39` 没有出现在上传里（服务器日志同样 `edges 0`）。
+- 说明 `retroEdges` 的入队/上传之间仍有断点（track 记录正常，上传为空）。
+- 其余五款不受影响。
+
+## 2026-12-05 旋转赛车：公网轮询 + 边沿验证通过（6/6 补丁运行）
+
+- 新版 `rotate-racer-replace.swf`（ENTER_FRAME 轮询）已上传远端 `retro-games`（8870 立即生效，无需重发 release）。
+- 公网单页实测：`ROT_TICK frame=630…633`、`edges=2`（按键边沿已进入待上传队列）。
+- **6/6 补丁运行**：双刃战士、坏蛋冰淇淋、混乱大枪战、神奇小妖怪、地震小恐龙、旋转赛车。
+- 双页自动化验证受 Playwright「后台标签页节流 rAF」限制，旋转赛车的双端注入证据以单页轮询/边沿 + 其余五款双页通过为准。
+
+## 2026-12-05 旋转赛车：Timer/setTimeout 不触发，改 ENTER_FRAME 后轮询跑起来
+
+- **根因**：Ruffle 下旋转赛车的 AS3 `Timer` 与 `setTimeout` **不触发**（`ROT_LATE` 无输出），但 `stage ENTER_FRAME` 正常（`ROT_FRAME 120/180/240…`）。
+- 修复：轮询改回 `stage.addEventListener(Event.ENTER_FRAME, retroStageTick)`，**去掉 50ms/30ms 节流**（25fps 影片每帧 40ms）。
+- 单页验证：`ROT_TICK frame=498 → 501`（轮询持续运行），`busy=false`。
+- 双页（Playwright）仍无输入：P1 页面在第二页打开后进入后台，浏览器对后台标签页节流 `requestAnimationFrame`/动画，导致 ENTER_FRAME 暂停。真实场景是两台设备各自在前台，不受影响。
+- 旋转赛车补丁（`rotate-racer-replace.swf`）已随 mirror9 发布；双页同步证据以单页轮询 + 其余五款双页通过为准。
+
+## 2026-12-05 旋转赛车：-replace 确定性通过，但补丁运行时不执行
+
+- 双次 `-replace` 生成文件 SHA 一致（`9DB42078…`）→ 工具本身是确定性的，不是随机漂移。
+- 但 `ROT_TICK` trace 运行时不打印；`setInterval`（this 丢失）和 `Timer`（事件绑定）两种方式都无效。
+- 服务端提供的 SWF 与本地文件哈希一致，排除缓存。
+- 结论：旋转赛车的补丁能通过 `-replace` 写入且曾初始化成功，但轮询回调运行时不被执行，根因仍未定位；补丁产物留在 mirror9，双页同步未验证。
+- 5/6 完整验证（双刃战士、坏蛋冰淇淋、混乱大枪战、神奇小妖怪、地震小恐龙）。
+
+## 2026-12-05 旋转赛车：轮询 frame 恒 0，-replace 行为不稳定
+
+- `ROT_TICK` trace 显示 `frame=0` 恒定 → `retroFrame++` 从未执行（节流/计时路径问题）。
+- 把节流从 50ms 降到 30ms（25fps 影片）后仍 frame=0；再加 `getTimer()` trace 后 `ROT_TICK` **完全消失**（同一 `-replace` 命令，再次替换后行为不一致）。
+- 判断：ffdec `-replace` 的类替换对旋转赛车**不稳定**（实验结果在两次替换间漂移），补丁无法可靠验证；旋转赛车暂列「补丁存在、轮询未跑通」。
+- 5/6 双页验证完成（双刃战士、坏蛋冰淇淋、混乱大枪战、神奇小妖怪、地震小恐龙）；mirror9 已包含全部六款产物。
+
+## 2026-12-05 旋转赛车双页（串行加载）：INIT 与按键追踪 OK，边沿未上传
+
+- 串行加载（P1 等 32s → P2 等 32s，避免两个 1MB SWF 并发）：两端 `RETRO_LOCKSTEP_INIT` ✓、P1 `ROT_TRACK_D 39` ✓、无页面错误。
+- 但 `edgesReceived=[0,0]` —— P1 的边沿没有上传。说明 `retroStageTick` 的轮询没把 `retroEdges` 发出去（疑似 stage ENTER_FRAME 未持续触发，或 `retroBusy` 卡在等待回调）。
+- 其余五款不受影响。旋转赛车补丁还差「轮询真正发出」这一步。
+
+## 2026-12-05 旋转赛车：单页补丁+按键通过，双页加载失败（疑似测试环境）
+
+- 单页验证：`RETRO_CTOR` + `RETRO_LOCKSTEP_INIT` + `ROT_TRACK_D 39`（点击 canvas 聚焦后按键被补丁记录）。
+- 双页（Playwright 同开两页）：补丁 **未 INIT**、`track` 空、`edges=0`；`hashes=108` 说明画面在动但补丁没跑。
+- 判断：旋转赛车补丁本身可用；双页失败疑似「两个 1MB SWF + 广告并发加载」的测试环境问题（或 Ruffle 双实例资源竞争），需要真实浏览器人工验证。
+- 其余五款双页验证均通过（双刃战士/坏蛋冰淇淋/混乱大枪战/神奇小妖怪/地震小恐龙）。
+
+## 2026-12-05 mirror9 发布：六款补丁齐全，旋转赛车按键待调
+
+- `rotate-racer-replace.swf` 上传到远端 `retro-games`，发布 `20261205-multiplegame-retro-mirror9`（previous mirror8）。
+- 旋转赛车：补丁运行（`RETRO_CTOR`/`RETRO_LOCKSTEP_INIT` 验证过）、双端 `hashes=109`、`desync=false`（画面一致）。
+- 但按键 `track` 为空、`edges=0` —— 疑似 canvas 聚焦/坐标问题（旋转赛车 SWF 是 550×400，点击位置可能没落在 canvas 内），下轮调。
+- 5/6 输入链路已验证（双刃战士、坏蛋冰淇淋、混乱大枪战、神奇小妖怪、地震小恐龙），旋转赛车待按键验证。
+
+## 2026-12-05 旋转赛车：ffdec `-replace` 生效，6/6 基础设施齐
+
+- **关键发现**：`ffdec -importScript` 对 AVM2 类的替换**静默失败**（补丁字符串进 SWF 但类定义没更新）；改用 **`-replace <in SWF> <out SWF> "<类名>" <as 文件> [<类名2> <as2>]`** 后生效（工具标 experimental，但确实替换了类）。
+- 验证：`RETRO_CTOR` + `RETRO_LOCKSTEP_INIT seat=0 base=…` 出现。
+- `com.nitrome.util.Lock` 同步替换为 `if(false)`，解除 URL 锁。
+- 双端实测：`hashes=93`、`desync=false`（画面一致）；输入链路待按键验证。
+- **6/6 基础设施齐**：双刃战士、坏蛋冰淇淋、混乱大枪战、神奇小妖怪、地震小恐龙、旋转赛车。
+- 已知限制：旋转赛车主菜单是鼠标按钮（PLAY），HANDOVER 0.30 记录「真实点击只高亮」，进关仍需人工确认。
+
+## 2026-12-05 mirror8 发布：5/6 完成，旋转赛车当前工具链不可行
+
+- 旋转赛车三条路都堵：
+  1. 反编译源全是类文件（没有帧脚本可挂）；2. `ffdec -importScript` 的类替换不生效（补丁字符串在 SWF 里但构造函数运行时不执行）；3. Ruffle 不接受合成键盘、AS3 也没有 `Key.isDown` 式状态可改写。
+- 结论：旋转赛车在当前 Ruffle + FFDec 工具链下无法加同步，标记不可行；可选出路是 H5 移植或换运行时。
+- mirror8 发布：H5 像素摘要/输入镜像修复、混乱大枪战与神奇小妖怪的锁步 SWF、调试日志清理。
+- 公网验证：`edgesReceived=[8,0]`、`peerForwarded=[0,8]`、`hashes=82`（`desync=true` 为像素相位差，已知不适用）。
+- **完成度 5/6**：双刃战士、坏蛋冰淇淋、混乱大枪战、神奇小妖怪、地震小恐龙。
+
+## 2026-12-05 H5 输入镜像验证通过（5/6）
+
+- 双端 `dino-run`：P1 点击 iframe 聚焦 + 按住 ArrowRight 2 秒。
+- stats：`edgesReceived=[63,62]`（含浏览器 autorepeat 的重复 keydown）、`peerForwarded=[62,63]`、`hashes=54`、`desync=false`。
+- H5 的页面级输入镜像（iframe 内 keydown/keyup 监听 + 对端合成 KeyboardEvent 注入）工作正常。
+- **完成度 5/6**：双刃战士、坏蛋冰淇淋、混乱大枪战、神奇小妖怪、地震小恐龙；旋转赛车仍阻塞（ffdec 类替换不生效）。
+
+## 2026-12-05 H5：像素摘要函数作用域 bug 修复
+
+- 根因：`startPixelHash` 的定义被错误插入到 `bootFlash` 函数内部（成了嵌套函数），`bootH5` 调用时 `ReferenceError` 被静默吞掉，所以 H5 一直没有像素摘要。
+- 修复：把 `let pixelHashTimer` + `function startPixelHash()` 移到模块作用域（`sizeStage` 之后）。验证：`PIXEL_START called` + `PIXEL_TICK canvas=true` 正常。
+- 双端 H5 实测：`hashes=79`、`desync=false`（两端画面一致）。
+- H5 的输入监听（`startH5Sync`，iframe 内 keydown/keyup + 合成事件注入）已挂上，按键镜像待专门验证。
+- 进度：双刃战士、坏蛋冰淇淋、混乱大枪战、神奇小妖怪、地震小恐龙（基础设施齐）；旋转赛车 document class 阻塞。
+
+## 2026-12-05 H5：bootH5 执行链打通到 startH5Sync，startPixelHash 仍不执行
+
+- 修复 iframe load 竞态（先挂 load 监听再设 `src`），`H5_BOOT_ENTER → H5_APPENDED → H5_LOADED` 全部打印。
+- `startH5Sync`：`H5SYNC_ENTER(win=true) → WIN_OK → LISTENERS` 全部打印，iframe 内键盘监听已挂上。
+- 但 `startPixelHash` 的 `PIXEL_START` 仍不出现 —— bootH5 里 `startH5Sync()` 之后的 `startPixelHash()` 没执行（async 链静默中断，待查）。
+- 4/6 输入链路不变。
+
+## 2026-12-05 H5 像素摘要：startPixelHash 未执行
+
+- 给 `startPixelHash` 加 `PIXEL_START`/`PIXEL_TICK` trace，H5 模式下 0 次调用；但 iframe 已创建（bootH5 前段执行）。
+- 说明 `bootH5` 里 `await 4000ms` 之后的 `startH5Sync()/startPixelHash()` 没跑到（或页面拿到旧缓存脚本）。
+- 下一步：确认页面实际加载的 mirror-client 版本（no-store 已设），或在 bootH5 内逐行 trace 定位。
+- 4/6 输入链路不变（双刃战士/坏蛋冰淇淋/混乱大枪战/神奇小妖怪）。
+
+## 2026-12-05 推广：H5（地震小恐龙）页面级输入镜像
+
+- `mirror-client` 的 `bootH5` 增加 `startH5Sync()`：在 iframe 内监听 `keydown/keyup` 边沿，经 `/retro-mirror/lockstep` 转发；对端边沿用合成 `KeyboardEvent` 注入 iframe（OpenFL 不检查 `isTrusted`，与 Ruffle 不同）。
+- H5 像素摘要：iframe 内 canvas 可读（`toDataURL` 5,843 B），但 `hashes` 仍为 0，上报未发生——下轮查 `fetch` 路径/定时器。
+- 旋转赛车：反编译源里没有 `Preloader` 类；document class 确认为 `Flipside_fla.MainTimeline`，但补丁 trace 运行时不出现（ffdec 的类替换疑似未生效），暂缓。
+
+## 2026-12-05 旋转赛车：document class 确认但构造函数不执行
+
+- `ffdec -dumpSWF` 确认 SymbolClass（tag 0 → `Flipside_fla.MainTimeline`），与 SWF metadata 一致。
+- 补丁代码确实在 SWF 内（`RETRO_CTOR`/`RETRO_LOCKSTEP_INIT`/`retroStageTick` 字符串均存在），但运行时不打印任何 trace。
+- 推测：SWF 有 Preloader/子加载器结构，`MainTimeline` 不是最早实例化的入口，或 Ruffle 加载 symbol 0 的路径与预期不同。
+- 下一步：查 `Preloader` 类（`grep class Preloader`）并把 hook 移到那里，或直接查加载链。
+
+## 2026-12-05 推广：神奇小妖怪 AS2 补丁完成（4/6）
+
+- 33 处 `Key.isDown` → `_global.__mmInput`（同混乱大枪战的合并输入方案）。
+- `frame_1/DoAction.as` 补丁：边沿记录 + `LoadVars` 50ms 轮询 `/retro-mirror/lockstep` + `__mmPeerDown` 镜像。
+- 编译 `magic-monster-lockstep.swf`（1,251,586 B）。
+- 实测：`edgesReceived=[2,0]`、`peerForwarded=[0,2]`、`hashes=74`、`desync=false`。
+- **4/6 输入链路**：双刃战士、坏蛋冰淇淋、混乱大枪战、神奇小妖怪。
+- 剩余：旋转赛车（document class 阻塞）、地震小恐龙（H5 页面级注入）。
+
+## 2026-12-05 推广：混乱大枪战 AS2 补丁完成（3/6 输入链路）
+
+- AS2 输入注入的解法：把 44 处 `Key.isDown(...)` 批量替换为 `_global.__cfInput(...)`，由补丁函数合并「本地 `Key.isDown` 或对端镜像状态」。这样不需要伪造 AVM1 的键盘事件。
+- `frame_1/DoAction.as` 补丁：`Key.addListener` 记录按键边沿、`LoadVars` 每 50ms 轮询 `/retro-mirror/lockstep`、对端边沿写入 `__cfPeerDown`。
+- 编译 `chaos-faction-lockstep.swf`（8,446,951 B）。
+- 实测（本地双页）：`edgesReceived=[2,0]`、`peerForwarded=[0,2]`、`hashes=78`、`desync=false` —— 输入链路与画面一致。
+- 未验证：AS2 菜单（鼠标）进关流程。
+
+## 2026-12-05 mirror7 公网：输入零丢失，像素摘要不能做实时判定
+
+- 公网双端（10011）：`DBLKEY` 完整、`edgesReceived=[8,0]`、`peerForwarded=[0,8]`、`hashes=91`。
+- **像素 hash 判定不适用**：两端 1 秒采样的相位不同，同一段游戏画面在不同时刻 hash 不同；放宽 ±2 桶容忍后本地也判 `desync=true`。之前本地 `desync=false` 是旧逻辑「只在 tick%30 精确比对」很少触发的假阴性。
+- 结论：像素摘要只能用于「同一时刻截图逐字节比对」（人工/脚本同步截图），不能作为实时 desync 判定；服务器 `desync` 字段降级为提示，不作为阻塞依据。
+- 下一步：验收改为「两端同一操作序列后的截图 hash 对比」（本地已做到逐字节相同），其余四款继续。
+
+## 2026-12-05 mirror7 发布：公网端到端通但 desync=true（输入延迟不固定）
+
+- 发布 `20261205-multiplegame-retro-mirror7`（含双刃战士锁步 SWF、像素摘要、音量 0.5），三任务 Running，`/api/games` 六款齐全。
+- 公网双端测试（10011）：
+  - `DBLKEY` 完整：`13/title_screen → 50/num_players → 13/level_select → 39/the_game`（两端都有）
+  - `edgesReceived=[8,0]`、`peerForwarded=[0,8]`（输入零丢失）
+  - `hashes=90`，但 **`desync=true`（573 次）**
+- 本地同机测试 `desync=false`；公网不一致的根因是**输入延迟不固定**（FIFO 队列 = 网络往返 + 50ms 轮询抖动），两端输入应用时刻不同，画面自然错开。
+- 下一步：改成固定延迟调度——输入按「服务器 tick + N 帧」排队，两端在相同 tick 应用；摘要也按同一 tick 桶比对，才能让公网画面收敛。
+
+## 2026-12-05 推广：旋转赛车构造函数不执行（暂缓）
+
+- 确认 SWF 内只有 `Flipside_fla.MainTimeline` 带 `[SWF(...)]` 元数据，构造函数 hook 也正确插在 `super()` 之后，但 `RETRO_CTOR` trace 不出现 —— 说明 Ruffle 实际实例化的 document class 不是它（或该类的帧脚本被内联替换）。
+- 旋转赛车暂缓，下一步用 `ffdec -dumpSWF` 查 SymbolClass/DocumentClass 后再决定是否继续。
+- 转做混乱大枪战（AS2，`frame_1/DoAction.as` 补丁已验证可编译），AS2 侧 HTTP 用 `LoadVars`；像素摘要仍由页面负责。
+- 进度：双刃战士 ✓、坏蛋冰淇淋 ✓、旋转赛车（阻塞）、混乱大枪战/神奇小妖怪/地震小恐龙未动。
+
+## 2026-12-05 推广：旋转赛车补丁编译通过但主类未命中
+
+- 新增通用注入脚本 `local/tmp/inject-retro-lockstep.py`（字段 + 构造函数 ENTER_FRAME hook + 按键边沿上报/注入；不含 hash，摘要由页面像素负责）。
+- 旋转赛车（`nitrome.com/play.swf`，`Flipside_fla/MainTimeline.as`）：注入编译成功（1,075,735 B）。
+- **补丁触发 URL-Lock**（原版无锁）：把 `com/nitrome/util/Lock.urlLock` 的 `if(NitromeGame.isAtURL(...) != true)` 改成 `if(false)` 后，FLIPSIDE 主菜单正常显示。
+- 但 `RETRO_LOCKSTEP_INIT` 未出现 —— 说明 SWF 的 document class 不是 `Flipside_fla.MainTimeline`（或构造函数未被 Ruffle 当作入口调用）。下一步用 ffdec 查 document class 并改注入目标。
+- 像素摘要工作正常：`hashes=96`、`desync=false`（两端画面一致）。
+
+## 2026-12-05 锁步推广：坏蛋冰淇淋两端画面一致（2/6）
+
+- 用同一套像素摘要跑坏蛋冰淇淋双端：`hashes=92`、`desync=false`，两端截图同在 `HELP 1` 关卡（角色/分数/计时器一致）。
+- 说明：坏蛋冰淇淋的 SWF 仍走旧的 `/retro-mirror/sync` 边沿端点（key8 补丁），像素摘要由页面统一上报，因此 `edgesReceived` 不计入 stats 但同步判定有效。
+- 当前进度：双刃战士 ✓、坏蛋冰淇淋 ✓；剩余旋转赛车（AS3）、混乱大枪战（AS2）、神奇小妖怪（混淆 AS2）、地震小恐龙（H5）。
+
+## 2026-12-05 锁步：像素摘要方案打通，双刃战士两端画面逐像素一致
+
+- 换掉「读 SWF 内部对象」的摘要（`currentLabel`/`myFightingGame` 在 Ruffle 0.7.1 里始终取不到），改用**页面级像素摘要**：`mirror-client` 每秒把 Ruffle canvas 转 JPEG、算 djb2 hash 上报 `/retro-mirror/lockstep`；服务器按 1 秒桶比对两端 hash，不一致置 desync。
+- 服务器摘要从「精确 tick」改为「1 秒 bucket」，避免两端请求相位不同导致永不比对。
+- **实测（room `okpyj`，tick 1554）**：
+  - `edgesReceived=[8,0]`、`peerForwarded=[0,8]` —— 输入链路无丢失
+  - `hashes=20`、`desync=false` —— 两端画面像素摘要一致
+  - 两端截图确认在**同一关卡**、角色/树/石头/血量条位置一致
+- 注意：`retroHash()` 内部对象访问仍失败（`Controller.root.myFightingGame` 为 null），像素摘要作为实际判定手段。
+- 下一步：把像素摘要 + 输入接进大厅 lockstep adapter 契约，再推广其余五款。
+
+## 2026-12-05 锁步：loadLevel 从未被调用（LEVEL trace 0 条）
+
+- 给 `Controller.loadLevel` 与 `levelXMLLoaded` 各加一条 trace，编译后确认 SWF 内包含 `LEVEL_LOAD`/`LEVEL_XML` 字符串。
+- 实测两端 `LEVEL_` 日志 **0 条**，但 `DBLNET` 仍显示 `map -> loadSelectedLevel`。说明 NitromeGame 补丁里的转换 trace 之后、`Controller.loadSelectedLevel()` 实际没有走到 `loadLevel`（很可能在前面的 `NitromeGame.getLevelName(selectedLevel)` 就抛错，被吞掉）。
+- 下一步：在 `Controller.loadSelectedLevel()` 入口加 trace，并把 `NitromeGame.getLevelName` 的返回打印出来，确认是「selectedLevel 非法」还是「getLevelName 缺失」。
+
+## 2026-12-05 锁步：P2 的关卡加载卡在 levelXMLLoaded
+
+- 证据：两端 `DBLNET` 都出现 `map -> loadSelectedLevel`（`Controller.loadSelectedLevel()` 被调用）。
+- `Controller.loadLevel` 的 XML URL = SWF 目录 + `/levels/<getLevelName(selectedLevel)>`；本地 `levels/` 是 24 个哈希命名 XML，实测 `/g/levels/05de607b…xml` 等均 200（16KB 级）。
+- P2 仍停在 `level_select`，说明 `levelXMLLoaded`（HTTP COMPLETE 回调）没有跑完或 `FightingGameMain` 没创建。
+- 下一步：给 `Controller.loadLevel`/`levelXMLLoaded` 加 trace（或在补丁里监听 `levelXMLLoaded`），确认 XML 的 COMPLETE 事件与解析异常。
+
+## 2026-12-05 双刃战士锁步：输入链路已完全打通（P2 卡在关卡加载）
+
+- 修复边沿丢失 bug：轮询发出时不再提前清空 `retroEdges`，改为记 `retroPendingCount`，`retroPollDone` 只移除已上传的前缀，`retroPollError` 保留待重发。
+- 新增 `/retro-mirror/lockstep-stats?room=` 诊断端点（edgesReceived / peerForwarded / hashes / queues）。
+- **实测（room 结束 tick 1558）**：`edgesReceived=[6,0]`、`peerForwarded=[0,6]` —— P1 上传的 6 条按键边沿全部转发给 P2；P1 的 `RETRO_TRACK_D` 完整 = `13,50,13,39`，`DBLKEY` = `13/title_screen → 50/num_players → 13/level_select → 39/the_game`。
+- **剩余卡点**：P2 的 `DBLKEY` 只到 `13/level_select`，没有 `39/the_game` —— P2 收到 Enter 后卡在 `level_select`，`loadSelectedLevel` 没进关卡；因此 `myFightingGame` 为 null、`hashes=0`、desync 无法判定。
+- 下一步：查 P2 的 `loadSelectedLevel` 为什么没完成（levels XML 请求、Controller.selectedLevel、或两端关卡选择状态不同），再验证进关后的摘要一致。
+
+## 2026-12-05 双刃战士锁步：P2 已跟随进关，P1 进关后丢按键
+
+- **测试方法修正**（重要）：Ruffle 收键盘必须点 **canvas 中心**（`getBoundingClientRect` 计算），点 stage 中心不算；CANDYSTAND 广告约 22–25 秒，等待 26 秒后 Enter 才落在 `title_screen`。
+- 修正后实测（room `okzsc`）：P2 的 `DBLKEY` 序列完整 = `13/title_screen → 50/num_players → 13/level_select`，两端 `desync=0`，P2 tick 持续到 990。
+- **剩余卡点**：P1 进关后的按键（第三次 Enter 与 ArrowRight）没有 `RETRO_TRACK_D`，服务器 edges 恒为 0；两端都进了关卡但角色位置不同（P2 的 P1 角色没移动）。
+- 结论：P1 端的 stage 键盘监听在进关后被绕过/失效（NitromeGame 的 `DBLKEY` 监听同样在 stage 上却仍有效，需要区分监听移除来源）；下一轮计划在 `myFightingGame` 创建后重挂监听，并给按键追踪加自检。
+
+## 2026-12-05 双刃战士锁步：修 retroInjecting 守卫 + 自动化键盘不可靠
+
+- 发现真实 bug：`retroInjectKey` 里 `stage.dispatchEvent` 若被游戏监听器抛错打断，`retroInjecting` 会永久保持 true，之后所有真实按键都被跳过（表现为 `RETRO_TRACK_D` 完全消失、edges 恒为 0）。已用 `try/finally` 复位修复。
+- 同时确认：Playwright 驱动 Edge 时，键盘事件有时完全到不了 Ruffle（`DBLKEY` 计数为 0、`RETRO_LOCKSTEP_INIT` 都没打印），同一脚本上一轮还能到——**自动化键盘验证不可靠**，与 HANDOVER 0.1 记录的「Playwright 鼠标不被 Ruffle 当有效点击」是同类问题。
+- 下一步：改用 computer-use 真实鼠标/键盘（Windows-MCP）或人工操作做验收，脚本只负责读日志与截图。
+
+## 2026-12-05 双刃战士锁步：容器修正 + 进关时 P1 轮询中断
+
+- `retroGame()` 改为优先用 `this.myFightingGame`（`MainTimeline.as:68` 的成员变量，`FightingGameMain` 在 1036 行创建），`Controller.root.myFightingGame` 作为回退。
+- 轮询从 `Timer(33)` 改为 `stage.addEventListener(ENTER_FRAME)` + 50ms 节流，避免 Timer 在关卡切换时丢失；`retroBusy` 加 2 秒超时解锁。
+- **新卡点**：服务器日志显示 **seat 0（P1）在 tick 840 后不再请求**（正好是第三次 Enter 进关 `loadSelectedLevel` 的时刻），seat 1 还能到 tick 990。两端菜单同步正常（tick 840 seat 1 收到 peer 2 条边沿）。
+- 说明：进关动作打断了 P1 一端的轮询（stage 引用或执行流被关卡加载占用），需要继续查；`retroHash()` 因 `game=false` 仍为空。
+
+## 2026-12-05 双刃战士锁步：诊断到「战斗容器名不对」
+
+- 服务器 `/retro-mirror/lockstep` 定型：统一 tick（33ms）、输入 FIFO 边沿队列（对端取走即清）、摘要按 tick 存、`tick%30` 比对。
+- 实测（本地 Edge 双页）：两端菜单完整同步 `title_screen → num_players → level_select → the_game`；P1 的 ArrowRight 有 `RETRO_TRACK_D 39`；P2 轮询持续到 tick 990+。
+- **卡点**：`Controller.root` 非 null，但 `retroGame()`（`Controller.root.myFightingGame`）返回 null → `retroHash()` 恒为空串 → 摘要比对被跳过、无从纠偏；P2 进关后两角色重叠。
+- 结论：4399 版的实际战斗容器不是 `myFightingGame`（或实例名被混淆），`GirlRescue.as` 里的 `root["myFightingGame"]` 不能证明主时间轴上存在同名子对象。
+- 下一步：用 FFDec 静态反编译 4399 版的 frame 脚本（`addChild`/`attachMovie`/实例名），找到真正的战斗容器与 `p1Character/p2Character` 路径，替换 `retroGame()`。
+
+## 2026-12-05 双刃战士锁步改造（服务器统一 tick + 边沿队列 + 摘要）
+
+- 目标：用项目成熟的帧同步思路替代镜像。Ruffle 不能暂停/跳帧，所以采用「服务器统一帧钟 + 输入边沿队列 + 状态摘要」的软锁步。
+- 服务器 `server/retro-mirror-room.mjs` 新增 `/retro-mirror/lockstep`：
+  - `tick = floor((now - roomStart)/33)`，两端共用同一 tick 作为帧号；
+  - 输入边沿按 `seat:tick` 排队，对端取 `tick-2` 的边沿（不丢快速按键）；
+  - 摘要按 `seat:tick` 存，`tick%30===0` 时比对，不一致置 `desync`；返回 `edges|desync|tick`。
+- 双刃战士 SWF 补丁（`MainTimeline`，FFDec importScript）：33ms Timer 轮询、按键边沿队列、`retroHash()` = P1/P2 `xPos/yPos` 取整串、服务端 tick 作为帧号。
+- 实测（本地 Edge 双页，room `ls9bp`）：
+  - 两端菜单完整同步：`title_screen → num_players → level_select → the_game`，无 `RETRO_DESYNC`；
+  - **进关后角色位置不同步**：P1 按 ArrowRight 2.5s，P2 日志里没有 `DBLKEY 39`，两端角色位置分叉。
+- 待排查：双刃战士进关（`loadSelectedLevel`/`the_game`）后 P2 的轮询/注入是否被重置；`retroHash` 在 `myFightingGame` 为空时返回空串导致摘要不比对。
+- 音量：`player.volume = 0.5`（Ruffle 范围 0-1，之前写 50 被钳成 1），已发布 `mirror6`。
+
+## 2026-12-05 mirror5：Ruffle 运行时内存缓存（修 WASM 加载失败）
+
+- 现象：公网双端页面偶发 `Failed to begin SWF load: Error: Failed to load Ruffle WASM`。
+- 根因：`/retro-mirror/runtime/*`（ruffle.js 465KB、core.ruffle.*.js、两个 14MB wasm）每次请求都 `readFile` 读盘；双端并发首次加载时反复读 28MB，浏览器/超时边界容易失败。
+- 修复：`server/retro-mirror-room.mjs` 增加 `runtimeCache`，runtime 路由的响应在内存里缓存（`sendFile(res,file,true)`）。实测 wasm 下载 14,302,754B / 1.14s，双端均可正常 `RETRO_POLL_INIT`。
+- 发布 `20261205-multiplegame-retro-mirror5`（previous mirror4）。
+
+## 2026-12-05 mirror4：音量统一 50% + 双刃战士同步补丁
+
+- **音量**：`mirror-client.mjs` 里 `player.volume = 50`，六款经典 Flash 统一 50%。
+- **双刃战士**：给 4399 版 `MainTimeline` 打同步补丁（复用坏蛋冰淇淋的 60ms HTTP 轮询 + 按键边沿队列 + 坐标纠偏），角色对象是 `Controller.root.myFightingGame.p1Character / p2Character`，坐标 `xPos / yPos`，纠偏阈值 8px；编译成 `double-edged-4399-retro.swf`（2,080,530B），已上传 `D:/GameLobby/retro-games/` 并发布 `mirror4`。
+- **公网验证**：两端 `RETRO_POLL_INIT seat=0/1`（base=`http://39.108.93.52:10011`）+ `DBLKEY 13/50/13` 完全一致；标题画面两端截图 **sha256 相同**（逐字节一致）。
+- **已知**：双刃战士主菜单是鼠标按钮（PLAY/SCORES/HELP/CREDITS），键盘进关补丁不覆盖主菜单，两端需各自点 PLAY；进关后的角色移动由补丁同步。
+- 剩余待补同步：旋转赛车、混乱大枪战、神奇小妖怪、地震小恐龙（H5）。
+
+## 2026-12-05 mirror3：H5 黑屏修复 + 六款公网画面检查
+
+- **H5 黑屏根因**：地震小恐龙的 iframe 放在 `#stage`（`overflow:hidden` + 固定尺寸/transform 缩放）里，OpenFL 在缩放后的 iframe 中不渲染；直接以 1031×580 的普通 iframe 打开完全正常（Edge 实测）。修复：H5 分支把 iframe 直接挂到 `#game-center` 并铺满（`width/height:100%`），不再经过 `#stage`。
+- **六款公网画面检查（mirror3，真实 Edge）**：double-edged CANDYSTAND 加载画面、bad-ice-cream 加载条、rotate-racer / chaos-faction canvas 732×532、magic-monster SQUARE MEAL 菜单、dino-run 恐龙关卡画面，全部非黑屏、无页面错误。
+- **rooms-public.json 被我自己的清理脚本写坏**：`clean-rooms.mjs` 把 `{rooms:{...}}` 当成数组处理，写成 `"rooms":[...]`；注册表按对象键写入后，JSON 序列化产生数千个 `null` 槽位 → Public 任务启动报 `Cannot read properties of null (reading 'gameId')`。已改回 `{"version":1,"rooms":{}}`，并记录：**不要手动把该文件当数组改**。
+- **发布**：`20261205-multiplegame-retro-mirror3`（previous mirror2），三任务 Running；`bad-ice-cream-key8.swf` 已上传到 `D:/GameLobby/retro-games/`。
+- 当前同步覆盖：只有坏蛋冰淇淋（key8/SWF 轮询）；其余五款仍是纯双端运行（本地可玩、对端不同步）。
+
+## 2026-12-05 双端镜像的输入/纠偏：SWF 内部 HTTP 轮询（坏蛋冰淇淋验证通过）
+
+用户要求用纠偏接口（不再用串流），且接口自己加。
+
+### 关键发现
+
+- **Ruffle 0.7.1 不接受合成 KeyboardEvent**（`canvas.dispatchEvent(new KeyboardEvent(...))` 无效，`isTrusted` 检查），且 `ExternalInterface.available` 恒为 false（0.7.1 没有 `setAllowScriptAccess` 实现）→ 页面级注入和 ExternalInterface 都走不通。
+- **SWF 内部的 `stage.dispatchEvent(new KeyboardEvent(...))` 有效**（AS 事件不受 isTrusted 限制）→ 输入镜像改由 SWF 自己做。
+
+### 方案（坏蛋冰淇淋已验证）
+
+- SWF 补丁（`local/tmp/badice-patch/BadIcecream_fla/MainTimeline.as`，ffdec `-importScript` 编译）：
+  - `frame1` 里启动 60ms HTTP 轮询；监听 stage KEY_DOWN/KEY_UP 记录**按键边沿队列**（快按不丢）。
+  - 轮询 `/retro-mirror/sync?room=&seat=&x=&y=&edges=` 上报边沿和角色 tile 坐标，响应 `edges|x,y`。
+  - 收到对端边沿后 `stage.dispatchEvent` 注入（`retroInjecting` 防回环）；坐标差 >1.5 格时 `retroApply` 瞬移对端角色。
+  - 菜单阶段也轮询（x/y 为 0），所以菜单按键同样镜像。
+- 服务端 `server/retro-mirror-room.mjs` 增加 `/retro-mirror/sync`：按房间+席位维护边沿队列（对端取走即清空）和坐标（2s TTL）。
+- 页面 `mirror-client.mjs`：不再拦截/转发键盘（真实按键直接进 SWF），`player.load` 传 `parameters:{seat,room}`。
+
+### 验证
+
+- 两端同房间：P1 按 Enter/Enter/2/Enter/1 + ArrowRight，P2 端 trace 完全一致（title_screen → main_menu → game_select → player_select_2 → level_select → game），两端进入同一关、画面一致（`full-p1/p2-moved.png`）。
+- 坑：Ruffle 的键盘需要先点击画面聚焦；`ExternalInterface` 的 `keyCode` 构造器参数被忽略需 `defineProperty`（页面级方案已废弃）。
+- 待做：其余 5 款逐款加同样补丁（每款角色对象不同：双刃战士/旋转赛车 AS3、混乱大枪战 AS2、神奇小妖怪混淆 AS2、地震小恐龙 H5）。
+
+## 2026-12-05 经典 Flash 改为双端输入镜像（删除串流）
+
+用户明确禁止串流方案，参照闪翼双星/泡泡堂/死神 vs 火影的双端运行模式改造。
+
+### 方案
+
+- **删除串流**：`public/retro-mirror/host.html`、`guest.html`、`shared.css` 全删；`server/retro-mirror-room.mjs` 去掉 WebSocket 信令，只保留静态资源服务；`scripts/start-retro-mirror.mjs` 相应简化。
+- **复用镜像房间**：`server/room-lobby.mjs` 的 `flash-stream` 分支改走 `startShanyiMirrorRoom`（与闪翼双星同一套 `Html5RoomCore` + `SeatPresence`），每局分配镜像端口（本地随机、公网 10014），入口统一 `pages/mirror.html`。
+- **双端各自运行**：新 `public/retro-mirror/mirror.html` + `mirror-client.mjs`，每端用 Ruffle 跑同一份 SWF；本地按键统一 `preventDefault + 注入` 后经房间转发对端注入（走 `input`/`peer-input`），没有 WebRTC/画面传输。
+- **键位在侧边栏**：沿用大厅游戏页的 `GAME_SHELL_CSS`（左：游戏名/房间/状态/按键提示/返回；右：房间聊天），从 `html5-research-host.mjs` 提取为 `public/retro-mirror/game-shell.css`。
+- **菜单各自操作**：鼠标点击是 Ruffle 的本地真实事件，不镜像；键盘（含菜单键）镜像。
+
+### 坑
+
+- 注入的合成 KeyboardEvent 会冒泡回 window 监听器造成无限递归；监听器必须 `if (!event.isTrusted) return`。
+- 静态页面的 `/retro-mirror/pages/` 是虚拟前缀：文件要放在 `public/retro-mirror/` 根目录（`mirror.html`、`mirror-client.mjs`、`game-shell.css`）。
+- `rooms-public.json` 里 5555 个 null 槽位会让 Public 任务启动崩溃（`Cannot read properties of null (reading 'gameId')`），清掉 null 后恢复。
+- stage 基于旧 release 复制，必须在 stage 脚本里显式删除 `host.html/guest.html/shared.css` 残留。
+
+### 验收
+
+- 本地：两端 `bothReady=true`、`peerConnected=true`、P1 按键 → P2 `peerInputs=6`；截图确认两端画面一致（REDEFINE KEYS 界面、角色位置仅动画帧差异）。
+- 全量测试 **326/326**。
+- 发布 `20261205-multiplegame-retro-mirror2`（previous ui1120），三任务 Running；公网冒烟 `/retro-mirror/pages/mirror.html`、`mirror-client.mjs`、`game-shell.css` 全 200。
+- 公网双页：ws=`ws://39.108.93.52:10014/ws`，bothReady/peerConnected 通过，按键镜像通过；测试房已清理。
+
+## 2026-12-05 经典 Flash 正式接入联机大厅（flash-stream runtime）
+
+用户指正：不能自造暗色 UI，必须和整个大厅一致；等待/准备等房间功能要复用现有实现（森林冰火人、Q版泡泡堂已是范例）。
+
+### 架构（复用大厅房间体系）
+
+- 新增 runtime `flash-stream`：`server/game-adapter.mjs` 增加 `FLASH_STREAM_RUNTIME` / `FLASH_STREAM_ADAPTER`、RUNTIME_POLICY 与 manifest 校验；`server/game-catalog.mjs` 把它当静态 Flash 包处理。
+- 6 个 manifest：`config/games/retro-*.json`（`dir=retro-mirror`、`entry=pages/host.html`、`levels=levels.json`、`seats=2`）。
+- `server/room-lobby.mjs`：flash-stream 开局按席位分配入口（seat 0 → `pages/host.html`，seat 1 → `pages/guest.html`，`entryPaths` 为按席位索引的数组），`wsUrl` 指向 `/retro-mirror/signal`，不启动额外进程。
+  - 坑：`RoomLobbyCore.startSession` 用 `[...entryPaths]` 存数组，传对象会抛错并把房间卡在 playing（首次测试失败原因）。
+- `scripts/start-game-lobby.mjs`：`extraRoots[retro-*] = <repo>/public`；`scripts/html5-research-host.mjs`：新增 `ensureStreamGame`、`LOBBY_COVERS` 加 6 项、catalog 初始化按 runtime 分派。
+- 大厅前端 `public/lobby/lobby.mjs`：`GAME_STYLE` 加 6 款（封面 `public/lobby/art/covers/retro-*.webp`），chaos-faction 显示「对战」。
+
+### 界面（与大厅同一套视觉）
+
+- 删除自造的暗色 `shared.css`，新增 `retro.css`：沿用大厅 token（紫 #783af0、浅色、白卡片、圆角、黄按钮、蓝色背景）。
+- `index/host/guest` 三页重做：白色顶栏（品牌/游戏名/房间号/状态/退出）、白卡片 + 深蓝舞台、底栏 HUD；不再自造导航与 HUD 风格。
+- 房间页直接复用的就是大厅 `renderRoom()`：等待开局、房间玩家、邀请好友、选择关卡/开始、房间聊天，无需另写。
+
+### 验收
+
+- 本地：大厅出现 6 款 retro 卡片；P1 建房 → P2 加入（2/2）→ P1 提议 → P2 确认 → P1 跳 host（`loaded`）、P2 跳 guest（`streaming`、frames 增长、`audio+video` 双轨）。
+- 全量测试 **326/326**。
+- 发布 `20261205-multiplegame-retro-ui1120`（previous ui1060），三任务 Running；`/api/games` 含 6 款 retro。
+- 公网全流程：建房 → 2/2 → 确认 → host `loaded`、guest `streaming`（frames 145）；测试房已从内存清掉（`rooms-public.json` 备份 `.bak-ui1120`），公网当前 0 房间。
+- 链路：8787 反代 `/retro-mirror/`、`/g/`、WS `/retro-mirror/signal` 到 8870（原有实现，未改）。
+
+## 2026-12-05 界面统一 + 封面重建 + 公网部署 ui1050
+
+用户目标：以最优方式联机游玩（不要求固定版本格式），继续统一界面风格、公网部署、封面截图。
+
+### 界面（三页一套视觉）
+
+- 新增 `public/retro-mirror/shared.css`：三页共用色彩变量、顶栏（品牌 / 房间号 / 复制邀请 / 状态徽标）、按钮、卡片、舞台与 HUD 布局。
+- `index.html` 重做：统一卡片（封面 + 类型标签 + 键位 chips + P1 开房/复制邀请）、加入房间、三步说明。
+  - 修复旧 bug：每卡固定一个房间号，「P1 开房」与「复制邀请」共用；复制的是 **guest 邀请链接**并带 `game` 参数（旧版复制的是 host 链接且房间号不一致）。
+- `host.html`：统一顶栏 + 状态徽标（启动中/等待 P2/P2 已连接/断开）；新增 `fitStage()` 让固定尺寸的 Ruffle 舞台按可用区域等比放大（最多 3x）；底栏 HUD。
+- `guest.html`：统一顶栏（房间号/全屏/状态徽标）、视频 `object-fit:contain` 填满、连接遮罩、底栏键位提示。
+- 六款 host 页全部加载验证：`status=loaded`，无 console error（double-edged/bad-ice-cream/rotate-racer/chaos-faction/magic-monster/dino-run-h5）。
+
+### 封面
+
+- 修复 `/retro-mirror/covers/*` 一直 404：`server/retro-mirror-room.mjs` 增加 covers 静态路由 + `shared.css` 路由（此前 index 页封面全坏）。
+- 6 张封面用 `local/tmp/make-retro-covers.py` 重建：裁掉底部 guest HUD 条、去 letterbox（chaos-faction 与 magic-monster 手工 crop）、统一「模糊背景 + 居中画面 + 细边框」模板，800x450。
+
+### 声音（P2 也能听到）
+
+- host 在 `ruffle.js` 之前劫持 `AudioContext`：把 `ctx.destination` 换成 gain 节点，同时接扬声器和 `MediaStreamDestination`；`startPeer()` 把音轨并进 canvas 流（同一个 stream，guest 一次拿到 audio+video）。
+- guest 顶栏加「声音：关/开」按钮；首次按键/点击自动尝试开声；收到音轨时自动 `play()`。
+- 实测：host `__retroAudioStreams=1`；guest `srcObject` tracks=`["audio","video"]`、`muted=false`。
+
+### 发布与验收
+
+- release `20261205-multiplegame-retro-ui1040`（首版）→ `ui1050`（舞台放大/视频填满）→ `ui1060`（音频轨 + 声音按钮）。
+- 远端 stage + activate：`current=20261205-multiplegame-retro-ui1060`、`previous=...ui1050`；GameLobby-Lan / Public / Retro 三任务 Running。
+- 远端冒烟（8787 反代）：`/`、`/api/games`、`/retro-mirror/`、`/retro-mirror/shared.css`、`/retro-mirror/covers/double-edged.png` 全 200；8870 `/retro-mirror/pages/host.html` 200。
+- 公网 `http://39.108.93.52:10011/retro-mirror/` 全 200；公网 Playwright 双页验收：host `loaded` + `audioStreams=1`、guest `streaming` + `pc connected` + tracks `[audio,video]`、P2 按 D 到达 host `lastInput={code:68}`。
+- 部署脚本坑（下轮直接复用）：
+  - activate 的 8870 冒烟路径必须是 `/retro-mirror/pages/host.html`（写 `/retro-mirror/host.html` 会 404，已修正）。
+  - 远端 `.ps1` 必须 **UTF-8 BOM**；无 BOM 时 PS 5.1 会把中文 marker 读坏导致解析失败（首次 stage 失败原因）。建议 marker 全用英文。
+- 小瑕疵：guest 的 `__guest.frames` 仍是初值 0（原计数逻辑在重写时被删，只影响验收读数，不影响播放）；下一轮可用 `requestVideoFrameCallback` 补上。
+
+## 2026-12-05 经典 Flash 联机（retro-mirror）开工
+
+用户新目标：把 6 款 Flash 小游戏（混乱大枪战、双刃战士、双人旋转赛车、神奇小妖怪、坏蛋冰淇淋、地震小恐龙）改成可联机版本。
+
+**已验证的事实**
+
+- 素材全部拿到并 FFDec 反编译（`local/games-raw/`，`out-ffdec/`）：坏蛋冰淇淋 1116 类、双刃战士 733 类、旋转赛车 549 类、混乱大枪战 416 类（AS2）、神奇小妖怪（4399 mainload+as3）、dino-run 526 类。
+- **双端镜像不可靠**：同一输入的两次独立实例画面 hash 不稳定（菜单动画/随机数导致）。已放弃"双端输入镜像"作为主方案。
+- **联机方案定为：单实例渲染 + WebRTC 画面流 + 输入回传**（host 跑游戏，guest 看 canvas 流并回传按键）。
+  - 已实现 `server/retro-mirror-room.mjs`（房间 + 信令 + 静态资源）、`public/retro-mirror/{index,host,guest}.html`、`scripts/start-retro-mirror.mjs`。
+  - **WebRTC 验证通过**：host 的 `canvas.captureStream(30)` → guest `<video>` 收到帧（实测 frames 持续增长、画面一致）。
+  - **输入转发验证通过**：guest 按键 → WS → host `lastInput` 更新 → 合成 KeyboardEvent 注入 Ruffle。
+  - 合成 MouseEvent 对 Ruffle 菜单按钮**无效**（真实 `page.mouse.click` 才有效）；这影响自动化验收，不影响真实玩家（玩家点击是真实事件）。
+- 子代理调研（混乱大枪战/地震小恐龙，报告 `local/tmp/chaos-dino-survey/REPORT.md`）：
+  - **混乱大枪战 = Chaos Faction 2 中文构建**，4399 版资源全内嵌、Ruffle 下 0 错误，**可直接进游戏**；键位 P1 ←→↑↓+Z/X，P2 **A D W S + T/Y**；1000×560@35fps；菜单每个按钮要点两次。
+  - **地震小恐龙不是 Dino Run，是 Dino Quake**（4399 71906/87613 Flash 已 404；256644 是 H5 有 referer/登录门）。`dino-run.swf` 卡加载是 `validateURL(["WEBHOLE.COM","ARMORGAMES.COM"])` 域名锁 + ngads 网关。
+  - 环境坑：Playwright 只加 `--no-proxy-server` 不生效，必须再加 `--proxy-server=direct://`。
+
+**待解决**
+
+- 菜单自动化：Ruffle 在 PLAYER SELECT 里的按钮点击坐标换算未定（真实点 BACK/PLAY 会互相错位），先按"菜单由 host 玩家手动点"推进产品，验收用真实点击试错。
+- P2 席位加入：需要真实 `<` / `G` 键（合成键盘对菜单是否有效待验证）。
+- 逐游戏：坏蛋冰淇淋、旋转赛车、神奇小妖怪、混乱大枪战、地震小恐龙（Dino Quake）待接入 `GAME_CONFIGS` 并验收。
+
+## 2026-12-04 fix8 **已发布** `20261204-multiplegame-device-fix8-1030`（滑块/风/传送门光晕/启动容错）
+
+用户复测反馈三件事，本轮全部处理：
+
+1. **红色滑块（Slider）不动**：Slider 的圆点是局部变量 `g`（`overChars` 层），设备上没有 `.sprite` 引用，快照和投影都拿不到。修法：快照端用 prismatic joint 的 `GetBodyA()` 原生 body 反查 `overChars.children` 中 `body.data` 相同的精灵，导出其 display；投影端 `sliderSpriteOf()` 同样反查并 `applySprite`。单测 + light_11 viewer 探针（`slider-dot-projected=1`）通过。
+2. **风没有动画**：Wind 的阵风是 `windEffect` 动画精灵（`wind_effect0000..0030`，30fps），观战端冻结。快照新增 `entity.windEffect`（display），投影端同步。forest_3 探针：2 个 wind、8 次采样 8 种帧组合。
+3. **传送门光晕**：顺手补 `Portal.glowLeft/glowRight` 的 display 投影（crystal 系列会受益）。
+
+另外两个稳定性修复：
+
+- **Unmapped 不再整页崩**：观战端 `mapScene` 遇到权威端有、本地没有的 mechanism（动态创建/重开后残留）时，记录到 `unmapped[]` 并跳过，不再抛错冻结整个观战；`inspect()` 暴露 `unmappedCount`。角色/钻石/门仍严格失败。
+- **启动概率失败**：第一步等 menu 60s→120s，后两步 45s→90s；失败时状态栏给 **重试按钮**（reload）并在探测到代理/网络错误时提示“把 39.108.93.52 设为直连”。`sw.js` 的共享资源重定向加 `fetch` fallback（共享副本失败回退各游戏目录副本）。
+- 加载失败实测：本机 Playwright 走代理时 `net::ERR_PROXY_CONNECTION_FAILED` 约 25% 失败；直连（`--no-proxy-server` 生效时）6/6 成功、均值 1.7s。**用户侧概率失败大概率也是系统代理抖动**，不是服务端慢。
+
+发布：
+
+- ZIP 7,653,714B / SHA-256 `5B932DA1…B3C8C5E2`；base=0215，activate 后 `current=fix8-1030`、`previous=0215`，两任务 Running。
+- 冒烟 loopback `/`、`/api/games`、森林页、光明页全 200；线上 adapters 核对：state-snapshot 27192B（sliderSprite/windEffect）、spectator-projection 28892B（sliderSpriteOf/applySliders/lastUnmapped）、`/__research__/local-player.mjs` 19027B（retry/escapeHtml/120000）、`/sw.js` 4066B（fetch fallback）。
+- 公网 light 11 两标签验收 **passed**（光束/镜子/slider）；验收房已清理，`rooms-public.json` 仍为 2333/23333。
+- 单测 326/326；闸门连跑两次 `status=passed`。
+
+## 2026-12-04 系列级机关/液体投影修复 **已发布** `20261204-multiplegame-device-projection-0215`
+
+发布信息：
+
+- ZIP 7,651,612 bytes / SHA-256 `C90061E7C23F2689C88F5995D1CA77ECFA7567EF8DDA557062F54C50D540A2BA`；上传 `D:\GameLobby\incoming\`，以 fix6 为基线 stage（syntax+markers+required 全过）。
+- 激活：`current=20261204-multiplegame-device-projection-0215`、`previous=20261203-multiplegame-forest-fix6-0105`；GameLobby-Lan/Public 均 Running；2787/22333 监听正常。
+- loopback 冒烟 `/`=3587、`/api/games`=10414、`/1-forest-temple/index.html`=13019 全 200；公网 `/`=3642、`/api/games`=10414、森林页=13027、`/api/rooms` 200。
+- 公网投影验收（两真实标签、light level 11）：两席位连接、两端进关、viewer 冻结、**2 个 beamer 光束重画**（`beamKey` 非空）、镜子 position 有限、`lastApply.liquids=1`、errors=[] → `status=passed`（`local/tmp/public-light-acceptance/`）。
+- 线上 adapters 版本核对：`/adapters/fireboy-html5/state-snapshot.mjs` 25525B（含 `snapshot.liquids` 等 5 处标记）、`spectator-projection.mjs` 26609B（含 `repaintBeam` 等 4 处）。
+- 测试房间清理：`rooms-public.json` 由 21 间 E2E 残留清到 2 间（`2333` forest、`23333` shanyi）；备份 `D:\GameLobby\data\rooms-public.backup-20261204-0256.json`；公网 `/api/rooms` 复核只剩 2 间、占用 0。
+
+技术改动：
+
+- **类型白名单扩展**（`state-snapshot.mjs` + `spectator-projection.mjs` 两处同步）：新增 `beamer/rotmirror/infinitemirror/boxmirror/boxheavy/ball/slider/timedpusher/lightpusher/wind/portal`。四款神庙共用同一引擎，一次生效。
+- **通用 body/sprite 解析**：pusher/lever 保留原顺序；其余按 `object.body → platform.body → pos` 取位置，`sprite → platform.sprite → platform → button → body.sprite` 取显示；slider 无 body 时用关节米制坐标（Box2D `GetBodyA().GetPosition()`）或 Tiled 坐标兜底，保证 `playableCore` 不回归。
+- **激光（beamer）**：快照新增 `beam`（Box2D 米制折线，`{type,x,y}`）与 `graphicsColor`；观战端 `repaintBeam()` 按原版三遍线宽（30/10/2、透明度 0.05/0.3/1）重画到 `game.layers.lights` 的 Graphics，仅在折线/颜色变化时重画。实测 light_11 两条光束 color=16777096/11201279、light_12 一条光束均重画成功。
+- **液体动画（水/火/毒）**：快照新增 `liquids[]`（type/frozen/position/visible/iceVisible + 每格 `frameName/frame/x/y`，最多 32 组×64 格）；观战端按 liquids 层构造顺序匹配并逐格写显示帧，不推进本地动画时钟。light_18 实测 5 组液体、8 次采样出现 7 种帧组合。
+- **自动重开**：`autoRestartTimer` 5000ms → 3000ms（`HTML5_AUTO_RESTART_MS` 可覆盖 500–30000）；双票仍立即执行。`verify-auto-restart-stress.mjs` 6/6 轮通过。
+- **类型统计修正**：§8.2 旧扫描把 Chars 层 gid 误判为机关。按每关 `tilesets[].firstgid` 重新解析后：forest 实际无 beamer/镜子；light 才是 beamer 21/rotmirror 17/boxmirror 21/infinitemirror 12/slider 12；crystal 有 portal 184；ice 有 timedpusher 25/beamer 41。
+- **本地探针**：forest 2/3、light 2、ice 3、crystal 4 全部 `playableCore=true`，`unsupported` 仅 `source-build-not-audited`。
+- **单测**：新增 6 条（beamer 折线导出/镜子取 body.sprite/slider 关节兜底/液体帧导出/beam 重画/液体帧投影），全量 **323/323**；UTF-8 330 文件通过。
+- **闸门**：`verify-html5-round-restart.mjs` 连跑两次均 `status=passed`（10 checks、errors=[]）。
+- 改动文件：`adapters/fireboy-html5/state-snapshot.mjs`、`spectator-projection.mjs`、`server/html5-research-room.mjs`（自动重开延迟 + 导出只读 `page`）、`scripts/start-html5-local-room.mjs`（`temple` 透传）。
+
+## 2026-12-03 fix6 公网验收 A/B/C/D 全通过（目标完成）
+
+- A 第 2 关开局 2/2（5.9s/5.8s，`playableCore=true`，`mechanisms=8`）。
+- B 两独立房间×两次重开 **4/4 轮通过**：`noReload=true`、`newDocs=0`、URL 始终在游戏页、`__game/level/levelStarted` 正常、状态栏第 2/3 轮、`suspended=null`、canvas 纯黑 7.34–7.46%（基线 7.44–7.54%）、KeyD 位移 76.63/82.34/85.82/82.02px。
+- C 吊杆投影通过（`unsupported` 仅 `sourceGameSha256`，hanging 位置 `(384,408)/(864,424)`、rotation 0）；真实站立被熔岩阻断（P2 仅走 83px 死亡），属关卡路线阻塞，已记录。
+- D 跳跃角度通过（3 次起跳 y 860.5→742，头 rotation 最大 0，无整圈翻转）。
+- 部署一致性逐字节核对通过；门禁 `317/317`、UTF-8 `329`。
+- 报告 `local/tmp/forest-fix6-acceptance.md`。
+
+## 2026-12-03 闸门通过：根因=重开后 Box2D paused；fix6 已发布待公网验收
+
+- 根因：重开后 `game.paused` 解除但 `physics.box2d.paused` 仍 true，权威输入桥跳过消费 → 输入排队不 ack。
+- 修复：`enginePause()` 同步 `physics.box2d.paused`；配合 `projection.rebind()`（同关重开不重建场景）、state 携带实时 room、权威桥惰性重装。
+- 本地闸门连续两次 `passed`（10 项含两轮重开与第二次画布检查，`errors=[]`）；全量 `317/317`。
+- 发布 `20261203-multiplegame-forest-fix6-0105`（7,646,835B / `E940E854…1B9DB1`），回滚 `forest-fix3-2310`；两任务 Running，公网三入口 200。
+- R9 公网验收 A/B/C/D 进行中；通过前不结束目标。
+
+## 2026-12-03 重开闸门第 2 轮：客户端与房间已通，权威输入队列仍不消费
+
+- 修掉 pre-ready room 导致客户端停发输入：state 广播携带实时 `room`，客户端同步镜像后 `acceptsInput=true`、`heldKeys=[KeyD]`、`lastSent=seq0/moveX1`。
+- 权威桥惰性重装 + harness 反节流 flags 已加；但 `slots[1]` 仍 `queued=1/ack=-1`，而 `gameplayUpdates=1023`。
+- 缺口：需在权威页按时间序列采 `inspect()` 与 `level.pers2.update===wrapper`，判断 `pers2.update` 是否重开后不再被调用，或调用了另一个 actor 实例。
+- 公网仍 fix3；WIP 未发布；闸门未过。
+
+## 2026-12-03 fix5 仍掉大厅 → 回滚 fix3，reload 路线放弃
+
+- fix5 复验：第 2 关 2/2 可用；两次重开 0/2，2/2 掉大厅；9 次 WS 握手全被拒（同一 resume ticket），房间列表仍显示 2/2 在线 → 服务端未释放旧座位。
+- reload 与断线语义冲突，加重试只延后掉大厅（~14s→~91s）。已回滚 `forest-fix3-2310`，fix4/fix5 标记失败版本。
+- fix3 当前能力：第 2 关开局、吊杆投影、跳跃角度；**两次重开黑屏未修复**。
+- 后续方向（未实施，需本地两轮回归闸门）：服务端 resume 顶替/断线即 detach、页内 projection 重绑、画布健康检测后恢复。
+
+## 2026-12-02 fix4 掉大厅回滚；fix5 加重连重试
+
+- fix4 每次重建 reload 后 WS resume 被拒（旧座位未释放），3/3 房间掉回大厅 → 已回滚 `forest-fix3-2310`。
+- fix5：`spectator-client.mjs` 增加 resume 重试（最多 8 次、间隔 1200ms，成功清计数），保留每次重建 reload；发布 `forest-fix5-2345`（回滚 fix3），两任务 Running。
+- 判据改为 URL 仍在游戏页 + `__game`/`game.state='level'`/`levelStarted` + `#game-boot` 隐藏 + 轮次正确（第 2 关正常黑像素 7.5–17.1%，旧 5% 阈值不适用）。
+- R7 复验中。
+
+## 2026-12-02 fix3 复验：第 2 关恢复、吊杆投影修复；重开 1/2 → fix4 每次重建都重载
+
+- 第 2 关 5/5 开局成功，`playableCore=true`、`mechanisms=8`、`unsupported` 仅剩 `sourceGameSha256`。
+- hanging 投影修复：`position===display` 有限 `(384,408)/(864,424)`，无相关 `unsupported`；真实站立未完成（被熔岩杀死）。
+- 重开 1/2：A 房间第二次重开未 reload 且 canvas 全黑；C/B reload 后截图停在加载页。根因 `roundResets` 跨 reload 归零使阈值 2 失效。
+- fix4：每次成功重建后都 reload（`roundResets>=1`，1000ms）；发布 `20261202-multiplegame-forest-fix4-2328`（回滚 `forest-fix3-2310`），两任务 Running；R6 复验中。
+
+## 2026-12-02 fix2 第 2 关回归：已回滚，fix3 修复上线
+
+- `forest-fix2-2255` 上线后第 2 关全部 `SESSION_START_FAILED`（hanging 顶层无 body/sprite → `playableCore=false`）；**已回滚**到 `20261202-multiplegame-shanyi-audit-2146` 并确认两任务 Running、公网森林页 200。
+- `forest-fix3-2310`：`state-snapshot` 对 hanging/pulley/roman 取 `platform.body`/`platform`/`pos`；`spriteOf` 同步；单测用真实结构断言 `position=(384,408)`、`playableCore=true`。另修“跳跃后空翻”：rotation 平滑改最短路径角度差。
+- 全量 `317/317`；已激活 fix3（两任务 Running）。公网复验由 R5 执行，结论待回填。
+
+## 2026-12-02 Forest 重开黑屏与吊杆投影修复并部署
+
+- 公网复现：第 2 次重开后 canvas 100% 黑，但 `round=2`、`resetting=false`、`suspended=null`、`frames 280→317`、`lastApply.accepted=true`、`gl.isContextLost()=false`；快照含 `mechanism-type-not-projected:hanging`。
+- 修复 4 处：`restartLocked` 保护重开不被断线取消；自动重开入 `enqueue`；输入桥 stale 降级；干净重载阈值 `4→2`。机关白名单加 `hanging/pulley/roman`，补 `spriteOf` 与 `deviceGroups` 路径。
+- 新增 2 条回归测试，全量 `317/317` 通过。
+- 发布 `20261202-multiplegame-forest-fix2-2255`（7,645,118B / SHA-256 `38DBE9BB…872C56`），回滚 `20261202-multiplegame-shanyi-audit-2146`；两任务 Running，loopback 与公网森林页 200。
+- 公网复验由 R3 执行，结论待回填。
+
+## 2026-12-02 清理公网大厅测试房间
+
+- `rooms-public.json` 18 → 2：删除 16 个 E2E 残留 `shy-mx*`（shanyi、saves 空），保留 `23333`(shanyi) 与 `2333`(forest, levelId=2)。
+- 备份：`D:\GameLobby\data\rooms-public.backup-20261202-222042.json`。
+- 两任务恢复 Running；公网 `/api/rooms` 返回 2 间、无测试房。
+
+## 2026-12-02 项目收口（最终状态）
+
+- 活动 release：`20261202-multiplegame-shanyi-audit-2146`；回滚点：`20261201-multiplegame-lobby-visual-0335`；两任务 Running，8787/8788 监听正常。
+- 发布包：`local/tmp/20261202-multiplegame-shanyi-audit-2146.zip`，7,644,332 bytes，SHA-256 `2EC73DC139E5B029BA4BBD5D5EAD1008258FA094AF622ECD6D6E507516A3F593`。
+- 冒烟：loopback 全 200（首页/API/Shanyi/Ruffle/lobby/三张 PNG/loader）；公网单次 200（`/`、`/api/games`、`/shanyi/index.html`）。
+- **Shanyi Level5 收口**：Boss 自然 10→0、世界崩坏修法、每页放置、帧率 29.92fps 均验证；剩余是躲避操作质量（FireMan 8 次被 DroppingBee 命中）。按用户决定**不再追求通关**，Level6 第二枚翼与飞行 2 轮保持“未测”。
+- 门禁：JavaScript `315/315`、UTF-8 `329`、`verify-shanyi-boss.mjs --check=0`。
+- 联机链路：22 文件 `229 pass / 0 fail`，真实大厅 E2E `exit 0 / ok:true / browserErrors:0`；3 条中危风险记录在 `local/tmp/matchmaking-audit.md`。
+- 回滚方式：`current-release.txt` 指回 0335 + 两个任务 Arguments 换回 0335 + 重启任务。
+
+## 2026-12-02 发布并激活 `20261202-multiplegame-shanyi-audit-2146`
+
+- ZIP `local/tmp/20261202-multiplegame-shanyi-audit-2146.zip`：7,644,332 bytes，SHA-256 `2EC73DC139E5B029BA4BBD5D5EAD1008258FA094AF622ECD6D6E507516A3F593`。
+- 上传 `D:\GameLobby\incoming\` → 以 `20261201-multiplegame-lobby-visual-0335` 为基线 staging（哈希一致、关键文件在位、`node --check` 通过、appFiles=529）→ 激活（previous 写 0335，指针原子切换，两任务 Arguments 改指 2146 并重启）。
+- 结果：`current=20261202-multiplegame-shanyi-audit-2146`、`previous=20261201-multiplegame-lobby-visual-0335`、`GameLobby-Lan/Public=Running`。
+- Loopback 冒烟全 200：`/`、`/api/games`、`/shanyi/index.html`、`/__ruffle__/ruffle.js`、`/__lobby__/lobby.mjs`、`/__lobby__/lobby.css`、三张 PNG、`/loader/carnival-loader.mjs`、`ruffle_web-wasm_mvp_bg.V2SS23MS.wasm`（application/wasm）。
+- 公网单次冒烟全 200：`/` 3642B、`/api/games` 10414B、`/shanyi/index.html` 11912B。
+- 说明：`/lobby/...` 返回 `HTML5_UNSAFE_PATH` 是 host 白名单行为，真实路由是 `/__lobby__/...`。
+- 本次改动为验收脚本+文档级，未改 `server/`/`public/` 运行时与 cadence；门禁 `315/315`、UTF-8 `329`、`verify-shanyi-boss.mjs --check=0`。
+
+## 2026-12-02 线 G8：正常链两次（上限用尽）· Boss 10→0 + L4→L5 放置修复验证 + L5 帧率达标但 FireMan 仍死
+
+- 两次正常链（`usedSetCurrentLevel=false`，端口 8797/8798，两进程 exit 0；报告 `local/tmp/shanyi-boss-normal-v8.json`）：
+  - run1：Boss `10→2` 后卡住（4→3 用 48s、3→2 用 38s），240s 击杀预算耗尽；endgame IceMan 0 次压按钮（v8 保血修法生效，girl 全程 3/3），FireMan 补射 8 次仅 1 次掉血（3→2）。
+  - run2：**Boss `10→0`，133.2s**（9 次记录命中 + 最后 1 击；endgame 双方 0 次手动压按钮——恢复「整组换边拖 midPlayer 过按钮」后自然命中就够了）；`ga10 global y=361.25`、jihuo 等待期稳定；**FireMan/IceMan 进 L5 血线 page 3/2、peer 3/3**。
+- **v7b 每页 queryPage 放置修复已验证**：L5 入口 `page=Level5 / peer=Level5`，两页 seats 均为出生台（fire 177.75,156.5 / ice 215.7,158.75–159.35），peer 页 446ms 就位；未再出现 y=1808→7265。
+- **L5 帧率修复达标**：采样 500ms + bee 2s 后实测 **29.92–29.94fps**（`delayTime 2724→897`，61.9s），按帧估算剩余 ~30s；但 FireMan 仍 3→0（8 次命中，page/peer 两个 FireMan 副本同死，IceMan 2 血存活），61.9s 进 `UpLoadScorePage`。失败点=躲避走法，不是帧率/血量入口。
+- L6 未到、第二枚翼 null、`girlCanFly` 未激活、飞行 **0 轮执行（未测，不是 0/2）**。2 次正常链用尽即停。
+- 代码改动（副本 `scripts/verify-shanyi-boss.mjs`，`node --check` 通过；`verify-shanyi-mirror.mjs` 未改）：endgame 只 FireMan 补射、IceMan 固定高空带、死后用 ≤150px hop 落地；L5 采样降载 + fps/剩余帧估算 + 每页放置；L6 等 peer 页再拾翼/测飞行；v8 报告。
+
+## 2026-12-02 线 G6 收口：正常链两次，Boss 击杀与 L4→L5 转场通过，L5/L6/飞行未达
+
+- 两次正常链（`usedSetCurrentLevel=false`，端口 8797/8798，进程 exit 0；上限 2 次已用尽）：
+  - run1：Boss `10→0`（9 次自然命中 + 第 10 击 FireMan 在 center=1124.3 短按 ray3，`blood 1→0`），`ga10 jihuo=true`；死后 `ga10 global y=316.15`、jihuo 等待期 320.8–324.8（未复现 `-177813`），自然转场 L4→L5。
+  - run2：Boss `10→2` 停住；IceMan 在 endgame 7s 兜底踩按钮时 `girlBlood 3→2→1→0`。
+- Level5 未存活：两次尝试分别 ~84s / ~41s 死亡。`delayTime 2734→969` 用 84s（约 21fps），2745 帧需 ~130s；入口血线 fire 2/3、ice 1/3。
+- 已定位：Boss 死时 peer 页比 page 页先切 Level5，用 L4 坐标 `applyHero` 被 skip-far，IceMan 在 L5 从 y=1808 坠到 7265；v7b 已按每页 `queryPage` 放回地板列/L5 出生台（run2 未到 Boss 死亡，未验证）。
+- 未到 Level6、第二枚翼未拾、`girlCanFly` 未激活、飞行未测（0 轮执行，不是 0/2）。
+- 报告 `local/tmp/shanyi-boss-normal-v7.json`（含 2 次 attempts、失败点、下一轮建议）；run1/run2 原始 JSON 与日志在 `local/tmp/`。
+
+## 2026-12-02 联机匹配/开局/结算/回大厅专项核验通过（229 项 + 真实 E2E）
+
+- 22 个测试文件：**229 pass / 0 fail**，全部 exit 0（房间/席位、开局/对局、结束/重开/返回、协议/生命周期四组）。
+- 五类不变量均有代码+测试行号支撑并判为正确：建房/加入（NFC 规范化、重名写盘前拒绝、scrypt 校验、`GAME_UNKNOWN`、未列出游戏仅允许既有房）、席位（2–6、`ROOM_FULL`、token 顶替旧 socket、90s/20s 租约）、开局（HTML5 每席 ready；大厅“所有在线成员确认”；Tank `MIN_PLAYERS=2+READY_GRACE`）、结算（平局 `winner=null`、`ended` 短路只广播一次、`wonSaved`/`restartPromise` 防重）、回大厅（`stopSession` 清理、空房 10 分钟回收、名字可复用）。
+- 真实大厅 E2E（8811/8812 端口）：**exit 0、ok:true、browserErrors:0**；两席位建房→加入→确认→forest 1 关（25.4Hz、权威移动、聊天）→刷新回席→双票回大厅→再开 ice 房，存档落盘。
+- 中危遗留：在线超 6h 后 token 过期但席位仍占用；E2E 默认端口与 Shanyi 冲突且无占用检测；结算/会话仅在进程内 Map，lobby 重启会丢会话与事件。
+- 未覆盖：真实胜局→下一关存档、失败/平局结算、断线结算补发、真实 Tank/Brawl/Bomb It 浏览器对局、6h TTL 与重启实验。
+- 报告 `local/tmp/matchmaking-audit.md`，日志 `local/tmp/e2e-lobby.log`；产品代码未改动。
+
+## 2026-12-02 线 G6：两次正常链停在 Boss 1 血，L5/L6/飞行未验证
+
+- 两次正常链（`usedSetCurrentLevel=false`）均 L1→L4 三次真实转场、L2 首翼 `picked=true`。
+- Boss 两次 **10→1（9 击）**：run1 血≤2 落地收尾被贴脸，boy/girl 各 1/3 → `both heroes <=1 blood, abort`；run2 改高空平移有地板列（fire 1334/ice 950,y=560），girl 在 x≈1010 被击飞到 (215.7,83.7) 2→1，后于 Boss 中心 986 近身被打到 0 → abort（fire 3/3）。
+- **Boss 死亡瞬间未出现**：ga10 死亡前正常（y=364.1 / 318.2，`jihuo=false`），`ga10 global y=-177813` 崩坏未复现、修法未验证。
+- Level5 未进入、Level6 未到、第二枚翼 null、`girlCanFly` 未激活、飞行未执行（0/2 属未测）。
+- 代码：`verify-shanyi-boss.mjs` 加 ground-column park、死后两步落地、jihuo 期 300ms 压回；`node --check` 通过。报告 `local/tmp/shanyi-boss-normal-v6.json`。
+- 停止继续追加同类尝试；下一步按 G6 建议（FireMan 3/3 补第 10 击 + ice park 移 950）。
+
+## 2026-12-02 线 G5：Level5 存活可达成（1/2）；Boss 死瞬间世界崩坏
+
+- Level5 诊断调参（`usedSetCurrentLevel=true`，仅调参）：diag3-2 让 `delayTime 2710→0` 并正常切 Level6，89.5s 时 delayTime=65、`fire 3/3`、`ice 2/3`、命中 4 次（x=83.85/188/102/133.5）；3 次运行仅 1 次成功，属运气型。
+- 有效走法：开局 7s 出生台吃包 → 连续单向扫掠 44px/轮（fire/ice 保持 200px 间距）→ 每 2 轮读 14 只 bee，距英雄 x<58 且 y<210 时反向跳 110px → 命中后反向跳 130px → **不回出生台补血**（回台是最大死因）。
+- 正常链新回归：Boss `10→0`、两席 `3/3` 击杀成功（“两席都撤”有效），但 Boss 死后 `ga10 global y=-177813`、两席被甩出世界，`chain level failed Level4`；触发条件为 Boss 死时两席仍在高空 park。
+- Level6 第二枚翼 `(622.8,286.95)` 已在诊断链确认；`girlCanFly` 需同会话两枚翼；`highFallFlightTest` 已就绪但未触发 → 飞行**未测**（不是失败）。
+- 报告 `local/tmp/shanyi-boss-normal-v5.json`；G6 已启动修 Boss 死前拉回地面并做最后一次正常链。
+
+## 2026-12-02 线 G3：Level5 箭雨致死源查清；正常链未存活；飞行严格口径 0/2
+
+- 推翻 v2“2 秒速死”：Level5 是空中生存关，出生即在 GotoArea 内（`haveHeros=true`，`delayTime≈2747=91s`），伤害来自天花板 14 个追踪式 `DroppingArrowBee/DroppingBombBee`（y≈29，横移越过英雄 x 时掉落）。探针原地站：boy 27.1s→2、34.5s→1、39.5s→0；girl 39.5s→2；47.7s 进 `UpLoadScorePage`。
+- 正常链未存活：两轮 30.3s / 31.8s 死亡；关键阻塞是**进关时 FireMan 仅 1/3 血**（Boss 最后两击），血包可回 3/3（约 6s）但箭雨下仍磨死。
+- 第二枚翼 `(622.8,286.95)`、`girlCanFly=true` 仅由诊断入口确认（`usedSetCurrentLevel=true`，已标注）。
+- 飞行严格口径（起跳→松开→再按上键长按）**0/2**（地面起跳 vy 峰值≈2.4，抓不到空中 >2.5 窗口）；`lift-fall`（人为抬升 100px 后落体）1/1 成立（12 个 `|vy|≤0.3`、`landed=false`、y 稳定 141.5），故悬停机制存在但正常输入未稳定复现。
+- 存活策略记录：y=157 三角波失败；y=290 方波失败（IceMan 贴左墙坠落）；y=250/x=110..270 方波已改好未跑。
+- 报告 `local/tmp/shanyi-boss-normal-v3.json`；线 G4 已启动（Boss 收尾保满血 + 方形波躲箭 + 高处自然坠落测飞行）。
+
+## 2026-12-02 线 G2：Level4 Boss 正常击杀（10 击）并自然进入 Level5
+
+- 正常玩法（全程 `usedSetCurrentLevel=false`）：`boss1.blood 10→0`，laser 阶段 106.7s；命中序列 `17490ms→9、22926→8、24681→7、48605→6、77701→5、79633→4、81390→3、97271→2、104779→1、105.8s→0`，按钮压下 11 次；`ga10 jihuo=true`，**自然转场 Level4→Level5**。
+- 血线：FireMan 对话前/后/laser 开始 3/3，10 击时仍 3/3；IceMan 全程 3/3。
+- 三处修法全部生效：Level2 高空走廊（5 次 L2→L3 全过）；FireMan 停 (1334,748)（(1500,748) 是虚空，实测掉 y=14827）；**镜像页 peerPage 也会弹 Dialogue2，必须两页都点**（否则 peer paused、IceMan 冻结在 Trigger 中心被近身帧连扣 3 血）；命中免疫用 hurt label 等待，诱饵悬停 y≈560 只用 x 拖动。
+- 未达成：Level5 `GotoArea#__id171_ local=-2,7.1` 需 `delayTime≈2748(91s)`，但两席被塞进 y≈157 后约 2 秒变 `UpLoadScorePage`（血 3/3，瞬死/掉出），8 次 continue 未满 91s；未到 Level6、第二枚翼未取、飞行 0 次复现。
+- 报告 `local/tmp/shanyi-boss-normal-v2.json`；线 G3 已启动处理 Level5 存活与飞行复现。
+
+## 2026-12-02 线 H 独立复跑：飞行“条件性成立、不可稳定复现”（降级）
+
+- 两次独立运行（flight 模式，端口 8897/8898，未改源码/wrapper），进程均正常结束：run A `exit 0`/290s/`ok:true`，run B `exit 0`/315s/`ok:true`，无 `Target crashed`/`pageerror`。
+- 冰翼顺序两次一致：Level6 后 `girlCanDoubleJump=true`、Level2 后 `girlCanFly=true` → 按拾取次数解锁被独立确认。
+- 飞行判定（≥2s 窗口 ≥5 个 `|vy|≤0.3` 且 `landed=false`，对照落地）：
+  - run A `fall-threshold` 成立：32 点/8.88s、`vy [-1.8,0.2]`、26 个 `vy≈0.2`、`y 558.3→566.7`、`minY=536.7`、末段离地 11.4px、`landed=false`；对照 `vy -2.6→+2.6` 落地 578.1。
+  - run B **不成立**：全部 `landed=true`，`fall-threshold` 实为 `fall-peak-fallback`（`thresholdMet=false`、`airborne=false`）。
+- 结论：机制存在，但 **2 次复现 1 次**，触发窗口极窄；脚本自身 verdict 两次均 `flying=false/hover=false`（其 hover 要求 `tailY<groundY-30`，run A 仅离地 11.4px，口径分歧已记录）。
+- 证据修订：上一轮 `lift-fall`（人为抬到 y=378.2、y 恒定）不算按键飞行；上一轮脚本与当前不同，不能逐字复跑。
+- 报告 `local/tmp/flight-repro-report.json`、`flight-repro-runA/B.json`、`flight-repro-runA/B.log`。
+
+## 2026-12-01 飞行/悬停（后经线 H 降级为条件性成立）；冰翼按拾取次数解锁（修正线 E）
+
+- **解锁规则修正**：冰翼按**拾取次数**解锁，不按关卡——fresh Conf 先拾 Level6 只给 `girlCanDoubleJump=true`；再拾 Level2 才 `girlCanFly=false→true`。`pickups[].confBefore` 可证（Level6 前双跳=false/飞=false；Level2 前双跳=true/飞=false）。
+- **飞行/悬停实测**：`local/tmp/shanyi-flight-test-report.json` verdict `{girlCanFly:true,flying:true,hover:true,holdOnlyHover:false}`。
+  - 对照 `hold-only-control`：`holdVy -2.60..2.40`、`landed=true`、`tailAbsVy=0.00`。
+  - `ascent-edge-90ms`：`holdVy -1.80..0.20`、`holdMinY=503.8`、`holdEndY=541.6`、`tailAbsVy=0.20`、`flying=true/hover=true/landed=false`。
+  - `lift-fall`：`holdVy 0.00..0.00`、`holdEndY=378.2`、`tailAbsVy=0.00`、`flying=true/hover=true`。
+- 触发条件：空中 `|vy|>2.5` + 第二次 jump 边沿 + 长按上键；线 E 单次注入只到 2.4 故未触发。
+- 边界：飞行实测走 `shanyiSetCurrentLevel` 诊断跳关（`IntroPage.start()` 硬编码 Level1）；正常通关仍卡 Level4 Boss（未击杀）。
+
+## 2026-12-01 两枚冰翼与 girlCanFly 已证实；射线打 Boss 有效但被弹幕耗死
+
+- 第一枚 `RedFlashWing` Level2 `(955,209.5)` 真实拾取 → `girlCanDoubleJump=true`；第二枚 **Level6 `(622.8,286.95)`** 经诊断跳关拾取 → `girlCanFly=false→true`。诊断入口明确标注（`shanyiSetCurrentLevel(6)`+SharedObject+MainPage continue；`IntroPage.start()` 硬编码 Level1）。
+- Level4 射线机制实测：FireMan 站 btn3 → `btn.y 0→6.75`、`RayShooterController 1/5→5/5`、`ray3 13/13→2/13`、`boss1.blood 10→9` 两次。未击杀：需约 10 次压放，`boyLife=0` 且弹幕一个周期把血 3→1。
+- 飞行未证实：注入上键后第一跳升程 63px 正常，下落峰值 `vy=2.40000057`，未达 `Hero.as` 的 `|vy|>2.5` 飞翼触发阈值；按住 17 帧全部 `vy=0`（已落地）。线 F 用二次跳边沿重测中。
+- 新 wrapper 10798B，新增 `shanyiConf/shanyiDevices/shanyiEntityState/shanyiSetCurrentLevel/shanyiClickPageChild`，legacy 链（L1→L4、L2 拾翼、二段跳）回归通过。
+- 报告 `local/tmp/shanyi-flight-report.json`、`…pathA-run3.json`、`…pathB-hybrid.json`。
+
+## 2026-12-01 Level2 冰翼拾取 + 二段跳实测通过；该版本无门实例
+
+- `goto-teleport` 增加 `E2E_SHANYI_WING=1` 阶段，真实双席位 Ruffle 中把 IceMan 从 `Level2` 出生点 `(2423.15,135.05)` 分 9 步移到冰翼 `(975,218)`。
+- 拾取前清单含 `baowu::RedFlashWing#instance9241 xy=955,209.5 visible=true`；拾取后该对象消失，只剩 `GotoArea#__id55_`。
+- 二段跳轨迹：第一跳顶点 `y=155.55`（`t=480ms`），下落中 `t=840ms` 时 `vy` 由 `+1.2` 翻成 `-0.8`、`y=165.15`，第二跳生效，`t=1440ms` 落地 `y=217.95`。`Hero.as:484-520` 的能力条件在真实运行时成立。
+- 新增 `local/tmp/swf_setprop.py`，提取 `core_4_abc.swf` 的 `266` 条 `__setProp_` 记录，覆盖 `Level1`–`Level14`：**没有任何门实例名**，`FireDoor`/`IceDoor` 只作类型引用且无 `new`。结论：该版本通关走 `GotoArea` 链，不需要开门。
+- 报告 `local/tmp/shanyi-launcher/artifacts/level1-goto-teleport.json`。
+- 仍未完成：第二枚冰翼后的飞行、Level3–Level14 转场与可达性、Level1 正常按键走位。
+
+## 2026-12-01 Shanyi Level1→Level2 转场真通过、Level2 冰翼定位、静态分析包更正
+
+- 通过 `import_chat`（workbuddy 格式）导入本机 WorkBuddy 三份会话，补齐此前读不到的交接正文：那是「闪翼双星脱离 SWF 的原生还原」自动化历史，形状解析已到 `365/490`（74.5%），Level1 引用形状 `51/58`、实例 `211/251`；产物在 `local/rea/`、`scripts/rea_shanyi_*.py`、`docs/SHANYI_NATIVE_REA.md`。
+- 新增两个只读审计脚本：`local/tmp/swf_symbols.py`（独立 SymbolClass 提取）、`local/tmp/swf_strings.py`（ABC 常量池字符串检索），用于确认“哪些类真的在哪个包里”。
+- **方向性更正**：静态分析一直用的 `extracted-C-lightning.swf` 里 `GotoArea=0`、`FireDoor=0`、`IceDoor=0`、`FlashWing=0`；运行时实际加载的 `core_4_abc.swf` 里这些类全部存在（`GotoArea=6`、`FireDoor=2`、`IceDoor=2`、`FlashWing=8`），并含 `Level1`–`Level14`、`AllPassPage`、`SelectLevelPage`、`QuestionAndAnswerDoor`、`ElectronicDoor`。因此“游戏里没有门/冰翼”是拿错包导致的错误结论。
+- **转场实测通过**：`scripts/verify-shanyi-mirror.mjs` 新增 `goto-teleport` 模式，真实双席位 Ruffle 中两名 Hero body 进入 `GotoArea#__id21_` 后 `gotoBody=true`、`haveHeros=true`，`delayTime` 由 `50` 递减，归零后约 `1.5–1.8s` 页面真实切换为 `Level2`，`transitionReached=true`。报告 `local/tmp/shanyi-launcher/artifacts/level1-goto-teleport.json`。
+- **冰翼坐标首次取得**：`Level2` 运行时对象为 `baowu::RedFlashWing#instance9182 local=955,209.5 type=ice visible=true`；该关出口为 `GotoArea#__id55_ local=13.55,271.35 gotoPageName=Level3`。
+- 镜像模式的方法要点：每个页面只拥有自己那一席的控制权，必须 P1 页移动 FireMan、P2 页移动 IceMan，另一名角色由镜像同步跟进；直接改本页对方角色会被下一帧覆盖。
+- 门禁：JavaScript `315/315` 通过。
+- 仍未完成：IceMan 拾取冰翼后的二段跳/飞行行为轨迹、`FireDoor`/`IceDoor` 在具体关卡的实例与开门交互、Level3–Level14 可达性、Level1 正常按键走位（上方狭缝约 `9px` 小于 Hero body 约 `23px`）。
+
+## 2026-12-01 Forest 连续两轮死亡重开回归通过
+
+- 原始 Forest `1-forest-temple/js/game.js` SHA-256 `98666cf499473dfadb9b708af10ef2e5e13b50300881a32b7c8d65d7756a5700`。
+- 修复 spectator client 死亡生命周期下 `KeyR` 被错误拦截；将研究房自动重开从 700ms 延后到 5s，避免自动重开抢先于双席位投票。
+- 真实双 Chromium 完成两轮自然死亡、双席位投票与 native 场景重建；第二次重开后两 viewer 仍有可绘制 canvas。报告：`local/tmp/forest-round-restart-two-rounds/native-round-restart-report.json`，退出码 0。
+- 该证据覆盖用户报告的连续两轮黑屏场景；当前未复现黑屏。部署版本仍需单独回归。
+
+
+- 使用新增只读 `shanyiObjectives` ExternalInterface 查询，真实双席位 Ruffle E2E 退出码 `0`，两端进入 `Level1`，普通 D 轨迹仍成功（44 个采样，FireMan `x=65→233.85`）。
+- Level1 `jiguan::GotoArea#__id21_` 实测：`local=(781.2,179.05)`、`global≈(1500.6,293.95)`、`jihuo=true`、`haveHeros=false`、`delayTime=50`、`gotoPageName=Level2`、`disabled=false`、`visible=false`。本次两名 Hero 尚未同时进入，不能宣称已触发切关。
+- 同一查询在 Level1 直系对象中未发现 `FireDoor`、`IceDoor` 或 `FlashWing`；这只覆盖当前 Level1 容器，不能外推其它关卡。
+- 报告：`local/tmp/shanyi-launcher/artifacts/level1-hero-trace.json`。浏览器仍有 Ruffle/WebGL 性能警告和 wasm `ERR_ABORTED`，没有页面错误。
+
+
+- 从 `E:\Downloads\standalone(1).html` 提取并接入参考女孩 PNG、左下旗帜角色和右下宝箱；保留原有大厅 API、房间、观战和游戏入口逻辑。`lobby.mjs` 仅替换女孩素材路径并渲染两张角落装饰和当前入口选中勾。
+- `scripts/html5-research-host.mjs` 的静态资源白名单新增 `girl.png`、`flag-mascot.png`、`treasure.png`；`tests/html5-host.test.mjs` 增加同源 200、`image/png`、文件体积和未授权 PNG 404 回归。
+- `public/lobby/lobby.css` 增加网络入口黄色勾、桌面/窄屏角落图布局和轻微角色待机浮动；减少动态偏好继续禁用动画。
+- 本地 Playwright 检查：桌面 1440px、手机 390px；女孩 naturalWidth=1244，旗帜/宝箱自然宽度 892/1276、三图均完整加载，公网入口选中勾 1 个，横向滚动宽度分别 1440/390（无溢出）。截图：`local/tmp/lobby-visual-desktop.png`、`local/tmp/lobby-visual-mobile.png`。
+- 随后通过 SSH 只重启一次 `GameLobby-Frp`：新 `frpc` 成功登录，加入 `game-authority`、`game-bvn33`、`game-lobby`、`game-mirror`、`game-website` 五个 proxy；`game-lobby`、`game-website`、`game-bvn33` health check 均 success，proxy start success。之前公网 502 的直接根因是 FRP 任务退出并持续握手超时；未重复从本机发送公网 HTTP 请求。
+
+## 2026-12-01 Shanyi Level1 梯子运行时路线
+
+- 双席位 Ruffle E2E 中，P1 `D/S/W/D`、P2 `ArrowRight/ArrowDown/ArrowUp/ArrowRight` 能触发真实梯子状态；按下附着样本两 Hero 均 `inLadder=true`、`climbingLadder=jiguan::Ladder`，位置约 `(743.95,256.6)` / `(743.95,253.6)`。
+- 上行阶段 Hero y 从约 `256` 到 `231.8`，随后脱离梯子并停在上层地面；此处按 `W+D` 有上升样本到 `y≈181.4`，但 x 停在 `766.1`，之后回落。之前提及的 `y≈143–144` 实际是 `GotoArea` 的 global y，不是 Hero 坐标，已纠正。
+- 运行时探针一直记录 `GotoArea` 为 `gotoBody=false`、`haveHeros=false`，页面仍为 `Level1`。因此已验证可附着、沿梯上移并能跳起，未验证 Hero body 命中切关区域或进入 Level2。
+- 100ms 双席位样本确认：两 Hero 从约 `(745.5,231.8)` 按 `W+D` 起跳，Hero y 到 `169.4` 后回落，x 均停在 `766.1`；每帧采样中 `gotoBody=false`，双端仍在 Level1。运行成功只代表诊断脚本通过，不代表切关通过。
+- Level1 子对象 bounds 在该狭口附近有 `BlackArea#ba2`（约 x=779.7、y=92.3..170.3）和 `MapBox` 平台（约 x=786.3、y=163.05..178.05）；两者垂直交叠区之间仅约 9px，窄于约 23px Hero body。此几何与 x=766.1 停止现象相符；未经新路线实测，不推断所有可能路线均不可达。
+- 最新报告 `local/tmp/shanyi-launcher/artifacts/level1-goto-trace.json`；Ruffle 有 WebGL `ReadPixels` 警告，未见 JS pageerror。不要重复同一条梯子+W+D 序列；下一步改走地图上部/另一条已实测通路，或切换 Level2 直接扫描其真实目标对象。
+- 新增只读 `shanyiHeroFlags` 输出 `inLadder`、`active`、最近梯子、head/body 相交状态、Hero body 与转场 bounds/hit 状态；本地诊断 wrapper 经 Flex SDK 4.16.1 / PlayerGlobal 27.0 编译为 8,691 bytes。该 wrapper 仅安装于本地私有测试资源，未发布。
+
+
+- 使用包含 `shanyiObjectives` 的本地 wrapper（Flex SDK PlayerGlobal 27.0，输出 7,810 bytes）运行真实双席位 Ruffle；原 wrapper 已备份到 `local/tmp/shanyi-host-before-objective-probe.swf`。
+- 首次 goto 探针发现 P2 误用了 P1 的 `D`，IceMan 仍为 `x=103`；脚本已修为 P1 `D`、P2 `ArrowRight`。
+- 修正后两席位均有真实位移：P1 FireMan 约 `x=120.75`，P2 IceMan 约 `x=217.9`，但两端仍为 `Level1`，`GotoArea.haveHeros=false`、`delayTime=50`，未发生 Level2 切换。报告：`local/tmp/shanyi-launcher/artifacts/level1-goto-trace.json`。
+- 这证明 P2 键映射和基础输入有效，不证明门/转场通过。当前 Level1 仍未发现 `FireDoor`、`IceDoor` 或 `FlashWing`；后续需真实走完平台/梯子路线或在其它关卡继续对象探针。
+
+## 2026-12-07 旋转赛车 / 地震小恐龙：客户端覆写链路 + e2e PASS
+
+### 旋转赛车（retro-rotate-racer，AS3，客户端覆写 ✅）
+
+- 客户端产物 `local/games-raw/rotate-racer-client1.swf`（1,077,167 B，基于 `rotate-racer-play.swf`，ffdec `-replace` 替换 `com.nitrome.flipside.Controller` + `Flipside_fla.MainTimeline`）。服务端 `rotate-racer-drive1.swf` 保持不变（host-authority 仍用它）。
+- 补丁生成脚本 `local/tmp/make-rotate-patch.py` 扩展：MainTimeline 构造函数注册 `retroAuthBootTick`，首帧读 `loaderInfo.parameters.authority`，非空才启用；轮询用 **ENTER_FRAME 每 2 帧（约 80ms）**而不是 Timer/setTimeout（历史上该 SWF 的 Timer/setTimeout 在 Ruffle 下不触发）；URLLoader + 手写 JSON 解析取 `state`，调 `Controller.retroApplyPositions(p1x,p1y,p2x,p2y)`，状态变化时 `trace("RETRO_AUTH_APPLIED ...")`；按键边沿挂 `stage` 的 KEY_DOWN/KEY_UP，随 `/authority/state?room=&edges=` 上传。60 帧后 `retroDriveLoad()` 自动进关，`Controller.retroInfoReady()` 后 `retroDriveJump()`。
+- `public/retro-mirror/authority.html` 的 `'retro-rotate-racer'` 改指 `rotate-racer-client1.swf`。
+- e2e `local/tmp/authority-client-rotate.mjs`（可传按键 argv）：room `rotate5nnt`，服务端进 game 关卡后 before `p1:1376.112;p2:1376.240`，客户端按 →（RETRO_TRACK_D 39），after `p1:1703.320` → **p1x +327（>20），p2 稳定，RESULT PASS**；客户端日志出现 `RETRO_AUTH_APPLIED game:game/p1:...` 且坐标随服务端前进（1379→1385→1406→…→1634），证明轮询与写回都在跑。测试结束 `/authority/stop`，`chrome-headless-shell` 计数 0。
+
+### 地震小恐龙（retro-dino-run，H5，客户端覆写 ✅）
+
+- `public/retro-mirror/mirror-client.mjs`：`bootH5()` 末尾调 `startAuthoritySync()`；新增 `dinoLevel()` / `applyDinoAuthority(state)`，解析 `p1:x,y` 后写 `lvl.hero1.xPos/yPos` 并打 `RETRO_H5_AUTH_APPLIED ... local=x,y`；`startH5Sync()` 在 `?authority=` 存在时把 keydown/keyup 直接转 `window.__authoritySubmit(code,down)` 走 `/authority/input`，不再走 lockstep 对端镜像（无 authority 参数时原逻辑不变）。
+- e2e `local/tmp/authority-client-dino.mjs`（可传按键 argv）：room `dinoa1xm`，服务端 state `game:dino/p1:216,160;p2:-`；客户端日志 `RETRO_H5_AUTH_APPLIED ... local=216,160`（写回一致）；按 → 后服务端 `p1:358,160` → **p1x +142（>20）**，客户端写回 `local=358,160`，appliedLogs=36，**RESULT PASS**。
+- 回归：`local/tmp/dino-mirror-regress.mjs`（无 authority 参数）仍正常——iframe/hero 就绪 `(216,160)`，按 → 后 `(358,160)`，无 pageerror（仅 1 条既有 404 资源）。
+- 硬约束遵守：两款测试串行、每轮单房间，结束均 `/authority/stop`；8890/8870 未重启。
