@@ -1,5 +1,8 @@
 # 经典 Flash 联机（retro-mirror）交接
 
+> **2026-12-10 修正：神奇小妖怪已改用原作 AVM1 25 Hz 锁步；本文件下方六款快照投影的“全部打通”描述属于旧实验记录，不能作为当前验收结论。**
+> 当前实现、复现步骤、真实游戏验收和恢复约束以 [神奇小妖怪锁步设计](docs/SQUARE_MEAL_LOCKSTEP.md) 为准。其它五款保留旧部署，本次没有宣称其已完成重构。
+
 > **2026-12-08 05:45 最新状态：六款「服务端权威 + 完整状态快照投影」全部打通，公网大厅验收 6/6 PASS。**
 > - **原理**：服务端 headless 保留原版循环，在更新边界导出完整场景快照（角色/敌人/道具/机关，带稳定 ID、可见性、动画帧）；客户端按快照投影到显示对象，不自行判定胜负/收集。
 > - **产物**：`double-edged-4399-proj8.swf`、`bad-ice-cream-proj1.swf`、`chaos-faction-proj1.swf`、`magic-monster-proj1.swf`、`rotate-racer-proj1.swf`、dino 的 `host-h5-dino.html`（H5，无 SWF）。

@@ -12,7 +12,8 @@ import {createHash} from 'node:crypto';
 import {constants} from 'node:fs';
 import {lstat, open, readFile, realpath} from 'node:fs/promises';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {parseArgs} from 'node:util';
+import {parseArgs, promisify} from 'node:util';
+import {gzip} from 'node:zlib';
 import {LOCKSTEP_RUNTIME} from '../public/lockstep/protocol.mjs';
 import {ARENA_RUNTIME, ARENA_SOCKET} from '../public/tank-arena/rules.mjs';
 import {BRAWL_RUNTIME, BRAWL_SOCKET} from '../public/platform-brawl/rules.mjs';
@@ -21,6 +22,7 @@ import {GLORTON_BROWSER_HEALTH_PATH, GLORTON_BROWSER_SOCKET_PATH} from '../serve
 import {ORIGINAL_SWF_BYTES, ORIGINAL_SWF_PATH, ORIGINAL_SWF_SHA256} from '../experiments/bomb-it-netplay/original-file.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const gzipAsset=promisify(gzip);
 const MODULE_NAMES = new Set(['pause-bridge.mjs', 'state-snapshot.mjs', 'jump-observer.mjs', 'jump-analysis.mjs', 'authority-input.mjs', 'spectator-projection.mjs', 'spectator-client.mjs']);
 const MODULE_PREFIX = 'adapters/fireboy-html5/';
 const LOBBY_FILES = new Set(['index.html','lobby.mjs','lobby.css','game-chat.mjs','decor.mjs']);
@@ -718,6 +720,7 @@ function proxyRetroUpgrade(req,socket,head){
   socket.on('error',()=>target.destroy());
 }
 
+  const compressedRuntimes=new Map();
   const server = http.createServer(async (req, res) => {
     const reply = (status, type, body, headers = {}) => {
       const bytes = Buffer.isBuffer(body) ? body : Buffer.from(body);
@@ -899,10 +902,25 @@ function proxyRetroUpgrade(req,socket,head){
         const type = moviePage ? 'text/html; charset=utf-8' : esModule ? TYPES['.js'] : TYPES[ext];
         if (!type) return reply(404, 'text/plain; charset=utf-8', 'Not Found');
         const immutableRuntime = externalInfo.runtime === LOCKSTEP_RUNTIME &&
-          /^runtime\/(?:core\.ruffle\.[a-f0-9]{20}\.js|[a-f0-9]{20}\.wasm)$/.test(file);
-        return reply(200, type,
-          await readContainedFile(externalInfo.serveRoot, externalInfo.dir + '/' + file),
-          immutableRuntime ? {'cache-control':'public, max-age=31536000, immutable'} : {});
+          /^(?:runtime\/(?:core\.ruffle\.[a-f0-9]{20}\.js|[a-f0-9]{20}\.wasm)|game-[a-f0-9]{20}\.swf|levels\/[a-f0-9]{32}\.xml)$/.test(file);
+        const bytes=await readContainedFile(externalInfo.serveRoot, externalInfo.dir + '/' + file);
+        const headers=immutableRuntime?{'cache-control':'public, max-age=31536000, immutable'}:{};
+        if(immutableRuntime&&ext==='.wasm'){
+          headers.vary='Accept-Encoding';
+          headers['x-uncompressed-length']=String(bytes.length);
+          if(/(?:^|[,\s])gzip(?:[,\s;]|$)/i.test(req.headers['accept-encoding']??'')){
+            const key=externalInfo.serveRoot+'/'+externalInfo.dir+'/'+file;
+            let compressed=compressedRuntimes.get(key);
+            if(!compressed){
+              if(compressedRuntimes.size>=8)compressedRuntimes.delete(compressedRuntimes.keys().next().value);
+              compressed=gzipAsset(bytes,{level:6}).catch(error=>{compressedRuntimes.delete(key);throw error});
+              compressedRuntimes.set(key,compressed);
+            }
+            headers['content-encoding']='gzip';
+            return reply(200,type,await compressed,headers);
+          }
+        }
+        return reply(200,type,bytes,headers);
       }
       const flashEntry = flashEntries.get(pathname);
       if (flashEntry)

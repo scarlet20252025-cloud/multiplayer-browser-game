@@ -3,20 +3,23 @@
   "id": "retro-magic-monster",
   "title": "神奇小妖怪",
   "subtitle": "Square Meal · 双人闯关",
-  "runtime": "flash-authority",
-  "adapter": "flash-authority",
+  "runtime": "browser-lockstep",
+  "adapter": "frame-lockstep",
   "order": 25,
   "seats": 2,
   "online": true,
   "capabilities": {
-    "serverAuthority": true
+    "lockstep": true,
+    "levelVote": true
   },
   "package": {
-    "dir": "retro-mirror",
-    "entry": "pages/mirror.html",
+    "dir": "square-meal",
+    "entry": "index.html",
     "levels": "levels.json",
     "templeId": "retro",
-    "storagePrefix": "retro"
+    "storagePrefix": "square-meal-lockstep",
+    "bridge": "netplay.mjs",
+    "tickRate": 25
   },
-  "notes": "吃苹果过关的双人横版闯关，菜单用鼠标点。"
+  "notes": "原版 Square Meal 双人合作；25 FPS 输入锁步，双方本地运行完整游戏。"
 }

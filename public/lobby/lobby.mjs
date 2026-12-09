@@ -42,6 +42,7 @@ const readyToPlay=()=>room?.canStart??room?.bothConnected;
 const typeName=type=>type==='speed'?'限时':type==='puzzle'?'解谜':'普通';
 const levelName=id=>id===0?'教学关':'第 '+id+' 关';
 const versusRuntimes=new Set(['browser-lockstep','bvn33-online','tank-arena','platform-brawl']);
+const isVersusGame=game=>game?.id!=='retro-magic-monster'&&versusRuntimes.has(game?.runtime);
 function versusModeName(game,level){
   if(level?.type&&level.type!=='general')return level.type;
   if(game?.id==='bomb-it-7')return '大乱斗';
@@ -291,7 +292,7 @@ function catalogHtml(){
   const cards=listedGames().map(game=>`<article class="catalog-game game-card" data-game="${esc(game.id)}" style="--game-color:${styleFor(game.id).color}">
     <button type="button" class="game-select" data-action="filter-game" data-game="${esc(game.id)}" aria-pressed="${selectedGame===game.id}">
       ${coverImage(game.id,'card-art')}
-      <div class="game-caption"><strong>${esc(game.title)}</strong><small>${icon('users')} ${gameSeatRange(game)} 人 <span>${versusRuntimes.has(game.runtime)||game.id==='retro-chaos-faction'?'对战':'合作'}</span></small></div>
+      <div class="game-caption"><strong>${esc(game.title)}</strong><small>${icon('users')} ${gameSeatRange(game)} 人 <span>${isVersusGame(game)||game.id==='retro-chaos-faction'?'对战':'合作'}</span></small></div>
     </button>
     <button type="button" class="game-create" data-action="focus-create" data-game="${esc(game.id)}" aria-label="创建${esc(game.title)}房间" title="创建房间">${icon('plus')}</button>
   </article>`).join('');
@@ -708,7 +709,7 @@ function renderRoom(){
   const playing=room?.phase==='playing';
   const canSelectLevel=!(waiting||starting||playing||proposal);
   const levels=game?game.levels:[];
-  const versus=versusRuntimes.has(game?.runtime);
+  const versus=isVersusGame(game);
   const arena=game?.runtime==='tank-arena';
   const canResume=game?.id==='bvn33'||game?.runtime==='platform-brawl';
   const proposalLabel=arena?'迷宫对战':versus

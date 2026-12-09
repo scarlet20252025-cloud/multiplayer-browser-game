@@ -259,6 +259,15 @@ try {
       'independent inputs', 'short tap', 'agreed result', 'desync', 'unanimous rematch', 'explicit leave',
       'disconnect freeze', 'automatic seat recovery', 'refresh replay'],
   }));
+} catch (error) {
+  if (browser) for (const context of browser.contexts()) for (const page of context.pages()) {
+    console.error('Loader diagnostics', JSON.stringify(await page.evaluate(() => [...document.querySelectorAll('.game-loader__detail')].map(node => {
+      const chain=[];
+      for(let el=node;el;el=el.parentElement) chain.push({tag:el.tagName,classes:el.className,hidden:el.hidden,display:getComputedStyle(el).display,rect:el.getBoundingClientRect().toJSON()});
+      return chain;
+    })).catch(()=>[])));
+  }
+  throw error;
 } finally {
   await browser?.close();
   await app?.close();

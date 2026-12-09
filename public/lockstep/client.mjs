@@ -23,7 +23,7 @@ const qualityKey = 'bomb-it-render-quality';
 const reconnectWindow = 20_000;
 const receivedWindow = 8_000;
 const recentAcks = new Map();
-let socket, game, match, initialHash, result, votes, pendingVote;
+let socket, game, match, initialHash, result, votes, pendingVote, resultLabel;
 let phase = 'connecting';
 let frame = 0;
 let input = 0;
@@ -232,7 +232,7 @@ function showPlaying() {
 }
 
 function showResult() {
-  const winner = result.winner === null ? '平局' : 'P' + (result.winner + 1) + ' 获胜';
+  const winner = resultLabel ?? (result.winner === null ? '平局' : 'P' + (result.winner + 1) + ' 获胜');
   const voteCount = votes?.votes ?? 0;
   const needed = votes?.needed ?? playerCount;
   const voted = votes?.votedSeats?.includes(seat) || pendingVote;
@@ -254,6 +254,7 @@ function completeMatch(message) {
   reconnectStartedAt = undefined;
   pendingVote = false;
   result = message;
+  resultLabel = game?.resultLabel?.();
   document.querySelector('#match-fps').textContent = '—';
   disposeGame();
   showResult();
