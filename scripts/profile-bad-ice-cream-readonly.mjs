@@ -17,8 +17,9 @@ const server=http.createServer(async(req,res)=>{
  try{
   const name=new URL(req.url,'http://localhost').pathname;
   if(name==='/'){res.writeHead(200,{'content-type':'text/html'});return res.end('<!doctype html><main style="width:550px"></main>')}
+  if(name==='/favicon.ico'){res.writeHead(204);return res.end()}
   const file=path.resolve(root,'.'+decodeURIComponent(name));if(!file.startsWith(root+path.sep)){res.writeHead(403);return res.end()}
-  res.writeHead(200,{'content-type':mime[path.extname(file)]||'application/octet-stream'});res.end(await readFile(file));
+  const data=await readFile(file);res.writeHead(200,{'content-type':mime[path.extname(file)]||'application/octet-stream'});res.end(data);
  }catch{res.writeHead(404);res.end()}
 });
 await new Promise(resolve=>server.listen(19525,'127.0.0.1',resolve));

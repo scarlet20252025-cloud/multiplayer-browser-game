@@ -43,3 +43,5 @@ inline向量/矩阵/bound/filter/pair/Tile的全部值字段、数组相邻重�
 实际GPU的有窗口验收另行完成：Edge158，Ruffle真实WebGL2上下文为RTX4050/D3D11，180原生帧（包括倒数后的60帧驾驶/翻转）平均advance21.69ms，移动段step25.04ms，检查点84.43ms。平均可落在25Hz的40ms预算内，存在个别尖峰；这项不能外推到Firefox。命令为 `PROFILE_BROWSER=chromium PROFILE_FRAMES=180 PROFILE_HEADED=1 PROFILE_CHROMIUM_CHANNEL=msedge node scripts/profile-rotate-racer-readonly.mjs`，Windows请使用对应环境变量语法。证据 `local/evidence/rotate-racer-profile-chromium-headed.json` 包含实际上下文、版本、GPU与每帧采样。
 
 尚未完成15赛道的全部比赛终局或自动下一关验收。需要持续更新根mixed真实room的最终结果，明确区分“状态一致”“本地画面运行”“在实时预算内可恢复”。
+
+真实公网的新构建已通过上述房间协议回归，汇总见 `builds/verification/retro-20261210-v4.json`。自然完成另运行 `node scripts/verify-rotate-racer-ending.mjs`：仅读取第1赛道指令区和完整语义快照，由测试端发送普通左右键；第2778宿主帧两车完成原作三圈（lap4、rank1/2、winner0）。已保存 `builds/verification/flipside-track1-natural-inputs.json` 的89段输入和56个检查点，供未来回归复用。测试没有改AI、位置、圈数、finished或rank，使用已做语义AB的中间重放跳画。单本地实例完成并不代表真实房间的终局/重开已测试；探针另有两条URL未保存的HTTP404，没有将它们当作“0errors”。

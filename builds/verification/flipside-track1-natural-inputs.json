@@ -1,0 +1,973 @@
+{
+  "schemaVersion": 1,
+  "gameId": "retro-rotate-racer",
+  "levelId": 0,
+  "tickRate": 25,
+  "seed": 12345,
+  "host": "host-431b8a125b2e4f366024.swf",
+  "original": "original-99b20a0d89d08b54e9aa.swf",
+  "scope": "One local complete original simulation; ordinary key masks; intermediate paint skipped with previously checked replay hint; not a live room ending/rematch proof",
+  "terminalFrame": 2778,
+  "winner": 0,
+  "finished": [
+    {
+      "seat": 0,
+      "finished": true,
+      "lap": 4,
+      "rank": 1,
+      "nativeFinishFrame": 2768
+    },
+    {
+      "seat": 1,
+      "finished": true,
+      "lap": 4,
+      "rank": 2,
+      "nativeFinishFrame": 2779
+    }
+  ],
+  "runs": [
+    {
+      "from": 1,
+      "to": 50,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 51,
+      "to": 100,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 101,
+      "to": 150,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 151,
+      "to": 185,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 186,
+      "to": 195,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 196,
+      "to": 200,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 201,
+      "to": 250,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 251,
+      "to": 300,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 301,
+      "to": 350,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 351,
+      "to": 400,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 401,
+      "to": 430,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 431,
+      "to": 450,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 451,
+      "to": 500,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 501,
+      "to": 505,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 506,
+      "to": 550,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 551,
+      "to": 585,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 586,
+      "to": 590,
+      "masks": [
+        2,
+        1
+      ]
+    },
+    {
+      "from": 591,
+      "to": 595,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 596,
+      "to": 600,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 601,
+      "to": 630,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 631,
+      "to": 650,
+      "masks": [
+        2,
+        1
+      ]
+    },
+    {
+      "from": 651,
+      "to": 655,
+      "masks": [
+        2,
+        1
+      ]
+    },
+    {
+      "from": 656,
+      "to": 660,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 661,
+      "to": 665,
+      "masks": [
+        2,
+        1
+      ]
+    },
+    {
+      "from": 666,
+      "to": 685,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 686,
+      "to": 700,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 701,
+      "to": 715,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 716,
+      "to": 750,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 751,
+      "to": 800,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 801,
+      "to": 850,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 851,
+      "to": 900,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 901,
+      "to": 950,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 951,
+      "to": 1000,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 1001,
+      "to": 1050,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 1051,
+      "to": 1100,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 1101,
+      "to": 1145,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 1146,
+      "to": 1150,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 1151,
+      "to": 1200,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 1201,
+      "to": 1245,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 1246,
+      "to": 1250,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 1251,
+      "to": 1300,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 1301,
+      "to": 1350,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 1351,
+      "to": 1365,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 1366,
+      "to": 1380,
+      "masks": [
+        2,
+        1
+      ]
+    },
+    {
+      "from": 1381,
+      "to": 1400,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 1401,
+      "to": 1450,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 1451,
+      "to": 1500,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 1501,
+      "to": 1515,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 1516,
+      "to": 1550,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 1551,
+      "to": 1570,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 1571,
+      "to": 1600,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 1601,
+      "to": 1650,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 1651,
+      "to": 1700,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 1701,
+      "to": 1750,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 1751,
+      "to": 1800,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 1801,
+      "to": 1820,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 1821,
+      "to": 1835,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 1836,
+      "to": 1850,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 1851,
+      "to": 1900,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 1901,
+      "to": 1930,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 1931,
+      "to": 1950,
+      "masks": [
+        2,
+        1
+      ]
+    },
+    {
+      "from": 1951,
+      "to": 1960,
+      "masks": [
+        2,
+        1
+      ]
+    },
+    {
+      "from": 1961,
+      "to": 2000,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 2001,
+      "to": 2050,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 2051,
+      "to": 2065,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 2066,
+      "to": 2075,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 2076,
+      "to": 2100,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 2101,
+      "to": 2150,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 2151,
+      "to": 2200,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 2201,
+      "to": 2245,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 2246,
+      "to": 2250,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 2251,
+      "to": 2300,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 2301,
+      "to": 2350,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 2351,
+      "to": 2400,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 2401,
+      "to": 2430,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 2431,
+      "to": 2435,
+      "masks": [
+        2,
+        1
+      ]
+    },
+    {
+      "from": 2436,
+      "to": 2450,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 2451,
+      "to": 2500,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 2501,
+      "to": 2545,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 2546,
+      "to": 2550,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 2551,
+      "to": 2555,
+      "masks": [
+        1,
+        2
+      ]
+    },
+    {
+      "from": 2556,
+      "to": 2600,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 2601,
+      "to": 2650,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 2651,
+      "to": 2670,
+      "masks": [
+        1,
+        1
+      ]
+    },
+    {
+      "from": 2671,
+      "to": 2700,
+      "masks": [
+        2,
+        1
+      ]
+    },
+    {
+      "from": 2701,
+      "to": 2705,
+      "masks": [
+        2,
+        1
+      ]
+    },
+    {
+      "from": 2706,
+      "to": 2750,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 2751,
+      "to": 2770,
+      "masks": [
+        2,
+        2
+      ]
+    },
+    {
+      "from": 2771,
+      "to": 2778,
+      "masks": [
+        0,
+        2
+      ]
+    }
+  ],
+  "checkpoints": [
+    {
+      "frame": 50,
+      "hash": "850ae923"
+    },
+    {
+      "frame": 100,
+      "hash": "0cc8a691"
+    },
+    {
+      "frame": 150,
+      "hash": "98ffa6ff"
+    },
+    {
+      "frame": 200,
+      "hash": "d35e9e4d"
+    },
+    {
+      "frame": 250,
+      "hash": "fc984123"
+    },
+    {
+      "frame": 300,
+      "hash": "16c59992"
+    },
+    {
+      "frame": 350,
+      "hash": "874392f4"
+    },
+    {
+      "frame": 400,
+      "hash": "fc18958f"
+    },
+    {
+      "frame": 450,
+      "hash": "bcaba732"
+    },
+    {
+      "frame": 500,
+      "hash": "28ecf1c5"
+    },
+    {
+      "frame": 550,
+      "hash": "432278f1"
+    },
+    {
+      "frame": 600,
+      "hash": "519cb2af"
+    },
+    {
+      "frame": 650,
+      "hash": "63b1edfe"
+    },
+    {
+      "frame": 700,
+      "hash": "ad705698"
+    },
+    {
+      "frame": 750,
+      "hash": "42e85f1b"
+    },
+    {
+      "frame": 800,
+      "hash": "52de406e"
+    },
+    {
+      "frame": 850,
+      "hash": "ff52f882"
+    },
+    {
+      "frame": 900,
+      "hash": "b4ccc334"
+    },
+    {
+      "frame": 950,
+      "hash": "acac9ed8"
+    },
+    {
+      "frame": 1000,
+      "hash": "4ad4f0f4"
+    },
+    {
+      "frame": 1050,
+      "hash": "9508f539"
+    },
+    {
+      "frame": 1100,
+      "hash": "a4e8396f"
+    },
+    {
+      "frame": 1150,
+      "hash": "6e7cce22"
+    },
+    {
+      "frame": 1200,
+      "hash": "b1674e96"
+    },
+    {
+      "frame": 1250,
+      "hash": "c268ee5b"
+    },
+    {
+      "frame": 1300,
+      "hash": "a07b97cf"
+    },
+    {
+      "frame": 1350,
+      "hash": "fd4b2039"
+    },
+    {
+      "frame": 1400,
+      "hash": "f5266dcd"
+    },
+    {
+      "frame": 1450,
+      "hash": "6272f243"
+    },
+    {
+      "frame": 1500,
+      "hash": "e034ac81"
+    },
+    {
+      "frame": 1550,
+      "hash": "225c5789"
+    },
+    {
+      "frame": 1600,
+      "hash": "b932c1c5"
+    },
+    {
+      "frame": 1650,
+      "hash": "bdd04cd1"
+    },
+    {
+      "frame": 1700,
+      "hash": "c5f5f27f"
+    },
+    {
+      "frame": 1750,
+      "hash": "fdeb6a76"
+    },
+    {
+      "frame": 1800,
+      "hash": "9f3d81e8"
+    },
+    {
+      "frame": 1850,
+      "hash": "c1e445da"
+    },
+    {
+      "frame": 1900,
+      "hash": "d360984e"
+    },
+    {
+      "frame": 1950,
+      "hash": "ec9ab390"
+    },
+    {
+      "frame": 2000,
+      "hash": "b409e715"
+    },
+    {
+      "frame": 2050,
+      "hash": "7e6fa2d9"
+    },
+    {
+      "frame": 2100,
+      "hash": "b25590cf"
+    },
+    {
+      "frame": 2150,
+      "hash": "7b0ff355"
+    },
+    {
+      "frame": 2200,
+      "hash": "52bd5633"
+    },
+    {
+      "frame": 2250,
+      "hash": "9e4b1739"
+    },
+    {
+      "frame": 2300,
+      "hash": "3812e9bb"
+    },
+    {
+      "frame": 2350,
+      "hash": "21e97f88"
+    },
+    {
+      "frame": 2400,
+      "hash": "23beb1a8"
+    },
+    {
+      "frame": 2450,
+      "hash": "5de23b68"
+    },
+    {
+      "frame": 2500,
+      "hash": "4daf0e80"
+    },
+    {
+      "frame": 2550,
+      "hash": "e7a3b561"
+    },
+    {
+      "frame": 2600,
+      "hash": "9a232e9e"
+    },
+    {
+      "frame": 2650,
+      "hash": "f84d9588"
+    },
+    {
+      "frame": 2700,
+      "hash": "8f4a765a"
+    },
+    {
+      "frame": 2750,
+      "hash": "e7711dd7"
+    },
+    {
+      "frame": 2778,
+      "hash": "ecad25bc"
+    }
+  ],
+  "observations": {
+    "nativeErrors": 0,
+    "probeHttp404": 2,
+    "probeHttp404Urls": "Not retained in this run; preserve as an unclassified HTTP-only observation"
+  }
+}

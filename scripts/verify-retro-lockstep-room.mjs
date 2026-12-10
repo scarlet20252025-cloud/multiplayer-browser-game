@@ -7,6 +7,7 @@ import {chromium,firefox} from 'playwright';
 import {startGameLobby} from './start-game-lobby.mjs';
 const {values}=parseArgs({options:{game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'}}});
 const definitions={
+ 'retro-magic-monster':{dir:'square-meal',rate:25},
  'retro-double-edged':{dir:'double-edged',rate:30},
  'retro-bad-ice-cream':{dir:'bad-ice-cream',rate:30},
  'retro-chaos-faction':{dir:'chaos-faction',rate:35},

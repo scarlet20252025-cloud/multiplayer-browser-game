@@ -62,3 +62,5 @@ node scripts/start-game-lobby.mjs --root local/restored-private-games --shanyi-r
 快照保存不代表每关自然通关已验收；以 [迁移记录](../docs/RETRO_LOCKSTEP_MIGRATION.md) 中逐项证据为准。新构建必须产生新清单，不要改写这些历史清单来适配未来产物。
 
 赛车另有独立的 [431b/99b运行包清单](manifests/retro-20261210-v4-rotate-racer.json)，完整私有快照为 `D:/GameLobby/build-archives/retro-racer-20261210-v4.tar.gz`，SHA-256 `01ba5c01c84a4d0a196475d9c630091addc9eac5470ecf885231f69e290311f3`。它通过原视图/优化视图及正常/重放340帧完整语义对照和实际混合房间刷新恢复。Firefox实时25Hz仍未达到，不能将重放修复或归档当作帧率结论。
+
+正式运行代码为 `a9fa76e`，release `20261210-retro-original-lockstep-v4`。[公网验收汇总](verification/retro-20261210-v4.json) 单独保存已通过项目和待验范围；[赛车第一赛道自然胜利轨迹](verification/flipside-track1-natural-inputs.json) 可以在相同种子/构建中重放，后续验证进入下一关不必先伪造终局。验证文档/脚本的后续提交不会改变这些冻结SWF和基线标签。
