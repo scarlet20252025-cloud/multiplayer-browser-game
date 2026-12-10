@@ -48,3 +48,15 @@ node scripts/start-game-lobby.mjs --root local/restored-private-games --shanyi-r
 5. 最后一关不产生不存在的第 51 关入口；重开与返回房间仍可用。
 
 每项保留通过或失败的实际证据，并与这份已确认基线比较。不能把直接改 `level_complete`、跳关或仅看到关卡列表当成自然通关证明。
+
+## 其它原作迁移构建
+
+`98baa6d` 保存双刃战士、坏蛋冰淇淋和混乱大枪战的自编适配器、生成器与真实验收脚本。逐文件快照清单：
+
+- [双刃战士](manifests/retro-20261210-v4-double-edged.json)：当前选定原作补丁 `8fbf6e23a99d79276ad6`，仅12份正确关卡XML。
+- [坏蛋冰淇淋](manifests/retro-20261210-v4-bad-ice-cream.json)：修复继承命名空间及终局弹窗的 `bcaf634579e9b760175a / e0d0fd90d0a6663d8425` 组合。
+- [混乱大枪战](manifests/retro-20261210-v4-chaos-faction.json)：片内证实为 Gun Mayhem Redux，当前 `d2b528af2ca470c055c5`；旧gameId保持兼容。
+
+三款的完整私有快照保存在用户服务器 `D:/GameLobby/build-archives/retro-three-20261210-v4b.tar.gz`，SHA-256 为 `633dbaafb46901f4bb9375283167f297deca850b05ee23fb09d635f2a504fe0d`。下载到新目录后，分别使用本节清单和 `verify-build-manifest.mjs` 校验各包。它与神奇小妖怪已确认基线是独立构建，不替换或移动上述固定标签。
+
+快照保存不代表每关自然通关已验收；以 [迁移记录](../docs/RETRO_LOCKSTEP_MIGRATION.md) 中逐项证据为准。新构建必须产生新清单，不要改写这些历史清单来适配未来产物。

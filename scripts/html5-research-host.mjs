@@ -902,7 +902,7 @@ function proxyRetroUpgrade(req,socket,head){
         const type = moviePage ? 'text/html; charset=utf-8' : esModule ? TYPES['.js'] : TYPES[ext];
         if (!type) return reply(404, 'text/plain; charset=utf-8', 'Not Found');
         const immutableRuntime = externalInfo.runtime === LOCKSTEP_RUNTIME &&
-          /^(?:runtime\/(?:core\.ruffle\.[a-f0-9]{20}\.js|[a-f0-9]{20}\.wasm)|game-[a-f0-9]{20}\.swf|levels\/[a-f0-9]{32}\.xml)$/.test(file);
+          /^(?:runtime\/(?:core\.ruffle\.[a-f0-9]{20}\.js|[a-f0-9]{20}\.wasm)|(?:game|host|original)-[a-f0-9]{20}\.swf|levels\/[a-f0-9]{32}\.xml)$/.test(file);
         const bytes=await readContainedFile(externalInfo.serveRoot, externalInfo.dir + '/' + file);
         const headers=immutableRuntime?{'cache-control':'public, max-age=31536000, immutable'}:{};
         if(immutableRuntime&&ext==='.wasm'){
