@@ -19,7 +19,9 @@ export function installGameViewport(stage) {
     else if (child?.tagName === 'CANVAS' && child.width > 0 && child.height > 0) aspect = child.width / child.height;
     const viewport = window.visualViewport;
     const bottom = (viewport?.height ?? innerHeight) + (viewport?.offsetTop ?? 0);
-    const available = Math.max(120, bottom - view.getBoundingClientRect().top - 16);
+    const main = view.closest('main') ?? document.body;
+    const bottomPadding = Math.max(12, parseFloat(getComputedStyle(main).paddingBottom) || 0);
+    const available = Math.max(120, bottom - view.getBoundingClientRect().top - bottomPadding - 6);
     const maximum = fitStage({width: 100_000, height: available, aspect});
     view.style.setProperty('--match-aspect', String(aspect));
     view.style.setProperty('--match-height', available + 'px');

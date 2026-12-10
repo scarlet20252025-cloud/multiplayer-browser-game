@@ -270,7 +270,7 @@ function showResult() {
   const campaign = result.outcome !== undefined;
   let detail = campaign ? `第 ${levelId + 1} 关 · ${winner}` : `${winner} · 第 ${result.frame} 帧已结算`;
   if (result.canNextLevel) detail += `。双方确认后进入第 ${result.nextLevelId + 1} 关。`;
-  else if (campaign && result.outcome === 'success') detail += '。已完成全部关卡！';
+  else if (campaign && result.outcome === 'success' && result.nextLevelId === undefined) detail += '。已完成全部关卡！';
   const vote = action => { pendingVote = action; send({type: 'rematch', action}); showResult(); };
   const retryLabel = campaign ? `重试本关 ${voteCount}/${needed}` : `再来一局 ${voteCount}/${needed}`;
   showLoading({phase: 'result', title: campaign ? (result.outcome === 'success' ? '关卡通过！' : '挑战结束') : '对局结算', detail,

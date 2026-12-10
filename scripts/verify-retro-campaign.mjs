@@ -11,6 +11,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {parseArgs} from 'node:util';
+import {createHash} from 'node:crypto';
 import {chromium, firefox} from 'playwright';
 import {startGameLobby} from './start-game-lobby.mjs';
 
@@ -97,6 +98,27 @@ export function chooseBadIceAction(world) {
 }
 
 const keyCodes = {1: 'KeyA', 2: 'KeyD', 4: 'KeyW', 8: 'KeyS', 16: 'KeyJ'};
+export async function campaignPackageIdentity(origin) {
+  const base = new URL('/bad-ice-cream/', origin);
+  const response = await fetch(new URL('build.mjs', base), {signal: AbortSignal.timeout(15000)});
+  assert.equal(response.status, 200, 'Public package build selector');
+  const source = await response.text();
+  const names = {
+    host: source.match(/GAME_FILE=["'](host-([a-f0-9]{20})\.swf)["']/),
+    original: source.match(/ORIGINAL_FILE=["'](original-([a-f0-9]{20})\.swf)["']/),
+  };
+  const identity = {};
+  for (const [kind, match] of Object.entries(names)) {
+    assert.ok(match, 'Invalid content-addressed ' + kind + ' selector');
+    const resource = await fetch(new URL(match[1], base), {signal: AbortSignal.timeout(30000)});
+    assert.equal(resource.status, 200);
+    const bytes = Buffer.from(await resource.arrayBuffer());
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    assert.ok(sha256.startsWith(match[2]), 'Selected game content does not match its name');
+    identity[kind] = {name: match[1], bytes: bytes.length, sha256};
+  }
+  return identity;
+}
 async function pulse(page, mask) {
   await page.evaluate(codes => {
     for (const code of codes) window.dispatchEvent(new KeyboardEvent('keydown', {code, bubbles: true}));
@@ -215,6 +237,7 @@ if(value)window.campaignEnding={frame:message.frame,label:game.resultLabel(),sta
       app = await startGameLobby({root: temporary, shanyiRoot: path.resolve(values['private-root']), manifestsDir,
         roomsFile: path.join(temporary, 'rooms.json'), viewerPort: Number(values.port), lobbyPort: Number(values.port) + 1});
     }
+    const packageIdentity = await campaignPackageIdentity(app.url);
     const [a, b] = pages;
     // Firefox's automation mouse driver can stall at an insecure-password
     // popup on HTTP. DOM click still invokes the real same UI/auth handler.
@@ -287,7 +310,7 @@ if(value)window.campaignEnding={frame:message.frame,label:game.resultLabel(),sta
     for (const page of pages) await click(page, '#match-return');
     await Promise.all(pages.map(page => page.locator('.room-layout').waitFor()));
     await mkdir('local/evidence', {recursive: true});
-    await writeFile('local/evidence/retro-badice-campaign-room' + suffix + '.json', JSON.stringify({passed: true, origin: app.url, mixed: values.mixed,
+    await writeFile('local/evidence/retro-badice-campaign-room' + suffix + '.json', JSON.stringify({passed: true, origin: app.url, mixed: values.mixed, packageIdentity,
       checks: ['native input-only victory', 'next-level offer', 'split vote stays completed', 'vote switch consensus', 'native next level both ends', 'refresh next level', 'next-level checkpoint equality 0/30/60', 'return room'],
       ending: ended, layout, nativeEnding: {frame: nativeEnding[0].frame, outcome: nativeEnding[0].outcome,
         label: nativeEnding[0].label, ended: originalEnd.ended, collectibleNumber: originalEnd.currentCollectibleNumber,
