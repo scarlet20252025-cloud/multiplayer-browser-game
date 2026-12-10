@@ -8,6 +8,7 @@
   "order": 26,
   "seats": 2,
   "online": true,
+  "listed": false,
   "capabilities": {
     "serverAuthority": true
   },
@@ -18,5 +19,5 @@
     "templeId": "retro",
     "storagePrefix": "retro"
   },
-  "notes": "H5 版跑跳闯关，自动进入教程关。"
+  "notes": "用户已指出现有 H5 资源版本不支持联机；暂不展示为可玩项，排除本轮锁步迁移，待核对正确原作版本。"
 }

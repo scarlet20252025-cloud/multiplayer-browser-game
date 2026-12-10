@@ -1,0 +1,50 @@
+# 已确认构建与恢复
+
+## 神奇小妖怪：用户确认成功的 v3
+
+- 源码固定标签：`verified/square-meal/20261210-v3`，对应 `87e67a6`。
+- 精确文件清单：[square-meal-20261210-user-confirmed-v3.json](manifests/square-meal-20261210-user-confirmed-v3.json)。
+- 完整运行包：`archives/square-meal-20261210-user-confirmed-v3.enc`，是正式服务器包的逐字节快照，包含 66 个文件、变换后的游戏、50 关资源和固定的 Ruffle 运行时。
+- 原作资源按现有私有资源约定保存，因此仓库内完整包使用 AES-256-GCM 加密。恢复密钥保存在本机 `local/build-archives/keys/` 和用户服务器 `D:/GameLobby/conf/build-keys/`，**不在 Git 内**。仓库有完整密文，而非只记录一个已经可能消失的外部下载链接。
+- 明文包另存 `D:/GameLobby/build-archives/square-meal-20261210-user-confirmed-v3.tar.gz`。文件 SHA-256 和私有恢复路径均在清单中。已实际解密、解包并核对全部 66 个文件。
+
+迁移其它游戏时禁止覆盖此包或移动基线标签。新实验使用新构建 ID、独立目录及新标签。开发分支上的修改不会改变已经保存的构建。
+
+## 恢复与比对
+
+从仓库当前分支取得恢复脚本和密文，然后在本机执行：
+
+```powershell
+New-Item -ItemType Directory local/build-archives/keys -Force
+scp pcs:D:/GameLobby/conf/build-keys/square-meal-20261210-user-confirmed-v3.key local/build-archives/keys/
+node scripts/archive-private-build.mjs --mode decrypt --input builds/archives/square-meal-20261210-user-confirmed-v3.enc --output local/build-archives/restored-square-meal-v3.tar.gz --key local/build-archives/keys/square-meal-20261210-user-confirmed-v3.key
+New-Item -ItemType Directory local/restored-private-games -Force
+tar -xzf local/build-archives/restored-square-meal-v3.tar.gz -C local/restored-private-games
+node scripts/verify-build-manifest.mjs --manifest builds/manifests/square-meal-20261210-user-confirmed-v3.json --root local/restored-private-games/square-meal
+```
+
+脚本不覆盖已有输出；如已经恢复，直接执行校验。恢复失败、密钥不符、内容篡改或有额外文件会明确报错。
+
+需要回到当时的平台代码时，可在独立 checkout 中切到上述标签，执行 `npm ci`，使用恢复的私有包启动。只有神奇小妖怪的测试清单可这样准备：
+
+```powershell
+New-Item -ItemType Directory local/square-meal-only -Force
+Copy-Item config/games/retro-magic-monster.json local/square-meal-only/
+node scripts/start-game-lobby.mjs --root local/restored-private-games --shanyi-root local/restored-private-games --manifests-dir local/square-meal-only --viewer-port 19601 --lobby-port 19602 --host 127.0.0.1
+```
+
+不要把私有密钥、解密后的包或带席位票据的网络记录加进 Git。
+
+## 后续“通关/下一关”验收
+
+用户确认的是正常联机可玩；现有自动验收证明了选关、移动/攻击、死亡结算和重开。**自然通关及通关后直接投票进入下一关，尚未因此获得通过结论。**
+
+后续须分别记录以下场景的双端关卡、种子、帧号和状态摘要：
+
+1. 用普通输入完成当前关卡，双方在相同帧确认通关，动画和结算完整。
+2. 仅一人选择下一关时不提前开局、不重置另一人的确认状态。
+3. 双方同意后同时进入下一关，并生成新的、相同的初始摘要。
+4. 在结算、确认期间以及新关卡加载时断线/刷新，席位与关卡不会串局。
+5. 最后一关不产生不存在的第 51 关入口；重开与返回房间仍可用。
+
+每项保留通过或失败的实际证据，并与这份已确认基线比较。不能把直接改 `level_complete`、跳关或仅看到关卡列表当成自然通关证明。
