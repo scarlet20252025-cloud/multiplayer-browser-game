@@ -19,11 +19,16 @@ const MAX_BUFFERED_BYTES = 64 * 1024;
 export function createLockstepMatch({
   levelId, onEnd, tickRate = FRAME_RATE, playerCount = MIN_LOCKSTEP_PLAYERS, playerNames = [], playerOutfits, bombItSettings,
   maxFrameLead = MAX_FRAME_LEAD,
+  campaignLevels, onRound,
 }) {
   if (!isFrameRate(tickRate)) throw new RangeError('Invalid lockstep tick rate');
   if (!isLockstepPlayerCount(playerCount)) throw new RangeError('Invalid lockstep player count');
   if (!Number.isInteger(maxFrameLead) || maxFrameLead < 1 || maxFrameLead > MAX_FRAME_LEAD)
     throw new RangeError('Invalid lockstep frame lead');
+  const levels = campaignLevels && [...campaignLevels];
+  if (levels && (!levels.length || levels.some(id => !Number.isSafeInteger(id) || id < 0) ||
+      new Set(levels).size !== levels.length || !levels.includes(levelId)))
+    throw new RangeError('Invalid lockstep campaign levels');
   const tickInterval = 1000 / tickRate;
   let seed = randomInt(0x1_0000_0000);
   const players = new Array(playerCount).fill(null);
@@ -33,7 +38,7 @@ export function createLockstepMatch({
   const settings = bombItSettings && {...bombItSettings};
   const reports = new Map();
   const checkpoints = new Map();
-  const rematchVotes = new Set();
+  const rematchVotes = new Map();
   const historyStride = 2 * playerCount;
   const history = new Uint16Array(REPLAY_FRAMES * historyStride);
   let phase = 'loading';
@@ -64,8 +69,9 @@ export function createLockstepMatch({
     clearTimeout(ticker);
     clearTimeout(pause?.timer);
     clearTimeout(rematchTimer);
-    broadcast({type: 'ended', reason, winner, frame: confirmed,
-      ...(reason === 'MATCH_COMPLETED' ? {canRematch: false} : {})});
+    broadcast({...(reason === 'MATCH_COMPLETED' && result && levels ? result : {}),
+      type: 'ended', reason, winner, frame: confirmed,
+      ...(reason === 'MATCH_COMPLETED' ? {canRematch: false, ...(levels ? {canNextLevel: false} : {})} : {})});
     onEnd(reason);
   }
 
@@ -74,26 +80,40 @@ export function createLockstepMatch({
     setupTimer.unref();
   }
 
-  function completeRound(winner) {
+  function completeRound(winner, outcome) {
     phase = 'completed';
     clearTimeout(ticker);
     result = {type: 'ended', reason: 'MATCH_COMPLETED', winner, frame: confirmed, canRematch: true,
       expiresAt: Date.now() + REMATCH_TIMEOUT_MS};
+    if (levels) {
+      const nextLevelId = levels[levels.indexOf(levelId) + 1];
+      Object.assign(result, {levelId, ...(outcome ? {outcome} : {}),
+        canNextLevel: outcome === 'success' && nextLevelId !== undefined});
+      if (result.canNextLevel) result.nextLevelId = nextLevelId;
+    }
     broadcast(result);
     rematchTimer = setTimeout(() => end('MATCH_COMPLETED', winner), REMATCH_TIMEOUT_MS);
     rematchTimer.unref();
   }
 
   function voteStatus() {
-    return {type: 'rematch-votes', votes: rematchVotes.size, needed: playerCount, votedSeats: [...rematchVotes]};
+    const seatsFor = action => [...rematchVotes].filter(([, choice]) => choice === action).map(([seat]) => seat);
+    const votedSeats = seatsFor('retry');
+    return {type: 'rematch-votes', votes: votedSeats.length, needed: playerCount, votedSeats,
+      ...(levels ? {nextVotes: seatsFor('next').length, nextVotedSeats: seatsFor('next')} : {})};
   }
 
-  function voteRematch(player) {
-    if (phase !== 'completed' || rematchVotes.has(player.seat)) return;
-    rematchVotes.add(player.seat);
+  function voteRematch(player, action = 'retry') {
+    if (phase !== 'completed') return;
+    if (!['retry', 'next'].includes(action) || (action === 'next' && !result.canNextLevel))
+      return send(player, voteStatus());
+    if (rematchVotes.get(player.seat) === action) return;
+    rematchVotes.set(player.seat, action);
     broadcast(voteStatus());
-    if (!players.every(seat => seat.ws && rematchVotes.has(seat.seat))) return;
+    if (!players.every(seat => seat.ws && rematchVotes.get(seat.seat) === action)) return;
     clearTimeout(rematchTimer);
+    const previousLevelId = levelId;
+    if (action === 'next') levelId = result.nextLevelId;
     rematchVotes.clear();
     reports.clear();
     checkpoints.clear();
@@ -111,6 +131,7 @@ export function createLockstepMatch({
       seat.ack = 0;
     }
     scheduleSetupDeadline();
+    onRound?.({levelId, previousLevelId, action});
     for (const seat of players) welcome(seat, {nextRound: true});
   }
 
@@ -234,7 +255,7 @@ export function createLockstepMatch({
     pause = null;
     if (phase === 'loading') return startIfReady();
     const winner = checkpoints.get(finishFrame)?.winner;
-    if (winner !== undefined) return completeRound(winner);
+    if (winner !== undefined) return completeRound(winner, checkpoints.get(finishFrame)?.outcome);
     broadcast({type: 'resumed', frame});
     beginTicks();
   }
@@ -272,21 +293,22 @@ export function createLockstepMatch({
   }
 
   function acknowledge(player, message) {
-    const {frame: received, hash, winner} = message;
+    const {frame: received, hash, winner, outcome} = message;
     const isFinal = winner !== undefined;
     const replay = player.recovery;
     const expected = (replay ? replay.ack : player.ack) + 1;
     if (phase !== 'playing' || !Number.isSafeInteger(received) ||
         received !== expected || received > frame || (replay && (replay.ack === null || received > replay.sent)) ||
         (isFinal && !isWinner(winner, playerCount)) ||
+        (outcome !== undefined && (!isFinal || !levels || !['success', 'failure'].includes(outcome))) ||
         ((isCheckpoint(received) || isFinal) ? !isStateHash(hash) : hash !== undefined))
       return end('MATCH_PROTOCOL_ERROR');
     if (received <= player.ack) {
       const prior = received <= confirmed ? checkpoints.get(received) : reports.get(received)?.[player.seat];
-      if (prior?.hash !== hash || prior?.winner !== winner) return end('MATCH_DESYNC');
+      if (prior?.hash !== hash || prior?.winner !== winner || prior?.outcome !== outcome) return end('MATCH_DESYNC');
     } else {
       if (received !== player.ack + 1) return end('MATCH_PROTOCOL_ERROR');
-      recordAcknowledgement(player, received, hash, winner);
+      recordAcknowledgement(player, received, hash, winner, outcome);
     }
     if (phase === 'ended') return;
     if (replay) {
@@ -296,19 +318,19 @@ export function createLockstepMatch({
     maybeResume();
   }
 
-  function recordAcknowledgement(player, received, hash, winner) {
+  function recordAcknowledgement(player, received, hash, winner, outcome) {
     const frameReports = reports.get(received);
     player.ack = received;
-    frameReports[player.seat] = {hash, winner};
+    frameReports[player.seat] = {hash, winner, outcome};
     if (winner !== undefined) finishFrame = Math.min(finishFrame ?? received, received);
     if (frameReports.includes(null)) return;
-    if (!frameReports.every(report => report.hash === hash && report.winner === winner))
+    if (!frameReports.every(report => report.hash === hash && report.winner === winner && report.outcome === outcome))
       return end('MATCH_DESYNC');
     confirmed = received;
     lastProgress = performance.now();
     reports.delete(received);
-    if (hash !== undefined) checkpoints.set(received, {hash, winner});
-    if (winner !== undefined && !pause) completeRound(winner);
+    if (hash !== undefined) checkpoints.set(received, {hash, winner, outcome});
+    if (winner !== undefined && !pause) completeRound(winner, outcome);
   }
 
   function receive(player, raw, binary) {
@@ -322,7 +344,7 @@ export function createLockstepMatch({
       case 'ready': return ready(player, message.hash);
       case 'resume': return resume(player, message);
       case 'ack': return phase === 'completed' ? undefined : acknowledge(player, message);
-      case 'rematch': return voteRematch(player);
+      case 'rematch': return voteRematch(player, message.action);
       case 'ping': {
         if (!Number.isSafeInteger(message.id) || message.id < 0 || message.id > 0xffffffff)
           return end('MATCH_PROTOCOL_ERROR');

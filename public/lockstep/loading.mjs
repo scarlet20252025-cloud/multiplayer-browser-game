@@ -38,16 +38,21 @@ export function mountGameLoader(container, {backUrl, onBack} = {}) {
   retryButton.className = 'game-loader__retry';
   retryButton.textContent = '重试加载';
   retryButton.hidden = true;
+  const secondaryButton = document.createElement('button');
+  secondaryButton.type = 'button';
+  secondaryButton.className = 'game-loader__secondary';
+  secondaryButton.hidden = true;
   const backLink = document.createElement('a');
   backLink.className = 'game-loader__back';
   backLink.textContent = '返回房间';
   backLink.hidden = true;
   if (backUrl) backLink.href = backUrl;
-  actions.append(retryButton, backLink);
+  actions.append(retryButton, secondaryButton, backLink);
 
   let loader = null;
   let pending = null;
   let retryLoad;
+  let secondaryAction;
 
   if (onBack) {
     if (!backUrl) backLink.href = '#';
@@ -60,6 +65,7 @@ export function mountGameLoader(container, {backUrl, onBack} = {}) {
     retryButton.disabled = true;
     retryLoad?.();
   });
+  secondaryButton.addEventListener('click', () => { secondaryButton.disabled = true; secondaryAction?.(); });
 
   createCarnivalLoader(overlay, {layout: 'inline', compact: true}).then((instance) => {
     loader = instance;
@@ -96,9 +102,13 @@ export function mountGameLoader(container, {backUrl, onBack} = {}) {
     retryLoad = typeof progress.retry === 'function' ? progress.retry : undefined;
     retryButton.hidden = !retryLoad;
     retryButton.textContent = progress.retryLabel ?? '重试加载';
-    retryButton.disabled = false;
+    retryButton.disabled = Boolean(progress.retryDisabled);
+    secondaryAction = progress.secondary?.action;
+    secondaryButton.hidden = typeof secondaryAction !== 'function';
+    secondaryButton.textContent = progress.secondary?.label ?? '';
+    secondaryButton.disabled = Boolean(progress.secondary?.disabled);
     backLink.hidden = !terminal || !(backUrl || onBack);
-    actions.hidden = retryButton.hidden && backLink.hidden;
+    actions.hidden = retryButton.hidden && secondaryButton.hidden && backLink.hidden;
   }
 
   return {

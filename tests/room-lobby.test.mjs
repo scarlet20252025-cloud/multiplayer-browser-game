@@ -213,6 +213,45 @@ test('lockstep compacts connected lobby seats and authenticates each match token
   assert.equal(await rejected(sessions[2].token),403);
 });
 
+test('campaign advancement updates the same lobby session and recovered match level',async t=>{
+  const game={...catalog[0],id:'retro-bad-ice-cream',runtime:'browser-lockstep',seats:2,tickRate:30};
+  const {app}=await fixture(t,{games:[game]});
+  const name='合作下一关',password='pass1234';
+  const members=[(await post(app.url+'/api/rooms',{name,password,gameId:game.id})).body,
+    (await post(app.url+'/api/rooms/join',{name,password})).body];
+  const lobbyPeers=members.map(member=>client(t,app,member.token));
+  await lobbyPeers[0].waitFor(message=>message.type==='state'&&message.room.connectedCount===2);
+  lobbyPeers[0].ws.send(JSON.stringify({type:'propose-level',gameId:game.id,levelId:1}));
+  const {room:{proposal}}=await lobbyPeers[1].waitFor(message=>message.type==='state'&&message.room.proposal);
+  lobbyPeers[1].ws.send(JSON.stringify({type:'confirm-level',proposalId:proposal.id}));
+  const sessions=await Promise.all(lobbyPeers.map(peer=>peer.waitFor(message=>message.type==='session-start')
+    .then(message=>message.session)));
+  const url=app.lobbyWsUrl.replace('/lobby','/lockstep'),origin='http://127.0.0.1:8787';
+  const matches=sessions.map(session=>client(t,app,session.token,{url,origin}));
+  for(const peer of matches){
+    await peer.waitFor(message=>message.type==='welcome');
+    peer.ws.send(JSON.stringify({type:'ready',hash:'00000000'}));
+  }
+  for(const peer of matches){
+    await peer.waitFor(message=>message.type==='frame'&&message.frame===1);
+    peer.ws.send(JSON.stringify({type:'ack',frame:1,hash:'00000001',winner:null,outcome:'success'}));
+  }
+  for(const peer of matches){
+    const result=await peer.waitFor(message=>message.type==='ended');
+    assert.equal(result.canNextLevel,true);
+    assert.equal(result.nextLevelId,2);
+    peer.ws.send(JSON.stringify({type:'rematch',action:'next'}));
+  }
+  for(const peer of matches){
+    const welcome=await peer.waitFor(message=>message.type==='welcome'&&message.nextRound);
+    assert.equal(welcome.levelId,2);
+  }
+  const lobbyUpdate=await lobbyPeers[0].waitFor(message=>message.type==='state'&&message.room.session?.levelId===2);
+  assert.equal(lobbyUpdate.room.phase,'playing');
+  const health=await fetch(app.url+'/health').then(response=>response.json());
+  assert.equal(health.activeSession.levelId,2);
+});
+
 test('Bomb It owns character claims, preserves readiness on refresh, and starts with the confirmed rules',async t=>{
   const bombIt={...catalog[0],id:'bomb-it-7',runtime:'browser-lockstep',seats:4,minSeats:2,tickRate:40};
   const {app}=await fixture(t,{games:[bombIt]});

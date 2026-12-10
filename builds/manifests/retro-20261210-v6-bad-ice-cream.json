@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "buildId": "retro-campaign-v6-runtime-bad-ice-cream",
+  "package": "bad-ice-cream",
+  "files": [
+    {
+      "path": "build.mjs",
+      "bytes": 120,
+      "sha256": "732d7041cc88fc4712fb58dc9bdd379ef042e3b152fa2655523063de6faf62d9"
+    },
+    {
+      "path": "clock.mjs",
+      "bytes": 2794,
+      "sha256": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69"
+    },
+    {
+      "path": "host-bcaf634579e9b760175a.swf",
+      "bytes": 3121,
+      "sha256": "bcaf634579e9b760175a538290fb9b97869d1284de0a9b7ab8e0d673e777f145"
+    },
+    {
+      "path": "levels.json",
+      "bytes": 2201,
+      "sha256": "8a5f55996a6fff02cccdc77afb05a14b04aa3d20bb70893ffe14508cb419a256"
+    },
+    {
+      "path": "movie.html",
+      "bytes": 379,
+      "sha256": "6b7d91c89510d87c94c2f80f69d5f729b4dd3e16397768d5baceedcb7428efad"
+    },
+    {
+      "path": "netplay.mjs",
+      "bytes": 2418,
+      "sha256": "ccefb6729516a5c57862fd4d94f1d7ed891043f13aba2c6fd34cc8306a2b732e"
+    },
+    {
+      "path": "original-022e0f7c899708c3ddaf.swf",
+      "bytes": 1699651,
+      "sha256": "022e0f7c899708c3ddaf72e0f7bef2451fb8b2c0dcd79b4b580043d74227c975"
+    },
+    {
+      "path": "runtime/172de42e6619eac8f371.wasm",
+      "bytes": 14302754,
+      "sha256": "1ed33b9b71a6b01b9aafafed660be343ffeb2d246c5d79e6425a32bf93e38207"
+    },
+    {
+      "path": "runtime/878d548199cddef07035.wasm",
+      "bytes": 14227884,
+      "sha256": "af9b6a13a8f5e8d305bc3ce28a4edf3f6242df1183e8576ad4ca086e9f21eaea"
+    },
+    {
+      "path": "runtime/core.ruffle.16d61072ac7fdc4d5013.js",
+      "bytes": 108322,
+      "sha256": "d27c6bdce2a34afb32e8dfa40970bc7e86cbcb912f92db7eb3e1ac70e943bd82"
+    },
+    {
+      "path": "runtime/core.ruffle.994eeef0a471a88cd0e3.js",
+      "bytes": 114743,
+      "sha256": "d89e507ee60d550629e9229aa1e4dd4f9e75ec7db271e0135cbc87dab042ea51"
+    },
+    {
+      "path": "runtime/LICENSE_APACHE",
+      "bytes": 9723,
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+    },
+    {
+      "path": "runtime/LICENSE_MIT",
+      "bytes": 1097,
+      "sha256": "4de9338a7879c68e911742a7d691f0797ff1ef8d8a6fb978b0c711e258fe959c"
+    },
+    {
+      "path": "runtime/ruffle.js",
+      "bytes": 465885,
+      "sha256": "26036a94567088dfb3de88a759e8ed10a4cea07b29500af36f345eef42420098"
+    },
+    {
+      "path": "runtime.mjs",
+      "bytes": 6911,
+      "sha256": "4eb66a05b104fdf14fc1f50f6e43cb77a8ec30c8ffcecb12b3167d959db4977c"
+    },
+    {
+      "path": "source-build.json",
+      "bytes": 754,
+      "sha256": "abb6682cf901e8bffe9fb2a4cbaabb6179b108f399dce619000eb7c0db2738bd"
+    }
+  ]
+}

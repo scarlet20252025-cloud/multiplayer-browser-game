@@ -11,6 +11,8 @@ const headed=process.env.PROFILE_HEADED==='1',tag=process.env.BADICE_PROFILE_TAG
 assert.ok(!tag||/^[a-z0-9-]+$/.test(tag),'Invalid profile output tag');
 const suffix=(tag?'-'+tag:'')+(headed?'-headed':'');
 const chromiumChannel=process.env.PROFILE_CHROMIUM_CHANNEL||undefined;
+const viewWidth=Number(process.env.BADICE_PROFILE_VIEW_WIDTH||550);
+assert.ok(Number.isInteger(viewWidth)&&viewWidth>=128&&viewWidth<=2048,'Invalid profile viewport width');
 const mime={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html','.wasm':'application/wasm','.swf':'application/x-shockwave-flash','.xml':'application/xml'};
 const build=await readFile(path.join(root,'build.mjs'),'utf8');
 const selectedHost=build.match(/export const GAME_FILE=["'](host-[a-f0-9]{20}\.swf)["'];/)?.[1];
@@ -19,7 +21,7 @@ assert.equal(selectedHost,expectedHost,'Unexpected profile host; pass the exact 
 const server=http.createServer(async(req,res)=>{
  try{
   const name=new URL(req.url,'http://localhost').pathname;
-  if(name==='/'){res.writeHead(200,{'content-type':'text/html'});return res.end('<!doctype html><main style="width:550px"></main>')}
+  if(name==='/'){res.writeHead(200,{'content-type':'text/html'});return res.end('<!doctype html><main style="width:'+viewWidth+'px"></main>')}
   if(name==='/favicon.ico'){res.writeHead(204);return res.end()}
   const file=path.resolve(root,'.'+decodeURIComponent(name));if(!file.startsWith(root+path.sep)){res.writeHead(403);return res.end()}
   const data=await readFile(file);res.writeHead(200,{'content-type':mime[path.extname(file)]||'application/octet-stream'});res.end(data);
@@ -34,7 +36,7 @@ try{
   try{
    let systemInfo;
    if(name==='chromium'){const c=await browser.newBrowserCDPSession();systemInfo=await c.send('SystemInfo.getInfo');await c.detach()}
-   const page=await browser.newPage(),messages=[];
+   const page=await browser.newPage({viewport:{width:Math.max(800,viewWidth+32),height:Math.max(720,viewWidth+40)}}),messages=[];
    page.on('pageerror',e=>console.log(name,'ERROR',e.message));
    page.on('console',m=>{messages.push(m.text());if(m.text().includes('Used renderer:'))console.log(name,'RENDERER',m.text())});
    await page.route('**/runtime.mjs',async route=>{
@@ -104,7 +106,7 @@ try{
    }
    const summary={};
    for(const method of new Set(raw.events.map(e=>e.method))){const rows=raw.events.filter(e=>e.method===method),s=rows.map(e=>e.ms).sort((a,b)=>a-b);summary[method]={count:rows.length,mean:s.reduce((a,b)=>a+b,0)/s.length,p50:s[Math.floor(s.length*.5)],p95:s[Math.floor(s.length*.95)],max:s.at(-1)}}
-   const report={name,browserVersion:browser.version(),channel:name==='chromium'?chromiumChannel:undefined,frames,headed,init,systemInfo,samples,summary,raw:raw.values,gpu:raw.gpu,contexts:raw.contexts,hotFunctions,messages,packageRoot:root,package:selectedHost};
+   const report={name,browserVersion:browser.version(),channel:name==='chromium'?chromiumChannel:undefined,frames,headed,viewWidth,init,systemInfo,samples,summary,raw:raw.values,gpu:raw.gpu,contexts:raw.contexts,hotFunctions,messages,packageRoot:root,package:selectedHost};
    reports.push(report);await writeFile(`local/evidence/badice-profile-${name}${suffix}.json`,JSON.stringify(report,null,2)+'\n');
    console.log(name,'SUMMARY',JSON.stringify(summary),'GPU',JSON.stringify(raw.gpu),'RAW',JSON.stringify(raw.values),'CONTEXTS',JSON.stringify(raw.contexts));
   }finally{await browser.close()}

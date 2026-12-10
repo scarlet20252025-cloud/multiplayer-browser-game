@@ -5,11 +5,11 @@ import {mkdir,mkdtemp,readFile,writeFile,copyFile,cp} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {parseArgs} from 'node:util';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const {values}=parseArgs({options:{output:{type:'string'},'gpu-blit':{type:'boolean',default:false},'host-only':{type:'boolean',default:false},'floor-cache':{type:'boolean',default:false},responsive:{type:'boolean',default:false},'baseline-host':{type:'boolean',default:false}}});
+const {values}=parseArgs({options:{output:{type:'string'},'gpu-blit':{type:'boolean',default:false},'host-only':{type:'boolean',default:false},'floor-cache':{type:'boolean',default:false},'sprite-cache':{type:'boolean',default:false},responsive:{type:'boolean',default:false},'baseline-host':{type:'boolean',default:false}}});
 const stable=path.join(root,'local/private-games/bad-ice-cream');
 const out=path.resolve(values.output??stable);
-if(values['host-only']&&(values['gpu-blit']||values['floor-cache']||values.responsive))throw Error('INCOMPATIBLE_EXPERIMENT_OPTIONS');
-if((values['gpu-blit']||values['host-only']||values['floor-cache']||values.responsive||values['baseline-host'])&&out.toLowerCase()===stable.toLowerCase())throw Error('EXPERIMENT_REQUIRES_SEPARATE_OUTPUT');
+if(values['host-only']&&(values['gpu-blit']||values['floor-cache']||values['sprite-cache']||values.responsive))throw Error('INCOMPATIBLE_EXPERIMENT_OPTIONS');
+if((values['gpu-blit']||values['host-only']||values['floor-cache']||values['sprite-cache']||values.responsive||values['baseline-host'])&&out.toLowerCase()===stable.toLowerCase())throw Error('EXPERIMENT_REQUIRES_SEPARATE_OUTPUT');
 const inputHash=createHash('sha256').update(await readFile(path.join(root,'local/games-raw/bad-ice-cream-real.swf'))).digest('hex');
 if(inputHash!=='9964f4cad10d7c891aba158c2cd231d300660d8fafb129704740c68b2f21a81f')throw Error('ORIGINAL_INPUT_SHA256_MISMATCH');
 await mkdir(out,{recursive:true});
@@ -52,6 +52,10 @@ if(values['floor-cache']){
  const experiment=spawnSync('python',[path.join(root,'adapters/bad-ice-cream/cache-floor.py'),path.join(root,'local/games-raw/out-ffdec/badice-real/scripts'),patchDir],{encoding:'utf8'});
  if(experiment.status!==0)throw Error(experiment.stdout+'\n'+experiment.stderr);console.log(experiment.stdout);
 }
+if(values['sprite-cache']){
+ const experiment=spawnSync('python',[path.join(root,'adapters/bad-ice-cream/cache-sprites.py'),patchDir],{encoding:'utf8'});
+ if(experiment.status!==0)throw Error(experiment.stdout+'\n'+experiment.stderr);console.log(experiment.stdout);
+}
 if(values.responsive){
  const player=path.join(patchDir,'com/nitrome/badicecream/Player.as');const changed=path.join(scratch,'Player-responsive.as');
  const experiment=spawnSync('python',[path.join(root,'adapters/bad-ice-cream/responsive-input.py'),player,changed],{encoding:'utf8'});
@@ -72,5 +76,5 @@ await cp(path.join(root,'node_modules/@ruffle-rs/ruffle'),path.join(out,'runtime
 await writeFile(path.join(out,'build.mjs'),`export const GAME_FILE=${JSON.stringify(hostName)};\nexport const ORIGINAL_FILE=${JSON.stringify(originalName)};\n`);
 await writeFile(path.join(out,'levels.json'),JSON.stringify({levels:Array.from({length:40},(_,id)=>({id,type:'关卡 '+(id+1)}))},null,2));
 await writeFile(path.join(out,'source-build.json'),JSON.stringify({game:'retro-bad-ice-cream',inputSha256:inputHash,hostSha256:hostHash,hostName,originalSha256:hash,originalName,
- baselineHost:values['baseline-host'],responsiveInput:values.responsive,experimentalFloorCache:values['floor-cache'],experimentalGpuBlit:values['gpu-blit'],privatePatchDir:patchDir?path.relative(root,patchDir):undefined,hostOnly:values['host-only'],warning:values['gpu-blit']?'Experimental visual-only full-rect mergeAlpha=true blits; requires semantic and screenshot A/B acceptance before release':undefined},null,2)+'\n');
+ baselineHost:values['baseline-host'],responsiveInput:values.responsive,experimentalFloorCache:values['floor-cache'],experimentalSpriteCache:values['sprite-cache'],experimentalGpuBlit:values['gpu-blit'],privatePatchDir:patchDir?path.relative(root,patchDir):undefined,hostOnly:values['host-only'],warning:values['gpu-blit']||values['sprite-cache']?'Experimental visual optimization; requires semantic and screenshot A/B acceptance before release':undefined},null,2)+'\n');
 console.log('Bad Ice Cream built',out);

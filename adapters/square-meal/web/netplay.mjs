@@ -34,6 +34,7 @@ export async function createGame({mount,seed,levelId=0,tickRate=25,playerCount=2
       step:runtime.step,stateHash:hash,inspect:runtime.inspect,
       get bootFrames(){return runtime.bootFrames},
       resultLabel:()=>runtime.outcome===1?'合作通关':'挑战结束',
+      campaignOutcome:()=>runtime.outcome===1?'success':runtime.outcome===2?'failure':undefined,
       bindings:{KeyA:1,ArrowLeft:1,KeyD:2,ArrowRight:2,KeyW:4,ArrowUp:4,KeyS:8,ArrowDown:8,Space:16,KeyJ:16},
       controlsHint:'W A S D / 方向键 移动 · 空格 / J 吞吐攻击',
       dispose(){signal?.removeEventListener('abort',dispose);dispose()},

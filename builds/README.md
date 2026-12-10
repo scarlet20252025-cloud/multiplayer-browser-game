@@ -73,3 +73,19 @@ node scripts/start-game-lobby.mjs --root local/restored-private-games --shanyi-r
 - 冰淇淋：[清单](manifests/retro-20261210-v5-bad-ice-cream.json)，服务器 `D:/GameLobby/build-archives/retro-responsive-badice-v5.tar.gz`，SHA-256 `a2574f73910e056d6d706753b29aea367b37a7e6edfc6eb1c30b6c2b7194e8b7`。
 
 两包正式路径仍为 `assets/private-games/square-meal` 和 `bad-ice-cream`；v4前版完整备份在相邻的 `square-meal.before-responsive-v5` / `bad-ice-cream.before-responsive-v5`。回滚须同时恢复匹配的应用release和私有包，不能只换源代码或只换SWF。
+
+## 合作闯关与画面优化 v6
+
+构建 ID：`20261210-retro-campaign-v6`。方案见 [结算、下一关与适配设计](../docs/RETRO_CAMPAIGN_FLOW.md)。此前 v3/v4/v5 的固定标签、清单和完整服务器快照保持不变。
+
+本版运行包清单：
+
+- [冰淇淋](manifests/retro-20261210-v6-bad-ice-cream.json)：bcaf 宿主、022e 原作，有限动画树栅格缓存和明确的成功/失败结果接口。
+- [小妖怪](manifests/retro-20261210-v6-square-meal.json)：保留 fcbf 响应原作，仅桥接成功/失败结果。
+- [双刃战士](manifests/retro-20261210-v6-double-edged.json)：保留 8fbf 原作，仅桥接成功/失败结果。
+
+完整三包归档位于用户服务器 `D:/GameLobby/build-archives/retro-campaign-v6-runtime.tar.gz`，SHA-256：`61967153c9df267cf8aa3c2ec6edad43c305cfcc81d59424b536f262286187bd`。恢复到新目录后，逐一使用本节清单和 `verify-build-manifest.mjs` 校验，不以目录名代替文件身份。
+
+发布时三包前版备份使用相邻的 `*.before-campaign-v6` 目录。回滚需同时恢复应用 release、三包和对应选择器；不能把只换 CSS/桥接器当成完整恢复。v6 的少量透明叠加 RGB 舍入差异和仍存的检查点卡顿记录在 [冰淇淋 MODLOG](../adapters/bad-ice-cream/MODLOG.md)，不宣称所有浏览器已满 30FPS。
+
+通关/下一关的实际验证范围见本次 `builds/verification/retro-campaign-20261210-v6.json`；40 关启动不等于 40 关自然通关。

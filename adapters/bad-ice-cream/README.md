@@ -97,3 +97,19 @@ node scripts/verify-bad-ice-cream-ending.mjs
 ```
 
 真实房间的即时held/tap及活人碰撞证据为`local/evidence/input-latency-badice-badice-responsive-taps.json`；宿主bcaf、原作58d145的最终完整房间验收由发布验收流程运行，并与40关/自然死亡结果一起保存，避免将基线结果误当成候选结果。
+
+## 有限动画树栅格缓存候选（2026-12-10 后续）
+
+用户仍报告 Firefox 卡顿后，新增 `--sprite-cache` 独立候选。它保留原有 CPU `copyPixels` 快路径，只缓存原来慢分支中的纯时间轴矢量画面。缓存键包括完整子树帧号、变换、颜色和可见性；每个新画面只做一次矢量绘制，随后按原混合方式拷贝。未知节点、位图/文字、滤镜、遮罩、特殊混合、非整数位置等回退原绘制；缓存像素预算8MiB。原生更新、时间轴脚本、随机数、输入、碰撞、销毁与完整状态摘要均不跳过。
+
+```powershell
+node scripts/provision-bad-ice-cream.mjs --baseline-host --responsive --sprite-cache --output local/private-games/bad-ice-cream-sprites-v6b
+```
+
+所选候选使用 exact `host-bcaf634579e9b760175a.swf`，原作 `original-022e0f7c899708c3ddaf.swf`（完整SHA `022e0f7c899708c3ddaf72e0f7bef2451fb8b2c0dcd79b4b580043d74227c975`）。这是 null-safe sprite-cache 单独启用，不能拿此前floor-cache/gpu-blit组合或第一次失败的6afa版本代替。冻结副本在 `local/private-games/bad-ice-cream-sprites-022e0f7c899708c3ddaf`，逐文件清单在 `local/evidence/badice-sprites-022e-package-manifest.json`。
+
+同一台当前有额外浏览器负载的机器，串行 Firefox153有界面120帧测量：基线复测 advance 中位135ms / 均值142.14ms，sprite候选中位72ms / 均值77.06ms；GPU读回1104次→251次。检查点仍约400ms，且两款测试都没达到30FPS；这只证明指定关卡、样本和设备的相对改善，不是完全消除卡顿或所有机器的帧率保证。550px实际游戏显示面上的证据：`badice-profile-firefox-v6-baseline-repeat-headed.json`、`badice-profile-firefox-v6-sprites-b-headed.json`。
+
+动态graphics审计、回退范围、未采用的组合/序列化实验见 [MODLOG](MODLOG.md)。原生第2关0–360帧完整状态与PNG逐检查点完全相同；第24关已发现透明叠加产生至多1/255的RGB舍入差异，因此进一步比较使用显式 `BADICE_CANDIDATE_PIXEL_TOLERANCE=1`，保持语义状态逐字一致和不变的最终alpha，不把容差比较说成PNG字节完全一致。默认比较仍为0容差，任何2/255差异必须失败。
+
+`verify-bad-ice-cream-candidate.mjs` 现在允许 `BADICE_BASELINE` 指向相同响应规则的冻结基线，`BADICE_CANDIDATE_BROWSER=firefox` 切换独立Firefox图像验证。`profile-bad-ice-cream-readonly.mjs` 支持 `BADICE_PROFILE_VIEW_WIDTH=642` 等实际适配尺寸，仍不改写产物或游戏逻辑。候选完整40关/终局/混合浏览器验收及实际发布状态以当次构建验证清单为准。

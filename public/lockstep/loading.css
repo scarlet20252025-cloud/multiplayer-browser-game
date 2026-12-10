@@ -49,6 +49,7 @@
 }
 
 .game-loader__retry,
+.game-loader__secondary,
 .game-loader__back {
   display: inline-grid;
   place-items: center;
@@ -72,5 +73,16 @@
 .game-loader__retry:hover { background: #5126a6; }
 .game-loader__retry:disabled { cursor: wait; opacity: 0.6; }
 .game-loader__back { background: #fff; color: #4f2e98; }
+.game-loader__secondary { background: #f0e9ff; color: #4f2e98; border-color: #d8c7f2; cursor: pointer; box-shadow: none; }
+.game-loader__secondary:disabled { cursor: default; opacity: 0.6; }
 .game-loader__back:hover { background: #f0e9ff; }
 .game-loader__actions :focus-visible { outline: 3px solid #2257bc; outline-offset: 2px; }
+
+/* Settlement is a choice about the round, not a completed download. */
+.game-loader[data-phase="result"] .cl-number,
+.game-loader[data-phase="result"] .cl-route,
+.game-loader[data-phase="result"] .cl-stage,
+.game-loader[data-phase="result"] .cl-bytes { display: none; }
+.game-loader[data-phase="result"] .cl-title { font-size: clamp(20px, 3vw, 30px); }
+.game-loader[data-phase="result"] .cl-detail { font-size: 15px; line-height: 1.7; }
+.game-loader[data-phase="result"] .cl-slot { padding: clamp(16px, 3vw, 30px); }

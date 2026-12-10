@@ -35,6 +35,9 @@ const SESSION_EMPTY_GRACE_MS=5_000;
 const SESSION_PEER_GRACE_MS=15_000;
 const SPECTATOR_STATUS_TTL_MS=2_500;
 const BOMB_IT_GAME='bomb-it-7';
+// Only audited cooperative adapters report a native success/failure outcome.
+// Versus maps are not campaign stages, even when their catalog has many entries.
+const COOPERATIVE_LOCKSTEP_GAMES=new Set(['retro-magic-monster','retro-bad-ice-cream','retro-double-edged']);
 const DEFAULT_BOMB_IT_OUTFIT=Object.freeze({clothId:0,hatId:0,expId:0});
 const BOMB_IT_ROBOT_COUNT=8;
 const BOMB_IT_SEAT_GRACE_MS=20_000;
@@ -340,6 +343,15 @@ export async function startRoomLobby({
       try{
         ticket.match=createMatch({levelId:proposal.levelId,playerCount:participants.length,tickRate:game.tickRate,
           ...(game.runtime===LOCKSTEP_RUNTIME?{maxFrameLead:game.maxFrameLead}:{}),
+          ...(game.runtime===LOCKSTEP_RUNTIME&&COOPERATIVE_LOCKSTEP_GAMES.has(game.id)?{
+            campaignLevels:game.levels.map(level=>level.id),
+            onRound:({levelId})=>{
+              if(sessions.get(room.key)!==ticket)return;
+              ticket.levelId=levelId;
+              if(room.session)room.session.levelId=levelId;
+              broadcastState(room);
+            },
+          }:{}),
           playerNames:participants.map(member=>member.displayName),onEnd:reason=>endSession(ticket,reason),
           ...(game.id===BOMB_IT_GAME&&game.runtime===LOCKSTEP_RUNTIME?{
             playerOutfits:participants.map(member=>member.bombItOutfit),

@@ -40,7 +40,7 @@ const LOBBY_ART = new Set([
   ...['kill','collect','pacMan','frozen'].map(id => 'art/bomb-it-7/modes/'+id+'.webp'),
   ...['Rooftop','Mogadishu','B52','Space'].map(id => 'art/glorton/maps/'+id+'.png'),
 ]);
-const LOCKSTEP_FILES = new Set(['client.mjs','protocol.mjs','input.mjs','loading.mjs','loading.css']);
+const LOCKSTEP_FILES = new Set(['client.mjs','protocol.mjs','input.mjs','viewport.mjs','loading.mjs','loading.css']);
 // 星星加载组件：loader.js/css 是 vendored 的生产文件，asset 只有一张图集。
 const LOADER_FILES = new Set(['loader.js','loader.css','carnival-loader.mjs','carnival-loader.css']);
 const LOADER_ASSETS = new Set(['star-atlas.webp']);
@@ -429,8 +429,9 @@ footer kbd{display:inline-block;margin:2px 3px 2px 0;padding:2px 4px;background:
 .render-settings select{width:100%;min-height:36px;margin-top:7px;border:1px solid #dacdf4;border-radius:7px;background:#f8f5ff;color:#20215c;padding:4px}
 .render-settings small{display:block;margin-top:6px;color:#514775;font-size:12px}
 dl{margin:0}dl div{display:flex;justify-content:space-between;gap:8px;margin:8px 0;font-size:13px}dt{color:#514775}dd{margin:0;min-width:0;text-align:right;overflow-wrap:anywhere;font-weight:650}
-#match-view{background:#080518;border:3px solid #fff;border-radius:16px;box-shadow:0 0 0 1px #cabbe6;overflow:hidden}
-#match-stage{display:grid;place-items:center;min-height:220px}#match-stage canvas,#match-stage ruffle-player{display:block;max-width:100%}
+#match-view{--match-aspect:1.375;--match-height:70dvh;justify-self:center;width:min(100%,var(--match-max-width,calc(var(--match-height) * var(--match-aspect) + 6px)));min-width:0;background:#080518;border:3px solid #fff;border-radius:16px;box-shadow:0 0 0 1px #cabbe6;overflow:hidden}
+#match-stage{display:grid;place-items:center;aspect-ratio:var(--match-aspect);width:100%;overflow:hidden}#match-stage canvas,#match-stage ruffle-player{display:block;max-width:100%;max-height:100%}#match-stage>iframe{width:100%!important;height:100%!important;max-width:100%;max-height:100%;min-height:0}
+.game-loader-host.game-loader-active{min-height:0}
 @media(max-width:760px){.match-layout{grid-template-columns:repeat(2,minmax(0,1fr))}#match-view{grid-row:1;grid-column:1/-1}}
 </style></head>
 <body><main>
@@ -439,7 +440,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:8px;margin:8px
   <aside class="match-panel" aria-labelledby="match-info-heading">
     <h2 id="match-info-heading">房间信息</h2>
     <p id="match-status" role="status">正在连接对战房间…</p>
-    <dl><div><dt>房间</dt><dd id="match-room">—</dd></div><div><dt>玩家</dt><dd id="match-players">—</dd></div><div><dt>往返延迟</dt><dd id="match-ping">—</dd></div><div><dt>逻辑帧率</dt><dd id="match-fps">—</dd></div><div><dt>同步缓冲</dt><dd id="match-buffer">—</dd></div></dl>
+    <dl><div><dt>房间</dt><dd id="match-room">—</dd></div><div><dt>关卡</dt><dd id="match-level">—</dd></div><div><dt>玩家</dt><dd id="match-players">—</dd></div><div><dt>往返延迟</dt><dd id="match-ping">—</dd></div><div><dt>逻辑帧率</dt><dd id="match-fps">—</dd></div><div><dt>同步缓冲</dt><dd id="match-buffer">—</dd></div></dl>
   </aside>
   <div id="match-view"><div id="match-stage" aria-label="对战画面"></div></div>
   <aside class="match-panel" aria-labelledby="match-keys-heading">

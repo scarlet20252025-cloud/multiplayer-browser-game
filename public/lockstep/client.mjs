@@ -1,6 +1,7 @@
 import {CONTROLS, MAX_FRAME_LEAD, MAX_LOCKSTEP_PLAYERS, isCheckpoint, isFrameRate, isLockstepPlayerCount, isStateHash, isWinner} from './protocol.mjs';
 import {mountGameLoader} from './loading.mjs';
 import {createKeyState} from './input.mjs';
+import {installGameViewport} from './viewport.mjs';
 
 const {gameId, bridgeUrl, lobbyWsUrl} = window.__LOCKSTEP_CONFIG__;
 const params = new URLSearchParams(location.search);
@@ -8,15 +9,16 @@ const status = document.querySelector('#match-status');
 const mount = document.querySelector('#match-stage');
 const controls = document.querySelector('footer');
 const returnButton = document.querySelector('#match-return');
-const ticketKey = 'lockstep-seat:' + location.pathname + location.search;
+let ticketKey = 'lockstep-seat:' + location.pathname + location.search;
 const incomingTicket = new URLSearchParams(location.hash.slice(1)).get('token');
 const token = incomingTicket ?? readStorage(() => window.sessionStorage.getItem(ticketKey));
 const seat = Number(params.get('seat'));
-const levelId = Number(params.get('level'));
+let levelId = Number(params.get('level'));
 const room = params.get('room');
 document.querySelector('#match-room').textContent = room || '—';
 const returnUrl = room ? '/?room=' + encodeURIComponent(room) : '/';
 const loader = mountGameLoader(mount.parentElement, {backUrl: returnUrl, onBack: returnToRoom});
+installGameViewport(mount);
 const loading = new AbortController();
 const renderPreference = document.querySelector('#match-render-quality');
 const renderInfo = document.querySelector('#match-render-size');
@@ -195,18 +197,37 @@ async function loadGame(retry = false) {
 
 function onWelcome(message) {
   const count = message.playerCount ?? 2;
-  if (message.seat !== seat || message.levelId !== levelId || !isFrameRate(message.tickRate) ||
+  // The socket can disappear after consensus but before its next-round welcome
+  // is delivered. Recover the server's authenticated round even from an old URL.
+  const recoveredRound = message.reconnecting && phase === 'completed' && match && message.seed !== match.seed;
+  const nextRound = message.nextRound || recoveredRound;
+  const firstRecovery = !match && message.reconnecting;
+  if (message.seat !== seat || (!nextRound && !firstRecovery && message.levelId !== levelId) || !isFrameRate(message.tickRate) ||
+      !Number.isSafeInteger(message.levelId) || message.levelId < 0 ||
       !Number.isInteger(message.seed) || !isLockstepPlayerCount(count) || seat >= count)
     throw Error('Invalid match configuration');
-  if (message.nextRound) {
+  if (nextRound) {
     if (phase !== 'completed') throw Error('Unexpected rematch');
     frame = 0;
     initialHash = result = votes = undefined;
     pendingVote = false;
     recentAcks.clear();
+    latencyProbes.clear();
     phase = 'connecting';
   } else if (match && (match.seed !== message.seed || playerCount !== count || match.tickRate !== message.tickRate)) {
     throw Error('Reconnected to a different match');
+  }
+  // Refresh/reconnect must use the authoritative level and existing seat,
+  // including a welcome lost exactly as the players advanced to another stage.
+  if (message.levelId !== levelId) {
+    const oldTicketKey = ticketKey;
+    levelId = message.levelId;
+    params.set('level', String(levelId));
+    const nextUrl = location.pathname + '?' + params.toString();
+    ticketKey = 'lockstep-seat:' + nextUrl;
+    readStorage(() => window.sessionStorage.setItem(ticketKey, token));
+    history.replaceState(null, '', nextUrl);
+    readStorage(() => window.sessionStorage.removeItem(oldTicketKey));
   }
   match = message;
   welcomeReceived = true;
@@ -214,6 +235,7 @@ function onWelcome(message) {
   reconnecting = Boolean(message.reconnecting);
   catchupTarget = reconnecting ? message.frame : undefined;
   playerCount = count;
+  document.querySelector('#match-level').textContent = String(levelId + 1);
   document.querySelector('#match-players').textContent = `${playerCount} 人 · P${seat + 1}`;
   if (reconnecting && game) {
     if (message.started && phase === 'ready') phase = 'playing';
@@ -239,18 +261,23 @@ function showPlaying() {
 }
 
 function showResult() {
-  const winner = resultLabel ?? (result.winner === null ? '平局' : 'P' + (result.winner + 1) + ' 获胜');
+  const winner = resultLabel ?? (result.outcome === 'success' ? '合作通关' : result.outcome === 'failure' ? '挑战结束' :
+    result.winner === null ? '平局' : 'P' + (result.winner + 1) + ' 获胜');
   const voteCount = votes?.votes ?? 0;
   const needed = votes?.needed ?? playerCount;
-  const voted = votes?.votedSeats?.includes(seat) || pendingVote;
-  let detail = `${winner} · 第 ${result.frame} 帧已结算`;
-  if (result.canRematch) detail += ` · ${voted ? '已同意再开' : '再开投票'} ${voteCount}/${needed}`;
-  showLoading({phase: 'result', title: '对局结算', detail,
-    retryLabel: '再来一局', retry: result.canRematch && !voted ? () => {
-      pendingVote = true;
-      send({type: 'rematch'});
-      showResult();
-    } : undefined});
+  const voted = votes?.votedSeats?.includes(seat) || pendingVote === 'retry';
+  const nextVoted = votes?.nextVotedSeats?.includes(seat) || pendingVote === 'next';
+  const campaign = result.outcome !== undefined;
+  let detail = campaign ? `第 ${levelId + 1} 关 · ${winner}` : `${winner} · 第 ${result.frame} 帧已结算`;
+  if (result.canNextLevel) detail += `。双方确认后进入第 ${result.nextLevelId + 1} 关。`;
+  else if (campaign && result.outcome === 'success') detail += '。已完成全部关卡！';
+  const vote = action => { pendingVote = action; send({type: 'rematch', action}); showResult(); };
+  const retryLabel = campaign ? `重试本关 ${voteCount}/${needed}` : `再来一局 ${voteCount}/${needed}`;
+  showLoading({phase: 'result', title: campaign ? (result.outcome === 'success' ? '关卡通过！' : '挑战结束') : '对局结算', detail,
+    retryLabel: result.canNextLevel ? `下一关 ${votes?.nextVotes ?? 0}/${needed}` : retryLabel,
+    retry: result.canRematch ? () => vote(result.canNextLevel ? 'next' : 'retry') : undefined,
+    retryDisabled: result.canNextLevel ? Boolean(nextVoted) : Boolean(voted),
+    secondary: result.canNextLevel ? {label: retryLabel, disabled: Boolean(voted), action: () => vote('retry')} : undefined});
   // Keep the plain result in the sidebar for assistive navigation and existing readers.
   status.textContent = `${winner} · 第 ${result.frame} 帧已结算`;
 }
@@ -299,6 +326,8 @@ function step(message) {
   }
   if (final) {
     report.winner = result.winner;
+    const outcome = game.campaignOutcome?.();
+    if (outcome !== undefined) report.outcome = outcome;
     phase = 'finishing';
     status.textContent = '正在核对各端对局结果…';
   }

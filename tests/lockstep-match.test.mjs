@@ -384,3 +384,110 @@ test('the same seats and outfits start a new round only after every seat votes',
   rejoined.message('leave');
   assert.deepEqual(results, ['MATCH_ABORTED']);
 });
+
+async function campaignFixture(t, options = {}) {
+  const rounds = [];
+  const match = createLockstepMatch({levelId: 0, campaignLevels: [0, 3, 8],
+    onEnd: () => {}, onRound: round => rounds.push(round), ...options});
+  t.after(() => match.close());
+  const peers = [new Peer(), new Peer()];
+  for (const [seat, peer] of peers.entries()) {
+    match.attach(peer, seat);
+    peer.message('ready', {hash: '00000000'});
+  }
+  await waitForFrames(peers[0], 1);
+  return {match, peers, rounds};
+}
+
+test('cooperative success needs matching next-level votes and follows catalog order', async t => {
+  const {peers: [first, second], rounds} = await campaignFixture(t);
+  for (const peer of [first, second]) peer.message('ack', {
+    frame: 1, hash: '00000001', winner: null, outcome: 'success',
+  });
+  const result = first.messages.at(-1);
+  assert.equal(result.outcome, 'success');
+  assert.equal(result.levelId, 0);
+  assert.equal(result.canNextLevel, true);
+  assert.equal(result.nextLevelId, 3, 'Use the catalog successor, never levelId + 1');
+  first.message('rematch', {action: 'next'});
+  second.message('rematch', {action: 'retry'});
+  assert.deepEqual(rounds, [], 'Different choices must not start either round');
+  assert.deepEqual(second.messages.at(-1), {type: 'rematch-votes', votes: 1, needed: 2,
+    votedSeats: [1], nextVotes: 1, nextVotedSeats: [0]});
+  first.message('rematch', {action: 'next'});
+  assert.deepEqual(rounds, [], 'Repeated votes are idempotent');
+  second.message('rematch', {action: 'next'});
+  assert.deepEqual(rounds, [{levelId: 3, previousLevelId: 0, action: 'next'}]);
+  assert.equal(first.messages.at(-1).type, 'welcome');
+  assert.equal(first.messages.at(-1).nextRound, true);
+  assert.equal(first.messages.at(-1).levelId, 3);
+  assert.equal(second.messages.at(-1).levelId, 3);
+  for (const peer of [first, second]) peer.message('ready', {hash: '00000002'});
+  const count = first.frames.length;
+  await waitForFrames(first, count + 1);
+  assert.equal(first.frames.at(-1).frame, 1);
+  assert.deepEqual(first.frames.at(-1).masks, [0, 0]);
+});
+
+test('failure never allows next level and retry stays on the same stage', async t => {
+  const {peers, rounds} = await campaignFixture(t, {levelId: 3});
+  for (const peer of peers) peer.message('ack', {
+    frame: 1, hash: '00000001', winner: null, outcome: 'failure',
+  });
+  assert.equal(peers[0].messages.at(-1).canNextLevel, false);
+  assert.equal(peers[0].messages.at(-1).nextLevelId, undefined);
+  for (const peer of peers) peer.message('rematch', {action: 'next'});
+  assert.deepEqual(rounds, []);
+  assert.equal(peers[0].messages.at(-1).nextVotes, 0);
+  for (const peer of peers) peer.message('rematch');
+  assert.deepEqual(rounds, [{levelId: 3, previousLevelId: 3, action: 'retry'}]);
+  assert.equal(peers[0].messages.at(-1).levelId, 3);
+});
+
+test('the final campaign stage cannot advance outside the catalog', async t => {
+  const {peers, rounds} = await campaignFixture(t, {levelId: 8});
+  for (const peer of peers) peer.message('ack', {
+    frame: 1, hash: '00000001', winner: null, outcome: 'success',
+  });
+  assert.equal(peers[0].messages.at(-1).canNextLevel, false);
+  assert.equal(peers[0].messages.at(-1).nextLevelId, undefined);
+  for (const peer of peers) peer.message('rematch', {action: 'next'});
+  assert.deepEqual(rounds, []);
+});
+
+test('cooperative outcome disagreement is a desync even with matching state hashes', async t => {
+  const {peers: [first, second]} = await campaignFixture(t);
+  first.message('ack', {frame: 1, hash: '00000001', winner: null, outcome: 'success'});
+  second.message('ack', {frame: 1, hash: '00000001', winner: null, outcome: 'failure'});
+  assert.equal(first.messages.at(-1).reason, 'MATCH_DESYNC');
+});
+
+test('success remains authoritative through terminal replay and completed reconnect', async t => {
+  const {match, peers: [first, second]} = await campaignFixture(t);
+  const ack = {frame: 1, hash: '00000001', winner: null, outcome: 'success'};
+  first.message('ack', ack);
+  first.close();
+  second.message('ack', ack);
+  const recovered = new Peer();
+  match.attach(recovered, 0);
+  recovered.message('resume', {frame: 0, hash: '00000000'});
+  recovered.message('ack', ack);
+  assert.equal(recovered.messages.at(-1).canNextLevel, true);
+  assert.equal(recovered.messages.at(-1).nextLevelId, 3);
+  recovered.message('rematch', {action: 'next'});
+  recovered.close();
+  assert.equal(second.messages.at(-1).nextVotes, 0, 'A disconnected vote is withdrawn');
+  const refreshed = new Peer();
+  match.attach(refreshed, 0);
+  assert.equal(refreshed.messages[0].outcome, 'success');
+  assert.equal(refreshed.messages[0].nextLevelId, 3);
+});
+
+test('invalid campaign configurations and nonterminal outcomes fail closed', async t => {
+  for (const campaignLevels of [[], [1, 3], [0, 0], [0, -1], [0, '1']]) {
+    assert.throws(() => createLockstepMatch({levelId: 0, campaignLevels, onEnd: () => {}}), /campaign levels/);
+  }
+  const {peers} = await campaignFixture(t);
+  peers[0].message('ack', {frame: 1, hash: '00000001', outcome: 'success'});
+  assert.equal(peers[0].messages.at(-1).reason, 'MATCH_PROTOCOL_ERROR');
+});
