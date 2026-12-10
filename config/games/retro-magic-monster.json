@@ -19,7 +19,8 @@
     "templeId": "retro",
     "storagePrefix": "square-meal-lockstep",
     "bridge": "netplay.mjs",
-    "tickRate": 25
+    "tickRate": 25,
+    "maxFrameLead": 3
   },
   "notes": "原版 Square Meal 双人合作；25 FPS 输入锁步，双方本地运行完整游戏。"
 }

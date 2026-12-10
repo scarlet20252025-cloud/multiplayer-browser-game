@@ -100,7 +100,12 @@ export async function createRuntime({seed,levelId,signal,onProgress=()=>{}}) {
       if(next!==frame+1||masks.length!==2)throw Error('BAD_ICE_CREAM_FRAME_ORDER');
       assertNative();
       const before=api.callExternalInterface('netplayNativeFrame');
-      const input=masks.map((mask,seat)=>mask|(pressed[seat]&16));
+      // A direction tapped and released between two simulation ticks must still
+      // reach the original engine. A presently held direction keeps priority.
+      const input=masks.map((mask,seat)=>{
+        const direction=(mask&15)||(pressed[seat]&15);
+        return (mask&~15)|direction|(pressed[seat]&16);
+      });
       if(api.callExternalInterface('netplayInput',...input)!==true)throw Error('BAD_ICE_CREAM_INPUT_FAILED');
       __ruffleClock.advance(1);
       frame=next;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';import path from 'node:path';
 import {readFile,mkdir,writeFile}from'node:fs/promises';import{chromium}from'playwright';
-const root=path.resolve('local/private-games/bad-ice-cream');const port=19535;
+const root=path.resolve(process.env.BADICE_LEVEL_PACK||'local/private-games/bad-ice-cream');const port=19535;
 const types={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.wasm':'application/wasm','.swf':'application/x-shockwave-flash'};
 const server=http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://localhost');if(url.pathname==='/probe'){res.setHeader('content-type','text/html');res.end('<main style="width:550px"></main>');return}const file=path.resolve(root,'.'+decodeURIComponent(url.pathname));assert.ok(file.startsWith(root+path.sep));res.setHeader('content-type',types[path.extname(file)]||'application/octet-stream');res.end(await readFile(file));}catch{res.writeHead(404);res.end()}});
 await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));let browser;const evidence=[];

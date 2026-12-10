@@ -86,7 +86,10 @@ export async function createRuntime({seed,levelId,signal,onProgress=()=>{}}) {
   return {
     step({frame:next,masks,pressed=[0,0]}) {
       if(next!==frame+1||masks.length!==2)throw Error('SQUARE_MEAL_FRAME_ORDER');
-      const input=masks.map((mask,seat)=>mask|(pressed[seat]&16));
+      const input=masks.map((mask,seat)=>{
+        const direction=(mask&15)||(pressed[seat]&15);
+        return (mask&~15)|direction|(pressed[seat]&16);
+      });
       if(api.callExternalInterface('netplayInput',...input)!==true)throw Error('SQUARE_MEAL_INPUT_FAILED');
       __ruffleClock.advance(1);
       frame=next;

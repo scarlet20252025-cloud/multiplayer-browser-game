@@ -40,7 +40,7 @@ const LOBBY_ART = new Set([
   ...['kill','collect','pacMan','frozen'].map(id => 'art/bomb-it-7/modes/'+id+'.webp'),
   ...['Rooftop','Mogadishu','B52','Space'].map(id => 'art/glorton/maps/'+id+'.png'),
 ]);
-const LOCKSTEP_FILES = new Set(['client.mjs','protocol.mjs','loading.mjs','loading.css']);
+const LOCKSTEP_FILES = new Set(['client.mjs','protocol.mjs','input.mjs','loading.mjs','loading.css']);
 // 星星加载组件：loader.js/css 是 vendored 的生产文件，asset 只有一张图集。
 const LOADER_FILES = new Set(['loader.js','loader.css','carnival-loader.mjs','carnival-loader.css']);
 const LOADER_ASSETS = new Set(['star-atlas.webp']);
@@ -439,7 +439,7 @@ dl{margin:0}dl div{display:flex;justify-content:space-between;gap:8px;margin:8px
   <aside class="match-panel" aria-labelledby="match-info-heading">
     <h2 id="match-info-heading">房间信息</h2>
     <p id="match-status" role="status">正在连接对战房间…</p>
-    <dl><div><dt>房间</dt><dd id="match-room">—</dd></div><div><dt>玩家</dt><dd id="match-players">—</dd></div><div><dt>逻辑帧率</dt><dd id="match-fps">—</dd></div></dl>
+    <dl><div><dt>房间</dt><dd id="match-room">—</dd></div><div><dt>玩家</dt><dd id="match-players">—</dd></div><div><dt>往返延迟</dt><dd id="match-ping">—</dd></div><div><dt>逻辑帧率</dt><dd id="match-fps">—</dd></div><div><dt>同步缓冲</dt><dd id="match-buffer">—</dd></div></dl>
   </aside>
   <div id="match-view"><div id="match-stage" aria-label="对战画面"></div></div>
   <aside class="match-panel" aria-labelledby="match-keys-heading">

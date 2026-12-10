@@ -8,7 +8,7 @@
  */
 import path from 'node:path';
 import {readdir, readFile} from 'node:fs/promises';
-import {FRAME_RATE, LOCKSTEP_RUNTIME, isFrameRate, isLockstepPlayerCount} from '../public/lockstep/protocol.mjs';
+import {FRAME_RATE, MAX_FRAME_LEAD, LOCKSTEP_RUNTIME, isFrameRate, isLockstepPlayerCount} from '../public/lockstep/protocol.mjs';
 import {ARENA_RUNTIME} from '../public/tank-arena/rules.mjs';
 import {BRAWL_RUNTIME} from '../public/platform-brawl/rules.mjs';
 
@@ -199,7 +199,10 @@ function packageOf(value, file, online, runtime) {
       fail(file, 'lockstep packages require index.html and a local .mjs bridge');
     const tickRate = value.tickRate ?? FRAME_RATE;
     if (!isFrameRate(tickRate)) fail(file, 'package.tickRate must be an integer from 1 to 120');
-    return Object.freeze({dir, entry, levels, templeId, storagePrefix, bridge, tickRate});
+    const maxFrameLead = value.maxFrameLead ?? MAX_FRAME_LEAD;
+    if (!Number.isInteger(maxFrameLead) || maxFrameLead < 1 || maxFrameLead > MAX_FRAME_LEAD)
+      fail(file, 'package.maxFrameLead must be an integer from 1 to '+MAX_FRAME_LEAD);
+    return Object.freeze({dir, entry, levels, templeId, storagePrefix, bridge, tickRate, maxFrameLead});
   }
   if (runtime === 'flash-ruffle' && (!wrapper || !game))
     fail(file, 'flash-ruffle packages require package.wrapper and package.game');
@@ -379,7 +382,7 @@ export function manifestToCatalogDefinition(manifest) {
     levelsPath: pkg.levels,
     entryFile: pkg.entry,
     bridgeFile: pkg.bridge ?? null,
-    ...(manifest.runtime === LOCKSTEP_RUNTIME ? {tickRate: pkg.tickRate ?? FRAME_RATE} : {}),
+    ...(manifest.runtime === LOCKSTEP_RUNTIME ? {tickRate: pkg.tickRate ?? FRAME_RATE, maxFrameLead: pkg.maxFrameLead ?? MAX_FRAME_LEAD} : {}),
     wrapperFile: pkg.wrapper ?? null,
     gameFile: pkg.game ?? null,
     runtime: manifest.runtime,

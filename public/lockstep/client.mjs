@@ -1,5 +1,6 @@
 import {CONTROLS, MAX_FRAME_LEAD, MAX_LOCKSTEP_PLAYERS, isCheckpoint, isFrameRate, isLockstepPlayerCount, isStateHash, isWinner} from './protocol.mjs';
 import {mountGameLoader} from './loading.mjs';
+import {createKeyState} from './input.mjs';
 
 const {gameId, bridgeUrl, lobbyWsUrl} = window.__LOCKSTEP_CONFIG__;
 const params = new URLSearchParams(location.search);
@@ -23,10 +24,13 @@ const qualityKey = 'bomb-it-render-quality';
 const reconnectWindow = 20_000;
 const receivedWindow = 8_000;
 const recentAcks = new Map();
+const latencyProbes = new Map();
+let probeId = 0, lastProbeAt = 0;
 let socket, game, match, initialHash, result, votes, pendingVote, resultLabel;
 let phase = 'connecting';
 let frame = 0;
 let input = 0;
+const physicalKeys = createKeyState();
 let playerCount = 2;
 let fpsStartedAt = 0;
 let fpsStartedFrame = 0;
@@ -101,18 +105,18 @@ function onKey(event) {
   const bit = (game?.bindings ?? CONTROLS)[event.code];
   if (!bit) return;
   if (event.metaKey || event.ctrlKey || event.target?.closest?.('button, select, input, a')) {
-    if (event.type === 'keyup') updateInput(input & ~bit);
+    if (event.type === 'keyup') updateInput(physicalKeys.release(event.code));
     return;
   }
   event.preventDefault();
   event.stopImmediatePropagation();
-  updateInput(event.type === 'keydown' ? input | bit : input & ~bit);
+  updateInput(event.type === 'keydown' ? physicalKeys.press(event.code, bit) : physicalKeys.release(event.code));
 }
 
 window.addEventListener('keydown', onKey, true);
 window.addEventListener('keyup', onKey, true);
-window.addEventListener('blur', () => updateInput(0));
-document.addEventListener('visibilitychange', () => { if (document.hidden) updateInput(0); });
+window.addEventListener('blur', () => updateInput(physicalKeys.clear()));
+document.addEventListener('visibilitychange', () => { if (document.hidden) updateInput(physicalKeys.clear()); });
 function returnToRoom() {
   send({type: 'leave'});
   closeMatch('正在返回房间…');
@@ -221,6 +225,8 @@ function onWelcome(message) {
 }
 
 function showPlaying() {
+  physicalKeys.clear();
+  input = 0;
   reconnecting = false;
   reconnectStartedAt = catchupTarget = undefined;
   phase = 'playing';
@@ -324,12 +330,26 @@ function connect(url) {
       const message = JSON.parse(data);
       switch (message.type) {
         case 'welcome': onWelcome(message); break;
+        case 'pong': {
+          const sent=latencyProbes.get(message.id);
+          if(sent!==undefined){
+            const rtt=Math.round(performance.now()-sent);
+            latencyProbes.delete(message.id);
+            const ping=document.querySelector('#match-ping');
+            if(ping)ping.textContent=rtt+' ms';
+            const buffer=document.querySelector('#match-buffer');
+            if(buffer&&Number.isSafeInteger(message.frame)&&Number.isSafeInteger(message.confirmed))
+              buffer.textContent=Math.max(0,message.frame-message.confirmed)+' 帧';
+          }
+          break;
+        }
         case 'start':
           if (phase !== 'ready') throw Error('Match started before the game was ready');
           showPlaying();
           break;
         case 'frame': step(message); break;
         case 'paused':
+          physicalKeys.clear();
           reconnecting = true;
           input = 0;
           if (phase !== 'loading' && phase !== 'retry') showRecovery(`正在等待 P${message.seat + 1} 重新连接。`);
@@ -363,6 +383,7 @@ function connect(url) {
       return;
     }
     reconnecting = true;
+    physicalKeys.clear();
     input = 0;
     if (phase !== 'loading' && phase !== 'retry') showRecovery('网络连接中断，正在重新连接。');
     reconnectTimer = setTimeout(() => connect(url), Math.min(750, remaining));
@@ -383,6 +404,12 @@ if (!/^[a-f0-9]{48}$/.test(token ?? '') || !params.has('seat') || !params.has('l
   connect(url);
   window.addEventListener('offline', () => socket?.close());
   watchdog = setInterval(() => {
+    const now=performance.now();
+    if(phase==='playing'&&!reconnecting&&match?.diagnostics&&socket?.readyState===WebSocket.OPEN&&now-lastProbeAt>=2000){
+      lastProbeAt=now;probeId=(probeId+1)>>>0;
+      if(latencyProbes.size>=4)latencyProbes.delete(latencyProbes.keys().next().value);
+      latencyProbes.set(probeId,now);send({type:'ping',id:probeId});
+    }
     if (['playing', 'finishing'].includes(phase) && !reconnecting && socket?.readyState === WebSocket.OPEN &&
         performance.now() - lastPacketAt > receivedWindow) socket.close();
   }, 1_000);

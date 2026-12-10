@@ -56,6 +56,11 @@ test('lockstep manifests allow a two-to-four player range', () => {
   const definition = manifestToCatalogDefinition(validateGameManifest(manifest));
   assert.equal(definition.seats, 4);
   assert.equal(definition.minSeats, 2);
+  assert.equal(definition.maxFrameLead, 10);
+  assert.equal(manifestToCatalogDefinition(validateGameManifest({...manifest,
+    package:{...manifest.package,maxFrameLead:3}})).maxFrameLead,3);
+  for(const value of [0,11,2.5])assert.throws(()=>validateGameManifest({...manifest,
+    package:{...manifest.package,maxFrameLead:value}}),/maxFrameLead/);
   const defaultGame = validateGameManifest({...manifest, seats: undefined, minSeats: undefined});
   assert.equal(defaultGame.seats, 2);
   assert.equal(defaultGame.minSeats, 2);

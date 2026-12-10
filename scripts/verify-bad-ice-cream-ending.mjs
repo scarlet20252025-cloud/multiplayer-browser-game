@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
-const pack=path.resolve('local/private-games/bad-ice-cream');
+const pack=path.resolve(process.env.BADICE_END_PACK||'local/private-games/bad-ice-cream');
 const port=Number(process.env.BADICE_END_PORT||19525);
 // Native level 4 has an ice-breaker enemy. Level 1's ice barriers otherwise
 // prevent an idle death fixture. Override to investigate another native map.

@@ -1,0 +1,1237 @@
+{
+  "schemaVersion": 1,
+  "release": "20261210-retro-responsive-v5",
+  "baselineRelease": "20261210-retro-original-lockstep-v4",
+  "runtime": "@ruffle-rs/ruffle@0.7.1",
+  "changes": [
+    "maxFrameLead 10 to 3 for these two games only",
+    "keep short directional presses",
+    "remove two native movement-start ticks",
+    "physical-key alias release fix",
+    "latency and in-flight-frame display"
+  ],
+  "nodeTests": {
+    "passed": 331,
+    "failed": 0
+  },
+  "localMixedRooms": [
+    {
+      "game": "retro-magic-monster",
+      "passed": true,
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 323,
+            "meanMs": 4.573374613704327,
+            "p95Ms": 6.800000011920929,
+            "maxMs": 10.800000011920929
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 5.508333330353101,
+            "p95Ms": 8.299999982118607,
+            "maxMs": 8.299999982118607
+          }
+        },
+        {
+          "step": {
+            "samples": 323,
+            "meanMs": 26.294117647058822,
+            "p95Ms": 36,
+            "maxMs": 53
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 61,
+            "p95Ms": 84,
+            "maxMs": 84
+          }
+        }
+      ]
+    },
+    {
+      "game": "retro-bad-ice-cream",
+      "passed": true,
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 325,
+            "meanMs": 48.15569230776567,
+            "p95Ms": 58.19999998807907,
+            "maxMs": 87.09999999403954
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 37.67499999950329,
+            "p95Ms": 48.69999998807907,
+            "maxMs": 48.69999998807907
+          }
+        },
+        {
+          "step": {
+            "samples": 324,
+            "meanMs": 94.69753086419753,
+            "p95Ms": 120,
+            "maxMs": 186
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 243.25,
+            "p95Ms": 288,
+            "maxMs": 288
+          }
+        }
+      ]
+    }
+  ],
+  "inputAcceptance": {
+    "square": "input-latency-square-square-responsive-taps.json",
+    "badice": "input-latency-badice-badice-responsive-taps.json",
+    "scope": "First applied input frame equals first native movement; taps move one original cell; BadIce live-player collision remains"
+  },
+  "badiceLevels": {
+    "scope": "All 40 original level boots and 35 real movement/skill frames, not completion certification",
+    "passed": true,
+    "evidence": [
+      {
+        "level": 1,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 180189,
+        "p1": [
+          "306",
+          "504"
+        ],
+        "p2": [
+          "342",
+          "504"
+        ]
+      },
+      {
+        "level": 2,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 186742,
+        "p1": [
+          "270",
+          "108"
+        ],
+        "p2": [
+          "306",
+          "108"
+        ]
+      },
+      {
+        "level": 3,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 153707,
+        "p1": [
+          "162",
+          "144"
+        ],
+        "p2": [
+          "342",
+          "144"
+        ]
+      },
+      {
+        "level": 4,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 145313,
+        "p1": [
+          "234",
+          "108"
+        ],
+        "p2": [
+          "306",
+          "468"
+        ]
+      },
+      {
+        "level": 5,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 140400,
+        "p1": [
+          "270",
+          "72"
+        ],
+        "p2": [
+          "306",
+          "72"
+        ]
+      },
+      {
+        "level": 6,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 154001,
+        "p1": [
+          "306",
+          "432"
+        ],
+        "p2": [
+          "342",
+          "432"
+        ]
+      },
+      {
+        "level": 7,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 176356,
+        "p1": [
+          "234",
+          "576"
+        ],
+        "p2": [
+          "270",
+          "576"
+        ]
+      },
+      {
+        "level": 8,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 177120,
+        "p1": [
+          "234",
+          "432"
+        ],
+        "p2": [
+          "270",
+          "432"
+        ]
+      },
+      {
+        "level": 9,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 180852,
+        "p1": [
+          "270",
+          "108"
+        ],
+        "p2": [
+          "306",
+          "108"
+        ]
+      },
+      {
+        "level": 10,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 120123,
+        "p1": [
+          "198",
+          "360"
+        ],
+        "p2": [
+          "270",
+          "360"
+        ]
+      },
+      {
+        "level": 11,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 175664,
+        "p1": [
+          "306",
+          "468"
+        ],
+        "p2": [
+          "342",
+          "468"
+        ]
+      },
+      {
+        "level": 12,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 182096,
+        "p1": [
+          "54",
+          "72"
+        ],
+        "p2": [
+          "90",
+          "72"
+        ]
+      },
+      {
+        "level": 13,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 262330,
+        "p1": [
+          "342",
+          "72"
+        ],
+        "p2": [
+          "378",
+          "72"
+        ]
+      },
+      {
+        "level": 14,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 225761,
+        "p1": [
+          "342",
+          "72"
+        ],
+        "p2": [
+          "378",
+          "72"
+        ]
+      },
+      {
+        "level": 15,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 165208,
+        "p1": [
+          "342",
+          "360"
+        ],
+        "p2": [
+          "378",
+          "360"
+        ]
+      },
+      {
+        "level": 16,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 177775,
+        "p1": [
+          "306",
+          "144"
+        ],
+        "p2": [
+          "342",
+          "144"
+        ]
+      },
+      {
+        "level": 17,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 139177,
+        "p1": [
+          "186",
+          "72"
+        ],
+        "p2": [
+          "354",
+          "72"
+        ]
+      },
+      {
+        "level": 18,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 138237,
+        "p1": [
+          "270",
+          "72"
+        ],
+        "p2": [
+          "306",
+          "72"
+        ]
+      },
+      {
+        "level": 19,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 174553,
+        "p1": [
+          "342",
+          "144"
+        ],
+        "p2": [
+          "378",
+          "144"
+        ]
+      },
+      {
+        "level": 20,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 264341,
+        "p1": [
+          "234",
+          "396"
+        ],
+        "p2": [
+          "450",
+          "396"
+        ]
+      },
+      {
+        "level": 21,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 186429,
+        "p1": [
+          "270",
+          "108"
+        ],
+        "p2": [
+          "306",
+          "108"
+        ]
+      },
+      {
+        "level": 22,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 185813,
+        "p1": [
+          "306",
+          "324"
+        ],
+        "p2": [
+          "378",
+          "324"
+        ]
+      },
+      {
+        "level": 23,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 161076,
+        "p1": [
+          "306",
+          "504"
+        ],
+        "p2": [
+          "342",
+          "504"
+        ]
+      },
+      {
+        "level": 24,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 214436,
+        "p1": [
+          "306",
+          "288"
+        ],
+        "p2": [
+          "342",
+          "288"
+        ]
+      },
+      {
+        "level": 25,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 285833,
+        "p1": [
+          "450",
+          "504"
+        ],
+        "p2": [
+          "486",
+          "504"
+        ]
+      },
+      {
+        "level": 26,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 222002,
+        "p1": [
+          "378",
+          "432"
+        ],
+        "p2": [
+          "414",
+          "432"
+        ]
+      },
+      {
+        "level": 27,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 123456,
+        "p1": [
+          "198",
+          "180"
+        ],
+        "p2": [
+          "378",
+          "180"
+        ]
+      },
+      {
+        "level": 28,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 219323,
+        "p1": [
+          "306",
+          "180"
+        ],
+        "p2": [
+          "378",
+          "180"
+        ]
+      },
+      {
+        "level": 29,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 182775,
+        "p1": [
+          "162",
+          "72"
+        ],
+        "p2": [
+          "414",
+          "72"
+        ]
+      },
+      {
+        "level": 30,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 223342,
+        "p1": [
+          "342",
+          "540"
+        ],
+        "p2": [
+          "378",
+          "540"
+        ]
+      },
+      {
+        "level": 31,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 205589,
+        "p1": [
+          "306",
+          "684"
+        ],
+        "p2": [
+          "342",
+          "684"
+        ]
+      },
+      {
+        "level": 32,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 135077,
+        "p1": [
+          "234",
+          "288"
+        ],
+        "p2": [
+          "270",
+          "288"
+        ]
+      },
+      {
+        "level": 33,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 190450,
+        "p1": [
+          "342",
+          "72"
+        ],
+        "p2": [
+          "378",
+          "72"
+        ]
+      },
+      {
+        "level": 34,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 125565,
+        "p1": [
+          "198",
+          "144"
+        ],
+        "p2": [
+          "270",
+          "144"
+        ]
+      },
+      {
+        "level": 35,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 157836,
+        "p1": [
+          "270",
+          "144"
+        ],
+        "p2": [
+          "306",
+          "144"
+        ]
+      },
+      {
+        "level": 36,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 245465,
+        "p1": [
+          "630",
+          "72"
+        ],
+        "p2": [
+          "666",
+          "72"
+        ]
+      },
+      {
+        "level": 37,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 330910,
+        "p1": [
+          "522",
+          "360"
+        ],
+        "p2": [
+          "414",
+          "360"
+        ]
+      },
+      {
+        "level": 38,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 217392,
+        "p1": [
+          "90",
+          "72"
+        ],
+        "p2": [
+          "126",
+          "72"
+        ]
+      },
+      {
+        "level": 39,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 144498,
+        "p1": [
+          "474",
+          "504"
+        ],
+        "p2": [
+          "102",
+          "504"
+        ]
+      },
+      {
+        "level": 40,
+        "initial": 2,
+        "nativeFrame": 37,
+        "snapshotLength": 227712,
+        "p1": [
+          "342",
+          "36"
+        ],
+        "p2": [
+          "378",
+          "36"
+        ]
+      }
+    ]
+  },
+  "badiceDeath": {
+    "passed": true,
+    "scope": "Native death, status and host-frame progress; not certification of original popup rendering",
+    "levelId": 3,
+    "seed": 12345,
+    "browser": "chromium",
+    "ending": {
+      "frame": 1232,
+      "status": 2,
+      "result": {
+        "winner": null
+      },
+      "players": [
+        {
+          "dead": "true",
+          "position": [
+            "198",
+            "108"
+          ]
+        },
+        {
+          "dead": "true",
+          "position": [
+            "300",
+            "360"
+          ]
+        }
+      ],
+      "ended": true,
+      "popup": "failed",
+      "nativeFrame": 1234
+    },
+    "after": {
+      "frame": 1233,
+      "status": 2,
+      "result": {
+        "winner": null
+      },
+      "players": [
+        {
+          "dead": "true",
+          "position": [
+            "198",
+            "108"
+          ]
+        },
+        {
+          "dead": "true",
+          "position": [
+            "300",
+            "360"
+          ]
+        }
+      ],
+      "ended": true,
+      "popup": "failed",
+      "nativeFrame": 1235
+    },
+    "nativeErrors": [],
+    "checkpoints": [
+      {
+        "frame": 60,
+        "status": 0,
+        "players": [
+          {
+            "dead": "false",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 62
+      },
+      {
+        "frame": 120,
+        "status": 0,
+        "players": [
+          {
+            "dead": "false",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 122
+      },
+      {
+        "frame": 180,
+        "status": 0,
+        "players": [
+          {
+            "dead": "false",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 182
+      },
+      {
+        "frame": 240,
+        "status": 0,
+        "players": [
+          {
+            "dead": "false",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 242
+      },
+      {
+        "frame": 300,
+        "status": 0,
+        "players": [
+          {
+            "dead": "false",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 302
+      },
+      {
+        "frame": 360,
+        "status": 0,
+        "players": [
+          {
+            "dead": "false",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 362
+      },
+      {
+        "frame": 420,
+        "status": 0,
+        "players": [
+          {
+            "dead": "false",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 422
+      },
+      {
+        "frame": 480,
+        "status": 0,
+        "players": [
+          {
+            "dead": "false",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 482
+      },
+      {
+        "frame": 540,
+        "status": 0,
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 542
+      },
+      {
+        "frame": 600,
+        "status": 0,
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 602
+      },
+      {
+        "frame": 660,
+        "status": 0,
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 662
+      },
+      {
+        "frame": 720,
+        "status": 0,
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 722
+      },
+      {
+        "frame": 780,
+        "status": 0,
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 782
+      },
+      {
+        "frame": 840,
+        "status": 0,
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 842
+      },
+      {
+        "frame": 900,
+        "status": 0,
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "468"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 902
+      },
+      {
+        "frame": 960,
+        "status": 0,
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "432"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 962
+      },
+      {
+        "frame": 1020,
+        "status": 0,
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "360"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 1022
+      },
+      {
+        "frame": 1080,
+        "status": 0,
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "false",
+            "position": [
+              "342",
+              "360"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 1082
+      },
+      {
+        "frame": 1140,
+        "status": 0,
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "true",
+            "position": [
+              "300",
+              "360"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 1142
+      },
+      {
+        "frame": 1200,
+        "status": 0,
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "true",
+            "position": [
+              "300",
+              "360"
+            ]
+          }
+        ],
+        "ended": false,
+        "popup": "null",
+        "nativeFrame": 1202
+      },
+      {
+        "frame": 1232,
+        "status": 2,
+        "result": {
+          "winner": null
+        },
+        "players": [
+          {
+            "dead": "true",
+            "position": [
+              "198",
+              "108"
+            ]
+          },
+          {
+            "dead": "true",
+            "position": [
+              "300",
+              "360"
+            ]
+          }
+        ],
+        "ended": true,
+        "popup": "failed",
+        "nativeFrame": 1234
+      }
+    ]
+  },
+  "publicMixedRooms": [],
+  "publicInputAcceptance": [],
+  "limitations": [
+    "Firefox render and synchronous checkpoint cost not fully fixed",
+    "No reduced logic rate or checkpoint frequency",
+    "No negative-performance cache experiments enabled"
+  ]
+}

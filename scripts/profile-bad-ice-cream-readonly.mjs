@@ -12,7 +12,10 @@ assert.ok(!tag||/^[a-z0-9-]+$/.test(tag),'Invalid profile output tag');
 const suffix=(tag?'-'+tag:'')+(headed?'-headed':'');
 const chromiumChannel=process.env.PROFILE_CHROMIUM_CHANNEL||undefined;
 const mime={'.mjs':'text/javascript','.js':'text/javascript','.html':'text/html','.wasm':'application/wasm','.swf':'application/x-shockwave-flash','.xml':'application/xml'};
-assert.ok((await readFile(path.join(root,'build.mjs'),'utf8')).includes('host-bcaf634579e9b760175a.swf'),'Expected frozen bcaf host');
+const build=await readFile(path.join(root,'build.mjs'),'utf8');
+const selectedHost=build.match(/export const GAME_FILE=["'](host-[a-f0-9]{20}\.swf)["'];/)?.[1];
+const expectedHost=process.env.BADICE_PROFILE_EXPECT_HOST||'host-bcaf634579e9b760175a.swf';
+assert.equal(selectedHost,expectedHost,'Unexpected profile host; pass the exact candidate hash explicitly');
 const server=http.createServer(async(req,res)=>{
  try{
   const name=new URL(req.url,'http://localhost').pathname;
@@ -101,7 +104,7 @@ try{
    }
    const summary={};
    for(const method of new Set(raw.events.map(e=>e.method))){const rows=raw.events.filter(e=>e.method===method),s=rows.map(e=>e.ms).sort((a,b)=>a-b);summary[method]={count:rows.length,mean:s.reduce((a,b)=>a+b,0)/s.length,p50:s[Math.floor(s.length*.5)],p95:s[Math.floor(s.length*.95)],max:s.at(-1)}}
-   const report={name,browserVersion:browser.version(),channel:name==='chromium'?chromiumChannel:undefined,frames,headed,init,systemInfo,samples,summary,raw:raw.values,gpu:raw.gpu,contexts:raw.contexts,hotFunctions,messages,packageRoot:root,package:'host-bcaf634579e9b760175a.swf'};
+   const report={name,browserVersion:browser.version(),channel:name==='chromium'?chromiumChannel:undefined,frames,headed,init,systemInfo,samples,summary,raw:raw.values,gpu:raw.gpu,contexts:raw.contexts,hotFunctions,messages,packageRoot:root,package:selectedHost};
    reports.push(report);await writeFile(`local/evidence/badice-profile-${name}${suffix}.json`,JSON.stringify(report,null,2)+'\n');
    console.log(name,'SUMMARY',JSON.stringify(summary),'GPU',JSON.stringify(raw.gpu),'RAW',JSON.stringify(raw.values),'CONTEXTS',JSON.stringify(raw.contexts));
   }finally{await browser.close()}

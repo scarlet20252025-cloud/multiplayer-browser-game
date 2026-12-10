@@ -339,6 +339,7 @@ export async function startRoomLobby({
       const createMatch=brawl?createPlatformBrawlMatch:tankArena?createTankArenaMatch:createLockstepMatch;
       try{
         ticket.match=createMatch({levelId:proposal.levelId,playerCount:participants.length,tickRate:game.tickRate,
+          ...(game.runtime===LOCKSTEP_RUNTIME?{maxFrameLead:game.maxFrameLead}:{}),
           playerNames:participants.map(member=>member.displayName),onEnd:reason=>endSession(ticket,reason),
           ...(game.id===BOMB_IT_GAME&&game.runtime===LOCKSTEP_RUNTIME?{
             playerOutfits:participants.map(member=>member.bombItOutfit),

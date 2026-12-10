@@ -92,6 +92,25 @@ if (_root.netplayInstalled != true)
       var main = gh.main;
       gh.main = function()
       {
+         // Responsive controls: keep the original target/collision/movement
+         // code, but do not spend two logic ticks turning in place first.
+         if (_root.game_paused != true && _root.level_complete != true)
+         {
+            for (var pn = 1; pn <= 2; pn++)
+            {
+               var player = this.map_holder[pn == 1 ? "player" : "player2"];
+               if (player.dead != true && player.cheering != true && player.moving != true && player.slipping != true && player.eating != true && player.spitting != true && this.getSpacePressed(pn) != true)
+               {
+                  var desired = this.getDirPressed(pn);
+                  if (desired != "")
+                  {
+                     player.dir = desired;
+                     player.turning = false;
+                     player.turn_count = 0;
+                  }
+               }
+            }
+         }
          main.apply(this, arguments);
          _root.netplayMainFrame++;
       };

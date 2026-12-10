@@ -20,6 +20,7 @@ test('lockstep caches content-addressed host/original/game but revalidates selec
   let app;t.after(async()=>{await app?.close();await rm(root,{recursive:true,force:true})});
   app=await startHtml5ResearchHost({root,games:[{id:'fixture',dir:'fixture',serveRoot:root,
     runtime:'browser-lockstep',bridgeFile:'netplay.mjs'}],lobbyWsUrl:'ws://127.0.0.1:1234/lobby'});
+  assert.equal((await fetch(app.url+'/__lockstep__/input.mjs')).status,200);
   for(const name of immutable){
     const response=await fetch(app.url+'/fixture/'+name);
     assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'public, max-age=31536000, immutable');

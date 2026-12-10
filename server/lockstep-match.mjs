@@ -18,9 +18,12 @@ const MAX_BUFFERED_BYTES = 64 * 1024;
 
 export function createLockstepMatch({
   levelId, onEnd, tickRate = FRAME_RATE, playerCount = MIN_LOCKSTEP_PLAYERS, playerNames = [], playerOutfits, bombItSettings,
+  maxFrameLead = MAX_FRAME_LEAD,
 }) {
   if (!isFrameRate(tickRate)) throw new RangeError('Invalid lockstep tick rate');
   if (!isLockstepPlayerCount(playerCount)) throw new RangeError('Invalid lockstep player count');
+  if (!Number.isInteger(maxFrameLead) || maxFrameLead < 1 || maxFrameLead > MAX_FRAME_LEAD)
+    throw new RangeError('Invalid lockstep frame lead');
   const tickInterval = 1000 / tickRate;
   let seed = randomInt(0x1_0000_0000);
   const players = new Array(playerCount).fill(null);
@@ -121,7 +124,7 @@ export function createLockstepMatch({
       }
       return;
     }
-    if (finishFrame !== null || frame - confirmed >= MAX_FRAME_LEAD) return;
+    if (finishFrame !== null || frame - confirmed >= maxFrameLead) return;
     if (players.some(player => player.ws.bufferedAmount > MAX_BUFFERED_BYTES)) return;
     frame++;
     reports.set(frame, new Array(playerCount).fill(null));
@@ -320,6 +323,11 @@ export function createLockstepMatch({
       case 'resume': return resume(player, message);
       case 'ack': return phase === 'completed' ? undefined : acknowledge(player, message);
       case 'rematch': return voteRematch(player);
+      case 'ping': {
+        if (!Number.isSafeInteger(message.id) || message.id < 0 || message.id > 0xffffffff)
+          return end('MATCH_PROTOCOL_ERROR');
+        return send(player,{type:'pong',id:message.id,frame,confirmed});
+      }
       case 'input': {
         const {mask} = message;
         if (!Number.isInteger(mask) || mask < 0 || mask > MAX_INPUT_MASK)
@@ -343,6 +351,7 @@ export function createLockstepMatch({
 
   function welcome(player, extra) {
     send(player, {type: 'welcome', seat: player.seat, levelId, seed, tickRate, playerCount, playerNames: names,
+      diagnostics:true,maxFrameLead,
       ...(outfits ? {playerOutfits: outfits} : {}), ...(settings ? {bombItSettings: settings} : {}), ...extra});
   }
 

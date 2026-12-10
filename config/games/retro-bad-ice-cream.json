@@ -19,7 +19,8 @@
     "templeId": "retro",
     "storagePrefix": "bad-ice-cream-lockstep",
     "bridge": "netplay.mjs",
-    "tickRate": 30
+    "tickRate": 30,
+    "maxFrameLead": 3
   },
   "notes": "原作AS3完整本地运行，30Hz输入锁步。房间确认关卡后同时进入双人合作模式，统一键位制造/破坏冰墙。"
 }

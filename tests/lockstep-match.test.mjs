@@ -57,6 +57,27 @@ test('lockstep caps in-flight frames until the slower seat acknowledges', async 
   assert.deepEqual(first.frames, second.frames);
 });
 
+test('a responsive match bounds stale input to three frames without dropping a short tap', async t => {
+  const match=createLockstepMatch({levelId:0,tickRate:30,maxFrameLead:3,onEnd:()=>{}});
+  t.after(()=>match.close());
+  const first=new Peer(),second=new Peer();match.attach(first,0);match.attach(second,1);
+  assert.equal(first.messages[0].maxFrameLead,3);
+  first.message('ping',{id:7});
+  assert.deepEqual(first.messages.at(-1),{type:'pong',id:7,frame:0,confirmed:0});
+  for(const peer of [first,second])peer.message('ready',{hash:'00000000'});
+  await waitForFrames(first,3);
+  await delay(120);assert.equal(first.frames.length,3);
+  first.message('input',{mask:2});first.message('input',{mask:0});
+  first.message('ack',{frame:1,hash:'00000001'});
+  await delay(60);assert.equal(first.frames.length,3,'The slow seat must still apply backpressure');
+  second.message('ack',{frame:1,hash:'00000001'});
+  await waitForFrames(first,4);
+  assert.equal(first.frames[3].masks[0],0);
+  assert.equal(first.frames[3].pressed[0],2,'A full press/release between ticks must survive');
+  assert.deepEqual(first.frames,second.frames);
+  for(const lead of [0,11,1.5])assert.throws(()=>createLockstepMatch({levelId:0,maxFrameLead:lead,onEnd:()=>{}}),/frame lead/);
+});
+
 test('four lockstep seats agree on inputs and all confirm player four winning', async t => {
   const results = [];
   const match = createLockstepMatch({levelId: 0, playerCount: 4, playerNames: ['Ada', 'Ben', 'Cam', 'Dee'],

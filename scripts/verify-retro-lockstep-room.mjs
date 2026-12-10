@@ -5,7 +5,7 @@ import {parseArgs} from 'node:util';
 import {mkdir,readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
 import {startGameLobby} from './start-game-lobby.mjs';
-const {values}=parseArgs({options:{game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'}}});
+const {values}=parseArgs({options:{game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'},'private-root':{type:'string',default:'local/private-games'}}});
 const definitions={
  'retro-magic-monster':{dir:'square-meal',rate:25},
  'retro-double-edged':{dir:'double-edged',rate:30},
@@ -22,10 +22,10 @@ try{
  const manifestsDir=path.join(temporary,'manifests');await mkdir(manifestsDir);
  const manifest=JSON.parse(await readFile('config/games/'+game+'.json','utf8'));
  Object.assign(manifest,{runtime:'browser-lockstep',adapter:'frame-lockstep',listed:true,capabilities:{lockstep:true,levelVote:true}});
- manifest.package={dir:definition.dir,entry:'index.html',levels:'levels.json',bridge:'netplay.mjs',tickRate:definition.rate,
+ manifest.package={...manifest.package,dir:definition.dir,entry:'index.html',levels:'levels.json',bridge:'netplay.mjs',tickRate:definition.rate,
    templeId:game,storagePrefix:game+'-lockstep'};
  await writeFile(path.join(manifestsDir,game+'.json'),JSON.stringify(manifest));
- app=values.origin?{url:values.origin,close:async()=>{}}:await startGameLobby({root:temporary,shanyiRoot:path.resolve('local/private-games'),manifestsDir,
+ app=values.origin?{url:values.origin,close:async()=>{}}:await startGameLobby({root:temporary,shanyiRoot:path.resolve(values['private-root']),manifestsDir,
    roomsFile:path.join(temporary,'rooms.json'),viewerPort:Number(values.port),lobbyPort:Number(values.port)+1});
  browser=await chromium.launch({args:['--mute-audio','--disable-background-timer-throttling']});
  if(values.mixed)other=await firefox.launch();

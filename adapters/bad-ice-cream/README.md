@@ -38,9 +38,32 @@
 
 待自然胜利验收的UI边界：原作双人成功时会按生存和分数设置lastWinner及1p_win/2p_win/draw，现有摘要已记录真实胜场与lastWinner；网页目前仍将成功概括为通关、winner为空。后续应在普通输入完成关卡后接入逐人胜者展示，并验证双方重开/下一关，不能用改ended、改坐标或注入通关标记替代验收。
 
-## 性能边界与未采用的 GPU-blit 实验
+## 响应优化候选与被否决的性能实验
 
-稳定默认仍是 bcaf 宿主 / e0d0 原作检查包。完整功能锁步通过不等于所有浏览器都能持续30Hz。只读 profiler：`node scripts/profile-bad-ice-cream-readonly.mjs`；设置 `PROFILE_HEADED=1` 可用有界面浏览器，`PROFILE_CHROMIUM_CHANNEL=msedge` 使用独立临时 profile 的系统 Edge。稳定包未被 profiler 修改。
+原作Player.keyUpdate在检查walk前要求turnTimer>=2，空闲无方向时又将它重置为0，因此新按方向本来就会等待两个原生tick。网页旧桥只补偿pressed的技能位16；完整按下/释放都发生在一个网络tick之间的方向键会被丢掉。两项叠加会让玩家把真实控制延迟误认为连接完全失效。
+
+响应候选明确改变这一输入启动规则：`responsive-input.py`只移除四个方向的turnTimer门槛，保留checkWalkable、可视边界、原生walk速度、射击状态与全部碰撞；没有写坐标、移动终点或通关标记。网页桥在没有当前held方向时补偿pressed方向，有held方向时保持原优先级。真实房间QA已证明held/tap在首次输入帧产生原生位移、一次tap仍只走原作一个36px格子，P1朝活着的P2移动仍被原checkWalkable挡住。状态语义与旧的输入延迟版有意不同，不能宣称两者游玩轨迹相同。
+
+选定候选为`local/private-games/bad-ice-cream-responsive-final-v1`：沿用exact `host-bcaf634579e9b760175a.swf`和原有完整序列化，选用输入响应原作`original-58d145f9dfa93ff5bda9.swf`。重建命令：
+
+```powershell
+node scripts/provision-bad-ice-cream.mjs --baseline-host --responsive --output local/private-games/bad-ice-cream-responsive-rebuild
+```
+
+`--baseline-host`复制稳定目录选定的宿主，`--responsive`启用上述四处转换；所有实验/响应选项强制独立输出目录。`source-build.json`保存输入SHA、所选宿主/原作完整SHA、实际选项和私有补丁目录。此最终组合已再次通过混合浏览器真实房间；40关启动及自然死亡使用下方明确的候选路径参数复验，不可拿某个早期实验的结果代替。
+
+以下实验没有进入该候选，默认关闭：
+
+- **chunks序列化**：第2/24关各360帧state逐字等价、截图PNG完全相同，但同环境Firefox检查点均值约299ms，基线约260ms，反而变慢。已从默认宿主源码撤回。
+- **sealed字段缓存而保留原拼接**：Firefox短测约249ms，仅约4%变化，未证明稳定收益，亦未采用。没有留下跨checkpoint对象键缓存；生产宿主只保持原有按类名字符串缓存。
+- **不可变地板raster缓存**：`--floor-cache`只缓存第一遍非wall Tile，用原copyPixels/mergeAlpha/整数camera平移；未知或分数坐标fallback原循环。第2/24关各360帧完整state及26次PNG完全相同，但Firefox step约64ms、仅比对应无floor候选约66.5ms小幅变化，Edge该次还更慢，未采用。
+- **GPU-blit替换**：此前也未证明改善，保留独立实验选项，禁止据此笼统替换alpha/mask/裁剪语义。
+
+复测证据是`local/evidence/badice-profile-*-perf-baseline-headed.json`、`*-perf-statecache-v3-headed.json`、`*-perf-floorcache-v2-headed.json`、`*-perf-sealed-v4-headed.json`及`bad-ice-cream-*-ab.json`。浏览器串行、有窗口，Edge实际Ruffle上下文确认RTX4050/D3D11；Firefox的GPU名称有隐私泛化，不应外推硬件身份。计时有负载/GC噪声，这些数据用于否决无稳定收益的改动，不是保证所有机器30FPS。
+
+## 归档基线性能与未采用的 GPU-blit 实验
+
+本节归档基线为bcaf宿主 / e0d0原作检查包，响应候选选项与58d145原作见上一节。完整功能锁步通过不等于所有浏览器都能持续30Hz。只读 profiler：`node scripts/profile-bad-ice-cream-readonly.mjs`；设置 `PROFILE_HEADED=1` 可用有界面浏览器，`PROFILE_CHROMIUM_CHANNEL=msedge` 使用独立临时 profile 的系统 Edge。基线包未被 profiler 修改。
 
 第一关120帧短测：无头 Chromium 使用 SwiftShader，每帧约35ms；有界面 Edge Chromium158实际 RTX4050 D3D11 上每帧约18.26ms、每30帧 checkpoint26.03ms，具备30Hz平均预算但仍有单帧尖峰。Firefox153有界面仍约65.13ms/帧、checkpoint245.75ms，不应标注性能达标。证据与硬件判定细节见 `local/evidence/badice-profile-findings.md`。这里没有证明全部40关、全部机器均流畅。
 
@@ -60,3 +83,17 @@ node scripts/profile-bad-ice-cream-readonly.mjs
 结果：Firefox60帧时 readPixels/getBufferSubData 降为0，但 advance73.97ms、step74.22ms，比稳定包前60帧约59.8ms更慢；checkpoint236.5ms的序列化开销也没有解决。增加大量GPU绘制提交抵消了读回收益。实验因此不进入默认构建，也没有继续扩大AB/通关验收；功能和视觉等价均未认证。数据见 `local/evidence/badice-profile-firefox-gpublit.json`。
 
 构建器每次使用新建的 `local/tmp/badice-stable-build-*/scripts` 或 `badice-gpublit-build-*/scripts` 导入树，并把实际路径记录在私有 source-build.json。不会复用旧的检查器/实验 Renderable；实验参数要求独立输出目录，避免污染下一次正常构建。完整反编译源和产物始终留在 local，不提交。
+
+## 最终响应候选的独立验收入口
+
+候选保持原生30Hz与原walk速度，且全部序列化字段仍由exact bcaf宿主读取；没有采用性能收益未证实的快照/地板/GPU改动。使用实际QA helper约定的环境变量选择独立包，不覆盖归档基线：
+
+```powershell
+$env:BADICE_LEVEL_PACK='local/private-games/bad-ice-cream-responsive-final-v1'
+node scripts/verify-bad-ice-cream-levels.mjs
+$env:BADICE_END_PACK='local/private-games/bad-ice-cream-responsive-final-v1'
+$env:BADICE_END_BROWSER='mixed'
+node scripts/verify-bad-ice-cream-ending.mjs
+```
+
+真实房间的即时held/tap及活人碰撞证据为`local/evidence/input-latency-badice-badice-responsive-taps.json`；宿主bcaf、原作58d145的最终完整房间验收由发布验收流程运行，并与40关/自然死亡结果一起保存，避免将基线结果误当成候选结果。
