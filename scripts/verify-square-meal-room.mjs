@@ -1,23 +1,26 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
-import {chromium} from 'playwright';
+import {chromium,firefox} from 'playwright';
 import {mkdir,copyFile,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {startGameLobby} from './start-game-lobby.mjs';
 
 const temporary=await mkdtemp(path.join(os.tmpdir(),'square-meal-room-'));
 const game='retro-magic-monster',room='Square Meal '+Date.now().toString(36),password='square-test';
-let app,browser,pages;
+let app,browser,secondaryBrowser,pages;
 try {
   const manifestsDir=path.join(temporary,'manifests');await mkdir(manifestsDir);
   await copyFile('config/games/'+game+'.json',path.join(manifestsDir,game+'.json'));
   app=process.env.SQUARE_MEAL_ORIGIN?{url:process.env.SQUARE_MEAL_ORIGIN,close:async()=>{}}:
     await startGameLobby({root:temporary,shanyiRoot:path.resolve('local/private-games'),manifestsDir,
       roomsFile:path.join(temporary,'rooms.json'),viewerPort:18989,lobbyPort:18990,ruffleDir:path.resolve('node_modules/@ruffle-rs/ruffle')});
-  browser=await chromium.launch({args:['--mute-audio','--disable-background-timer-throttling']});
-  pages=await Promise.all([browser.newPage(),browser.newPage()]);
+  browser=await (process.env.SQUARE_MEAL_BROWSER==='firefox'?firefox:chromium).launch(
+    process.env.SQUARE_MEAL_BROWSER==='firefox'?{}:{args:['--mute-audio','--disable-background-timer-throttling']});
+  if(process.env.SQUARE_MEAL_BROWSER==='mixed')secondaryBrowser=await firefox.launch({headless:true});
+  pages=await Promise.all([browser.newPage(),(secondaryBrowser??browser).newPage()]);
   const [a,b]=pages;
   for(const page of pages){
+    page.on('console',message=>{if(message.type()==='error')console.log('BROWSER_ERROR',message.text().slice(0,450))});
     page.setDefaultTimeout(process.env.SQUARE_MEAL_ORIGIN?120000:30000);
     await page.addInitScript(()=>{
       const NativeSocket=WebSocket;
@@ -59,6 +62,17 @@ try {
   assert.notEqual(initial,moved);
   await b.keyboard.down('KeyA');await waitFrame(b,68);await b.keyboard.up('KeyA');
   await a.keyboard.down('Space');await waitFrame(a,78);await a.keyboard.up('Space');
+  for(const page of pages)await page.evaluate(()=>{
+    const doc=document.querySelector('iframe').contentDocument;
+    Object.defineProperty(doc,'hidden',{configurable:true,get:()=>true});
+    doc.dispatchEvent(new Event('visibilitychange'));
+  });
+  await Promise.all(pages.map(page=>waitFrame(page,180)));
+  for(const page of pages)await page.evaluate(()=>{
+    const doc=document.querySelector('iframe').contentDocument;
+    Object.defineProperty(doc,'hidden',{configurable:true,get:()=>false});
+    doc.dispatchEvent(new Event('visibilitychange'));
+  });
   await Promise.all(pages.map(page=>waitFrame(page,320)));
   assert.ok(pages.every(Boolean));
   const before=await a.evaluate(()=>matchEvents.length);
@@ -117,7 +131,8 @@ try {
   for(const page of pages)await page.getByRole('button',{name:'再来一局',exact:true}).click();
   await Promise.all(pages.map(page=>waitFrame(page,10)));
   console.log('PASS: original enemy collisions, visible settlement and unanimous rematch');
-  await writeFile('local/evidence/square-meal-room-checks.json',JSON.stringify({passed:true,
+  await writeFile('local/evidence/square-meal-room-checks.json',JSON.stringify({passed:true,room,
+    browser:process.env.SQUARE_MEAL_BROWSER||'chromium',origin:app.url,
     checks:['room create/join','level vote','independent input','320 live frames','disconnect freeze','seat recovery','refresh replay','desync fails closed','completion','rematch']},null,2));
   console.log('PASS: divergent real-game state fails closed');
 }catch(error){
@@ -128,4 +143,4 @@ try {
   await mkdir('local/evidence',{recursive:true});await writeFile('local/evidence/square-meal-room-failure.json',JSON.stringify(diagnostics,null,2));
   console.log('DIAGNOSTICS',diagnostics.map(({state,initial,...rest})=>({...rest,state:state?.slice(0,80)})));
   throw error;
-}finally{await browser?.close();await app?.close();await rm(temporary,{recursive:true,force:true})}
+}finally{await secondaryBrowser?.close();await browser?.close();await app?.close();await rm(temporary,{recursive:true,force:true})}

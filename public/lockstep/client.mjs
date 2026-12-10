@@ -69,12 +69,12 @@ function disposeGame() {
   game = undefined;
 }
 
-function closeMatch(message) {
+function closeMatch(message, {failed=false}={}) {
   if (phase === 'ended') return;
   const duringSetup = ['connecting', 'loading', 'retry', 'ready'].includes(phase);
   phase = 'ended';
   document.querySelector('#match-fps').textContent = '—';
-  showLoading({phase: 'ended', title: duringSetup ? '无法进入对战' : '对局已结束', detail: message});
+  showLoading({phase: failed ? 'error' : 'ended', title: duringSetup ? '无法进入对战' : '对局已结束', detail: message});
   clearTimeout(reconnectTimer);
   clearInterval(watchdog);
   readStorage(() => window.sessionStorage.removeItem(ticketKey));
@@ -86,7 +86,8 @@ function closeMatch(message) {
 function fail(error) {
   console.error(error);
   send({type: 'error'});
-  closeMatch('游戏加载或运行失败，请返回房间。');
+  const code=/^[A-Z][A-Z0-9_]{3,80}$/.test(error?.message)?error.message:'CLIENT_RUNTIME_ERROR';
+  closeMatch('游戏加载或运行失败，请返回房间重试。错误代码：'+code, {failed:true});
 }
 
 function updateInput(mask) {
@@ -342,7 +343,7 @@ function connect(url) {
           break;
         case 'ended':
           if (message.reason === 'MATCH_COMPLETED') completeMatch(message);
-          else closeMatch(reasons[message.reason] ?? '对战已结束。');
+          else closeMatch(reasons[message.reason] ?? '对战已结束。', {failed:message.reason!=='MATCH_ABORTED'});
           break;
         default: throw Error('Unknown match message');
       }

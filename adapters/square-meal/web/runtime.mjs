@@ -3,6 +3,10 @@ import {GAME_FILE} from './build.mjs';
 
 // This module runs only in an isolated iframe. Socket/UI clocks stay native.
 export async function createRuntime({seed,levelId,signal,onProgress=()=>{}}) {
+  // The network clock owns simulation. Ruffle otherwise pauses on tab hiding,
+  // while queued network frames keep arriving and then fail the frame check.
+  // Keep this guard inside the movie iframe; the parent still clears held keys.
+  document.addEventListener('visibilitychange',event=>event.stopImmediatePropagation(),true);
   installRuffleClock({epochMs:1700000000000+seed,tickMs:40,constantDate:true,randomSeed:seed});
   // SaveFunctions consumes random numbers differently when a SharedObject exists.
   // Every replay must boot from the same empty save, without clearing user storage.

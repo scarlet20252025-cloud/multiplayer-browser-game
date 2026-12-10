@@ -5,12 +5,14 @@
   isolation: isolate;
 }
 
+.game-loader-host.game-loader-active { min-height: 360px; }
+
 .game-loader {
   position: absolute;
   z-index: 6;
   inset: 0;
   display: grid;
-  place-items: center;
+  place-items: safe center;
   overflow: auto;
   padding: clamp(10px, 3vw, 26px);
   background: radial-gradient(ellipse at top, #49317b, #20173e 68%);
@@ -28,6 +30,14 @@
   width: 100%;
   max-width: 620px;
   min-width: 0;
+}
+
+.game-loader .cl-overlay--inline .cl-slot {
+  padding: 18px;
+  border: 2px solid #fff;
+  border-radius: 18px;
+  background: #fbf9ff;
+  box-shadow: 0 5px 0 #b7a6e6;
 }
 
 .game-loader__actions {

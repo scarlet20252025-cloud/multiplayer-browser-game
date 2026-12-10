@@ -104,11 +104,13 @@ export function mountGameLoader(container, {backUrl, onBack} = {}) {
   return {
     show(progress) {
       overlay.hidden = false;
+      container.classList.add('game-loader-active');
       pending = progress;
       if (loader) emit(progress);
     },
     hide() {
       overlay.hidden = true;
+      container.classList.remove('game-loader-active');
       loader?.hide();
     },
     reset() {

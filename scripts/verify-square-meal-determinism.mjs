@@ -1,20 +1,22 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import os from 'node:os';
-import {chromium} from 'playwright';
+import {chromium,firefox} from 'playwright';
 import {writeFile,mkdir,copyFile,mkdtemp,rm} from 'node:fs/promises';
 import {startGameLobby} from './start-game-lobby.mjs';
 
 const temporary=await mkdtemp(path.join(os.tmpdir(),'square-meal-determinism-'));
-let app,browser;
+let app,browser,secondaryBrowser;
 try {
   const manifestsDir=path.join(temporary,'manifests');
   await mkdir(manifestsDir);
   await copyFile('config/games/retro-magic-monster.json',path.join(manifestsDir,'retro-magic-monster.json'));
   app=await startGameLobby({root:temporary,shanyiRoot:path.resolve('local/private-games'),manifestsDir,
     roomsFile:path.join(temporary,'rooms.json'),viewerPort:18987,lobbyPort:18988,ruffleDir:path.resolve('node_modules/@ruffle-rs/ruffle')});
-  browser=await chromium.launch({headless:true,args:['--mute-audio','--disable-background-timer-throttling']});
-  const pages=await Promise.all([browser.newPage(),browser.newPage()]);
+  browser=await (process.env.SQUARE_MEAL_BROWSER==='firefox'?firefox:chromium).launch({headless:true,
+    ...(process.env.SQUARE_MEAL_BROWSER==='firefox'?{}:{args:['--mute-audio','--disable-background-timer-throttling']})});
+  if(process.env.SQUARE_MEAL_BROWSER==='mixed')secondaryBrowser=await firefox.launch({headless:true});
+  const pages=await Promise.all([browser.newPage(),(secondaryBrowser??browser).newPage()]);
   const levelId=Number(process.env.SQUARE_MEAL_LEVEL||2)-1;
   const errors=[];
   for(const [i,page] of pages.entries()) {
@@ -32,6 +34,11 @@ try {
   }
   const states=[];
   for(let frame=0;frame<=320;frame++) {
+    if(frame===120||frame===200)for(const page of pages)await page.evaluate(hidden=>{
+      const doc=document.querySelector('iframe').contentDocument;
+      Object.defineProperty(doc,'hidden',{configurable:true,get:()=>hidden});
+      doc.dispatchEvent(new Event('visibilitychange'));
+    },frame===120);
     const masks=[frame<50?8:frame<100?1:frame<150?4:frame<200?2:16,frame<80?1:frame<160?8:frame<240?2:16];
     const pair=await Promise.all(pages.map(page=>page.evaluate(({frame,masks})=>{
       if(frame)testGame.step({frame,masks});
@@ -56,5 +63,5 @@ try {
   await mkdir('local/evidence',{recursive:true});
   await writeFile('local/evidence/square-meal-states.json',JSON.stringify(states));
   await pages[0].screenshot({path:'local/evidence/square-meal-determinism.png'});
-  console.log('PASS: 320 input frames, two players, enemies, attacks and delayed XML agree');
-} finally {await browser?.close();await app?.close();await rm(temporary,{recursive:true,force:true})}
+  console.log('PASS: 320 input frames, two players, enemies, attacks, delayed XML and visibility changes agree');
+} finally {await secondaryBrowser?.close();await browser?.close();await app?.close();await rm(temporary,{recursive:true,force:true})}

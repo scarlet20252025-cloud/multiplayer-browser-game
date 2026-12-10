@@ -250,6 +250,19 @@ try {
   await pageB.evaluate(() => sessionStorage.setItem('lockstep-test-desync', 'true'));
   await startRound();
   for (const page of pages) await loaderDetail(page).filter({hasText: /游戏状态不一致/}).waitFor();
+  for (const page of pages) {
+    assert.equal(await page.locator('.cl-card').getAttribute('data-state'),'error');
+    const bounds=await page.evaluate(()=>{
+      const host=document.querySelector('.game-loader-host').getBoundingClientRect();
+      const back=document.querySelector('.game-loader__back').getBoundingClientRect();
+      const detail=document.querySelector('.game-loader__detail').getBoundingClientRect();
+      return {host:host.toJSON(),back:back.toJSON(),detail:detail.toJSON()};
+    });
+    assert.ok(bounds.back.height>=40&&bounds.back.bottom<=bounds.host.bottom,'Return action is clipped');
+    assert.ok(bounds.detail.width>200,'Failure detail has collapsed');
+  }
+  await mkdir('local/evidence',{recursive:true});
+  await pageA.screenshot({path:'local/evidence/lockstep-error-panel.png'});
   await returnBoth();
   await pageB.evaluate(() => sessionStorage.removeItem('lockstep-test-desync'));
 

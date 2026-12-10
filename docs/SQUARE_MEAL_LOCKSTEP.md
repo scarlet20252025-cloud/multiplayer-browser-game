@@ -33,6 +33,7 @@
 6. **帧数不能来自采样次数。** 独立动态 MovieClip 的 `onEnterFrame` 统计实际 Flash 帧；另计主循环调用数。状态读取本身不得写位置、方向、目标、随机数或帧号。
 7. **校验整个相关世界。** 排序序列化玩家、敌人、方块、位置、动画帧、可见性、原始数值/布尔字段、计时器，以及 tile / player / mover / tile-name 网格、关卡、分数、暂停和结束状态。JS 生成 FNV-1a 摘要。校验的是导出的语义状态，不是截图；该摘要不是对虚拟机所有内部状态的完整证明。
 8. **固定运行时和资源版本。** 构建复制 npm 锁定的 Ruffle 0.7.1；游戏文件名包含构建哈希。带内容哈希的运行时、SWF 和 XML可长期缓存，适配模块保持可更新，避免误用其它游戏的 nightly 版本。
+9. **禁用隔离游戏页的可见性自动暂停。** Ruffle 默认监听 `visibilitychange` 并暂停隐藏的标签页。网络帧继续到来时，这会触发 `SQUARE_MEAL_CLOCK_STALLED`。在加载 Ruffle 之前，仅在电影 iframe 内捕获并阻止该事件交给 Ruffle；父页面仍照常清空按键和处理连接。不得通过忽略帧数校验解决。旧版注入隐藏事件可稳定失败，修复版需在第 120 帧隐藏、第 200 帧恢复后继续通过 320 帧逐帧比较。
 
 公网冷启动还须处理传输体积：内容哈希 WASM 使用可协商的 gzip，缓存已压缩的结果并设置 `Vary: Accept-Encoding`。本次固定文件从 14,302,754 字节降至 5,057,071 字节；浏览器解压后仍是完全相同的 WASM。`x-uncompressed-length` 让解码后的读取进度有正确总量，避免压缩传输长度与解码字节数混算。
 
@@ -54,6 +55,9 @@ npm ci
 node scripts/provision-square-meal.mjs --input <私有原作Square_Meal.swf> --ffdec <ffdec-cli.jar>
 node scripts/verify-square-meal-determinism.mjs
 node scripts/verify-square-meal-room.mjs
+$env:SQUARE_MEAL_BROWSER='mixed' # Chromium 与 Firefox 混合；也可单独填 firefox
+node scripts/verify-square-meal-determinism.mjs
+node scripts/verify-square-meal-room.mjs
 node scripts/verify-lockstep.mjs
 node --test tests/game-adapter.test.mjs tests/game-catalog.test.mjs tests/game-catalog-manifests.test.mjs tests/lockstep-match.test.mjs
 ```
@@ -67,7 +71,7 @@ node --test tests/game-adapter.test.mjs tests/game-catalog.test.mjs tests/game-c
 ## 本次部署记录
 
 - 主机：`pcs` / `10.13.24.1`，目录 `D:\GameLobby`。
-- 正式 release：`20261210-square-meal-lockstep-v2`；上一版本 `20261210-square-meal-lockstep` 可回滚。
+- 正式 release：`20261210-square-meal-visibility-v3`；上一版本 `20261210-square-meal-lockstep-v2` 可回滚。
 - 局域网：`http://10.13.24.1:8787/`；公网：`http://39.108.93.52:10011/`。
 - 在切换前检查两个大厅没有在线对局；只重启大厅任务。原作资源保存在私有 assets 目录，未纳入 Git。
 - 预发布服务器和正式公网均运行了真实双浏览器房间验收，涵盖上文整条流程；26 项目录/协议测试、通用锁步验收、UTF-8 检查通过。
