@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** 经典 Flash 静态资源服务（页面 / CSS / Ruffle / SWF），联机走大厅镜像房间。 */
+/** Legacy static art/research assets. Published originals use main-lobby lockstep. */
 import path from 'node:path';
 import {existsSync} from 'node:fs';
 import {createRetroMirrorServer} from '../server/retro-mirror-room.mjs';
@@ -19,4 +19,4 @@ const ruffleDir=path.resolve(RUFFLE_CANDIDATES[0]||path.join(root,'node_modules/
 const host=process.env.RETRO_HOST||'127.0.0.1';
 const {url}=await createRetroMirrorServer({root,gameDir,pagesDir,ruffleDir,host,port});
 console.log('retro-mirror static listening '+url);
-console.log('game page: '+url+'retro-mirror/pages/mirror.html?game=retro-double-edged&room=r1');
+console.log('Choose published original games through the main room lobby.');

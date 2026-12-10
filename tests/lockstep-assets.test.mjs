@@ -6,6 +6,7 @@ import os from 'node:os';
 import {createHash} from 'node:crypto';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {startHtml5ResearchHost} from '../scripts/html5-research-host.mjs';
+import {createRetroMirrorServer} from '../server/retro-mirror-room.mjs';
 
 test('lockstep caches content-addressed host/original/game but revalidates selectors and unhashed movies',async t=>{
   const root=await mkdtemp(path.join(os.tmpdir(),'lockstep-assets-'));
@@ -28,4 +29,18 @@ test('lockstep caches content-addressed host/original/game but revalidates selec
     const response=await fetch(app.url+'/fixture/'+name);
     assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store');
   }
+});
+
+test('old migrated-game entry returns to the unified room without forwarding old seat credentials',async t=>{
+  const root=await mkdtemp(path.join(os.tmpdir(),'retro-entry-'));
+  let app;t.after(async()=>{if(app)await new Promise(resolve=>app.server.close(resolve));await rm(root,{recursive:true,force:true})});
+  app=await createRetroMirrorServer({root,gameDir:root,pagesDir:root,ruffleDir:root,port:0});
+  for(const game of ['retro-magic-monster','retro-double-edged','retro-bad-ice-cream','retro-rotate-racer','retro-chaos-faction']){
+    const query=new URLSearchParams({game,room:'朋友的2333房',seat:'old-private-ticket'});
+    const response=await fetch(app.url+'retro-mirror/pages/mirror.html?'+query,{redirect:'manual'});
+    assert.equal(response.status,302);assert.equal(response.headers.get('location'),'/?room='+encodeURIComponent('朋友的2333房'));
+    assert.equal(response.headers.get('cache-control'),'no-store');
+  }
+  const excluded=await fetch(app.url+'retro-mirror/pages/mirror.html?game=retro-dino-run',{redirect:'manual'});
+  assert.equal(excluded.status,404);assert.equal(excluded.headers.get('location'),null);
 });

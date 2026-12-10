@@ -279,7 +279,11 @@ function step(message) {
   if (phase !== 'playing' || message.frame !== frame + 1 ||
       message.masks?.length !== playerCount || message.pressed?.length !== playerCount) throw Error('Unexpected input frame');
   frame = message.frame;
-  const result = game.step({frame, masks: message.masks, pressed: message.pressed});
+  // Optional rendering hint only. Every replayed simulation step and checkpoint
+  // still runs; adapters may omit audited, side-effect-free intermediate paint.
+  // Paint the target frame normally before the server resumes the live round.
+  const replay = reconnecting && Number.isSafeInteger(catchupTarget) && frame < catchupTarget;
+  const result = game.step({frame, masks: message.masks, pressed: message.pressed, replay});
   const final = result !== undefined;
   if (final && !isWinner(result?.winner, playerCount)) throw Error('Invalid round result');
   const report = {type: 'ack', frame};

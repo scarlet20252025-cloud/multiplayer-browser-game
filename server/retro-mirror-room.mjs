@@ -46,8 +46,11 @@ function readBody(req){
 }
 
 export function createRetroMirrorServer({root,gameDir,pagesDir,ruffleDir,host='127.0.0.1',port=0}){
-  // 纠偏中继：Ruffle 0.7.1 不支持 ExternalInterface，SWF 通过同源 HTTP 轮询
-  // 上报自己席位的坐标并取回对端坐标（memory only, 2s TTL）。
+  // Legacy research routes only. Pinned Ruffle 0.7.1 DOES support
+  // ExternalInterface; published originals now use the main lobby's input
+  // lockstep. Do not use the old coordinate/HTTP relay as a compatibility fix.
+  const migratedGames=new Set(['retro-magic-monster','retro-double-edged',
+    'retro-bad-ice-cream','retro-rotate-racer','retro-chaos-faction']);
   const heroStates=new Map();
   const edgeQueues=new Map();
   const lockstepRooms=new Map();
@@ -55,6 +58,11 @@ export function createRetroMirrorServer({root,gameDir,pagesDir,ruffleDir,host='1
     try{
       const url=new URL(req.url,'http://127.0.0.1');
       const pathname=url.pathname;
+      if(pathname==='/retro-mirror/pages/mirror.html'&&migratedGames.has(url.searchParams.get('game'))){
+        const room=(url.searchParams.get('room')||'').slice(0,80);
+        res.writeHead(302,{location:room?'/?room='+encodeURIComponent(room):'/', 'cache-control':'no-store'});
+        return res.end();
+      }
       if(pathname==='/retro-mirror'||pathname==='/retro-mirror/'){
         return sendFile(res,path.join(pagesDir,'index.html'));
       }
