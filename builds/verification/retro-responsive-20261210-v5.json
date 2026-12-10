@@ -1227,11 +1227,493 @@
       }
     ]
   },
-  "publicMixedRooms": [],
-  "publicInputAcceptance": [],
+  "publicMixedRooms": [
+    {
+      "game": "retro-magic-monster",
+      "passed": true,
+      "origin": "http://39.108.93.52:10011",
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 321,
+            "meanMs": 3.9398753885353837,
+            "p95Ms": 6,
+            "maxMs": 12.599999994039536
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 6.124999997516473,
+            "p95Ms": 8.400000005960464,
+            "maxMs": 8.400000005960464
+          }
+        },
+        {
+          "step": {
+            "samples": 321,
+            "meanMs": 19.60747663551402,
+            "p95Ms": 27,
+            "maxMs": 40
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 48.5,
+            "p95Ms": 59,
+            "maxMs": 59
+          }
+        }
+      ]
+    },
+    {
+      "game": "retro-bad-ice-cream",
+      "passed": true,
+      "origin": "http://39.108.93.52:10011",
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 324,
+            "meanMs": 40.96944444350623,
+            "p95Ms": 48.29999998211861,
+            "maxMs": 79.7000000178814
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 31.466666663686436,
+            "p95Ms": 38.5,
+            "maxMs": 38.5
+          }
+        },
+        {
+          "step": {
+            "samples": 324,
+            "meanMs": 82.44753086419753,
+            "p95Ms": 104,
+            "maxMs": 161
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 257.25,
+            "p95Ms": 319,
+            "maxMs": 319
+          }
+        }
+      ]
+    }
+  ],
+  "publicInputAcceptance": [
+    {
+      "game": "retro-magic-monster",
+      "origin": "http://39.108.93.52:10011/",
+      "browser": "158.0.4370.61",
+      "errors": [],
+      "slowPeerFixtureMs": 50,
+      "limits": [
+        "Sparse position inspect is synchronous and separately reported; second/third sampled response frames include prior probe overhead.",
+        "CDP/JS queue estimate is excess over minimum observed clock offset, not an OS packet arrival measurement.",
+        "Intentional slow-peer fixture is test-only; baseline pacing excludes it and position probes."
+      ],
+      "observations": [
+        {
+          "seat": 0,
+          "baselineStepMs": {
+            "count": 106,
+            "mean": 3.868873452240566,
+            "p50": 3.699951171875,
+            "p95": 5.800048828125,
+            "max": 8.5
+          },
+          "baselineCheckpointMs": {
+            "count": 4,
+            "mean": 7.59991455078125,
+            "p50": 8.199951171875,
+            "p95": 8.699951171875,
+            "max": 8.699951171875
+          },
+          "inputs": [
+            {
+              "id": 1,
+              "sender": 0,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 26.10009765625,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 1,
+              "probeInspectMs": 6.5,
+              "movementPixels": 30
+            },
+            {
+              "id": 2,
+              "sender": 0,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 30.2001953125,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 1,
+              "probeInspectMs": 6.800048828125,
+              "movementPixels": 30
+            },
+            {
+              "id": 3,
+              "sender": 0,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 36.5,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 1,
+              "probeInspectMs": 5,
+              "movementPixels": 30
+            },
+            {
+              "id": 4,
+              "sender": 0,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 28.300048828125,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 1,
+              "probeInspectMs": 6.099853515625,
+              "movementPixels": 30
+            },
+            {
+              "id": 5,
+              "sender": 1,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 48.499755859375,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 5.699951171875,
+              "movementPixels": 30
+            },
+            {
+              "id": 6,
+              "sender": 1,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 64.89990234375,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 5.099853515625,
+              "movementPixels": 30
+            },
+            {
+              "id": 7,
+              "sender": 1,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 63.300048828125,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 5.60009765625,
+              "movementPixels": 30
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "baselineStepMs": {
+            "count": 106,
+            "mean": 4.09718178803066,
+            "p50": 3.89990234375,
+            "p95": 6,
+            "max": 9.60009765625
+          },
+          "baselineCheckpointMs": {
+            "count": 4,
+            "mean": 7.42498779296875,
+            "p50": 8.199951171875,
+            "p95": 9.300048828125,
+            "max": 9.300048828125
+          },
+          "inputs": [
+            {
+              "id": 1,
+              "sender": 0,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 28.80029296875,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 1,
+              "probeInspectMs": 6.10009765625,
+              "movementPixels": 30
+            },
+            {
+              "id": 2,
+              "sender": 0,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 31.80029296875,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 1,
+              "probeInspectMs": 7.900146484375,
+              "movementPixels": 30
+            },
+            {
+              "id": 3,
+              "sender": 0,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 37.900146484375,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 1,
+              "probeInspectMs": 6.300048828125,
+              "movementPixels": 30
+            },
+            {
+              "id": 4,
+              "sender": 0,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 30.60009765625,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 1,
+              "probeInspectMs": 5.300048828125,
+              "movementPixels": 30
+            },
+            {
+              "id": 5,
+              "sender": 1,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 161.2998046875,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 5.800048828125,
+              "movementPixels": 30
+            },
+            {
+              "id": 6,
+              "sender": 1,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 164.89990234375,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 6,
+              "movementPixels": 30
+            },
+            {
+              "id": 7,
+              "sender": 1,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 161.60009765625,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 5.10009765625,
+              "movementPixels": 30
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "game": "retro-bad-ice-cream",
+      "origin": "http://39.108.93.52:10011/",
+      "browser": "158.0.4370.61",
+      "errors": [],
+      "slowPeerFixtureMs": 50,
+      "limits": [
+        "Sparse position inspect is synchronous and separately reported; second/third sampled response frames include prior probe overhead.",
+        "CDP/JS queue estimate is excess over minimum observed clock offset, not an OS packet arrival measurement.",
+        "Intentional slow-peer fixture is test-only; baseline pacing excludes it and position probes."
+      ],
+      "observations": [
+        {
+          "seat": 0,
+          "baselineStepMs": {
+            "count": 106,
+            "mean": 24.190563273879718,
+            "p50": 23.300048828125,
+            "p95": 30.699951171875,
+            "max": 50.099853515625
+          },
+          "baselineCheckpointMs": {
+            "count": 4,
+            "mean": 31.37506103515625,
+            "p50": 34.10009765625,
+            "p95": 34.199951171875,
+            "max": 34.199951171875
+          },
+          "inputs": [
+            {
+              "id": 1,
+              "sender": 0,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 94.800048828125,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 26,
+              "movementPixels": 54
+            },
+            {
+              "id": 2,
+              "sender": 0,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 74.89990234375,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 29.5,
+              "movementPixels": 54
+            },
+            {
+              "id": 3,
+              "sender": 0,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 78.300048828125,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 25.89990234375,
+              "movementPixels": 36
+            },
+            {
+              "id": 4,
+              "sender": 0,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 86.900146484375,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 33.7998046875,
+              "movementPixels": 36
+            },
+            {
+              "id": 5,
+              "sender": 1,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 140.600341796875,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 4,
+              "probeInspectMs": 23.5,
+              "movementPixels": 66
+            },
+            {
+              "id": 6,
+              "sender": 1,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 86.400146484375,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 25,
+              "movementPixels": 72
+            },
+            {
+              "id": 7,
+              "sender": 1,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 74.80029296875,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 27.699951171875,
+              "movementPixels": 36
+            }
+          ]
+        },
+        {
+          "seat": 1,
+          "baselineStepMs": {
+            "count": 106,
+            "mean": 24.181136221255898,
+            "p50": 23.5,
+            "p95": 30.39990234375,
+            "max": 52.7001953125
+          },
+          "baselineCheckpointMs": {
+            "count": 4,
+            "mean": 29.75,
+            "p50": 30.699951171875,
+            "p95": 33.800048828125,
+            "max": 33.800048828125
+          },
+          "inputs": [
+            {
+              "id": 1,
+              "sender": 0,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 95.099853515625,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 25.10009765625,
+              "movementPixels": 54
+            },
+            {
+              "id": 2,
+              "sender": 0,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 74.69970703125,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 41.800048828125,
+              "movementPixels": 54
+            },
+            {
+              "id": 3,
+              "sender": 0,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 77.19970703125,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 24.60009765625,
+              "movementPixels": 36
+            },
+            {
+              "id": 4,
+              "sender": 0,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 86.2998046875,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 32.89990234375,
+              "movementPixels": 36
+            },
+            {
+              "id": 5,
+              "sender": 1,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 292.900146484375,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 4,
+              "probeInspectMs": 23.39990234375,
+              "movementPixels": 66
+            },
+            {
+              "id": 6,
+              "sender": 1,
+              "code": "KeyS",
+              "keyToNativeMovementMs": 221.199951171875,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 21.300048828125,
+              "movementPixels": 72
+            },
+            {
+              "id": 7,
+              "sender": 1,
+              "code": "KeyW",
+              "keyToNativeMovementMs": 216.900146484375,
+              "nativeExtraFrames": 0,
+              "firstInputAheadFrames": 3,
+              "probeInspectMs": 22.699951171875,
+              "movementPixels": 36
+            }
+          ]
+        }
+      ]
+    }
+  ],
   "limitations": [
     "Firefox render and synchronous checkpoint cost not fully fixed",
     "No reduced logic rate or checkpoint frequency",
     "No negative-performance cache experiments enabled"
-  ]
+  ],
+  "sourceCommit": "8a1d6afa3b90ee9be591d1353c87a19b58022eb5",
+  "deployed": true
 }

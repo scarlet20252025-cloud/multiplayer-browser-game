@@ -5,11 +5,13 @@
 复现：
 
 ```powershell
-node scripts/verify-retro-input-latency.mjs --origin http://39.108.93.52:10011/ --tag public-v4
+node scripts/verify-retro-input-latency.mjs --origin http://39.108.93.52:10011/ --tag public-recheck
 node scripts/verify-retro-input-latency.mjs --lead 3 --tag local-lead3
 ```
 
 ## 方法边界
+
+`public-v4` 是升级前保存的历史证据；当前公网已是v5，重新测试不能再覆盖旧tag。正式v5公网结果见 [响应修复记录](RETRO_RESPONSIVENESS_FIX.md)。
 
 - 每局先120帧无位移探针基线，仅计时 step/stateHash 和 WebSocket/CDP事件。此段不每帧读取179KB快照，因此帧率/step/checkpoint没有额外inspect污染。
 - 实际按键为正常 DOM keydown/keyup，发送输入仍经过正式 client/服务器/原作桥。记录按键、input发送、首个含 mask或pressed的网络帧、首次原生坐标变化。
