@@ -60,3 +60,5 @@ node scripts/start-game-lobby.mjs --root local/restored-private-games --shanyi-r
 三款的完整私有快照保存在用户服务器 `D:/GameLobby/build-archives/retro-three-20261210-v4b.tar.gz`，SHA-256 为 `633dbaafb46901f4bb9375283167f297deca850b05ee23fb09d635f2a504fe0d`。下载到新目录后，分别使用本节清单和 `verify-build-manifest.mjs` 校验各包。它与神奇小妖怪已确认基线是独立构建，不替换或移动上述固定标签。
 
 快照保存不代表每关自然通关已验收；以 [迁移记录](../docs/RETRO_LOCKSTEP_MIGRATION.md) 中逐项证据为准。新构建必须产生新清单，不要改写这些历史清单来适配未来产物。
+
+赛车另有独立的 [431b/99b运行包清单](manifests/retro-20261210-v4-rotate-racer.json)，完整私有快照为 `D:/GameLobby/build-archives/retro-racer-20261210-v4.tar.gz`，SHA-256 `01ba5c01c84a4d0a196475d9c630091addc9eac5470ecf885231f69e290311f3`。它通过原视图/优化视图及正常/重放340帧完整语义对照和实际混合房间刷新恢复。Firefox实时25Hz仍未达到，不能将重放修复或归档当作帧率结论。

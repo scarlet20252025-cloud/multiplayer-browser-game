@@ -3,20 +3,23 @@
   "id": "retro-rotate-racer",
   "title": "双人旋转赛车",
   "subtitle": "Flipside · 分屏竞速",
-  "runtime": "flash-authority",
-  "adapter": "flash-authority",
+  "runtime": "browser-lockstep",
+  "adapter": "frame-lockstep",
   "order": 23,
   "seats": 2,
   "online": true,
   "capabilities": {
-    "serverAuthority": true
+    "lockstep": true,
+    "levelVote": true
   },
   "package": {
-    "dir": "retro-mirror",
-    "entry": "pages/mirror.html",
+    "dir": "rotate-racer",
+    "entry": "index.html",
     "levels": "levels.json",
     "templeId": "retro",
-    "storagePrefix": "retro"
+    "storagePrefix": "flipside-lockstep",
+    "bridge": "netplay.mjs",
+    "tickRate": 25
   },
-  "notes": "重力翻转的双人赛车，分屏同场竞速。"
+  "notes": "Flipside原作AS3双端完整本地模拟，保留原作25Hz及分屏；含赛车物理、接触冲量与赛道机关的状态校验。"
 }
