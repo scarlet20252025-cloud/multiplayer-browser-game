@@ -2,21 +2,24 @@
   "schemaVersion": 1,
   "id": "retro-chaos-faction",
   "title": "混乱大枪战",
-  "subtitle": "Chaos Faction 2 · 双人对战",
-  "runtime": "flash-authority",
-  "adapter": "flash-authority",
+  "subtitle": "Gun Mayhem Redux · 中文版双人对战",
+  "runtime": "browser-lockstep",
+  "adapter": "frame-lockstep",
   "order": 24,
   "seats": 2,
   "online": true,
   "capabilities": {
-    "serverAuthority": true
+    "lockstep": true,
+    "levelVote": true
   },
   "package": {
-    "dir": "retro-mirror",
-    "entry": "pages/mirror.html",
+    "dir": "chaos-faction",
+    "entry": "index.html",
     "levels": "levels.json",
     "templeId": "retro",
-    "storagePrefix": "retro"
+    "storagePrefix": "gun-mayhem-redux-lockstep",
+    "bridge": "netplay.mjs",
+    "tickRate": 35
   },
-  "notes": "平台射击对战，菜单按钮需要点两次。"
+  "notes": "片内标题核实为 Gun Mayhem Redux 中文版；保留旧 gameId 兼容房间。原作35Hz本地完整锁步，非旧报告误称的Chaos Faction2。"
 }

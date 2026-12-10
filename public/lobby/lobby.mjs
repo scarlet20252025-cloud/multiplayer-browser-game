@@ -42,7 +42,9 @@ const readyToPlay=()=>room?.canStart??room?.bothConnected;
 const typeName=type=>type==='speed'?'限时':type==='puzzle'?'解谜':'普通';
 const levelName=id=>id===0?'教学关':'第 '+id+' 关';
 const versusRuntimes=new Set(['browser-lockstep','bvn33-online','tank-arena','platform-brawl']);
-const isVersusGame=game=>game?.id!=='retro-magic-monster'&&versusRuntimes.has(game?.runtime);
+const cooperativeRetroGames=new Set(['retro-magic-monster','retro-double-edged','retro-bad-ice-cream']);
+const isVersusGame=game=>!cooperativeRetroGames.has(game?.id)&&versusRuntimes.has(game?.runtime);
+const cooperativeLevelName=(game,id)=>cooperativeRetroGames.has(game?.id)?'第 '+(Number(id)+1)+' 关':levelName(id);
 function versusModeName(game,level){
   if(level?.type&&level.type!=='general')return level.type;
   if(game?.id==='bomb-it-7')return '大乱斗';
@@ -714,7 +716,7 @@ function renderRoom(){
   const canResume=game?.id==='bvn33'||game?.runtime==='platform-brawl';
   const proposalLabel=arena?'迷宫对战':versus
     ? versusModeName(game,levels.find(level=>level.id===proposal?.levelId))
-    : levelName(proposal?.levelId);
+    : cooperativeLevelName(game,proposal?.levelId);
   const saves=room?.saves??{};
   const phaseText=playing?'游戏进行中':starting?'正在启动':'等候开局';
   const seats=seatEntries();
@@ -782,8 +784,8 @@ function renderRoom(){
             const external=game.runtime==='html5-external';
             return `<button type="button" class="level-card ${canSelectLevel?'':'disabled'} ${save?.levelId===level.id?'saved':''}" data-action="level" data-level="${level.id}" data-game="${esc(game.id)}" ${canSelectLevel?'':'disabled'}>
               ${save?.levelId===level.id?'<span class="level-mark">存档</span>':''}
-              <span class="level-n">${arena?'开局':versus?esc(versusModeName(game,level)):external||flash?'开始':level.id===0?'教学':level.id}</span>
-              <span class="level-t">${external?'新建 4 位房间码':versus?`${gameSeatRange(game)} 人对战`:flash?'联机':typeName(level.type)}</span></button>`;
+              <span class="level-n">${arena?'开局':versus?esc(versusModeName(game,level)):external||flash?'开始':cooperativeRetroGames.has(game.id)?esc(cooperativeLevelName(game,level.id)):level.id===0?'教学':level.id}</span>
+              <span class="level-t">${external?'新建 4 位房间码':versus?`${gameSeatRange(game)} 人对战`:flash?'联机':cooperativeRetroGames.has(game.id)?'双人合作':typeName(level.type)}</span></button>`;
           }).join('')}</div></section>`:''}
       </section>
       ${chatPanel(onlineStatus)}

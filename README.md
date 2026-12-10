@@ -18,6 +18,8 @@
 
 # 双人网页游戏联机实验室
 
+**原作锁步主线（2026-12-10）：** 神奇小妖怪 v3 已获用户确认并固定标签/完整加密快照。其余四款按同一原作本地运行、输入锁步链路迁移；地震小恐龙因资源版本问题排除。接手请优先看 [迁移状态](docs/RETRO_LOCKSTEP_MIGRATION.md)、[实际维护与发布流程](docs/RETRO_LOCKSTEP_OPERATIONS.md)、[精确构建与恢复](builds/README.md)。下面保留的早期权威探针和 HTML5 记录属于各自历史阶段，不代表这五款仍使用服务器 Chromium 或坐标投影。
+
 **《Q版泡泡堂》Flash 原版研究（2026-11-27）** · [1–7 代来源和本机启动](docs/BOMB_IT_ORIGINAL_BASELINE.md) · [第 7 代联机适配与验证](docs/BOMB_IT_NETPLAY.md)。
 
 **联机工程总结（2026-11-28）** · [架构、同步方案、故障修复与验收方法](docs/NETPLAY_ENGINEERING_GUIDE.md) · [疯狂小人乱斗联机重构](docs/GLORTON_MULTIPLAYER_RESEARCH.md)。新增自动人数、准备恢复、迟到输入与发布验证记录。

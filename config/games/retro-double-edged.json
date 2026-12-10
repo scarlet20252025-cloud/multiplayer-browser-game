@@ -3,20 +3,23 @@
   "id": "retro-double-edged",
   "title": "双刃战士",
   "subtitle": "Double Edged · 双人闯关",
-  "runtime": "flash-authority",
-  "adapter": "flash-authority",
+  "runtime": "browser-lockstep",
+  "adapter": "frame-lockstep",
   "order": 21,
   "seats": 2,
   "online": true,
   "capabilities": {
-    "serverAuthority": true
+    "lockstep": true,
+    "levelVote": true
   },
   "package": {
-    "dir": "retro-mirror",
-    "entry": "pages/mirror.html",
+    "dir": "double-edged",
+    "entry": "index.html",
     "levels": "levels.json",
     "templeId": "retro",
-    "storagePrefix": "retro"
+    "storagePrefix": "double-edged-lockstep",
+    "bridge": "netplay.mjs",
+    "tickRate": 30
   },
-  "notes": "双人合作清版动作，P1 本机运行原版 SWF，P2 看实时画面并在游戏内操作。"
+  "notes": "4399原作AS3完整本地运行，30Hz输入锁步；12关双人合作，J攻击、K跳跃，满能量时L释放原作组合必杀。"
 }

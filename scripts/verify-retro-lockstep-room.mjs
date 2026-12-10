@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import os from 'node:os';
+import {parseArgs} from 'node:util';
+import {mkdir,readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
+import {chromium,firefox} from 'playwright';
+import {startGameLobby} from './start-game-lobby.mjs';
+const {values}=parseArgs({options:{game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'}}});
+const definitions={
+ 'retro-double-edged':{dir:'double-edged',rate:30},
+ 'retro-bad-ice-cream':{dir:'bad-ice-cream',rate:30},
+ 'retro-chaos-faction':{dir:'chaos-faction',rate:35},
+ 'retro-rotate-racer':{dir:'rotate-racer',rate:25},
+};
+const game=values.game,definition=definitions[game];
+assert.ok(definition,'Choose a supported --game');
+const room='NP-'+game.slice(6,12)+'-'+Date.now().toString(36),password='retro-acceptance';
+const temporary=await mkdtemp(path.join(os.tmpdir(),'retro-room-'));
+let app,browser,other,pages;
+try{
+ const manifestsDir=path.join(temporary,'manifests');await mkdir(manifestsDir);
+ const manifest=JSON.parse(await readFile('config/games/'+game+'.json','utf8'));
+ Object.assign(manifest,{runtime:'browser-lockstep',adapter:'frame-lockstep',listed:true,capabilities:{lockstep:true,levelVote:true}});
+ manifest.package={dir:definition.dir,entry:'index.html',levels:'levels.json',bridge:'netplay.mjs',tickRate:definition.rate,
+   templeId:game,storagePrefix:game+'-lockstep'};
+ await writeFile(path.join(manifestsDir,game+'.json'),JSON.stringify(manifest));
+ app=values.origin?{url:values.origin,close:async()=>{}}:await startGameLobby({root:temporary,shanyiRoot:path.resolve('local/private-games'),manifestsDir,
+   roomsFile:path.join(temporary,'rooms.json'),viewerPort:Number(values.port),lobbyPort:Number(values.port)+1});
+ browser=await chromium.launch({args:['--mute-audio','--disable-background-timer-throttling']});
+ if(values.mixed)other=await firefox.launch();
+ pages=[await browser.newPage(),await(other??browser).newPage()];const[a,b]=pages;
+ for(const page of pages){
+  page.setDefaultTimeout(120000);
+  page.on('pageerror',e=>console.log('PAGE_ERROR',e.message));
+  page.on('console',m=>{if(m.type()==='error')console.log('BROWSER_ERROR',m.text().slice(0,350))});
+  await page.addInitScript(()=>{
+   window.retroEvents=[];const Native=WebSocket;
+   window.WebSocket=class extends Native{constructor(...args){super(...args);if(new URL(args[0],location.href).pathname==='/lockstep'){
+    window.retroSocket=this;this.addEventListener('message',event=>{const m=JSON.parse(event.data);if(m.type!=='frame')window.retroEvents.push(m)});
+   }}};
+  });
+  await page.route('**/'+definition.dir+'/netplay.mjs',async route=>{
+   const response=await route.fetch(),source=await response.text();
+   const wrapper=`\nconst testFactory=createGame;createGame=async options=>{const g=await testFactory(options);window.retroGame=g;window.retroFrame=0;window.retroHashes={};window.retroTimings=[];const step=g.step,hash=g.stateHash;g.step=m=>{const t=performance.now();const result=step.call(g,m);window.retroTimings.push(['step',m.frame,performance.now()-t]);window.retroFrame=m.frame;return result};g.stateHash=()=>{const t=performance.now();const value=hash.call(g);window.retroTimings.push(['hash',window.retroFrame,performance.now()-t]);window.retroHashes[window.retroFrame]=value;return sessionStorage.getItem('retro-force-desync')?((parseInt(value.slice(0,8),16)^1)>>>0).toString(16).padStart(8,'0'):value};return g};`;
+   await route.fulfill({response,body:source+wrapper});
+  });
+ }
+ const dismiss=async page=>{const save=page.locator('[data-action="save-profile"]');if(await save.isVisible())await save.click()};
+ await a.goto(app.url);await a.locator(`[data-action="focus-create"][data-game="${game}"]`).waitFor();await dismiss(a);
+ await a.locator(`[data-action="focus-create"][data-game="${game}"]`).click();
+ await a.locator('#create-name').fill(room);await a.locator('#create-password').fill(password);await a.locator('[data-action="create-room"]').click();
+ await a.locator('.room-layout').waitFor();await b.goto(a.url());await b.locator('#join-password').waitFor();await dismiss(b);
+ await b.locator('#join-password').fill(password);await b.locator('[data-action="confirm-join"]').click();await b.locator('.room-layout').waitFor();
+ const waitFrame=(page,n)=>page.waitForFunction(n=>window.retroFrame>=n,n,{polling:80});
+ const start=async(play=true)=>{
+  await a.locator(`[data-action="level"][data-game="${game}"][data-level="0"]`).click();await b.locator('[data-action="confirm-level"]').click();
+  await Promise.all(pages.map(p=>p.waitForURL('**/'+definition.dir+'/index.html?*')));
+  if(play)await Promise.all(pages.map(p=>waitFrame(p,5)));
+ };
+ const returnBoth=async()=>{for(const p of pages)await p.locator('#match-return').click();await Promise.all(pages.map(p=>p.locator('.room-layout').waitFor()))};
+ await start();
+ await a.keyboard.down('KeyD');await waitFrame(a,23);await a.keyboard.up('KeyD');
+ await b.keyboard.down('KeyA');await waitFrame(b,43);await b.keyboard.up('KeyA');
+ await a.evaluate(()=>{window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ'}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyJ'}))});
+ await waitFrame(a,70);
+ for(const p of pages)await p.evaluate(()=>{const d=document.querySelector('iframe').contentDocument;Object.defineProperty(d,'hidden',{configurable:true,get:()=>true});d.dispatchEvent(new Event('visibilitychange'))});
+ await Promise.all(pages.map(p=>waitFrame(p,180)));
+ for(const p of pages)await p.evaluate(()=>{const d=document.querySelector('iframe').contentDocument;Object.defineProperty(d,'hidden',{configurable:true,get:()=>false});d.dispatchEvent(new Event('visibilitychange'))});
+ await Promise.all(pages.map(p=>waitFrame(p,320)));
+ const hashes=await Promise.all(pages.map(p=>p.evaluate(()=>retroHashes)));
+ for(let n=0;n<=300;n+=30){assert.equal(hashes[0][n],hashes[1][n],'Mismatch at '+n);assert.ok(hashes[0][n],'Missing checkpoint '+n)}
+ const liveTimings=await Promise.all(pages.map(p=>p.evaluate(()=>{
+  const summarize=kind=>{const values=retroTimings.filter(t=>t[0]===kind).map(t=>t[2]).sort((a,b)=>a-b);return {
+   samples:values.length,meanMs:values.reduce((a,b)=>a+b,0)/values.length,p95Ms:values[Math.floor(values.length*.95)],maxMs:values.at(-1)}};
+  return {step:summarize('step'),checkpoint:summarize('hash')};
+ })));
+ console.log('TIMINGS',JSON.stringify(liveTimings));
+ console.log('PASS',game,'320 live frames, mixed browsers, inputs and hide/show');
+ const before=await a.evaluate(()=>retroEvents.length);
+ await b.context().setOffline(true);await b.evaluate(()=>retroSocket.close(4001,'Acceptance disconnect'));
+ await a.waitForFunction(i=>retroEvents.slice(i).some(e=>e.type==='paused'),before,{polling:80});
+ const paused=await a.evaluate(()=>retroFrame);await a.waitForTimeout(300);assert.equal(await a.evaluate(()=>retroFrame),paused);
+ await b.context().setOffline(false);await Promise.all(pages.map(p=>waitFrame(p,paused+4)));
+ const refresh=await a.evaluate(()=>retroFrame);await b.reload();await Promise.all(pages.map(p=>waitFrame(p,refresh+8)));
+ console.log('PASS',game,'disconnect freeze/recovery and full refresh replay');
+ await mkdir('local/evidence',{recursive:true});await a.screenshot({path:'local/evidence/'+game+'-room.png'});
+ await returnBoth();await b.evaluate(()=>sessionStorage.setItem('retro-force-desync','1'));await start(false);
+ for(const p of pages)await p.locator('.game-loader__detail').filter({hasText:/游戏状态不一致/}).waitFor();
+ await returnBoth();
+ const report={passed:true,game,room,origin:app.url,mixed:values.mixed,liveTimings,checks:['room create/join','level vote','320 frames','input','visibility','short tap','freeze/recovery','refresh replay','desync','return to room']};
+ await writeFile('local/evidence/'+game+'-room-checks.json',JSON.stringify(report,null,2)+'\n');
+ console.log('PASS',game,'desync fail-closed, return and room cleanup');
+}catch(error){
+ await mkdir('local/evidence',{recursive:true});
+ const diagnostics=await Promise.all((pages||[]).map(p=>p.evaluate(()=>{
+  let state;try{state=String(window.retroGame?.inspect?.()).slice(0,2000)}catch(error){state=error.message}
+  return {text:document.body.innerText.slice(-1200),events:window.retroEvents,frame:window.retroFrame,state,
+    timings:window.retroTimings?.slice(-25)};
+ }).catch(e=>({error:e.message}))));
+ await writeFile('local/evidence/'+game+'-room-failure.json',JSON.stringify(diagnostics,null,2));console.log('FAILED',game,diagnostics);throw error;
+}finally{await other?.close();await browser?.close();await app?.close();await rm(temporary,{recursive:true,force:true})}
