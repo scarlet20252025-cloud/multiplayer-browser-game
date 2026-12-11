@@ -54,3 +54,5 @@ python scripts/provision-great-race.py --source local/great-race/original --outp
 
 - `node --test tests/great-race-match.test.mjs tests/great-race-platform.test.mjs`：规则、准备独立性、角色/文章版本、逐字校验、伪造/重复/限速、原生加减速/路线、追捕/逃脱、20秒冻结/恢复和双方重开。
 - `scripts/verify-great-race.mjs`：真实大厅与浏览器输入、原版图片、双端准备、实际追捕/逃脱、恢复、重开和窗口排版。实际结论以当次 `builds/verification` 记录为准，不能用服务启动或隐藏入口代替可玩验收。
+
+已发布 `20261211-great-race-v7`，运行源 `5b210fb`。公网Edge/Firefox实际输入完成抓捕和整篇2090字符逃脱，局域网房间/操作另验；[去敏验收](../../builds/verification/great-race-20261211-v7.json) 与 [82文件清单](../../builds/manifests/great-race-20261211-v7.json) 分别记录范围与身份。全套Node回归355项通过。

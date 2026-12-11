@@ -8,7 +8,7 @@
 2. [工程总结](NETPLAY_ENGINEERING_GUIDE.md)：房间、输入、准备、恢复、性能分层与发布。
 3. [网站维护](WEBSITE_DESIGN_WORKFLOW.md)：大厅、房间、对局壳、素材和键位/表情功能入口。
 4. [经典原作操作指南](RETRO_LOCKSTEP_OPERATIONS.md)：当前锁步实际启动、构建和部署方式。
-5. [冻结构建](../builds/README.md)：精确文件清单、完整包及回退；[v6验收](../builds/verification/retro-campaign-20261210-v6.json)。
+5. [冻结构建](../builds/README.md)：精确文件清单、完整包及回退；[v6经典原作验收](../builds/verification/retro-campaign-20261210-v6.json)、[v7生死时速与BVN40%](../builds/verification/great-race-20261211-v7.json)。
 
 ## 判断当前进展
 

@@ -2,7 +2,11 @@
 
 更新于2026-12-11。接手先看 [当前方向](docs/NETPLAY_DIRECTION.md) 与 [实际维护/发布](docs/RETRO_LOCKSTEP_OPERATIONS.md)。本文件替换此前混合串流、输入镜像、坐标投影和菜单实验的流水记录；原始记录仍在 Git 历史中，冻结构建与有效证据未删除。
 
-## 最近已验证构建
+## 生死时速与运维增量 v7
+
+`20261211-great-race-v7` 已在LAN/公网发布，运行源 `5b210fb`。BVN开启声音40%；新增原版素材、VB6/DirectPlay进度同步语义的网页移植，不承诺原EXE互通。公网实际输入完成追捕/2090字符逃脱、准备刷新、20秒恢复/到期和再战返回；[完整范围与精确构建](builds/verification/great-race-20261211-v7.json)。原经典原作v6运行包未更换。
+
+## 最近已验证经典原作构建
 
 `20261210-retro-campaign-v6`：源提交 `f98ab69821e1bca1c19f70d8500660b928a73c05`，验证提交 `33e9f70`，标签 `verified/retro-campaign/20261210-v6`。实际在线版本仍须读取服务器指针。
 

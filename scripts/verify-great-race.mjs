@@ -25,6 +25,13 @@ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const click=(page,selector)=>page.locator(selector).evaluate(element=>element.click());
 const state=page=>page.evaluate(()=>window.raceQaState);
 const wait=(page,predicate,arg,timeout=15000)=>page.waitForFunction(predicate,arg,{timeout,polling:30});
+function isExpectedIcon404(url,status){
+  if(status!==404||!app?.url)return false;
+  try{
+    const resource=new URL(url);
+    return resource.origin===new URL(app.url).origin&&resource.pathname==='/favicon.ico'&&!resource.search&&!resource.hash;
+  }catch{return false;}
+}
 async function record(name,detail={}){
   steps.push({name,at:new Date().toISOString(),...detail});
   console.log('PASS',name,JSON.stringify(detail));
@@ -36,9 +43,11 @@ async function attach(page,seat){
     if(message.type()!=='error')return;
     const text=message.text();
     const expectedTransport=/WebSocket|RECONNECT_TIMEOUT|ERR_INTERNET_DISCONNECTED/.test(text);
-    consoleErrors.push({seat,message:text.slice(0,500),expectedTransport});
+    const sourceUrl=message.location().url;
+    const expectedIcon=isExpectedIcon404(sourceUrl,/\b404\b/.test(text)?404:null);
+    consoleErrors.push({seat,message:text.slice(0,500),sourceUrl,expectedTransport,expectedIcon});
   });
-  page.on('response',response=>{if(response.status()>=400&&!response.url().includes('favicon'))responses.push({seat,status:response.status(),path:new URL(response.url()).pathname});});
+  page.on('response',response=>{if(response.status()>=400&&!isExpectedIcon404(response.url(),response.status()))responses.push({seat,status:response.status(),path:new URL(response.url()).pathname});});
   await page.addInitScript(()=>{
     window.raceQaEvents=[];
     const Native=WebSocket;
@@ -204,7 +213,7 @@ try{
     await record('both real return actions reconnect unified room');
   }
   assert.deepEqual(errors,[],'Unexpected browser exceptions');assert.deepEqual(responses,[],'Unexpected HTTP failures');
-  assert.deepEqual(consoleErrors.filter(item=>!item.expectedTransport),[],'Unexpected console errors');
+  assert.deepEqual(consoleErrors.filter(item=>!item.expectedTransport&&!item.expectedIcon),[],'Unexpected console errors');
   await record('browser console and resource requests clean');
 }catch(error){
   errors.push({fatal:error.stack});

@@ -55,9 +55,9 @@ node scripts/verify-retro-lockstep-room.mjs --game retro-chaos-faction --port 19
 
 SSH 别名 `pcs` 指向 `10.13.24.1`，部署根为 `D:/GameLobby`。局域网主页面 8787、公网内部 22333 经已有 FRP 映射到公网 10011；大厅 WebSocket 分别为 8788 / 22334（公网 10012）。不要修改其它游戏的 FRP 或 BVN 服务。
 
-2026-12-11准备v7时发现旧任务wrapper含无效残留行，另一个旧副本又丢失Glorton配置。维护源码现为 `scripts/windows/Run-GameLobbyWorker.ps1`，部署时使用服务器 `ops/` 下核对过的副本并查看实际Scheduled Task Actions。它必须保留Glorton回环服务 `18781`、`glorton-provider`和固定runtime根目录等现用环境，不能只修语法却让其它游戏从目录消失。LAN/Public的任务统一与重启属于本次发布步骤；BVN/FRP不因此重启。当前仍需通过真实启动/HTTP/原对局验收，不能把 `ValidateOnly` 视为整站通过。
+2026-12-11准备v7时发现旧任务wrapper含无效残留行，另一个旧副本又丢失Glorton配置。维护源码现为 `scripts/windows/Run-GameLobbyWorker.ps1`，部署时使用服务器 `ops/` 下核对过的副本并查看实际Scheduled Task Actions。它必须保留Glorton回环服务 `18781`、`glorton-provider`和固定runtime根目录等现用环境，不能只修语法却让其它游戏从目录消失。本次已将LAN/Public任务统一到此有效worker并启动v7；BVN/FRP未重启。实际大厅、原版资源入口和GreatRace双端玩法已验，见 [v7记录](../builds/verification/great-race-20261211-v7.json)。`ValidateOnly` 仍仅证明启动参数，不能视为整站玩法通过。
 
-私有子目录也属于发布闭包：v6曾因漏复制 `app/glorton-provider` 而使 `/glorton-local/index.html` 实际404。v7准备按旧已用包保全21文件/73,449,746字节，不代表Glorton玩法重新验收。必须在候选目录验证这些真实入口和依赖，不能只看Git文件齐全或大厅HTTP200。[私有包与回退范围](../builds/README.md#v7还需保全的非git私有子包)
+私有子目录也属于发布闭包：v6曾因漏复制 `app/glorton-provider` 而使 `/glorton-local/index.html` 实际404。v7已按旧已用包保全21文件/73,449,746字节，并恢复入口HTTP200，不代表Glorton玩法重新验收。必须在候选目录验证这些真实入口和依赖，不能只看Git文件齐全或大厅HTTP200。[私有包与回退范围](../builds/README.md#v7还需保全的非git私有子包)
 
 1. 使用新release名，复制当前 `releases/<当前>/app` 为新app并覆盖本次源文件，暂不切指针。另查BVN等独立worker的实际进程/任务路径：应用指针不等于正在运行的侧车版本；若worker启动器会从新release恢复，则同时保留兼容的 `bvn/` 等子包，不能只复制app。
 2. 运行 `stage-private-lockstep-builds.mjs` 到全新目录。只选 `build.mjs` 指定的 SWF，排除早期试验留下的旧文件；打包后保存逐文件 SHA 清单。

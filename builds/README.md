@@ -95,9 +95,9 @@ node --input-type=module -e 'import path from "node:path"; import {startGameLobb
 通关/下一关的实际验证范围见本次 `builds/verification/retro-campaign-20261210-v6.json`；40 关启动不等于 40 关自然通关。
 
 
-## v7待发布：生死时速网页移植与BVN40%音量
+## v7已发布：生死时速网页移植与BVN40%音量
 
-计划release：`20261211-great-race-v7`。截至本节更新，生死时速已完成本机混合浏览器验收，v7正式公网发布/验收仍待完成；本节不替代未来的实际部署指针和去敏发布记录。此前v3/v4/v5/v6清单、完整归档与冻结标签全部保留。
+release：`20261211-great-race-v7`，运行源提交 `5b210fbe9812611aa2500ba6155d0036f79a0468`。本机与公网Edge/Firefox均完成真实输入抓捕和2090字符逃脱、准备与重开、20秒恢复/到期、返回；局域网另验房间和操作流程。[实际发布/验收](verification/great-race-20261211-v7.json)。此前v3/v4/v5/v6清单、完整归档与冻结标签全部保留。
 
 - 生死时速采用原版素材与经VB6/DirectPlay4静态取证的进度同步结构，网页运行新服务器权威WebSocket协议；不是在浏览器执行原exe，也不承诺原exe协议互通。[原作身份/构建说明](../adapters/great-race/README.md) · [可复现原生取证](verification/great-race-native-20261211.json)
 - 本机实际输入覆盖准备/角色/文章、P1准备刷新与P2工具变更隔离、追捕/完成文章逃脱、双方再战、20秒恢复/到期和返回。生死时速82文件运行包已冻结：[逐文件清单](manifests/great-race-20261211-v7.json)。其中 `cover.webp` 由原版菜单自动裁取，随私有素材包保存，不是生图或另造封面。新版本不覆盖旧确认包。
@@ -125,7 +125,7 @@ tar -xzf local/build-archives/restored-great-race-v7.tar.gz -C local/restored-gr
 node scripts/verify-build-manifest.mjs --manifest builds/manifests/great-race-20261211-v7.json --root local/restored-great-race-v7-encrypted/great-race
 ```
 
-解密脚本拒绝覆盖已有输出；已恢复时直接运行核对，不删除用户现有包。该归档只恢复网页游戏包；部署/回退还需匹配的应用代码及BVN子包。发布完成后补齐v7的源提交和实际公网结果；在结果生成前不创建“公网通过”的冻结标签或将本机报告改成公网来源。
+解密脚本拒绝覆盖已有输出；已恢复时直接运行核对，不删除用户现有包。该归档只恢复网页游戏包；部署/回退还需匹配的应用代码及BVN子包。源码与验收分别提交，标签 `verified/great-race/20261211-v7` 固定于包含验收记录的提交；运行源身份见上文，不将本机报告改成公网来源。
 
 
 ### v7还需保全的非Git私有子包
