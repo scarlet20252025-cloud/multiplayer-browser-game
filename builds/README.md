@@ -135,7 +135,7 @@ v7准备时确认v6应用缺少 `app/glorton-provider`，实际 `/glorton-local/
 BVN独立worker所用完整侧车也已复制到v6/v7，以免今后按新指针重启时缺少 `bvn/`。它不是仅凭应用源码即可重建的静态目录。发布/回退需核对应用、GreatRace运行包、`app/glorton-provider`、兼容BVN侧车以及wrapper的实际环境；Git归档和新游戏密文只覆盖各自注明的部分，不能把这些非Git依赖视为已经包含。
 
 
-## v8候选：统一房间准备
+## v8早期候选：统一房间准备（保留研究快照）
 
 `20261211-great-race-room-v8` 将角色、工具、文章及准备合并至统一大厅房间，游戏页不再二次选择。双方资源自动就绪后再倒计时，回房再战保留选项和胜场并重新准备。[流程/并发设计](../docs/GREAT_RACE_ROOM_FLOW.md)。v7标签与完整包保持原样；候选须通过当次局域网/公网验收后才作为现行版本。
 
@@ -150,3 +150,10 @@ node scripts/verify-build-manifest.mjs --manifest builds/manifests/great-race-ro
 ```
 
 完整回退需恢复匹配的应用和网页包，不能仅换大厅JS或仅换角色资源；共用的BVN/Glorton私有依赖继续保全。
+
+
+### v8最终83文件包
+
+早期v8公网复测出现单张原图瞬时502，最终包新增有界资源重试、四并行下载和加载中结束清理；不以本机通过掩盖这次实际失败。最终运行包与清单独立于早期候选：[83文件清单](manifests/great-race-room-20261211-v8-final.json)、[完整私有密文](archives/great-race-room-20261211-v8-final.enc)。正式发布以相应验收记录为准。
+
+服务器tar：`D:/GameLobby/build-archives/great-race-room-20261211-v8-final.tar.gz`，SHA256 `4d405cab837e569b4ebe95e1756061ff505828e50f6bd0d7afc7dcf7aaf863e6`；密文SHA256 `723685c57fd31bdc3a425a0fd09d6d87203995dae5f2809f9f5b062604ae4fd8`。私钥位于本机 `local/build-archives/keys/great-race-room-20261211-v8-final.key` 与服务器 `conf/build-keys/` 同名文件，不在Git内。恢复步骤沿用上节，但输入/密钥/输出文件均使用 `v8-final` 独立名称，验证manifest也改为83文件的最终清单，不覆盖任何旧恢复目录。

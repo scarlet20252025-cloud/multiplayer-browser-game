@@ -11,6 +11,7 @@ const token=new URLSearchParams(location.hash.slice(1)).get('token')||saved(()=>
 if(token){saved(()=>sessionStorage.setItem(storageKey,token));history.replaceState(null,'',location.pathname+location.search)}
 $('return').href=$('result-return').href=returnUrl;$('room-name').textContent=room?'· 房间 '+room:'';
 const loader=mountGameLoader($('loader-mount'),{backUrl:returnUrl});
+const resourceAbort=new AbortController();
 let state,socket,renderer,assetsReady=false,stopped=false,seq=0,pending=new Map(),lastMessage=performance.now(),reconnectAt,attempt=0;
 let sound=true,previouslyPlayable=false,probe=0,probes=new Map(),feedbackTimer;
 const roleName=role=>role==='police'?'警察':'小偷';
@@ -58,7 +59,7 @@ function updateUI(){
   $('players').innerHTML=state.players.map(item=>`<div class="player" data-role="${escape(item.role)}"><strong>${escape(item.name)}${item.seat===seat?'（你）':''}</strong><small>${roleName(item.role)} · ${item.vehicle==='car'?'汽车':'自行车'} · ${item.connected?(item.ready?'已准备':'在线'):'重连中'}</small><div class="progress"><i style="width:${Math.max(0,Math.min(100,100*item.cursor/textLength))}%"></i></div><small>${item.cursor}/${textLength} 字符 · 胜场 ${item.wins??0}</small></div>`).join('');
   $('elapsed').textContent=Math.floor(state.elapsedMs/60000)+':'+String(Math.floor(state.elapsedMs/1000)%60).padStart(2,'0');
   $('typing').disabled=!readyToType();
-  $('connection').textContent=state.paused?'正在等待玩家重新连接。':state.phase==='playing'?'对战中 · '+roleName(player.role):state.phase==='completed'?'本局已结束':state.phase==='loading'?'等待游戏资源就绪':'即将开始';
+  $('connection').textContent=state.paused?'正在等待玩家重新连接。':state.phase==='playing'?'对战中 · '+roleName(player.role):state.phase==='completed'?'本局已结束':state.phase==='ended'?'对局已结束':state.phase==='loading'?'等待游戏资源就绪':'即将开始';
   const phase=state.phase;
   $('screen').hidden=phase==='playing'&&!state.paused;
   $('result-actions').hidden=!['completed','ended','select'].includes(phase);
@@ -86,8 +87,8 @@ function receive(message){
     else for(const id of pending.keys())if(id<=own().lastSeq)pending.delete(id);
     if(message.type==='welcome'){$('ping').textContent='已连接';reconnectAt=undefined;attempt=0}
     if(message.type==='ended'){
-      stopped=true;
-      if(message.reason==='RETURN_TO_PREPARATION'){renderer?.dispose();location.replace(returnUrl);return;}
+      stopped=true;resourceAbort.abort();renderer?.dispose();loader.hide();
+      if(message.reason==='RETURN_TO_PREPARATION'){location.replace(returnUrl);return;}
     }
     if(message.type==='welcome')reportRuntimeLoaded();
     if(assetsReady)loader.hide();updateUI();return;
@@ -140,9 +141,9 @@ $('typing').addEventListener('input',()=>{$('typing').value=''});
 $('typing').addEventListener('paste',event=>event.preventDefault());
 $('restart').addEventListener('click',()=>send({type:'restart'}));
 $('audio').addEventListener('click',()=>{sound=!sound;$('audio').textContent=sound?'音效开':'音效关';renderer?.setAudio(sound)});
-for(const id of ['return','result-return'])$(id).addEventListener('click',()=>{stopped=true;send({type:'leave'});renderer?.dispose()});
+for(const id of ['return','result-return'])$(id).addEventListener('click',()=>{stopped=true;resourceAbort.abort();send({type:'leave'});renderer?.dispose()});
 $('invite').addEventListener('click',async()=>{const invite=new URL(returnUrl,location.origin).href;try{await navigator.clipboard.writeText(invite);notice('房间邀请链接已复制。')}catch{notice('邀请好友打开：'+invite)}});
-function fatal(error){console.error(error);stopped=true;socket?.close();renderer?.dispose();$('screen').hidden=false;$('result-actions').hidden=false;$('restart').hidden=true;$('screen-title').textContent='暂时无法继续';$('screen-detail').textContent=error.message==='RECONNECT_TIMEOUT'?'重连时间已结束，请返回房间重新加入。':'游戏连接或资源加载失败，请刷新后重试。';loader.hide()}
+function fatal(error){console.error(error);stopped=true;resourceAbort.abort();socket?.close();renderer?.dispose();$('screen').hidden=false;$('result-actions').hidden=false;$('restart').hidden=true;$('screen-title').textContent='暂时无法继续';$('screen-detail').textContent=error.message==='RECONNECT_TIMEOUT'?'重连时间已结束，请返回房间重新加入。':'游戏连接或资源加载失败，请刷新后重试。';loader.hide()}
 function fit(){
   const top=$('stage').getBoundingClientRect().top;
   const typingHeight=document.querySelector('.typing-box').getBoundingClientRect().height;
@@ -157,8 +158,8 @@ setInterval(()=>{
 if(!/^[a-f0-9]{48}$/.test(token??'')||!Number.isInteger(seat)||seat<0||seat>1||!params.has('seat'))fatal(Error('INVALID_TICKET'));
 else{
   $('screen').hidden=true;loader.show({phase:'download',title:'正在加载原版游戏素材',detail:'地图、角色动画与音效来自原版资源。'});connect();
-  createRenderer($('field'),{onProgress:(loaded,total)=>loader.show({phase:'download',title:'正在加载原版游戏素材',percent:Math.round(loaded*100/total),detail:`图像资源 ${loaded}/${total}`})}).then(value=>{
+  createRenderer($('field'),{signal:resourceAbort.signal,onProgress:(loaded,total)=>{if(!stopped)loader.show({phase:'download',title:'正在加载原版游戏素材',percent:Math.round(loaded*100/total),detail:`图像资源 ${loaded}/${total}`})}}).then(value=>{
     if(stopped){value.dispose();return}renderer=value;assetsReady=true;loader.hide();
     reportRuntimeLoaded();updateUI();fit();
-  }).catch(fatal);
+  }).catch(error=>{if(!stopped)fatal(error)});
 }

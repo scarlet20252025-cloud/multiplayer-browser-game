@@ -1,12 +1,20 @@
+import {readResource} from './resources.mjs';
 import {pointOnRoute} from './rules.mjs';
 
 // Original PE bitmaps are rendered locally. No video frames cross the network.
-export async function createRenderer(canvas,{onProgress=()=>{}}={}) {
-  const metadata=await fetch('./assets.json').then(response=>{if(!response.ok)throw Error('RESOURCE_INDEX_HTTP_'+response.status);return response.json()});
+export async function createRenderer(canvas,{onProgress=()=>{},signal}={}) {
+  const metadata=await readResource('./assets.json','json',{signal});
   const images=new Map();let loaded=0;
-  await Promise.all(Object.entries(metadata.images).map(async([name,record])=>{
-    const image=new Image();image.src=new URL(record.file,location.href).href;
-    await image.decode();images.set(name,image);onProgress(++loaded,Object.keys(metadata.images).length);
+  const entries=Object.entries(metadata.images);let cursor=0;
+  await Promise.all(Array.from({length:Math.min(4,entries.length)},async()=>{
+    while(cursor<entries.length){
+      signal?.throwIfAborted();
+      const [name,record]=entries[cursor++];
+      const blob=await readResource(new URL(record.file,location.href).href,'blob',{signal});
+      const objectUrl=URL.createObjectURL(blob),image=new Image();
+      try{image.src=objectUrl;await image.decode();images.set(name,image);onProgress(++loaded,entries.length);}
+      finally{URL.revokeObjectURL(objectUrl);}
+    }
   }));
   const ctx=canvas.getContext('2d',{alpha:false});
   const scale=Math.min(devicePixelRatio||1,2);canvas.width=800*scale;canvas.height=600*scale;

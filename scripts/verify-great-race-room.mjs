@@ -14,13 +14,16 @@ const {values}=parseArgs({options:{
   port:{type:'string',default:'19660'},tag:{type:'string',default:''},
   headed:{type:'boolean',default:false},mixed:{type:'boolean',default:true},
   'chromium-channel':{type:'string'},'full-escape':{type:'boolean',default:false},
+  'loading-return-only':{type:'boolean',default:false},
+  'transient-resource-failure':{type:'boolean',default:false},
 }});
 assert.match(values.tag,/^[a-z0-9-]*$/);
+assert.ok(!(values['loading-return-only']&&values['transient-resource-failure']),'Use the interrupted-load and recovery acceptance scenarios separately');
 const suffix=values.tag?'-'+values.tag:'';
 const evidence=path.resolve('local/evidence');
 const temporary=await mkdtemp(path.join(os.tmpdir(),'great-race-room-qa-'));
 const steps=[],errors=[],responses=[],consoleErrors=[],observations=[],wire=[];
-let app,chrome,fox,peers=[],holdAssets=false,heldAsset=false,releaseAssets;
+let app,chrome,fox,peers=[],holdAssets=false,heldAsset=false,releaseAssets,controlledFailure;
 const assetGate=new Promise(resolve=>{releaseAssets=resolve});
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const click=(page,selector)=>page.locator(selector).evaluate(element=>element.click());
@@ -39,12 +42,17 @@ async function attach(page,seat){
   page.setDefaultTimeout(30000);
   await page.exposeFunction('raceQaObserve',event=>wire.push({seat,...event}));
   page.on('pageerror',error=>errors.push({seat,message:error.message}));
-  page.on('response',response=>{if(response.status()>=400&&!isExpectedIcon404(response.url(),response.status()))responses.push({seat,status:response.status(),path:new URL(response.url()).pathname})});
+  page.on('response',response=>{
+    if(response.status()<400||isExpectedIcon404(response.url(),response.status()))return;
+    if(controlledFailure&&!controlledFailure.observed&&controlledFailure.seat===seat&&response.status()===502&&response.url()===controlledFailure.url){controlledFailure.observed=true;return;}
+    responses.push({seat,status:response.status(),path:new URL(response.url()).pathname});
+  });
   page.on('console',message=>{
     if(message.type()!=='error')return;
     const text=message.text(),sourceUrl=message.location().url;
     consoleErrors.push({seat,message:redact(text.slice(0,500)),sourceUrl:redact(sourceUrl),
       expectedTransport:/WebSocket|RECONNECT_TIMEOUT|ERR_INTERNET_DISCONNECTED/.test(text),
+      expectedControlled:Boolean(controlledFailure&&controlledFailure.seat===seat&&sourceUrl===controlledFailure.url&&/\b502\b/.test(text)),
       expectedIcon:isExpectedIcon404(sourceUrl,/\b404\b/.test(text)?404:null)});
   });
   await page.addInitScript(()=>{
@@ -145,8 +153,12 @@ try{
   for(const [seat,page] of peers.entries())await attach(page,seat);
   const [a,b]=peers;
   await b.route('**/great-race/assets/**',async route=>{
+    if(controlledFailure&&route.request().url()===controlledFailure.url)controlledFailure.requests++;
     if(holdAssets&&!heldAsset&&new URL(b.url()).pathname==='/great-race/index.html'&&new URL(route.request().url()).pathname.endsWith('.png')){
-      heldAsset=true;await assetGate;
+      heldAsset=true;
+      if(values['transient-resource-failure'])controlledFailure={seat:1,url:route.request().url(),status:502,requests:1,observed:false};
+      await assetGate;
+      if(controlledFailure){await route.fulfill({status:502,contentType:'text/plain',headers:{'cache-control':'no-store'},body:'QA controlled one-shot 502; all retries use the actual server.'});return;}
     }
     await route.continue();
   });
@@ -187,7 +199,21 @@ try{
   assert.ok(!wire.some(e=>e.seat===1&&e.direction==='send'&&e.type==='runtime-loaded'));
   assert.ok(!wire.some(e=>e.direction==='receive'&&['countdown','playing'].includes(e.phase)),'Neither peer may start before both assets are loaded');
   await assertGamePreparation(expected);await captureObservations('asset-barrier-held');
+  if(values['loading-return-only']){
+    await click(a,'#return');await waitRoom(a);await wait(b,()=>window.raceQaState?.phase==='ended');
+    await b.locator('#loader-mount > .game-loader').waitFor({state:'hidden'});await b.locator('#result-return').waitFor({state:'visible'});
+    assert.equal((await state(b)).loadedSeats[1],false,'Other peer must still be missing its held original image');
+    await captureObservations('ended-during-asset-load');
+    await b.screenshot({path:path.join(evidence,'great-race-room-loading-ended'+suffix+'.png'),fullPage:true});
+    await click(b,'#result-return');await waitRoom(b);releaseAssets();
+    await record('leaving during asset load exposes ended action and both peers can return');
+  }else{
   releaseAssets();await bothPlaying();await assertGamePreparation(expected);
+  if(values['transient-resource-failure']){
+    assert.equal(controlledFailure?.observed,true,'The controlled first PNG response must actually be 502');
+    assert.ok(controlledFailure.requests>=2,'Client must request the failed original PNG again');
+    await record('one controlled PNG 502 recovers through real successful retry',{path:new URL(controlledFailure.url).pathname,requests:controlledFailure.requests,failures:1});
+  }
   const firstCountdown=wire.find(e=>e.direction==='receive'&&e.phase==='countdown');
   assert.ok(firstCountdown);assert.ok([0,1].every(seat=>wire.some(e=>e.seat===seat&&e.direction==='send'&&e.type==='runtime-loaded'&&e.at<=firstCountdown.at)));
   await record('both ready enter directly and loaded barrier gates countdown',{heldMs:1000,articleId:expected.articleId,players:expected.players});
@@ -215,7 +241,8 @@ try{
     await record('selected original article and thief role produce full passage escape',{articleId:nextArticle.id,length:nextArticle.length,typed:escapedCharacters});
     await captureObservations('full-thief-escape');
   }
-  assert.deepEqual(errors,[],'Unexpected browser exceptions');assert.deepEqual(responses,[],'Unexpected HTTP failures');assert.deepEqual(consoleErrors.filter(item=>!item.expectedTransport&&!item.expectedIcon),[],'Unexpected console errors');await record('browser exceptions and resource requests clean');
+  }
+  assert.deepEqual(errors,[],'Unexpected browser exceptions');assert.deepEqual(responses,[],'Unexpected HTTP failures');assert.deepEqual(consoleErrors.filter(item=>!item.expectedTransport&&!item.expectedIcon&&!item.expectedControlled),[],'Unexpected console errors');await record('browser exceptions and resource requests clean');
 }catch(error){
   releaseAssets();
   errors.push({fatal:error.stack});
@@ -224,7 +251,7 @@ try{
 }finally{
   releaseAssets();
   for(const [seat,page]of peers.entries())observations.push({label:'final',seat,url:page.url(),...await page.evaluate(()=>({room:window.roomQaState,game:window.raceQaState,roomEvents:window.roomQaEvents,events:window.raceQaEvents,text:document.body.innerText.slice(-2000)})).catch(error=>({error:error.message}))});
-  await mkdir(evidence,{recursive:true});await writeFile(path.join(evidence,'great-race-room-browser'+suffix+'.json'),JSON.stringify({steps,errors,responses,consoleErrors,wire,observations},(_key,value)=>typeof value==='string'?redact(value):value,2));
+  await mkdir(evidence,{recursive:true});await writeFile(path.join(evidence,'great-race-room-browser'+suffix+'.json'),JSON.stringify({steps,errors,responses,consoleErrors,controlledFailure,wire,observations},(_key,value)=>typeof value==='string'?redact(value):value,2));
   if(values.origin)for(const page of peers){await page.context().setOffline(false).catch(()=>{});if(new URL(page.url()).pathname==='/great-race/index.html')await click(page,'#return').catch(()=>{});await page.locator('.room-layout').waitFor({timeout:5000}).catch(()=>{});if(await page.locator('[data-action="leave"]').isVisible().catch(()=>false))await click(page,'[data-action="leave"]').catch(()=>{})}
   await fox?.close();await chrome?.close();await app?.close();await rm(temporary,{recursive:true,force:true});
 }
