@@ -6,7 +6,7 @@ import os from 'node:os';
 import {mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {WebSocket} from 'ws';
 import {createGreatRaceMatch,loadGreatRaceContent,normalizeGreatRaceContent} from '../server/great-race-match.mjs';
-import {pointOnRoute,ROUTE_LENGTH,START_GAP,COUNTDOWN_MS,RECONNECT_MS,advancePlayer,accelerate,chaseInteraction} from '../adapters/great-race/rules.mjs';
+import {pointOnRoute,ROUTE_LENGTH,START_GAP,COUNTDOWN_MS,RECONNECT_MS,SETUP_MS,advancePlayer,accelerate,chaseInteraction} from '../adapters/great-race/rules.mjs';
 
 class Peer extends EventEmitter{
   readyState=WebSocket.OPEN;bufferedAmount=0;messages=[];
@@ -20,17 +20,73 @@ class Peer extends EventEmitter{
   get error(){return this.messages.findLast(message=>message.type==='error');}
 }
 const articles=(text='a'.repeat(500))=>({articles:[{id:0,title:'Original test passage',text},{id:1,title:'Second passage',text:'bcdef'}]});
-function fixture(t,content=articles()){
+function fixture(t,content=articles(),options={}){
   let now=0;const ends=[];
   t.mock.method(performance,'now',()=>now);t.mock.timers.enable({apis:['setInterval']});
   const advance=milliseconds=>{for(let elapsed=0;elapsed<milliseconds;elapsed+=20){now+=20;t.mock.timers.tick(20);}};
-  const match=createGreatRaceMatch({levelId:0,playerCount:2,playerNames:['Police','Thief'],content,onEnd:code=>ends.push(code)});
+  const match=createGreatRaceMatch({levelId:0,playerCount:2,playerNames:['Police','Thief'],content,onEnd:code=>ends.push(code),...options});
   t.after(()=>match.close());
   const peers=[new Peer(),new Peer()];peers.forEach((peer,seat)=>match.attach(peer,seat));
   const ready=()=>{for(const peer of peers)peer.message('ready',{revision:match.inspect().revision,ready:true});advance(COUNTDOWN_MS+20);assert.equal(match.inspect().phase,'playing');};
   const type=(seat,text,extra={})=>{const state=match.inspect();peers[seat].message('type',{seq:state.players[seat].lastSeq+1,round:state.round,revision:state.revision,text,...extra});};
   return{match,peers,advance,ready,type,ends};
 }
+
+const preparation=(patch={})=>({revision:7,articleId:'0',roles:['police','thief'],vehicles:['bike','car'],...patch});
+const loaded=(peer,match)=>peer.message('runtime-loaded',{round:match.inspect().round,revision:match.inspect().revision});
+
+test('room-prepared game waits for both runtime resource barriers and never asks users to ready again',t=>{
+  const{match,peers,advance}=fixture(t,articles(),{preparation:preparation({articleId:'1',roles:['thief','police']})});
+  assert.equal(match.inspect().roomPrepared,true);assert.equal(match.inspect().phase,'loading');
+  assert.equal(match.inspect().articleId,'1');assert.equal(match.inspect().text,'bcdef');
+  assert.deepEqual(match.inspect().players.map(p=>p.role),['thief','police']);
+  assert.deepEqual(match.inspect().players.map(p=>p.vehicle),['bike','car']);
+  assert.deepEqual(match.inspect().players.map(p=>p.ready),[true,true]);
+  assert.deepEqual(match.inspect().players.map(p=>p.position),[START_GAP,0]);
+  advance(COUNTDOWN_MS+1000);assert.equal(match.inspect().phase,'loading');assert.equal(match.inspect().elapsedMs,0);
+  loaded(peers[0],match);loaded(peers[0],match);assert.equal(match.inspect().phase,'loading');
+  peers[1].message('settings',{revision:7,vehicle:'bike'});assert.equal(peers[1].error.code,'ROOM_PREPARATION_REQUIRED');
+  peers[1].message('ready',{revision:7,ready:true});assert.equal(peers[1].error.code,'ROOM_PREPARATION_REQUIRED');
+  peers[1].message('runtime-loaded',{round:1,revision:6});assert.equal(peers[1].error.code,'STALE_ROUND');
+  assert.deepEqual(match.inspect().loadedSeats,[true,false]);loaded(peers[1],match);
+  assert.equal(match.inspect().phase,'countdown');advance(500);const remaining=match.inspect().countdownMs;
+  loaded(peers[1],match);assert.equal(match.inspect().countdownMs,remaining,'Duplicate resource ready must not reset countdown');
+  advance(COUNTDOWN_MS);assert.equal(match.inspect().phase,'playing');
+});
+
+test('room-prepared cold resources retain a finite setup deadline even after both sockets connect',t=>{
+  const{match,advance,ends}=fixture(t,articles(),{preparation:preparation()});
+  advance(SETUP_MS+20);assert.equal(match.inspect().phase,'ended');assert.deepEqual(ends,['MATCH_SETUP_TIMEOUT']);
+});
+
+test('room-prepared reconnect stays frozen until resources reload and pending resources still time out',t=>{
+  const{match,peers,advance,type,ends}=fixture(t,articles(),{preparation:preparation()});
+  peers.forEach(peer=>loaded(peer,match));advance(COUNTDOWN_MS+20);type(0,'aaa');advance(100);
+  const frozen=match.inspect(),replacement=new Peer();peers[0].close();advance(500);match.attach(replacement,0);
+  assert.equal(match.inspect().paused,true);advance(500);
+  assert.equal(match.inspect().elapsedMs,frozen.elapsedMs);assert.equal(match.inspect().players[0].cursor,3);
+  advance(RECONNECT_MS+20);assert.equal(match.inspect().phase,'ended');assert.deepEqual(ends,['MATCH_RECONNECT_TIMEOUT']);
+});
+
+test('room-prepared refreshed resources resume the same progress without another countdown',t=>{
+  const{match,peers,advance,type}=fixture(t,articles(),{preparation:preparation()});
+  peers.forEach(peer=>loaded(peer,match));advance(COUNTDOWN_MS+20);type(0,'aaa');advance(100);
+  const before=match.inspect(),replacement=new Peer();match.attach(replacement,0);
+  assert.equal(match.inspect().paused,true);peers[0].message('runtime-loaded',{round:1,revision:7});
+  assert.equal(match.inspect().paused,true,'Old socket cannot satisfy new resources');
+  advance(500);assert.equal(match.inspect().elapsedMs,before.elapsedMs);
+  loaded(replacement,match);assert.equal(match.inspect().paused,false);assert.equal(match.inspect().phase,'playing');
+  advance(100);assert.ok(match.inspect().elapsedMs>before.elapsedMs);assert.equal(match.inspect().players[0].cursor,3);
+});
+
+test('room-prepared rematch votes return both players to the unified preparation instead of resetting inside the game',t=>{
+  const{match,peers,advance,type,ends}=fixture(t,articles('a'),{preparation:preparation({wins:[2,4]})});
+  peers.forEach(peer=>loaded(peer,match));advance(COUNTDOWN_MS+20);type(1,'a');
+  assert.equal(match.inspect().phase,'completed');peers[0].message('restart',{round:1});
+  assert.equal(match.inspect().phase,'completed');peers[1].message('restart',{round:1});
+  assert.equal(match.inspect().phase,'ended');assert.deepEqual(ends,['RETURN_TO_PREPARATION']);
+  assert.deepEqual(match.inspect().players.map(player=>player.wins),[2,5]);
+});
 
 test('original route closes, keeps native headstart geometry and uses Single speed overshoot',()=>{
   assert.equal(ROUTE_LENGTH,1728);assert.equal(START_GAP,128);

@@ -23,7 +23,7 @@ import {ARENA_RUNTIME, ARENA_SOCKET} from '../public/tank-arena/rules.mjs';
 import {createTankArenaMatch} from './tank-arena-match.mjs';
 import {BRAWL_RUNTIME, BRAWL_SOCKET} from '../public/platform-brawl/rules.mjs';
 import {createPlatformBrawlMatch} from './platform-brawl-match.mjs';
-import {TYPING_RUNTIME,TYPING_SOCKET} from '../adapters/great-race/protocol.mjs';
+import {TYPING_RUNTIME,TYPING_SOCKET,ROLES,VEHICLES} from '../adapters/great-race/protocol.mjs';
 import {createGreatRaceMatch,loadGreatRaceContent} from './great-race-match.mjs';
 import {BVN33_RUNTIME} from './bvn33-room-service.mjs';
 import {createRoomExpiration,roomOccupiesName} from './room-expiration.mjs';
@@ -143,6 +143,27 @@ export async function startRoomLobby({
     seatGraceMsFor:gameId=>gameId===BOMB_IT_GAME?BOMB_IT_SEAT_GRACE_MS:undefined});
   const clients=new Set();
   const sessions=new Map();
+  const typingContents=new Map();
+  const isTypingRoom=room=>gameFor(catalog,room.gameId)?.runtime===TYPING_RUNTIME;
+  async function initializeTypingRoom(room){
+    if(!isTypingRoom(room))return;
+    if(!room.typingRaceContent){
+      const game=gameFor(catalog,room.gameId);
+      let pending=typingContents.get(game.id);
+      if(!pending){
+        pending=loadGreatRaceContent({root:game.serveRoot,dir:game.dir}).catch(error=>{typingContents.delete(game.id);throw error;});
+        typingContents.set(game.id,pending);
+      }
+      room.typingRaceContent=await pending;
+    }
+    room.typingRaceSettings??={revision:0,articleId:room.typingRaceContent.articles[0].id};
+    for(const member of room.members){
+      if(!member||member.typingRace)continue;
+      const claimed=new Set(room.members.filter(other=>other!==member).map(other=>other?.typingRace?.role));
+      const role=ROLES.find(value=>!claimed.has(value))??ROLES[member.seat];
+      member.typingRace={role,vehicle:'bike',ready:false,revision:0,wins:0};
+    }
+  }
   const reservedPorts=new Set();
   let closed=false,lastError=null;
   let server,wss;
@@ -164,6 +185,14 @@ export async function startRoomLobby({
           entry.outfit=member.bombItOutfit;
           entry.ready=member.bombItReady===true;
         }
+      }
+    }
+    if(isTypingRoom(room)&&room.typingRaceSettings){
+      state.typingRaceSettings={...room.typingRaceSettings,
+        articles:room.typingRaceContent.articles.map(({id,title,length,text})=>({id,title,length,preview:Array.from(text).slice(0,180).join('')}))};
+      for(const entry of state.seats){
+        const member=room.members[entry.seat];
+        if(member?.typingRace)entry.typingRace={...member.typingRace};
       }
     }
     return state;
@@ -344,10 +373,11 @@ export async function startRoomLobby({
       ticket.matchPath=typing?TYPING_SOCKET:brawl?BRAWL_SOCKET:tankArena?ARENA_SOCKET:'/lockstep';
       const createMatch=typing?createGreatRaceMatch:brawl?createPlatformBrawlMatch:tankArena?createTankArenaMatch:createLockstepMatch;
       try{
-        const content=typing?await loadGreatRaceContent({root:game.serveRoot,dir:game.dir}):undefined;
+        if(typing&&!proposal.preparation)throw Object.assign(Error('请在房间完成准备后开局'),{code:'TYPING_USE_READY'});
+        const content=typing?(room.typingRaceContent??await loadGreatRaceContent({root:game.serveRoot,dir:game.dir})):undefined;
         if(closed||sessions.get(room.key)!==ticket)return;
         ticket.match=createMatch({levelId:proposal.levelId,playerCount:participants.length,tickRate:game.tickRate,
-          ...(typing?{content}:{}),
+          ...(typing?{content,preparation:proposal.preparation}:{}),
           ...(game.runtime===LOCKSTEP_RUNTIME?{maxFrameLead:game.maxFrameLead}:{}),
           ...(game.runtime===LOCKSTEP_RUNTIME&&COOPERATIVE_LOCKSTEP_GAMES.has(game.id)?{
             campaignLevels:game.levels.map(level=>level.id),
@@ -573,6 +603,16 @@ export async function startRoomLobby({
     const {room}=ticket;
     if(sessions.get(room.key)!==ticket)return;
     sessions.delete(room.key);
+    if(isTypingRoom(room)){
+      const result=ticket.match?.inspect?.();
+      if(room.typingRaceSettings)room.typingRaceSettings.revision++;
+      for(const member of room.members){
+        if(!member?.typingRace)continue;
+        const matchSeat=ticket.matchSeats?.indexOf(member.seat),wins=result?.players?.[matchSeat]?.wins;
+        if(Number.isSafeInteger(wins)&&wins>=member.typingRace.wins)member.typingRace.wins=wins;
+        member.typingRace.ready=false;
+      }
+    }
     if(!lobby.stopSession(room,reason))lobby.failStart(room);
     broadcastState(room);
     for(const member of room.members)
@@ -598,11 +638,24 @@ export async function startRoomLobby({
       bombItSettings:{mapId,modeId}});
   }
 
+  function tryStartTyping(room){
+    if(!isTypingRoom(room)||room.phase!=='select'||!lobby.canStart(room)||
+        room.members.some(member=>!member?.connected||!member.typingRace?.ready))return;
+    const members=lobby.connectedMembers(room),settings=room.typingRaceSettings;
+    const preparation={revision:settings.revision,articleId:settings.articleId,
+      roles:members.map(member=>member.typingRace.role),vehicles:members.map(member=>member.typingRace.vehicle),
+      wins:members.map(member=>member.typingRace.wins)};
+    room.phase='starting';room.proposal=null;
+    for(const member of members)member.typingRace.ready=false;
+    startConfirmedSession(room,{gameId:room.gameId,levelId:0,preparation});
+  }
+
   const monitor=setInterval(()=>{
     for(const ticket of sessions.values())void checkSession(ticket).catch(error=>{lastError=error.message;});
     for(const room of lobby.sweep()){
       broadcastState(room);
       tryStartBombIt(room);
+      tryStartTyping(room);
     }
   },1000);
   monitor.unref();
@@ -780,11 +833,13 @@ function proxyRetroUpgrade(req,socket,head){
         if(!roomInfo){return json(res,404,{error:'ROOM_NOT_FOUND'},cors);}
         const room=lobby.ensureRoom(roomInfo.key,{name:roomInfo.name,boundGameId:roomInfo.gameId});
         if(requestedGame)lobby.requireGame(room,requestedGame.id);
+        await initializeTypingRoom(room);
         const ticket=sessions.get(room.key);
         const activeArena=room.phase==='playing'&&isArenaTicket(ticket);
         const member=lobby.addMember(roomInfo.key,{name:roomInfo.name,
           canReplaceActiveMember:activeArena?canReplaceArenaMember(ticket):undefined});
         initializeBombItMember(room,member);
+        await initializeTypingRoom(room);
         let session;
         if(activeArena){
           try{
@@ -798,7 +853,7 @@ function proxyRetroUpgrade(req,socket,head){
             throw error;
           }
         }
-        if(activeArena||room.gameId===BOMB_IT_GAME)broadcastState(room);
+        if(activeArena||room.gameId===BOMB_IT_GAME||isTypingRoom(room))broadcastState(room);
         void expiration.sync(room.key).catch(logMaintenanceError);
         return json(res,created?201:200,{token:member.token,seat:member.seat,
           room:roomPayload(room,member.seat),games:catalogPayload(room),...(session?{session}:{})},cors);
@@ -888,7 +943,7 @@ function proxyRetroUpgrade(req,socket,head){
     if(!chatOnly&&room.gameId===BOMB_IT_GAME&&ticket?.matchPath==='/lockstep'&&
         ticket.match.canAttach(ticket.matchSeats.indexOf(member.seat)))
       send(ws,{type:'session-start',session:sessionPayload(room,member)});
-    else if(!chatOnly)tryStartBombIt(room);
+    else if(!chatOnly){tryStartBombIt(room);tryStartTyping(room);}
     ws.on('close',()=>{
       clients.delete(ws);
       const result=lobby.detach(ws);
@@ -906,6 +961,7 @@ function proxyRetroUpgrade(req,socket,head){
           const result=lobby.selectGame(token,msg.gameId,{bind:true});
           if(room.gameId===BOMB_IT_GAME)
             for(const seated of room.members)if(seated)initializeBombItMember(room,seated);
+          await initializeTypingRoom(room);
           await registry.bindGame(result.room.key,msg.gameId);
           broadcastState(result.room);return;
         }
@@ -913,6 +969,8 @@ function proxyRetroUpgrade(req,socket,head){
           if(!gameAvailableInRoom(msg.gameId,room))throw unavailableGame();
           if(msg.gameId===BOMB_IT_GAME)
             return send(ws,{type:'lobby-error',code:'BOMB_IT_USE_READY',message:'请刷新页面后使用准备按钮开局。'});
+          if(gameFor(catalog,msg.gameId)?.runtime===TYPING_RUNTIME)
+            return send(ws,{type:'lobby-error',code:'TYPING_USE_READY',message:'请在房间选择角色、文章和交通工具后准备。'});
           const game=gameFor(catalog,msg.gameId);
           if(!game||!game.levels.some(level=>level.id===msg.levelId))
             return send(ws,{type:'lobby-error',code:'LEVEL_INVALID',message:'关卡无效'});
@@ -952,6 +1010,37 @@ function proxyRetroUpgrade(req,socket,head){
           member.bombItOutfit={...outfit,[part]:value};
           member.bombItReady=false;
           broadcastState(room);return;
+        }
+        if(msg.type==='set-typing-settings'||msg.type==='set-typing-ready'){
+          if(chatOnly||!isTypingRoom(room)||room.phase!=='select')
+            return send(ws,{type:'lobby-error',code:'TYPING_NOT_PREPARING',message:'当前不能修改准备设置。'});
+          const settings=room.typingRaceSettings,own=member.typingRace;
+          if(msg.revision!==settings.revision)
+            return send(ws,{type:'lobby-error',code:'TYPING_SETTINGS_STALE',message:'房间规则已更新，请确认当前设置。'});
+          if(msg.memberRevision!==own.revision)
+            return send(ws,{type:'lobby-error',code:'TYPING_MEMBER_STALE',message:'你的选择已更新，请确认后重新准备。'});
+          if(msg.type==='set-typing-ready'){
+            if(typeof msg.ready!=='boolean'||Object.keys(msg).some(key=>!['type','revision','memberRevision','ready'].includes(key)))
+              return send(ws,{type:'lobby-error',code:'TYPING_READY_INVALID',message:'准备状态无效。'});
+            own.ready=msg.ready;
+          }else{
+            if(Object.keys(msg).some(key=>!['type','revision','memberRevision','role','vehicle','articleId'].includes(key))||
+                (msg.role!==undefined&&!ROLES.includes(msg.role))||(msg.vehicle!==undefined&&!VEHICLES.includes(msg.vehicle)))
+              return send(ws,{type:'lobby-error',code:'TYPING_SETTINGS_INVALID',message:'选择无效。'});
+            const article=msg.articleId===undefined?null:room.typingRaceContent.articles.find(item=>item.id===String(msg.articleId));
+            if(msg.articleId!==undefined&&!article)
+              return send(ws,{type:'lobby-error',code:'TYPING_ARTICLE_INVALID',message:'文章不可用。'});
+            let sharedChanged=false;
+            if(msg.role!==undefined&&msg.role!==own.role){
+              const other=room.members.find(candidate=>candidate&&candidate!==member);
+              if(other){other.typingRace.role=own.role;other.typingRace.revision++;}
+              own.role=msg.role;own.revision++;sharedChanged=true;
+            }
+            if(article&&article.id!==settings.articleId){settings.articleId=article.id;sharedChanged=true;}
+            if(msg.vehicle!==undefined&&msg.vehicle!==own.vehicle){own.vehicle=msg.vehicle;own.revision++;own.ready=false;}
+            if(sharedChanged){settings.revision++;for(const seated of room.members)if(seated?.typingRace)seated.typingRace.ready=false;}
+          }
+          broadcastState(room);tryStartTyping(room);return;
         }
         if(msg.type==='set-bomb-it-settings'||msg.type==='set-bomb-it-ready'){
           if(chatOnly||room.gameId!==BOMB_IT_GAME||room.phase!=='select')return;

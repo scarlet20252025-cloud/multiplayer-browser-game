@@ -24,7 +24,7 @@ async function pack(t) {
   await writeFile(path.join(gameRoot,'client.mjs'),'export const fixture=true;');
   await writeFile(path.join(gameRoot,'levels.json'),JSON.stringify({levels:[{id:0,type:'general'}]}));
   await writeFile(path.join(gameRoot,'content.json'),JSON.stringify({articles:Array.from({length:50},(_,id)=>
-    ({id,title:'Authored article '+id,text:'Only authored letters belong to this typing fixture. '+id}))}));
+    ({id,title:'Authored article '+id,text:id===3?'abcd':'Only authored letters belong to this typing fixture. '+id}))}));
   const files=[];
   for(const extension of ['png','wav']){
     const bytes=Buffer.from('Authored '+extension+' resource fixture');
@@ -98,11 +98,31 @@ test('typing room uses unified matching, private compact seats and its own authe
   const first=await post(app.url+'/api/rooms',data),second=await post(app.url+'/api/rooms/join',data);
   assert.equal(first.status,201);assert.equal(second.status,200);
   assert.equal((await post(app.url+'/api/rooms/join',data)).status,409);
-  const a=client(t,app.lobbyWsUrl,first.body.token),b=client(t,app.lobbyWsUrl,second.body.token);
+  let a=client(t,app.lobbyWsUrl,first.body.token);const b=client(t,app.lobbyWsUrl,second.body.token);
   await a.waitFor(m=>m.room?.bothConnected);
   a.ws.send(JSON.stringify({type:'propose-level',gameId:'great-race',levelId:0}));
-  const proposal=await b.waitFor(m=>m.room?.proposal);
-  b.ws.send(JSON.stringify({type:'confirm-level',proposalId:proposal.room.proposal.id}));
+  assert.equal((await a.waitFor(m=>m.code==='TYPING_USE_READY')).type,'lobby-error');
+  a.ws.send(JSON.stringify({type:'set-typing-ready',revision:0,memberRevision:0,ready:true}));
+  await b.waitFor(m=>m.room?.seats[0].typingRace?.ready);
+  b.ws.send(JSON.stringify({type:'set-typing-settings',revision:0,memberRevision:0,vehicle:'car'}));
+  const vehicle=await a.waitFor(m=>m.room?.seats[1].typingRace?.revision===1);
+  assert.equal(vehicle.room.seats[0].typingRace.ready,true,'Personal vehicle must not clear partner ready');
+  a.ws.close();a=client(t,app.lobbyWsUrl,first.body.token);
+  const refreshed=await a.waitFor(m=>m.type==='welcome');assert.equal(refreshed.room.seats[0].typingRace.ready,true);
+  b.ws.send(JSON.stringify({type:'set-typing-ready',revision:0,memberRevision:0,ready:true}));
+  assert.equal((await b.waitFor(m=>m.code==='TYPING_MEMBER_STALE')).type,'lobby-error');
+  a.ws.send(JSON.stringify({type:'set-typing-settings',revision:0,memberRevision:0,articleId:'3'}));
+  const article=await b.waitFor(m=>m.room?.typingRaceSettings?.revision===1);
+  assert.equal(article.room.typingRaceSettings.articleId,'3');
+  assert.ok(article.room.seats.every(seat=>!seat.typingRace.ready));
+  b.ws.send(JSON.stringify({type:'set-typing-settings',revision:1,memberRevision:1,role:'police'}));
+  const swapped=await a.waitFor(m=>m.room?.typingRaceSettings?.revision===2);
+  assert.deepEqual(swapped.room.seats.map(seat=>seat.typingRace.role),['thief','police']);
+  a.ws.send(JSON.stringify({type:'set-typing-ready',revision:1,memberRevision:0,ready:true}));
+  assert.equal((await a.waitFor(m=>m.code==='TYPING_SETTINGS_STALE')).type,'lobby-error');
+  a.ws.send(JSON.stringify({type:'set-typing-ready',revision:2,memberRevision:1,ready:true}));
+  await b.waitFor(m=>m.room?.typingRaceSettings?.revision===2&&m.room.seats[0].typingRace.ready);
+  b.ws.send(JSON.stringify({type:'set-typing-ready',revision:2,memberRevision:2,ready:true}));
   const sessions=await Promise.all([a,b].map(peer=>peer.waitFor(m=>m.type==='session-start')));
   assert.deepEqual(sessions.map(m=>m.session.seat),[0,1]);
   for(const {session} of sessions){
@@ -114,6 +134,28 @@ test('typing room uses unified matching, private compact seats and its own authe
   const peers=sessions.map(m=>client(t,socketUrl.href,m.session.token,'http://127.0.0.1:8787'));
   const welcomes=await Promise.all(peers.map(p=>p.waitFor(m=>m.type==='welcome')));
   assert.deepEqual(welcomes.map(m=>m.seat),[0,1]);
+  assert.ok(welcomes.every(message=>message.roomPrepared&&message.phase==='loading'));
+  assert.equal(welcomes[0].articleId,'3');assert.deepEqual(welcomes[0].players.map(player=>player.role),['thief','police']);
+  assert.deepEqual(welcomes[0].players.map(player=>player.vehicle),['bike','car']);
+  for(const peer of peers)peer.ws.send(JSON.stringify({type:'runtime-loaded',round:1,revision:2}));
+  await Promise.all(peers.map(peer=>peer.waitFor(m=>m.phase==='playing')));
+  peers[0].ws.send(JSON.stringify({type:'type',round:1,revision:2,seq:1,text:'abcd'}));
+  await Promise.all(peers.map(peer=>peer.waitFor(m=>m.phase==='completed')));
+  for(const peer of peers)peer.ws.send(JSON.stringify({type:'restart',round:1}));
+  const returned=await a.waitFor(m=>m.room?.phase==='select'&&m.room.typingRaceSettings?.revision===3);
+  assert.equal(returned.room.typingRaceSettings.articleId,'3');
+  assert.deepEqual(returned.room.seats.map(seat=>seat.typingRace.role),['thief','police']);
+  assert.deepEqual(returned.room.seats.map(seat=>seat.typingRace.vehicle),['bike','car']);
+  assert.deepEqual(returned.room.seats.map(seat=>seat.typingRace.ready),[false,false]);
+  assert.deepEqual(returned.room.seats.map(seat=>seat.typingRace.wins),[1,0]);
+  a.ws.send(JSON.stringify({type:'set-typing-ready',revision:2,memberRevision:1,ready:true}));
+  assert.equal((await a.waitFor(m=>m.code==='TYPING_SETTINGS_STALE')).type,'lobby-error');
+  a.ws.send(JSON.stringify({type:'set-typing-ready',revision:3,memberRevision:1,ready:true}));
+  b.ws.send(JSON.stringify({type:'set-typing-ready',revision:3,memberRevision:2,ready:true}));
+  const later=await Promise.all([a,b].map(peer=>peer.waitFor(m=>m.type==='session-start'&&m.session.token!==sessions[[a,b].indexOf(peer)].session.token)));
+  const again=later.map(m=>client(t,socketUrl.href,m.session.token,'http://127.0.0.1:8787'));
+  const againWelcome=await Promise.all(again.map(peer=>peer.waitFor(m=>m.type==='welcome')));
+  assert.deepEqual(againWelcome[0].players.map(player=>player.wins),[1,0],'Return and next ticket must keep per-player wins');
   const rejected=await new Promise(resolve=>{
     const ws=new WebSocket(socketUrl.href+'?token='+first.body.token,{origin:'http://127.0.0.1:8787'});
     ws.once('error',error=>resolve(error.message));ws.once('open',()=>{ws.close();resolve('incorrectly admitted')});

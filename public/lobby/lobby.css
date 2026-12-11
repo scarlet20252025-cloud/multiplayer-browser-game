@@ -551,6 +551,42 @@ button.danger:hover:not(:disabled) { background: #fdd7e5 }
   border-radius: 6px; background: #eae4f8;
 }
 .bomb-it-rule span { padding: 2px 0 1px }
+.typing-ready-panel .card-head { align-items: center; margin-bottom: 0 }
+.typing-ready-panel .card-head > button { flex-shrink: 0; min-width: 90px; min-height: 44px }
+.typing-ready-note, .typing-art-status, .typing-article-meta { color: var(--muted); font-size: 12px; line-height: 1.6 }
+.typing-ready-note { margin: 8px 0 0 }
+.typing-choice-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px }
+.typing-role-choice, .typing-vehicle-choice {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-width: 0; padding: 11px 8px; border-radius: 14px; border: 1px solid var(--line);
+  background: linear-gradient(145deg,#faf7ff,#f0eaff); text-align: left;
+}
+.typing-role-choice > span:last-child, .typing-vehicle-choice > span:last-child { min-width: 0 }
+.typing-role-choice b, .typing-vehicle-choice b { display: block; color: var(--ink); font-size: 15px }
+.typing-role-choice small, .typing-vehicle-choice small { display: block; color: var(--muted); font-size: 11px; margin-top: 5px; line-height: 1.5 }
+.typing-role-choice[aria-pressed="true"], .typing-vehicle-choice[aria-pressed="true"] {
+  border-color: var(--purple); background: #eee4ff; box-shadow: inset 0 0 0 1px var(--purple);
+}
+.typing-role-choice:focus-visible, .typing-vehicle-choice:focus-visible { outline-offset: -3px }
+.typing-sprite, .typing-sprite-placeholder {
+  display: block; flex: 0 0 61px; width: 61px; max-width: 45%; aspect-ratio: var(--typing-ratio,1);
+  background-image: var(--typing-sprite); background-size: var(--typing-size); background-position: left top; background-repeat: no-repeat;
+}
+.typing-sprite-placeholder { height: 80px; border-radius: 12px; background: #e8e1f2 }
+.typing-tools-title { font-size: 13px; margin: 17px 0 8px }
+.typing-art-status { margin-top: 9px }
+.typing-art-status button { font-size: 12px; padding: 4px 8px; margin-left: 5px }
+.typing-article-card select { width: 100%; min-height: 42px; margin-top: 5px; color: var(--ink) }
+.typing-article-meta { margin: 8px 0 }
+#typing-article-preview {
+  min-width: 0; margin: 0; padding: 12px 14px; border-left: 3px solid #b99be9; border-radius: 0 11px 11px 0;
+  background: #f7f3ff; color: #66547d; font: 13px/1.75 ui-monospace,Consolas,monospace;
+  overflow-wrap: anywhere; white-space: pre-wrap;
+}
+@media (max-width: 1060px) and (min-width: 731px), (max-width: 420px) {
+  .typing-role-choice, .typing-vehicle-choice { flex-direction: column; gap: 7px; text-align: center; padding: 10px 7px }
+  .typing-sprite, .typing-sprite-placeholder { flex-basis: auto; width: 61px; max-width: 70% }
+}
 @media (max-width: 1220px) {
   .bomb-it-character-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) }
 }

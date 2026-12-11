@@ -37,19 +37,33 @@ export async function loadGreatRaceContent({root,dir}){
   return normalizeGreatRaceContent(JSON.parse(data));
 }
 
-export function createGreatRaceMatch({levelId=0,playerCount=2,playerNames=[],content,onEnd}={}){
+export function createGreatRaceMatch({levelId=0,playerCount=2,playerNames=[],content,preparation,onEnd}={}){
   if(playerCount!==2||levelId!==0)throw new RangeError('Great Race requires the two-seat preparation level');
   const catalog=normalizeGreatRaceContent(content);
-  let article=catalog.articles[0],phase='select',round=1,revision=1,elapsedMs=0,countdownMs=0,winner=null,reason=null,traversal=1;
+  const roomPrepared=preparation!==undefined;
+  const preparedArticle=roomPrepared&&plain(preparation)?catalog.articles.find(article=>article.id===preparation.articleId):null;
+  if(roomPrepared&&(!plain(preparation)||!Number.isSafeInteger(preparation.revision)||preparation.revision<0||
+      !preparedArticle||!Array.isArray(preparation.roles)||preparation.roles.length!==2||new Set(preparation.roles).size!==2||
+      !preparation.roles.every(role=>ROLES.includes(role))||!Array.isArray(preparation.vehicles)||preparation.vehicles.length!==2||
+      !preparation.vehicles.every(vehicle=>VEHICLES.includes(vehicle))||
+      (preparation.wins!==undefined&&(!Array.isArray(preparation.wins)||preparation.wins.length!==2||
+        !preparation.wins.every(value=>Number.isSafeInteger(value)&&value>=0&&value<Number.MAX_SAFE_INTEGER)))))throw new RangeError('Invalid room preparation');
+  let article=preparedArticle||catalog.articles[0],phase=roomPrepared?'loading':'select',round=1,
+    revision=roomPrepared?preparation.revision:1,elapsedMs=0,countdownMs=0,winner=null,reason=null,traversal=1;
   let accumulator=0,lastStep=performance.now(),lastBroadcast=lastStep,setupDeadline=lastStep+SETUP_MS,ended=false;
   const peers=[null,null],deadlines=[null,null],votes=new Set(),budgets=[INPUT_BURST,INPUT_BURST],budgetAt=[lastStep,lastStep];
+  const loadedSeats=[false,false];
   const players=Array.from({length:2},(_,seat)=>({seat,name:typeof playerNames[seat]==='string'?Array.from(playerNames[seat].trim()).slice(0,32).join('')||`P${seat+1}`:`P${seat+1}`,
-    role:DEFAULT_ROLE[seat],vehicle:'bike',ready:false,cursor:0,totalCorrect:0,cycles:0,mistakes:0,speed:0,position:seat*START_GAP,mode:0,lastSeq:0,wins:0}));
+    role:roomPrepared?preparation.roles[seat]:DEFAULT_ROLE[seat],vehicle:roomPrepared?preparation.vehicles[seat]:'bike',
+    ready:roomPrepared,cursor:0,totalCorrect:0,cycles:0,mistakes:0,speed:0,
+    position:(roomPrepared?preparation.roles[seat]:DEFAULT_ROLE[seat])==='thief'?START_GAP:0,mode:0,lastSeq:0,
+    wins:roomPrepared?(preparation.wins?.[seat]??0):0}));
   const connected=()=>peers.every(peer=>peer?.ws.readyState===WebSocket.OPEN);
-  const paused=()=>!connected()&&['playing','countdown'].includes(phase);
+  const runtimeReady=()=>connected()&&(!roomPrepared||loadedSeats.every(Boolean));
+  const paused=()=>!runtimeReady()&&['playing','countdown'].includes(phase);
   const metadata=()=>({id:article.id,title:article.title,index:article.index,length:article.length});
   const articleList=()=>catalog.articles.map(({id,title,index,length})=>({id,title,index,length}));
-  const snapshot=(full=false)=>({type:'race',protocol:TYPING_PROTOCOL,phase,paused:paused(),round,revision,articleId:article.id,currentArticle:metadata(),
+  const snapshot=(full=false)=>({type:'race',protocol:TYPING_PROTOCOL,roomPrepared,loadedSeats:[...loadedSeats],phase,paused:paused(),round,revision,articleId:article.id,currentArticle:metadata(),
     ...(full?{text:article.text,articles:articleList()}:{}),players:players.map((player,seat)=>({...player,progress:player.cursor,fraction:player.cursor/article.length,
       connected:Boolean(peers[seat]?.ws.readyState===WebSocket.OPEN),expiresAt:deadlines[seat]===null?null:Date.now()+Math.max(0,deadlines[seat]-performance.now())})),
     serverNow:Date.now(),elapsedMs,countdownMs,winner,reason,traversal,restartVotes:[...votes],routeLength:ROUTE_LENGTH});
@@ -77,12 +91,13 @@ export function createGreatRaceMatch({levelId=0,playerCount=2,playerNames=[],con
     broadcast(true);
   }
   function startIfReady(){
-    if(phase!=='select'||!connected()||!players.every(player=>player.ready))return;
+    if(phase!==(roomPrepared?'loading':'select')||!runtimeReady()||!players.every(player=>player.ready))return;
+    setupDeadline=null;
     phase='countdown';countdownMs=COUNTDOWN_MS;accumulator=0;lastStep=performance.now();broadcast(true);
   }
   function detached(seat,ws){
     const peer=peers[seat];if(ended||peer?.ws!==ws)return;
-    peers[seat]=null;deadlines[seat]=performance.now()+RECONNECT_MS;votes.delete(seat);lastStep=performance.now();accumulator=0;broadcast();
+    peers[seat]=null;loadedSeats[seat]=false;deadlines[seat]??=performance.now()+RECONNECT_MS;votes.delete(seat);lastStep=performance.now();accumulator=0;broadcast();
   }
   function keys(message,allowed){return Object.keys(message).every(key=>allowed.includes(key));}
   function settings(peer,message){
@@ -140,6 +155,14 @@ export function createGreatRaceMatch({levelId=0,playerCount=2,playerNames=[],con
       return send(peer.ws,{type:'pong',id:message.id,serverNow:Date.now()});
     }
     if(message.type==='leave')return end('MATCH_ABORTED');
+    if(message.type==='runtime-loaded'){
+      if(!roomPrepared||!keys(message,['type','round','revision']))return error(peer,'INVALID_RUNTIME_READY');
+      if(message.round!==round||message.revision!==revision)return error(peer,'STALE_ROUND');
+      loadedSeats[peer.seat]=true;deadlines[peer.seat]=null;
+      if(runtimeReady())setupDeadline=null;
+      broadcast();startIfReady();return;
+    }
+    if(roomPrepared&&['settings','ready'].includes(message.type))return error(peer,'ROOM_PREPARATION_REQUIRED');
     if(message.type==='settings')return settings(peer,message);
     if(message.type==='ready'){
       if(!keys(message,['type','revision','ready'])||typeof message.ready!=='boolean')return error(peer,'INVALID_READY');
@@ -151,7 +174,9 @@ export function createGreatRaceMatch({levelId=0,playerCount=2,playerNames=[],con
     if(message.type==='restart'){
       if(phase!=='completed')return error(peer,'NOT_COMPLETED');
       if(message.round!==undefined&&message.round!==round)return error(peer,'STALE_ROUND');
-      votes.add(peer.seat);broadcast();if(connected()&&votes.size===2)reset();return;
+      votes.add(peer.seat);broadcast();
+      if(connected()&&votes.size===2){if(roomPrepared)end('RETURN_TO_PREPARATION');else reset();}
+      return;
     }
     error(peer,'UNKNOWN_MESSAGE');
   }
@@ -190,12 +215,14 @@ export function createGreatRaceMatch({levelId=0,playerCount=2,playerNames=[],con
     attach(ws,seat){
       if(!this.canAttach(seat))return ws.close(1008,'Seat unavailable');
       const previous=peers[seat],now=performance.now();
-      const peer={seat,ws,lastProbe:now,probeAt:null};peers[seat]=peer;deadlines[seat]=null;
+      const peer={seat,ws,lastProbe:now,probeAt:null};peers[seat]=peer;
+      deadlines[seat]=roomPrepared&&['playing','countdown'].includes(phase)?(deadlines[seat]??now+RECONNECT_MS):null;
+      if(roomPrepared)loadedSeats[seat]=false;
       if(previous&&previous.ws!==ws)previous.ws.close(4000,'Seat superseded');
       ws.on('message',(raw,binary)=>receive(peer,raw,binary));ws.on('close',()=>detached(seat,ws));
       ws.on('error',()=>{detached(seat,ws);ws.terminate();});
       ws.on('pong',()=>{if(peers[seat]===peer)peer.probeAt=null;});
-      if(connected())setupDeadline=null;
+      if(runtimeReady())setupDeadline=null;
       lastStep=now;accumulator=0;
       send(ws,{...snapshot(true),type:'welcome',seat});broadcast();startIfReady();
     },

@@ -56,3 +56,5 @@ python scripts/provision-great-race.py --source local/great-race/original --outp
 - `scripts/verify-great-race.mjs`：真实大厅与浏览器输入、原版图片、双端准备、实际追捕/逃脱、恢复、重开和窗口排版。实际结论以当次 `builds/verification` 记录为准，不能用服务启动或隐藏入口代替可玩验收。
 
 已发布 `20261211-great-race-v7`，运行源 `5b210fb`。公网Edge/Firefox实际输入完成抓捕和整篇2090字符逃脱，局域网房间/操作另验；[去敏验收](../../builds/verification/great-race-20261211-v7.json) 与 [82文件清单](../../builds/manifests/great-race-20261211-v7.json) 分别记录范围与身份。全套Node回归355项通过。
+
+后续v8把上述选择与准备移入统一房间，采用全局/个人双版本及自动资源就绪屏障；[v8流程说明](../../docs/GREAT_RACE_ROOM_FLOW.md)。v7包仍保留原始已验证流程供恢复，不能用v8源码覆盖其清单。

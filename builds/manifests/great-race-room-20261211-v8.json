@@ -1,0 +1,432 @@
+{
+  "schemaVersion": 1,
+  "buildId": "great-race-room-20261211-v8",
+  "package": "great-race",
+  "files": [
+    {
+      "path": "assets/00ffcc9fa071e4cc7667.wav",
+      "bytes": 59356,
+      "sha256": "00ffcc9fa071e4cc7667bd8d9b49fce42c12c66d1076dbc930ebba424a9f8a64"
+    },
+    {
+      "path": "assets/029cf70f5747a6322862.png",
+      "bytes": 162004,
+      "sha256": "029cf70f5747a6322862da6bc4b2bb932a0380c8d2bebdebe433662dd54b3598"
+    },
+    {
+      "path": "assets/0927e7d554c03c7306de.png",
+      "bytes": 187,
+      "sha256": "0927e7d554c03c7306de1ff9c952cf95eb61ba427eacea3b042703babb53cf13"
+    },
+    {
+      "path": "assets/0ae864f4e3c314b8bc9c.png",
+      "bytes": 191,
+      "sha256": "0ae864f4e3c314b8bc9c88d4d227238d0fcb5224ebea60333da7d5a5516e67ce"
+    },
+    {
+      "path": "assets/10f42e62e794b536bfb2.png",
+      "bytes": 59680,
+      "sha256": "10f42e62e794b536bfb26a5bbcb4913b397eb922d2fbd68bd517d678cc72748a"
+    },
+    {
+      "path": "assets/115a0b9e3fc54aed0c8d.png",
+      "bytes": 49318,
+      "sha256": "115a0b9e3fc54aed0c8de0f22b7d885f1bdcf45c3e34a16b049b6b9cbaab4fd6"
+    },
+    {
+      "path": "assets/12231d5ec544e2dd71fe.png",
+      "bytes": 515704,
+      "sha256": "12231d5ec544e2dd71fe5b31ef2ebb63020f8b58a71ca13c84bfca35fc494e68"
+    },
+    {
+      "path": "assets/1289e3bb88ed5c5c95cf.png",
+      "bytes": 9197,
+      "sha256": "1289e3bb88ed5c5c95cf5dc65ac73d217e6971b6ecfb5a8965f86033780d0699"
+    },
+    {
+      "path": "assets/13f43409084688911889.png",
+      "bytes": 12594,
+      "sha256": "13f43409084688911889faca0ba4fde88fb445399be18cf955265a16520a4b94"
+    },
+    {
+      "path": "assets/2aaff9c79ce51c3734cb.png",
+      "bytes": 127967,
+      "sha256": "2aaff9c79ce51c3734cb2292ea127dc90ed545f8ddd93a822f8c2345d69f2c78"
+    },
+    {
+      "path": "assets/35252eb6dfd7a04aafb2.png",
+      "bytes": 47856,
+      "sha256": "35252eb6dfd7a04aafb2e3eb1720adb7e76d647f70ea3f2b6793203541af6fda"
+    },
+    {
+      "path": "assets/37e0b88c0abceb4a825c.wav",
+      "bytes": 6242,
+      "sha256": "37e0b88c0abceb4a825cd4d78dd55c403a8b6d69cdac378fe849127855f85c15"
+    },
+    {
+      "path": "assets/3bc4bc0bd4f702367617.png",
+      "bytes": 88728,
+      "sha256": "3bc4bc0bd4f702367617edde15bf1956f5fed3be540674a2333b95fd7ba6e05f"
+    },
+    {
+      "path": "assets/3da727433164313ec0f9.wav",
+      "bytes": 11356,
+      "sha256": "3da727433164313ec0f9603b9b50cc259ef43dcc65423eda70fc8587a04f46d9"
+    },
+    {
+      "path": "assets/40ea2c168b9ad7dd57fa.wav",
+      "bytes": 37394,
+      "sha256": "40ea2c168b9ad7dd57fa749c54203d84568d8a1d707a8be8225730daca63ed6e"
+    },
+    {
+      "path": "assets/41eb320289a8d4bdf13d.png",
+      "bytes": 32057,
+      "sha256": "41eb320289a8d4bdf13da4ccee162f2abc048b6f3e217991042a3f263f6d480a"
+    },
+    {
+      "path": "assets/4710730a69cdf738bf0e.wav",
+      "bytes": 1630,
+      "sha256": "4710730a69cdf738bf0efa873e9c168c0ab2b8325e8265fd7cae3f10b0ccdae2"
+    },
+    {
+      "path": "assets/4721f5f14c8342d38eae.png",
+      "bytes": 82779,
+      "sha256": "4721f5f14c8342d38eae2d80aed402058e1dd7baefa6b6bf3f75a6ccf0f488c6"
+    },
+    {
+      "path": "assets/4dc982a11d4057e09d3a.png",
+      "bytes": 47518,
+      "sha256": "4dc982a11d4057e09d3ab0eca65800734fba834adbfa24ffb2c5b303b669a80d"
+    },
+    {
+      "path": "assets/4ecf01ebbb75efc69237.wav",
+      "bytes": 41382,
+      "sha256": "4ecf01ebbb75efc69237a8afdeb23351db399f21e6216ede2af93f4e04c2ae2e"
+    },
+    {
+      "path": "assets/4faa2f29ed5108c151f7.wav",
+      "bytes": 6468748,
+      "sha256": "4faa2f29ed5108c151f7114843b8952da6970f5111657f078ce15d6fa474fe64"
+    },
+    {
+      "path": "assets/53b9d5d7aee15d4f585d.png",
+      "bytes": 45319,
+      "sha256": "53b9d5d7aee15d4f585d26a41a7f755d067cbce4c655f31569b759daac4f6514"
+    },
+    {
+      "path": "assets/5c66c39b3b8e91369882.png",
+      "bytes": 88789,
+      "sha256": "5c66c39b3b8e91369882aca1b18038cd0da1436910c0b99260a94bc49222843c"
+    },
+    {
+      "path": "assets/5d6cceb8daa1c8d71ff3.png",
+      "bytes": 227320,
+      "sha256": "5d6cceb8daa1c8d71ff32ef0f20731161bf4f29dffbe165b1a3940447a9a7f64"
+    },
+    {
+      "path": "assets/64b63bddf5ec6970ea45.png",
+      "bytes": 2792,
+      "sha256": "64b63bddf5ec6970ea45326cfea52bd3b665b7809112000c08683f0a2be842de"
+    },
+    {
+      "path": "assets/685839b565ffacd7bfc2.wav",
+      "bytes": 8422,
+      "sha256": "685839b565ffacd7bfc21e2faa8205c06f1c7895e8b9c19c328d72d55eb48261"
+    },
+    {
+      "path": "assets/6a3df72f625163964947.png",
+      "bytes": 209454,
+      "sha256": "6a3df72f625163964947d69461391f5ac92b23406adbf613d7ff97a0992767dd"
+    },
+    {
+      "path": "assets/6b720a5a359ce92ed8bc.png",
+      "bytes": 5335,
+      "sha256": "6b720a5a359ce92ed8bca0e7c0767546e522234685a708cdb6fc530d4d44d307"
+    },
+    {
+      "path": "assets/710af7690b223b53842c.png",
+      "bytes": 112212,
+      "sha256": "710af7690b223b53842ccb1849943e837c678846566d383038ca2307b21c4dcc"
+    },
+    {
+      "path": "assets/77bf71ccda8df9420ab1.png",
+      "bytes": 81393,
+      "sha256": "77bf71ccda8df9420ab1cc468f30703c4ef937e0602e4d775763df886101f6a8"
+    },
+    {
+      "path": "assets/80be5fdd621721dc58a3.png",
+      "bytes": 247227,
+      "sha256": "80be5fdd621721dc58a347f3d059288689f3cfa94e6250b412226fcff0826635"
+    },
+    {
+      "path": "assets/82cd4bf7e225f80e5564.png",
+      "bytes": 131384,
+      "sha256": "82cd4bf7e225f80e55649e2984f8b8ee61790e2da385031c0c83ffb47db94b6c"
+    },
+    {
+      "path": "assets/84018019a89bc0e23a42.png",
+      "bytes": 61746,
+      "sha256": "84018019a89bc0e23a4270141903a0127ffe49ac2162ef46d778180421547a27"
+    },
+    {
+      "path": "assets/87bec7f759550e048061.png",
+      "bytes": 3052,
+      "sha256": "87bec7f759550e0480616d193dc398e2985b5f5c29548eb292cd0ad8cfb14b53"
+    },
+    {
+      "path": "assets/9249f4f368fbf701fc4b.png",
+      "bytes": 81067,
+      "sha256": "9249f4f368fbf701fc4b81eda83c90befe683fda1d56637332e645cf4ec7dedc"
+    },
+    {
+      "path": "assets/956351454097d2ee506d.png",
+      "bytes": 86024,
+      "sha256": "956351454097d2ee506db2e9e760e9ae4efc981c71b4ec317ee6388638713eea"
+    },
+    {
+      "path": "assets/97831b4bbe39c30be7c8.png",
+      "bytes": 4163,
+      "sha256": "97831b4bbe39c30be7c8e96cc70893c26bfe223fa77beaa41a7a4e64605516c1"
+    },
+    {
+      "path": "assets/a49c72523c84576355ec.png",
+      "bytes": 68953,
+      "sha256": "a49c72523c84576355ec560aa7193885ed266fa2dc3a79f0274d5a16bb4f4d99"
+    },
+    {
+      "path": "assets/a59406cecd3305ddb28a.png",
+      "bytes": 12615,
+      "sha256": "a59406cecd3305ddb28acdfb7a8a07bda2d473eb5d925b10dcb535bfcd7f751f"
+    },
+    {
+      "path": "assets/a5ed6a1854a490b4bbe1.png",
+      "bytes": 49708,
+      "sha256": "a5ed6a1854a490b4bbe166ac98a60829aac70ad9563c896f1cd9ea09f3eb30df"
+    },
+    {
+      "path": "assets/a77b5a209144dd386d60.png",
+      "bytes": 50097,
+      "sha256": "a77b5a209144dd386d60371b0cb45ed98546cf6b53082cac42370600918f4ece"
+    },
+    {
+      "path": "assets/a7c38fc8012ccd39ac4b.png",
+      "bytes": 49775,
+      "sha256": "a7c38fc8012ccd39ac4b11f896817e2b35e020b0aba17a32bef31ee1e98cfd5c"
+    },
+    {
+      "path": "assets/a9217a9de2a7b7169512.png",
+      "bytes": 65293,
+      "sha256": "a9217a9de2a7b71695122a2bc6343cc7082864f560bcf9f9e6190038a69d231d"
+    },
+    {
+      "path": "assets/adbf31351cdd0c5446e7.png",
+      "bytes": 144,
+      "sha256": "adbf31351cdd0c5446e7550075ea3ac920068d9812eb3d3d5e311c9745651fa3"
+    },
+    {
+      "path": "assets/b25c549386be52410f3e.png",
+      "bytes": 84052,
+      "sha256": "b25c549386be52410f3ebe14f9855305cb202ecc6b5c128bc5ce03042be6de6e"
+    },
+    {
+      "path": "assets/ba6be77e8dcf7140b72e.png",
+      "bytes": 66495,
+      "sha256": "ba6be77e8dcf7140b72e19e249fe0c34bbca18bc3f9a57f37eb6dea00dd81d84"
+    },
+    {
+      "path": "assets/be26f2d056f6ed41b854.png",
+      "bytes": 3343,
+      "sha256": "be26f2d056f6ed41b8543d19213e03bd1713fc2975968351307f9b20b364d2f1"
+    },
+    {
+      "path": "assets/c7aa446750f3a19981b5.png",
+      "bytes": 57257,
+      "sha256": "c7aa446750f3a19981b56818101af21bb40719f72af28a33ce1750b82f338810"
+    },
+    {
+      "path": "assets/c8d750be969c158edb08.png",
+      "bytes": 286,
+      "sha256": "c8d750be969c158edb089a6b77100270212c5c84c25a22a775f41caf6cc50930"
+    },
+    {
+      "path": "assets/c9bcd933f427eb3dafbc.png",
+      "bytes": 48642,
+      "sha256": "c9bcd933f427eb3dafbc8ef11aae276884a514890838a35f0efdb46f3cc22be5"
+    },
+    {
+      "path": "assets/ca342d766347c87c7535.wav",
+      "bytes": 27692,
+      "sha256": "ca342d766347c87c7535ba1cc20bf9bb9a2a3449fecdce82435f4a9f9cc8fa0b"
+    },
+    {
+      "path": "assets/cc93a0b0f9cf79f1116b.png",
+      "bytes": 46537,
+      "sha256": "cc93a0b0f9cf79f1116b91bfc68c264effa81e859a6ece6c9d25054fc0474ef9"
+    },
+    {
+      "path": "assets/ccd7f317e95c04dc0fb8.png",
+      "bytes": 220588,
+      "sha256": "ccd7f317e95c04dc0fb8cd62d82233ec4e66a60294bdabf66411d015cd56d1d7"
+    },
+    {
+      "path": "assets/cd52bc138866965acdf3.png",
+      "bytes": 70120,
+      "sha256": "cd52bc138866965acdf3880944ac1cd08e1d5ba7e4572523f108bbc14e17e7b4"
+    },
+    {
+      "path": "assets/d214511bef75547006a7.png",
+      "bytes": 3313,
+      "sha256": "d214511bef75547006a7f6a272dde5cbd8001776d5c4756ee5def455ad31b36c"
+    },
+    {
+      "path": "assets/d291c374aab4fbb0c05a.png",
+      "bytes": 48578,
+      "sha256": "d291c374aab4fbb0c05a28ab3bead2ba9c55d49c5446a6f20934155a46cf42dd"
+    },
+    {
+      "path": "assets/dd268eac75f25e4f74a3.png",
+      "bytes": 81324,
+      "sha256": "dd268eac75f25e4f74a3e90911fd030487eaa732ab42a582eb3a93caea261771"
+    },
+    {
+      "path": "assets/dea389b58000d2b2544f.png",
+      "bytes": 1333798,
+      "sha256": "dea389b58000d2b2544f00a141111b7fe78bf2ec457b2e649decf2318ede0930"
+    },
+    {
+      "path": "assets/df419f6ef67c68248cf8.png",
+      "bytes": 8549,
+      "sha256": "df419f6ef67c68248cf86ae436ff85701b5b7fc126995ca8fb314ef36a91ce71"
+    },
+    {
+      "path": "assets/e355702956a32037cc5f.png",
+      "bytes": 122750,
+      "sha256": "e355702956a32037cc5faf6c56fa37e68b4ffab98477e794ee634505318de930"
+    },
+    {
+      "path": "assets/e4d5d187a08c8bb7fa8a.wav",
+      "bytes": 10792,
+      "sha256": "e4d5d187a08c8bb7fa8a9ba464570d5d5f09a16d23ee6d343972ae71464171d3"
+    },
+    {
+      "path": "assets/ea0d16edeb28f4d01e12.png",
+      "bytes": 44735,
+      "sha256": "ea0d16edeb28f4d01e12a26340af82c7b635c5dd0ed12176802cea358398b471"
+    },
+    {
+      "path": "assets/ea18fc94af90816e31cf.wav",
+      "bytes": 43054,
+      "sha256": "ea18fc94af90816e31cf22bebcecf267ba736b61ec094017770eb91662f33c0d"
+    },
+    {
+      "path": "assets/eadbb419fe6da7e68931.png",
+      "bytes": 65368,
+      "sha256": "eadbb419fe6da7e689316e15ff7a0d257386b38d5435465d6b1f0c1c3444cad1"
+    },
+    {
+      "path": "assets/f25b7746eed0189734d3.wav",
+      "bytes": 40364,
+      "sha256": "f25b7746eed0189734d377c7f240dc50e0f8b17a175c8559588236c5bc2ad6f4"
+    },
+    {
+      "path": "assets/f567a70f3ecadb1a8d36.png",
+      "bytes": 5126,
+      "sha256": "f567a70f3ecadb1a8d36f71ff9c6b1683656d6d0c3a903d846e2c05376b3e555"
+    },
+    {
+      "path": "assets/f8590f25290a833c4cab.png",
+      "bytes": 122294,
+      "sha256": "f8590f25290a833c4cab995a24a9de68c4d083bba48de219dc00399a1dbf7b71"
+    },
+    {
+      "path": "assets/fb9c8a0b83d50ccaab71.wav",
+      "bytes": 90828,
+      "sha256": "fb9c8a0b83d50ccaab714bb554b51329cefb12439bd2e0bf91623b6f6b685719"
+    },
+    {
+      "path": "assets/fbee42b33269719121b6.png",
+      "bytes": 11169,
+      "sha256": "fbee42b33269719121b6e5d3cad38bdb27865fc6c90a834474d167626e9e7505"
+    },
+    {
+      "path": "assets/fef10effa4d35d6bc4b9.png",
+      "bytes": 30402,
+      "sha256": "fef10effa4d35d6bc4b96ac29b64dc9372b389324c9e8f01906426ebef64e3f2"
+    },
+    {
+      "path": "assets/ffc3c095c1f5dfdd7f22.png",
+      "bytes": 46784,
+      "sha256": "ffc3c095c1f5dfdd7f22f57908c0890a9862fe02a055e5df1f06f71d91ae614f"
+    },
+    {
+      "path": "assets.json",
+      "bytes": 13982,
+      "sha256": "a279ebe99c9a62f7761231d9cbbde815f4466417cd87e8c6843906a17cb5cb78"
+    },
+    {
+      "path": "client.mjs",
+      "bytes": 12902,
+      "sha256": "2b300aee4b05fae469dbace854276820df1f9d7269a441aecd37498e6dda81fe"
+    },
+    {
+      "path": "content.json",
+      "bytes": 144713,
+      "sha256": "9810c6f00ffd42a2b8fd6f105e2d808ff4a892ee8e5b29079e15bdb5b33e4f56"
+    },
+    {
+      "path": "cover.webp",
+      "bytes": 81318,
+      "sha256": "57de77a4d6f3fc68b7794d1fe7be5abd50dd744f2223ec49be6f1eb31dae3c73"
+    },
+    {
+      "path": "index.html",
+      "bytes": 2771,
+      "sha256": "172d8c505a5a6e0c9176ddbf931f1f861791ab8cd310c9c8c907e70a8ae1b61b"
+    },
+    {
+      "path": "levels.json",
+      "bytes": 66,
+      "sha256": "d535721495523d11199a26f60fa8e94a425e1404135713428065c506cf1e45ee"
+    },
+    {
+      "path": "protocol.mjs",
+      "bytes": 533,
+      "sha256": "1f8f75e5a343211543cc5e2e9ad0a33d356137edbf92eb4604ec925751ee9b25"
+    },
+    {
+      "path": "render.mjs",
+      "bytes": 5440,
+      "sha256": "9b6c88d48ab96c2159c80a33047cad478c661f60a42d49328d918b7581c9a617"
+    },
+    {
+      "path": "rules.mjs",
+      "bytes": 3250,
+      "sha256": "e055f76d6930131744bd4a5ef68d03a15afd4a77884b5fda9d473a95dd0db7d5"
+    },
+    {
+      "path": "source-build.json",
+      "bytes": 437,
+      "sha256": "bdb5a060d6bee458685ed31d8c57f1eb8832cbacf248df0add3e0fcf8a9f2c70"
+    },
+    {
+      "path": "style.css",
+      "bytes": 5407,
+      "sha256": "ee26c961da576355659c2c84f4183c9034eef89ae42aeaa1f805867333d2050c"
+    }
+  ],
+  "changesFromV7": [
+    "client.mjs",
+    "index.html"
+  ],
+  "archive": {
+    "serverPath": "D:/GameLobby/build-archives/great-race-room-20261211-v8.tar.gz",
+    "sha256": "a572558d169b3e4d31035fd7bd3e7eeb97e1fa6edcaeffba7c4070c26eba30c5"
+  },
+  "encryptedArchive": {
+    "path": "builds/archives/great-race-room-20261211-v8.enc",
+    "sha256": "ab3e16c89e596a80bf6f2616fd22bb6bbdaaf6daa779d42dfd06995d3f2a1a83",
+    "algorithm": "AES-256-GCM",
+    "privateKeyServerPath": "D:/GameLobby/conf/build-keys/great-race-room-20261211-v8.key",
+    "restoreVerified": true
+  }
+}

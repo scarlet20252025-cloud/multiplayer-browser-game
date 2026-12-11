@@ -124,6 +124,7 @@ let glortonMode=glortonRequest===null?null:legacyGlortonRequest?.toLowerCase()==
 let glortonRoomQuery=glortonMode==='join'?glortonRoomReference(glortonRequest):'';
 let glortonHealth=null,glortonProbe=null,focusGlorton=Boolean(glortonMode);
 let glortonRoomName='',glortonPassword='',glortonError='',glortonBusy=false;
+let typingArt=null,typingArtRequest=null,typingArtFailed=false;
 
 function toast(text){
   lastError=text;
@@ -702,10 +703,80 @@ function bombItReadyPanel(seats,settings,locked){
     ${locked?'':`<p class="bomb-it-ready-note">${message}</p>`}
   </section>`;
 }
+const typingRoleName=role=>role==='thief'?'小偷':'警察';
+const typingVehicleName=vehicle=>vehicle==='car'?'汽车':'自行车';
+function typingPlayer(settings,playerSeat){
+  const member=seatEntries().find(item=>item.seat===playerSeat)?.typingRace;
+  return member?{seat:playerSeat,...member}:
+    {seat:playerSeat,role:playerSeat===1?'thief':'police',vehicle:'bike',ready:false};
+}
+function typingSprite(role,mode=0){
+  const image=typingArt?.images?.[`POLICE_${role==='thief'?1:0}_${mode}_3`];
+  const marker=`data-typing-preview-role="${esc(role)}" data-typing-preview-mode="${mode}"`;
+  if(!image||!/^assets\/[a-f0-9]{20}\.png$/.test(image.file)||
+    ![image.columns,image.rows,image.frameWidth,image.frameHeight].every(value=>Number.isInteger(value)&&value>0&&value<1000))
+    return `<span class="typing-sprite-placeholder" ${marker} aria-hidden="true"></span>`;
+  return `<span class="typing-sprite" ${marker} aria-hidden="true" style="--typing-sprite:url('/great-race/${image.file}');--typing-size:${image.columns*100}% ${image.rows*100}%;--typing-ratio:${image.frameWidth}/${image.frameHeight}"></span>`;
+}
+function loadTypingArt(retry=false){
+  if(typingArtRequest||typingArt||typingArtFailed&&!retry)return;
+  typingArtFailed=false;
+  const status=$('[data-typing-art-status]');if(status)status.textContent='正在加载原版角色预览…';
+  typingArtRequest=fetchJson('/great-race/assets.json',{signal:AbortSignal.timeout(8000)})
+    .then(value=>{if(!value.images||typeof value.images!=='object')throw Error('预览资源暂时不可用');typingArt=value;})
+    .catch(()=>{typingArtFailed=true;})
+    .finally(()=>{
+      typingArtRequest=null;
+      if(view!=='room'||currentGame()?.runtime!=='typing-race')return;
+      // Resource completion must not replace a focused article selector or the
+      // ready button. Only the four preview nodes change, preserving UI focus.
+      if(typingArt)for(const node of app.querySelectorAll('[data-typing-preview-role]'))
+        node.outerHTML=typingSprite(node.dataset.typingPreviewRole,Number(node.dataset.typingPreviewMode));
+      const message=$('[data-typing-art-status]');
+      if(typingArt)message?.remove();
+      else if(message)message.innerHTML='原版预览暂未加载。<button type="button" data-action="typing-retry-art">重新加载预览</button>';
+    });
+}
+function typingRoomPreparation(settings,seats,locked){
+  const me=typingPlayer(settings,seat);
+  const occupied=seats.filter(item=>item.occupied);
+  const ready=occupied.filter(item=>typingPlayer(settings,item.seat).ready).length;
+  const article=settings.articles?.find(item=>String(item.id)===String(settings.articleId));
+  const disconnected=occupied.some(item=>!item.connected);
+  const note=locked?'本局选项已确定。':occupied.length<2?'先选好角色和文章，邀请另一位玩家加入。':disconnected?'正在等待玩家重新连接。':'双方准备后自动进入追逐。';
+  const choice=(kind,value,title,mode,description)=>`<button type="button" class="typing-${kind}-choice" id="typing-${kind}-${value}"
+    data-action="typing-${kind}" data-typing-${kind}="${value}" aria-pressed="${me[kind]===value}" ${locked?'disabled':''}>
+    ${typingSprite(kind==='role'?value:me.role,mode)}<span><b>${title}</b><small>${description}</small></span></button>`;
+  return `<section class="content-card typing-ready-panel" aria-labelledby="typing-ready-title">
+    <div class="card-head"><div><h2 id="typing-ready-title">追逐准备</h2><p>${ready}/2 已准备 · ${esc(typingRoleName(me.role))} · ${esc(typingVehicleName(me.vehicle))}</p></div>
+      <button type="button" class="${me.ready?'':'primary'}" id="typing-ready" data-action="typing-ready" ${locked?'disabled':''}>${me.ready?'取消准备':'准备'}</button></div>
+    <p class="typing-ready-note" role="status">${note}</p>
+  </section>
+  <section class="content-card typing-choices" aria-labelledby="typing-character-title">
+    <div class="card-head"><div><h2 id="typing-character-title">角色与加速工具</h2><p>角色变更会与对方交换，双方重新准备；更换工具只取消自己的准备。</p></div></div>
+    <div class="typing-choice-grid" role="group" aria-label="选择角色">
+      ${choice('role','police','警察',0,'追上小偷获胜')}${choice('role','thief','小偷',0,'完成文章逃脱')}
+    </div>
+    <h3 class="typing-tools-title">你的加速工具</h3>
+    <div class="typing-choice-grid" role="group" aria-label="选择加速工具">
+      ${choice('vehicle','bike','自行车',2,'原版自行车')}${choice('vehicle','car','汽车',3,'最高速度更高')}
+    </div>
+    ${typingArtFailed?'<p class="typing-art-status" data-typing-art-status>原版预览暂未加载。<button type="button" data-action="typing-retry-art">重新加载预览</button></p>':!typingArt?'<p class="typing-art-status" data-typing-art-status role="status">正在加载原版角色预览…</p>':''}
+  </section>
+  <section class="content-card typing-article-card" aria-labelledby="typing-article-title">
+    <div class="card-head"><div><h2 id="typing-article-title">选择文章</h2><p>双方使用同一篇原版文章，变更后需重新准备。</p></div></div>
+    <label class="field-label" for="typing-article">本局文章</label>
+    <select id="typing-article" ${locked?'disabled':''}>
+      ${(settings.articles??[]).map(item=>`<option value="${esc(item.id)}" ${String(item.id)===String(settings.articleId)?'selected':''}>${esc(item.title)}</option>`).join('')}
+    </select>
+    <p class="typing-article-meta">${article?`${esc(article.length)} 个字符 · 英文原文`:'正在读取文章…'}</p>
+    <blockquote id="typing-article-preview" lang="en">${esc(article?.preview??'')}</blockquote>
+  </section>`;
+}
 function renderRoom(){
   view='room';
   const game=currentGame();
-  const proposal=room?.proposal;
+  const proposal=game?.runtime==='typing-race'?null:room?.proposal;
   const confirmations=proposal?.confirmations??[proposal?.bySeat];
   const voted=proposal&&confirmations.includes(seat);
   const needsConfirmation=proposal&&!voted;
@@ -716,7 +787,7 @@ function renderRoom(){
   const levels=game?game.levels:[];
   const versus=isVersusGame(game);
   const arena=game?.runtime==='tank-arena';
-  const canResume=game?.id==='bvn33'||game?.runtime==='platform-brawl';
+  const canResume=game?.id==='bvn33'||game?.runtime==='platform-brawl'||game?.runtime==='typing-race';
   const proposalLabel=arena?'迷宫对战':versus
     ? versusModeName(game,levels.find(level=>level.id===proposal?.levelId))
     : cooperativeLevelName(game,proposal?.levelId);
@@ -727,6 +798,9 @@ function renderRoom(){
   const outfitLocked=Boolean(starting||playing||proposal);
   const bombItSettings=outfit?room.bombItSettings:null;
   const bombItLocked=room.phase!=='select';
+  const typingGame=game?.runtime==='typing-race';
+  const typingSettings=typingGame?room.typingRaceSettings:null;
+  const typingLocked=room.phase!=='select';
   const onlineLabel=playing?'大厅在线':'在线';
   const onlineStatus=`${seats.filter(item=>item.connected).length}/${seatCapacity()} ${onlineLabel}`;
   const awaiting=seats.filter(item=>item.connected&&!confirmations.includes(item.seat))
@@ -744,6 +818,7 @@ function renderRoom(){
   const restoreChat=chatField&&document.activeElement===chatField;
   const activeControl=document.activeElement;
   const focusedBombIt=bombItSettings&&activeControl?.id.startsWith('bombit-')?activeControl.id:null;
+  const focusedTyping=typingSettings&&activeControl?.id.startsWith('typing-')?activeControl.id:null;
   const bombItScroll=bombItSettings?Array.from(app.querySelectorAll('[data-bomb-it-scroll]'),el=>[el.id,el.scrollLeft]):[];
   const focusedOutfit=outfit&&!outfitLocked&&!bombItSettings?activeControl?.dataset.outfitPart:null;
   const lastLog=$('#chat-log');
@@ -763,8 +838,11 @@ function renderRoom(){
             const isMe=item.seat===seat;
             const avatar=isMe?esc(profile?.avatar??'🐟'):'🎮';
             const name=isMe?(profile?.name??'游客'):(item.name||item.label);
-            const readyStatus=item.ready?'已准备':'未准备';
-            const note=bombItSettings&&!bombItLocked&&item.occupied
+            const typingMember=typingSettings?typingPlayer(typingSettings,item.seat):null;
+            const readyStatus=(typingMember?.ready??item.ready)?'已准备':'未准备';
+            const note=typingMember&&item.occupied
+              ? `${typingRoleName(typingMember.role)} · ${typingVehicleName(typingMember.vehicle)} · ${item.connected?readyStatus:'重连中'}`
+              : bombItSettings&&!bombItLocked&&item.occupied
               ? `${item.connected?'':'重连中 · '}${readyStatus}`
               : item.connected?onlineLabel:item.occupied?'席位保留':'空席';
             return `<div class="player-row seat-pill seat-${item.seat} ${item.connected?'on':''}"><span class="player-mini-avatar ${isMe?'':'opponent'}" style="--avatar-bg:${isMe?esc(profile?.bg??seatColor(item.seat)):seatColor(item.seat)}">${avatar}<i class="dot" aria-hidden="true"></i></span><div><b>${esc(name)}${isMe?'（你）':''}</b><small>${esc(item.label)} · ${esc(note)}</small></div></div>`;
@@ -777,8 +855,9 @@ function renderRoom(){
         ${!room.boundGameId?`<section class="content-card"><div class="card-head"><div><h2>选择此房间的游戏</h2><p>选择后，房间将归入对应的游戏，原有存档继续保留。</p></div></div>
           <div class="room-game-grid legacy-games">${listedGames().map(item=>`<button type="button" data-action="select-game" data-game="${esc(item.id)}" ${starting||playing?'disabled':''}>${styleFor(item.id).emoji} ${esc(item.title)}</button>`).join('')}</div></section>`:''}
         ${bombItSettings?bombItReadyPanel(seats,bombItSettings,bombItLocked)+bombItWardrobe(outfit,seats,bombItLocked)+bombItRules(bombItSettings,bombItLocked):''}
+        ${typingSettings?typingRoomPreparation(typingSettings,seats,typingLocked):typingGame?'<section class="content-card"><p role="status">正在同步追逐准备选项…</p></section>':''}
         ${outfit&&!bombItSettings?bombItOutfitPanel(outfit,outfitLocked):''}
-        ${game&&!bombItSettings?`<section class="content-card room-play"><div class="card-head"><div><h2>${icon('play')}${versus?'开始对战':'选择关卡'}</h2><p>${arena?'在线玩家确认后开局，模式在对局内投票。':'发起提议，在线玩家确认后开始。'}</p></div>${Object.keys(saves).length?`<span class="save-state">${esc(saveSummary(saves))}</span>`:''}</div>
+        ${game&&!bombItSettings&&!typingGame?`<section class="content-card room-play"><div class="card-head"><div><h2>${icon('play')}${versus?'开始对战':'选择关卡'}</h2><p>${arena?'在线玩家确认后开局，模式在对局内投票。':'发起提议，在线玩家确认后开始。'}</p></div>${Object.keys(saves).length?`<span class="save-state">${esc(saveSummary(saves))}</span>`:''}</div>
           <div class="level-grid">${levels.map(level=>{
             const save=saves?.[game.id];
             const flash=game.runtime==='flash-ruffle'||game.runtime==='flash-stream';
@@ -793,7 +872,7 @@ function renderRoom(){
       </section>
       ${chatPanel(onlineStatus)}
     </div>
-    ${starting?`<div class="modal-mask"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="starting-title" tabindex="-1"><h3 id="starting-title"><span class="spinner"></span>正在启动游戏</h3><p>准备完成后会自动进入对局。</p></div></div>`:''}
+    ${starting?`<div class="modal-mask"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="starting-title" tabindex="-1"><h3 id="starting-title"><span class="spinner"></span>${typingGame?'准备完成，正在进入追逐':'正在启动游戏'}</h3><p>${typingGame?'正在连接对局并加载原版资源。':'准备完成后会自动进入对局。'}</p></div></div>`:''}
     ${needsConfirmation&&!starting?`<div class="modal-mask"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="proposal-title"><div class="dialog-head"><span class="dialog-icon">${icon('gamepad')}</span><div><h3 id="proposal-title">${esc(seatName(proposal.bySeat))} 请求开始</h3><p><b>${esc(game?.title??'')} · ${game?.runtime==='flash-ruffle'?'进入游戏':esc(proposalLabel)}</b></p></div></div>
       <p>已确认 ${confirmations.length} / ${room.connectedCount??seats.filter(item=>item.connected).length} 人</p>
       <div class="dialog-actions"><button type="button" data-action="cancel-proposal">取消</button><button type="button" class="primary" data-action="confirm-level">确定开始</button></div></div></div>`:''}
@@ -814,6 +893,13 @@ function renderRoom(){
     if(strip)strip.scrollLeft=offset;
   }
   if(focusedBombIt)document.getElementById(focusedBombIt)?.focus({preventScroll:true});
+  if(focusedTyping)document.getElementById(focusedTyping)?.focus({preventScroll:true});
+  if(typingGame)loadTypingArt();
+  $('#typing-article')?.addEventListener('change',event=>{
+    const settings=room?.typingRaceSettings,member=typingPlayer(settings,seat);
+    if(room?.phase!=='select'||!settings||ws?.readyState!==WebSocket.OPEN||!Number.isInteger(member.revision))return;
+    ws.send(JSON.stringify({type:'set-typing-settings',revision:settings.revision,memberRevision:member.revision,articleId:event.target.value}));
+  });
 }
 function render(){
   if(view==='room'&&room)renderRoom();
@@ -1240,6 +1326,16 @@ app.addEventListener('click',event=>{
   if(action==='level'){if(ws?.readyState!==WebSocket.OPEN||!readyToPlay()||room.phase!=='select'||room.proposal)return;ws.send(JSON.stringify({type:'propose-level',gameId:target.dataset.game,levelId:Number(target.dataset.level)}));return;}
   if(action==='cancel-proposal'){if(room?.proposal&&ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'cancel-proposal',proposalId:room.proposal.id}));return;}
   if(action==='confirm-level'){if(room?.proposal&&ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'confirm-level',proposalId:room.proposal.id}));return;}
+  if(action==='typing-retry-art'){loadTypingArt(true);return;}
+  if(action==='typing-ready'||action==='typing-role'||action==='typing-vehicle'){
+    const settings=room?.typingRaceSettings,member=typingPlayer(settings,seat);
+    if(!settings||room.phase!=='select'||ws?.readyState!==WebSocket.OPEN||!Number.isInteger(member.revision))return;
+    const version={revision:settings.revision,memberRevision:member.revision};
+    if(action==='typing-ready')ws.send(JSON.stringify({type:'set-typing-ready',...version,ready:!member.ready}));
+    else if(action==='typing-role')ws.send(JSON.stringify({type:'set-typing-settings',...version,role:target.dataset.typingRole}));
+    else ws.send(JSON.stringify({type:'set-typing-settings',...version,vehicle:target.dataset.typingVehicle}));
+    return;
+  }
   if(action==='bomb-it-ready'||action==='bomb-it-outfit'||action==='bomb-it-setting'){
     const settings=room?.bombItSettings;
     if(!settings||room.phase!=='select'||ws?.readyState!==WebSocket.OPEN)return;
