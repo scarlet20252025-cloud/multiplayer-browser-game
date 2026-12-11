@@ -1,0 +1,544 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261211-great-race-room-v8-final",
+  "sourceCommit": "ba10c24edca736c54ab29feba52e5c99b7ee1aaa",
+  "baseline": {
+    "verifiedV7Tag": "verified/great-race/20261211-v7",
+    "v7SourceCommit": "5b210fbe9812611aa2500ba6155d0036f79a0468",
+    "initialV8CandidateSource": "9ca5ac37ce7947638dd5d96f7bde15d27227c99d",
+    "initialV8PublicAcceptancePassed": false
+  },
+  "deployed": {
+    "lan": true,
+    "wan": true,
+    "previousRelease": "20261211-great-race-room-v8",
+    "lanOrigin": "http://10.13.24.1:8787",
+    "publicOrigin": "http://39.108.93.52:10011",
+    "packageFiles": 83,
+    "allPackageFilesVerifiedOnServer": true,
+    "archive": {
+      "serverPath": "D:/GameLobby/build-archives/great-race-room-20261211-v8-final.tar.gz",
+      "sha256": "4d405cab837e569b4ebe95e1756061ff505828e50f6bd0d7afc7dcf7aaf863e6"
+    },
+    "encryptedArchive": {
+      "path": "builds/archives/great-race-room-20261211-v8-final.enc",
+      "sha256": "723685c57fd31bdc3a425a0fd09d6d87203995dae5f2809f9f5b062604ae4fd8",
+      "algorithm": "AES-256-GCM",
+      "privateKeyServerPath": "D:/GameLobby/conf/build-keys/great-race-room-20261211-v8-final.key",
+      "restoreVerified": true
+    },
+    "bvnFrpWorkersRestarted": false
+  },
+  "regression": {
+    "tests": 363,
+    "passed": 363,
+    "targetedGreatRaceServerTests": 19,
+    "resourceRecoveryTests": 3,
+    "utf8Passed": true
+  },
+  "newFlow": {
+    "selectionsInUnifiedRoom": [
+      "role",
+      "personal vehicle",
+      "shared original article"
+    ],
+    "twoVersionChecks": [
+      "shared revision",
+      "member revision"
+    ],
+    "noSecondGamePreparationMenu": true,
+    "resourcesReadyBeforeCountdown": true,
+    "initialAssetDeadlineMs": 180000,
+    "reconnectDeadlineMs": 20000,
+    "roomRematchKeeps": [
+      "role",
+      "vehicle",
+      "article",
+      "per-player wins"
+    ],
+    "roomRematchClears": "both ready flags; advances shared preparation revision",
+    "finalFrontendRuntimeFiles": "83-file manifest; original resources/rules retained"
+  },
+  "lanFinal": {
+    "tag": "v8-release-lan",
+    "steps": [
+      {
+        "name": "unified room created and joined through actual UI",
+        "at": "2026-12-11T07:53:12.882Z",
+        "origin": "http://10.13.24.1:8787",
+        "mixed": true
+      },
+      {
+        "name": "first ready survives refresh and second player vehicle change",
+        "at": "2026-12-11T07:53:13.251Z"
+      },
+      {
+        "name": "shared article and atomic role swap clear both readiness flags",
+        "at": "2026-12-11T07:53:13.426Z",
+        "articleId": "1"
+      },
+      {
+        "name": "both ready enter directly and loaded barrier gates countdown",
+        "at": "2026-12-11T07:53:18.944Z",
+        "heldMs": 1000,
+        "articleId": "1",
+        "players": [
+          {
+            "role": "police",
+            "vehicle": "bike"
+          },
+          {
+            "role": "thief",
+            "vehicle": "car"
+          }
+        ]
+      },
+      {
+        "name": "game refresh reconnect restores settings and progress after freeze",
+        "at": "2026-12-11T07:53:20.695Z"
+      },
+      {
+        "name": "ordinary typing reaches actual police capture",
+        "at": "2026-12-11T07:53:23.182Z",
+        "typed": 28
+      },
+      {
+        "name": "two rematch votes return to unified room preserving choices and clearing ready",
+        "at": "2026-12-11T07:53:23.690Z"
+      },
+      {
+        "name": "fresh ready consensus starts another clean match with retained choices",
+        "at": "2026-12-11T07:53:27.875Z"
+      },
+      {
+        "name": "browser exceptions and resource requests clean",
+        "at": "2026-12-11T07:53:27.931Z"
+      }
+    ],
+    "pageErrors": [],
+    "httpFailures": [],
+    "unexpectedConsoleErrors": [],
+    "controlledFailure": null
+  },
+  "publicFinal": {
+    "tag": "v8-release-public",
+    "steps": [
+      {
+        "name": "unified room created and joined through actual UI",
+        "at": "2026-12-11T07:53:02.357Z",
+        "origin": "http://39.108.93.52:10011",
+        "mixed": true
+      },
+      {
+        "name": "first ready survives refresh and second player vehicle change",
+        "at": "2026-12-11T07:53:02.897Z"
+      },
+      {
+        "name": "shared article and atomic role swap clear both readiness flags",
+        "at": "2026-12-11T07:53:03.097Z",
+        "articleId": "1"
+      },
+      {
+        "name": "one controlled PNG 502 recovers through real successful retry",
+        "at": "2026-12-11T07:53:09.063Z",
+        "path": "/great-race/assets/ffc3c095c1f5dfdd7f22.png",
+        "requests": 2,
+        "failures": 1
+      },
+      {
+        "name": "both ready enter directly and loaded barrier gates countdown",
+        "at": "2026-12-11T07:53:09.064Z",
+        "heldMs": 1000,
+        "articleId": "1",
+        "players": [
+          {
+            "role": "police",
+            "vehicle": "bike"
+          },
+          {
+            "role": "thief",
+            "vehicle": "car"
+          }
+        ]
+      },
+      {
+        "name": "game refresh reconnect restores settings and progress after freeze",
+        "at": "2026-12-11T07:53:10.957Z"
+      },
+      {
+        "name": "ordinary typing reaches actual police capture",
+        "at": "2026-12-11T07:53:13.520Z",
+        "typed": 27
+      },
+      {
+        "name": "two rematch votes return to unified room preserving choices and clearing ready",
+        "at": "2026-12-11T07:53:14.548Z"
+      },
+      {
+        "name": "fresh ready consensus starts another clean match with retained choices",
+        "at": "2026-12-11T07:53:19.669Z"
+      },
+      {
+        "name": "browser exceptions and resource requests clean",
+        "at": "2026-12-11T07:53:19.716Z"
+      }
+    ],
+    "pageErrors": [],
+    "httpFailures": [],
+    "unexpectedConsoleErrors": [],
+    "controlledFailure": {
+      "seat": 1,
+      "url": "http://39.108.93.52:10011/great-race/assets/ffc3c095c1f5dfdd7f22.png",
+      "status": 502,
+      "requests": 3,
+      "observed": true
+    }
+  },
+  "publicInterruptedLoadingFinal": {
+    "tag": "v8-release-public-load-exit-repeat",
+    "steps": [
+      {
+        "name": "unified room created and joined through actual UI",
+        "at": "2026-12-11T07:54:26.012Z",
+        "origin": "http://39.108.93.52:10011",
+        "mixed": true
+      },
+      {
+        "name": "first ready survives refresh and second player vehicle change",
+        "at": "2026-12-11T07:54:26.545Z"
+      },
+      {
+        "name": "shared article and atomic role swap clear both readiness flags",
+        "at": "2026-12-11T07:54:26.723Z",
+        "articleId": "1"
+      },
+      {
+        "name": "leaving during asset load exposes ended action and both peers can return",
+        "at": "2026-12-11T07:54:30.676Z"
+      },
+      {
+        "name": "browser exceptions and resource requests clean",
+        "at": "2026-12-11T07:54:30.676Z"
+      }
+    ],
+    "pageErrors": [],
+    "httpFailures": [],
+    "unexpectedConsoleErrors": [],
+    "controlledFailure": null
+  },
+  "localTransientRecovery": {
+    "tag": "v8-final-local",
+    "steps": [
+      {
+        "name": "unified room created and joined through actual UI",
+        "at": "2026-12-11T07:50:19.144Z",
+        "origin": "http://127.0.0.1:19660/",
+        "mixed": true
+      },
+      {
+        "name": "first ready survives refresh and second player vehicle change",
+        "at": "2026-12-11T07:50:19.389Z"
+      },
+      {
+        "name": "shared article and atomic role swap clear both readiness flags",
+        "at": "2026-12-11T07:50:19.537Z",
+        "articleId": "1"
+      },
+      {
+        "name": "one controlled PNG 502 recovers through real successful retry",
+        "at": "2026-12-11T07:50:24.816Z",
+        "path": "/great-race/assets/ffc3c095c1f5dfdd7f22.png",
+        "requests": 2,
+        "failures": 1
+      },
+      {
+        "name": "both ready enter directly and loaded barrier gates countdown",
+        "at": "2026-12-11T07:50:24.816Z",
+        "heldMs": 1000,
+        "articleId": "1",
+        "players": [
+          {
+            "role": "police",
+            "vehicle": "bike"
+          },
+          {
+            "role": "thief",
+            "vehicle": "car"
+          }
+        ]
+      },
+      {
+        "name": "game refresh reconnect restores settings and progress after freeze",
+        "at": "2026-12-11T07:50:26.493Z"
+      },
+      {
+        "name": "ordinary typing reaches actual police capture",
+        "at": "2026-12-11T07:50:29.036Z",
+        "typed": 27
+      },
+      {
+        "name": "two rematch votes return to unified room preserving choices and clearing ready",
+        "at": "2026-12-11T07:50:29.402Z"
+      },
+      {
+        "name": "fresh ready consensus starts another clean match with retained choices",
+        "at": "2026-12-11T07:50:33.495Z"
+      },
+      {
+        "name": "browser exceptions and resource requests clean",
+        "at": "2026-12-11T07:50:33.535Z"
+      }
+    ],
+    "pageErrors": [],
+    "httpFailures": [],
+    "unexpectedConsoleErrors": [],
+    "controlledFailure": {
+      "seat": 1,
+      "url": "http://127.0.0.1:19660/great-race/assets/ffc3c095c1f5dfdd7f22.png",
+      "status": 502,
+      "requests": 3,
+      "observed": true
+    }
+  },
+  "fullEscape": {
+    "scope": "Local v8 room-flow candidate before final loader hardening; actual final server/wins state separately rechecked in short local/LAN/public passes. Final resource loader does not change typing/route/winner logic.",
+    "repeatedWithFinal83FilePackage": false,
+    "evidence": {
+      "tag": "v8-local-mixed",
+      "steps": [
+        {
+          "name": "unified room created and joined through actual UI",
+          "at": "2026-12-11T07:39:39.859Z",
+          "origin": "http://127.0.0.1:19660/",
+          "mixed": true
+        },
+        {
+          "name": "first ready survives refresh and second player vehicle change",
+          "at": "2026-12-11T07:39:40.046Z"
+        },
+        {
+          "name": "shared article and atomic role swap clear both readiness flags",
+          "at": "2026-12-11T07:39:40.143Z",
+          "articleId": "15"
+        },
+        {
+          "name": "both ready enter directly and loaded barrier gates countdown",
+          "at": "2026-12-11T07:39:44.903Z",
+          "heldMs": 1000,
+          "articleId": "15",
+          "players": [
+            {
+              "role": "police",
+              "vehicle": "bike"
+            },
+            {
+              "role": "thief",
+              "vehicle": "car"
+            }
+          ]
+        },
+        {
+          "name": "game refresh reconnect restores settings and progress after freeze",
+          "at": "2026-12-11T07:39:46.454Z"
+        },
+        {
+          "name": "ordinary typing reaches actual police capture",
+          "at": "2026-12-11T07:39:48.757Z",
+          "typed": 28
+        },
+        {
+          "name": "two rematch votes return to unified room preserving choices and clearing ready",
+          "at": "2026-12-11T07:39:49.046Z"
+        },
+        {
+          "name": "fresh ready consensus starts another clean match with retained choices",
+          "at": "2026-12-11T07:39:52.949Z"
+        },
+        {
+          "name": "selected original article and thief role produce full passage escape",
+          "at": "2026-12-11T07:42:03.147Z",
+          "articleId": "15",
+          "length": 2090,
+          "typed": 2090
+        },
+        {
+          "name": "browser exceptions and resource requests clean",
+          "at": "2026-12-11T07:42:03.379Z"
+        }
+      ],
+      "pageErrors": [],
+      "httpFailures": [],
+      "unexpectedConsoleErrors": [],
+      "controlledFailure": null
+    }
+  },
+  "publicFileIdentity": {
+    "at": "2026-12-11T07:53:07.276Z",
+    "origin": "http://39.108.93.52:10011",
+    "checks": [
+      {
+        "file": "index.html",
+        "status": 200,
+        "localBytes": 2771,
+        "remoteBytes": 2771,
+        "localSha256": "172d8c505a5a6e0c9176ddbf931f1f861791ab8cd310c9c8c907e70a8ae1b61b",
+        "remoteSha256": "172d8c505a5a6e0c9176ddbf931f1f861791ab8cd310c9c8c907e70a8ae1b61b",
+        "match": true
+      },
+      {
+        "file": "client.mjs",
+        "status": 200,
+        "localBytes": 13136,
+        "remoteBytes": 13136,
+        "localSha256": "cde34f3f7955b038b1fbe1c4629c49f4481a1ff1305c6882b993c9cdf795eeac",
+        "remoteSha256": "cde34f3f7955b038b1fbe1c4629c49f4481a1ff1305c6882b993c9cdf795eeac",
+        "match": true
+      },
+      {
+        "file": "render.mjs",
+        "status": 200,
+        "localBytes": 5809,
+        "remoteBytes": 5809,
+        "localSha256": "6fd1fee26243f734d9c381c2f22db769b514f6e3375907bbd646b32f6a276c54",
+        "remoteSha256": "6fd1fee26243f734d9c381c2f22db769b514f6e3375907bbd646b32f6a276c54",
+        "match": true
+      },
+      {
+        "file": "resources.mjs",
+        "status": 200,
+        "localBytes": 1120,
+        "remoteBytes": 1120,
+        "localSha256": "36f3cfc444a16c751af7a438ab5b2842e959c5f01e9a92aec325d31ed3d595a4",
+        "remoteSha256": "36f3cfc444a16c751af7a438ab5b2842e959c5f01e9a92aec325d31ed3d595a4",
+        "match": true
+      },
+      {
+        "file": "rules.mjs",
+        "status": 200,
+        "localBytes": 3250,
+        "remoteBytes": 3250,
+        "localSha256": "e055f76d6930131744bd4a5ef68d03a15afd4a77884b5fda9d473a95dd0db7d5",
+        "remoteSha256": "e055f76d6930131744bd4a5ef68d03a15afd4a77884b5fda9d473a95dd0db7d5",
+        "match": true
+      },
+      {
+        "file": "protocol.mjs",
+        "status": 200,
+        "localBytes": 533,
+        "remoteBytes": 533,
+        "localSha256": "1f8f75e5a343211543cc5e2e9ad0a33d356137edbf92eb4604ec925751ee9b25",
+        "remoteSha256": "1f8f75e5a343211543cc5e2e9ad0a33d356137edbf92eb4604ec925751ee9b25",
+        "match": true
+      },
+      {
+        "file": "assets.json",
+        "status": 200,
+        "localBytes": 13982,
+        "remoteBytes": 13982,
+        "localSha256": "a279ebe99c9a62f7761231d9cbbde815f4466417cd87e8c6843906a17cb5cb78",
+        "remoteSha256": "a279ebe99c9a62f7761231d9cbbde815f4466417cd87e8c6843906a17cb5cb78",
+        "match": true
+      },
+      {
+        "file": "content.json",
+        "status": 200,
+        "localBytes": 144713,
+        "remoteBytes": 144713,
+        "localSha256": "9810c6f00ffd42a2b8fd6f105e2d808ff4a892ee8e5b29079e15bdb5b33e4f56",
+        "remoteSha256": "9810c6f00ffd42a2b8fd6f105e2d808ff4a892ee8e5b29079e15bdb5b33e4f56",
+        "match": true
+      },
+      {
+        "file": "cover.webp",
+        "status": 200,
+        "localBytes": 81318,
+        "remoteBytes": 81318,
+        "localSha256": "57de77a4d6f3fc68b7794d1fe7be5abd50dd744f2223ec49be6f1eb31dae3c73",
+        "remoteSha256": "57de77a4d6f3fc68b7794d1fe7be5abd50dd744f2223ec49be6f1eb31dae3c73",
+        "match": true
+      }
+    ]
+  },
+  "faultEvidence": {
+    "actualTransient502": {
+      "path": "/great-race/assets/ba6be77e8dcf7140b72e.png",
+      "firstV8PublicRun": "one real HTTP502 during second game; failed run kept, not passed",
+      "subsequentProbe": [
+        {
+          "attempt": 1,
+          "status": 200,
+          "bytes": 66495,
+          "sha256": "ba6be77e8dcf7140b72e19e249fe0c34bbca18bc3f9a57f37eb6dea00dd81d84",
+          "match": true
+        },
+        {
+          "attempt": 2,
+          "status": 200,
+          "bytes": 66495,
+          "sha256": "ba6be77e8dcf7140b72e19e249fe0c34bbca18bc3f9a57f37eb6dea00dd81d84",
+          "match": true
+        },
+        {
+          "attempt": 3,
+          "status": 200,
+          "bytes": 66495,
+          "sha256": "ba6be77e8dcf7140b72e19e249fe0c34bbca18bc3f9a57f37eb6dea00dd81d84",
+          "match": true
+        }
+      ]
+    },
+    "fix": {
+      "attempts": 4,
+      "parallelImages": 4,
+      "perAttemptTimeoutMs": 10000,
+      "backoffMs": [
+        250,
+        500,
+        1000
+      ],
+      "retryCache": "reload",
+      "permanent404": "no retry",
+      "endingLoad": "abort requests, hide loader, guard progress, preserve return action"
+    },
+    "publicControlledFailure": "One exact original PNG request deliberately returned502; next request used real server and recovered before play. Only this single injected HTTP response was allowed; all unexpected HTTP errors remained fatal.",
+    "oneFirefoxWarningRun": {
+      "case": "first interrupted-loading public run",
+      "functionalReturnPassed": true,
+      "strictConsoleCheckPassed": false,
+      "warning": "Image corrupt or truncated on two original CSS preview images",
+      "causeEstablished": false,
+      "followup": [
+        {
+          "file": "assets/710af7690b223b53842c.png",
+          "images": [
+            "POLICE_0_2_3"
+          ],
+          "status": 200,
+          "bytes": 112212,
+          "sha256": "710af7690b223b53842ccb1849943e837c678846566d383038ca2307b21c4dcc",
+          "match": true
+        },
+        {
+          "file": "assets/cd52bc138866965acdf3.png",
+          "images": [
+            "POLICE_0_3_3"
+          ],
+          "status": 200,
+          "bytes": 70120,
+          "sha256": "cd52bc138866965acdf3880944ac1cd08e1d5ba7e4572523f108bbc14e17e7b4",
+          "match": true
+        }
+      ],
+      "repeat": "same real scenario passed strict console/HTTP/page-error checks without product changes; no decoder errors were ignored"
+    }
+  },
+  "originalRouteAndLimits": {
+    "proof": "great-race-native-20261211.json",
+    "priorOriginalArtAndFullPublicEscapeProof": "great-race-20261211-v7.json",
+    "webPort": true,
+    "streaming": false,
+    "originalDirectPlayBinaryInteroperabilityVerified": false,
+    "longDurationLoadSoakVerified": false
+  },
+  "cleanup": "All QA browsers and own authenticated test seats closed/left; normal ten-minute empty-room policy retained. Older confirmed tags, manifests and archives kept."
+}

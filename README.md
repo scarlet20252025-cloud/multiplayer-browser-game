@@ -13,7 +13,9 @@
 
 ## 当前构建与边界
 
-已发布 `20261211-great-race-v7`，运行源提交 `5b210fbe9812611aa2500ba6155d0036f79a0468`：新增金山打字游戏2010《生死时速》的原版素材网页移植。本机及公网Edge/Firefox已通过实际抓捕、2090字符整篇逃脱、准备/刷新、断线恢复/到期、双方再战和返回；局域网另验房间与操作流程。BVN音量40%也已在实际公网双端独立通过。[v7部署与双端验收](builds/verification/great-race-20261211-v7.json)。[生死时速实现/原生证据](adapters/great-race/README.md) · [BVN音量记录](builds/verification/bvn-volume40-20261211.json)
+当前房间流程版本为 `20261211-great-race-room-v8-final`：生死时速在统一房间选择角色/交通工具/文章并准备，资源就绪后自动倒计时；回房再战保留选择和胜场。采用全局/个人双版本、有限资源重试与加载中退出保护。[房间设计](docs/GREAT_RACE_ROOM_FLOW.md) · [最终验收](builds/verification/great-race-room-20261211-v8-final.json)
+
+原版路线基线：已发布 `20261211-great-race-v7`，运行源提交 `5b210fbe9812611aa2500ba6155d0036f79a0468`：新增金山打字游戏2010《生死时速》的原版素材网页移植。本机及公网Edge/Firefox已通过实际抓捕、2090字符整篇逃脱、准备/刷新、断线恢复/到期、双方再战和返回；局域网另验房间与操作流程。BVN音量40%也已在实际公网双端独立通过。[v7部署与双端验收](builds/verification/great-race-20261211-v7.json)。[生死时速实现/原生证据](adapters/great-race/README.md) · [BVN音量记录](builds/verification/bvn-volume40-20261211.json)
 
 
 最近完成的原作合作闯关版本为 `20261210-retro-campaign-v6`，运行源提交 `f98ab69821e1bca1c19f70d8500660b928a73c05`，验收记录提交 `33e9f70`。[机器可读记录](builds/verification/retro-campaign-20261210-v6.json) · [闯关与自适应方案](docs/RETRO_CAMPAIGN_FLOW.md)

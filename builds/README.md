@@ -154,6 +154,6 @@ node scripts/verify-build-manifest.mjs --manifest builds/manifests/great-race-ro
 
 ### v8最终83文件包
 
-早期v8公网复测出现单张原图瞬时502，最终包新增有界资源重试、四并行下载和加载中结束清理；不以本机通过掩盖这次实际失败。最终运行包与清单独立于早期候选：[83文件清单](manifests/great-race-room-20261211-v8-final.json)、[完整私有密文](archives/great-race-room-20261211-v8-final.enc)。正式发布以相应验收记录为准。
+早期v8公网复测出现单张原图瞬时502，最终包新增有界资源重试、四并行下载和加载中结束清理；不以本机通过掩盖这次实际失败。最终运行包与清单独立于早期候选：[83文件清单](manifests/great-race-room-20261211-v8-final.json)、[完整私有密文](archives/great-race-room-20261211-v8-final.enc)。当前发布为 `20261211-great-race-room-v8-final`，运行源提交见 [最终验收](verification/great-race-room-20261211-v8-final.json)；旧候选一次公网502失败单独记录，不当成成功基线。
 
 服务器tar：`D:/GameLobby/build-archives/great-race-room-20261211-v8-final.tar.gz`，SHA256 `4d405cab837e569b4ebe95e1756061ff505828e50f6bd0d7afc7dcf7aaf863e6`；密文SHA256 `723685c57fd31bdc3a425a0fd09d6d87203995dae5f2809f9f5b062604ae4fd8`。私钥位于本机 `local/build-archives/keys/great-race-room-20261211-v8-final.key` 与服务器 `conf/build-keys/` 同名文件，不在Git内。恢复步骤沿用上节，但输入/密钥/输出文件均使用 `v8-final` 独立名称，验证manifest也改为83文件的最终清单，不覆盖任何旧恢复目录。
