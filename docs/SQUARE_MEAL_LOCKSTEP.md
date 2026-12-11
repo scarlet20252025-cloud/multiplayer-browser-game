@@ -1,6 +1,6 @@
 # 神奇小妖怪：原作 AVM1 锁步联机
 
-更新：2026-12-10。适用对象仅为 `retro-magic-monster` / Square Meal。
+更新：2026-12-11。适用对象仅为 `retro-magic-monster` / Square Meal。本文记录原作锁步和v3基线；后续v5输入响应修复见 [响应记录](RETRO_RESPONSIVENESS_FIX.md)，v6共用下一关与窗口适配见 [闯关设计](RETRO_CAMPAIGN_FLOW.md)。原v3标签仍保持不变，本作自然成功→下一关的游玩验收未从冰淇淋结果外推。
 
 ## 当前方案
 

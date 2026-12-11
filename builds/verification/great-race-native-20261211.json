@@ -1,0 +1,324 @@
+{
+  "schema": 1,
+  "artifact": {
+    "path": "local/great-race/original/TypeGame.exe",
+    "size": 337304,
+    "sha256": "09c842e82b1d9ab580f0e40095adfe8aba6e350c922526c339b466b531b8a479",
+    "machine": "x86",
+    "engine": "VB6 native code",
+    "vb_header_va": "0x402bf8",
+    "sub_main_va": "0x428490",
+    "objects": [
+      {
+        "index": 0,
+        "name": "IDict",
+        "descriptor_va": "0x4085d0",
+        "object_info_va": "0x402da4"
+      },
+      {
+        "index": 1,
+        "name": "MessageDlg",
+        "descriptor_va": "0x408600",
+        "object_info_va": "0x40472c"
+      },
+      {
+        "index": 2,
+        "name": "HiScore",
+        "descriptor_va": "0x408630",
+        "object_info_va": "0x402ec4"
+      },
+      {
+        "index": 3,
+        "name": "IGameInterface",
+        "descriptor_va": "0x408660",
+        "object_info_va": "0x4033d8"
+      },
+      {
+        "index": 4,
+        "name": "GameFont",
+        "descriptor_va": "0x408690",
+        "object_info_va": "0x40313c"
+      },
+      {
+        "index": 5,
+        "name": "AppleGame",
+        "descriptor_va": "0x4086c0",
+        "object_info_va": "0x404fcc"
+      },
+      {
+        "index": 6,
+        "name": "SlideBar",
+        "descriptor_va": "0x4086f0",
+        "object_info_va": "0x403c08"
+      },
+      {
+        "index": 7,
+        "name": "FrogGame",
+        "descriptor_va": "0x408720",
+        "object_info_va": "0x405ce4"
+      },
+      {
+        "index": 8,
+        "name": "Win32Api",
+        "descriptor_va": "0x408750",
+        "object_info_va": "0x402b0c"
+      },
+      {
+        "index": 9,
+        "name": "DropDownList",
+        "descriptor_va": "0x408780",
+        "object_info_va": "0x4044d8"
+      },
+      {
+        "index": 10,
+        "name": "CheckBox",
+        "descriptor_va": "0x4087b0",
+        "object_info_va": "0x403a30"
+      },
+      {
+        "index": 11,
+        "name": "AniButton",
+        "descriptor_va": "0x4087e0",
+        "object_info_va": "0x40387c"
+      },
+      {
+        "index": 12,
+        "name": "SetupDlg",
+        "descriptor_va": "0x408810",
+        "object_info_va": "0x404af4"
+      },
+      {
+        "index": 13,
+        "name": "SoundEngine",
+        "descriptor_va": "0x408840",
+        "object_info_va": "0x4036cc"
+      },
+      {
+        "index": 14,
+        "name": "MoleGame",
+        "descriptor_va": "0x408870",
+        "object_info_va": "0x405650"
+      },
+      {
+        "index": 15,
+        "name": "SwitchBoard",
+        "descriptor_va": "0x4088a0",
+        "object_info_va": "0x4063ac"
+      },
+      {
+        "index": 16,
+        "name": "PoliceGame",
+        "descriptor_va": "0x4088d0",
+        "object_info_va": "0x407488"
+      },
+      {
+        "index": 17,
+        "name": "Res_Const",
+        "descriptor_va": "0x408900",
+        "object_info_va": "0x402a88"
+      },
+      {
+        "index": 18,
+        "name": "MainModule",
+        "descriptor_va": "0x408930",
+        "object_info_va": "0x402b6c"
+      },
+      {
+        "index": 19,
+        "name": "Public",
+        "descriptor_va": "0x408960",
+        "object_info_va": "0x402ac0"
+      },
+      {
+        "index": 20,
+        "name": "GraphicEngine",
+        "descriptor_va": "0x408990",
+        "object_info_va": "0x40428c"
+      },
+      {
+        "index": 21,
+        "name": "NetEngine",
+        "descriptor_va": "0x4089c0",
+        "object_info_va": "0x403e1c"
+      },
+      {
+        "index": 22,
+        "name": "SpaceShootGame",
+        "descriptor_va": "0x4089f0",
+        "object_info_va": "0x406bf8"
+      },
+      {
+        "index": 23,
+        "name": "AdColumn",
+        "descriptor_va": "0x408a20",
+        "object_info_va": "0x402ff8"
+      },
+      {
+        "index": 24,
+        "name": "KSSPS",
+        "descriptor_va": "0x408a50",
+        "object_info_va": "0x403288"
+      },
+      {
+        "index": 25,
+        "name": "KSStack",
+        "descriptor_va": "0x408a80",
+        "object_info_va": "0x402c98"
+      }
+    ]
+  },
+  "method": "Static PE/VB6 metadata and x86 disassembly; no original execution",
+  "native_lan": {
+    "implementation": "DirectX7 VB DirectPlay4 COM, two-player session",
+    "application_guid": "{9073823A-A565-4865-87EC-19B93B214D28}",
+    "host_create_va": "0x42ba90",
+    "max_players": 2,
+    "message_type_6_sender_va": "0x42bec0",
+    "message_type_6_fields": [
+      "Int32 type=6",
+      "Int32 correct-character cursor",
+      "Single speed"
+    ],
+    "transport_call": "DirectPlay4.Send(localDPID, recipient=0, flags=1, message)",
+    "synchronization": "correct-character progress and velocity events; not video streaming or input-frame lockstep",
+    "interop_proven": false
+  },
+  "clock": {
+    "routine_va": "0x428f30",
+    "api_thunk_va": "0x40aa74",
+    "api": "winmm.dll!timeGetTime",
+    "elapsed_threshold_ms": 18,
+    "comparison": "update only when elapsed > 18",
+    "earliest_interval_ms": 19,
+    "catch_up_accumulator": false,
+    "behavior": "last=now; UpdateGame then UpdateScreen; speed is per update",
+    "fixed_20ms_web_clock": "adaptation, not an exact native scheduling guarantee"
+  },
+  "typing": {
+    "keypress_va": "0x423d50",
+    "correct_increment": 1,
+    "comparison": "next passage character via VB Mid/Asc; wrong char does not advance or accelerate",
+    "acceleration_single": 0.4000000059604645,
+    "speed_cap_test": "if speed <= maximum then add 0.4; a final increment can overshoot maximum",
+    "thief_escape": "correct-character cursor reaches full passage length",
+    "police_passage_end": "reset character cursor to 0 and continue"
+  },
+  "movement": {
+    "own_update_va": "0x4222c0",
+    "opponent_update_va": "0x422a80",
+    "decay_single_per_update": 0.02500000037252903,
+    "stop_rule": "if speed > Single(0.2), subtract Single(0.025); otherwise set speed 0",
+    "bike_maximum": 1.2999999523162842,
+    "car_maximum": 2.0,
+    "mode_codes": {
+      "idle": 0,
+      "run": 1,
+      "bike": 2,
+      "car": 3
+    },
+    "mode_rule": "speed > maximum/2 => selected vehicle; otherwise run if moving, idle if stopped",
+    "single_player_ai": "after first correct key, opponent speed is maximum / 1.5 each update",
+    "route_constructor_va": "0x4276a0",
+    "route": [
+      {
+        "direction": 0,
+        "length_tiles": 4
+      },
+      {
+        "direction": 2,
+        "length_tiles": 4
+      },
+      {
+        "direction": 0,
+        "length_tiles": 2
+      },
+      {
+        "direction": 2,
+        "length_tiles": 6
+      },
+      {
+        "direction": 0,
+        "length_tiles": 3
+      },
+      {
+        "direction": 2,
+        "length_tiles": 4
+      },
+      {
+        "direction": 3,
+        "length_tiles": 4
+      },
+      {
+        "direction": 2,
+        "length_tiles": 4
+      },
+      {
+        "direction": 3,
+        "length_tiles": 5
+      },
+      {
+        "direction": 1,
+        "length_tiles": 18
+      }
+    ],
+    "tile_length": 32,
+    "total_scalar_length": 1728,
+    "direction_vectors": [
+      [
+        -2,
+        -1
+      ],
+      [
+        -2,
+        1
+      ],
+      [
+        2,
+        -1
+      ],
+      [
+        2,
+        1
+      ]
+    ],
+    "corner_rule": "if segmentDistance > length*32, set distance 0 (discard overshoot), increment segment and wrap",
+    "reverse_rule": "global direction negated; isoDirection=3-old; segmentDistance=length*32-oldDistance"
+  },
+  "start": {
+    "reset_routine_va": "0x41fee0",
+    "writes_va": "0x4200d1..0x420178",
+    "police": {
+      "role": 0,
+      "segment": 0,
+      "x": 324.0,
+      "y": 880.0,
+      "speed": 0,
+      "segmentDistance": 0
+    },
+    "thief": {
+      "role": 1,
+      "segment": 1,
+      "x": 48.0,
+      "y": 744.0,
+      "speed": 0,
+      "segmentDistance": 0
+    },
+    "traversal": 1,
+    "headstart_scalar_units": 128,
+    "coordinate_note": "role sprite anchors differ; native record positions do not share one inferred visual origin"
+  },
+  "capture": {
+    "update_va": "0x426f50",
+    "result_test_va": "0x4271b5",
+    "gap_orientation": "police minus thief route position along current traversal, subject to native segment-order/wrap guards",
+    "win": "eligible signed gap > 0 and < 24",
+    "turn": "eligible signed gap >= 24 and <= 160 reverses both runners",
+    "warning": "Not absolute/shortest distance. Initial thief headstart is not a positive capture gap."
+  },
+  "limitations": [
+    "No live original DirectPlay pair was executed or packet-captured.",
+    "Browser WebSocket adaptation cannot claim binary DirectPlay interoperability.",
+    "Exact full native segment-order/wrap conditional is retained in local disassembly, not simplified to abs distance.",
+    "Frame cadence depends on Windows idle-loop scheduling; 19ms is only the earliest eligible interval."
+  ]
+}

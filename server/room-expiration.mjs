@@ -1,5 +1,5 @@
 const VACANT_TTL_MS=10*60*1000;
-const COMPETITIVE_RUNTIMES=new Set(['tank-arena','platform-brawl','bvn33-online','browser-lockstep']);
+const COMPETITIVE_RUNTIMES=new Set(['tank-arena','platform-brawl','bvn33-online','browser-lockstep','typing-race']);
 
 export function roomOccupiesName(room,hasSession=false){
   return Boolean(hasSession||room?.phase==='starting'||room?.phase==='playing'||room?.members?.some(Boolean));

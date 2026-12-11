@@ -18,7 +18,7 @@ node scripts/verify-double-edged-determinism.mjs
 - 输入：在原作 Stage 派发 `KeyboardEvent` 边沿，让原来的 `Key.customDown`、攻击、跳跃及碰撞处理运行。P1 方向键+逗号/句号，P2 WASD+G/H；平台统一 WASD/方向键、J 攻击、K 跳跃。L 是同时按攻击+跳跃的原作满能量必杀快捷键，并非另造第三种攻击。
 - 时间：只在隔离 iframe 中用 30 Hz 时钟推进 rAF，资源等待不推进时间。禁止 Ruffle 因标签页隐藏而自动暂停；父页仍负责清理松键、断线和席位。
 - 状态：MainTimeline 实际 `ENTER_FRAME` 数与 `FightingGameMain.update` 真实调用数分开统计。源内追加的只读字段访问器覆盖各个 beatemup 类的封闭字段（含混淆名），不会把 `internal` 直接改 `public` 而破坏原字节码的命名空间。摘要包括游戏模型、玩家、CPU、武器/投射物、场景物体、波次/分数和相关静态状态；对象循环以稳定引用编号表示，超过深度/数量上限会失败，不静默漏掉整个分支。
-- 结束：保留原作关卡结果流程，以 `Controller.gameOver` 或原作 `selectedLevel` 递增表示结果，再留约一秒尾段。平台可投票重开；下一关流程仍应由通用房间验收另行证明。
+- 结束：保留原作关卡结果流程，以 `Controller.gameOver` 或原作 `selectedLevel` 递增表示结果，再留约一秒尾段。平台可投票重开；v6接入共用success/failure与下一关协议，服务端共识/目录后继/重连有协议回归，但本作的自然成功→下一关仍需普通输入另行证明。
 
 ## 验证注意
 
@@ -30,4 +30,4 @@ node scripts/verify-double-edged-determinism.mjs
 
 冻结构建的原生失败结算另行通过：运行 `node scripts/verify-double-edged-ending.mjs`，普通移动、攻击关闭对白，随后站立让原作敌人攻击。第 2760 帧已观察到 P1 生命归零，敌人自动改攻 P2；第 5532 帧双方生命均为零，原生结果转为失败，桥返回 `outcome=2 / wait=30` 和“挑战结束”。原作战斗循环停在 5503 帧，根时钟继续完成尾段，这是原生停战结算的预期行为。证据只放 `local/evidence/double-edged-ending.json` 和同名 PNG，不伪造生命或结果。
 
-默认验证第 1 关。12 关资源存在不代表已完成 12 关通关验收；角色复活、Boss、合作通关、房间投票重开与下一关需要继续跑真实输入流程。状态摘要对 `root` 本身记录显示姿态和时间轴帧，但未显式序列化其 `speechBubble` 子对象的逐字进度，严格对白摘要覆盖仍可追加。没有串流、坐标投影、服务端 Chromium 或 HTTP 输入轮询。
+默认验证第 1 关。12 关资源存在不代表已完成 12 关通关验收；死亡结算和房间重开已有独立验收；角色复活、Boss、自然合作通关与本作的实际下一关仍需继续跑真实输入流程。状态摘要对 `root` 本身记录显示姿态和时间轴帧，但未显式序列化其 `speechBubble` 子对象的逐字进度，严格对白摘要覆盖仍可追加。没有串流、坐标投影、服务端 Chromium 或 HTTP 输入轮询。

@@ -70,4 +70,4 @@ Chromium 双端与 Chromium/Firefox 混合双端连续 360 个真实帧一致；
 
 结算兼容复核沿用上述实测证据：独立 `__netplayDriver` 只在首次双方角色就绪时建立帧起点，之后不再依赖角色存在；`netplayState` 也只要求引擎已 hook，双方角色移除后仍返回快照。`netplayStatus` 检查原作 winner，或 activeplayers 为空且 wintimer≥30 时给出平局。已实际覆盖单方淘汰后的 P2 胜利，以及混合浏览器双方移除后的第 749 帧平局，没有以继续等待角色重建的方式卡帧。未为此复核重新扩张测试范围。
 
-这些结果不等于全部 10 个竞技场与全部武器都已完成实战验收。大厅测试输出另见 `local/evidence/chaos-faction-room-checks.json`。当前已测大厅路径为仅含此游戏的临时 manifest；正式多游戏大厅集成和公网验证由主代理负责。
+这些结果不等于全部 10 个竞技场与全部武器都已完成实战验收。大厅测试输出另见 `local/evidence/chaos-faction-room-checks.json`。早期隔离验收使用仅含此游戏的临时manifest；后续v4已完成正式大厅/真实公网混合浏览器集成，记录见 [v4验收](../../builds/verification/retro-20261210-v4.json)。不能把原临时环境的措辞继续当成当前未集成阻塞。

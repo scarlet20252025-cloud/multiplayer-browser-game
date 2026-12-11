@@ -36,7 +36,7 @@
 
 尚未通过普通输入自动完成所有关卡，也未据此宣称所有下一关/终局路径全部验收。每次更改原作检查器、时钟、Ruffle 或宿主后，都需要重新验证原生计数和混合浏览器状态，不能只看网页显示加载完成。
 
-待自然胜利验收的UI边界：原作双人成功时会按生存和分数设置lastWinner及1p_win/2p_win/draw，现有摘要已记录真实胜场与lastWinner；网页目前仍将成功概括为通关、winner为空。后续应在普通输入完成关卡后接入逐人胜者展示，并验证双方重开/下一关，不能用改ended、改坐标或注入通关标记替代验收。
+原生结果与网页语义：原作双人成功时按生存和分数设置lastWinner及1p_win/2p_win/draw，摘要记录真实胜场与lastWinner。v6网页以合作success共识展示通关，已用普通输入在真实公网完成第一关→第二关→刷新恢复；原作逐人胜者的额外展示和40关完整自然通关仍是独立范围。不能用改ended、改坐标或注入成功标记替代验收。[v6记录](../../builds/verification/retro-campaign-20261210-v6.json)
 
 ## 响应优化候选与被否决的性能实验
 
@@ -98,7 +98,7 @@ node scripts/verify-bad-ice-cream-ending.mjs
 
 真实房间的即时held/tap及活人碰撞证据为`local/evidence/input-latency-badice-badice-responsive-taps.json`；宿主bcaf、原作58d145的最终完整房间验收由发布验收流程运行，并与40关/自然死亡结果一起保存，避免将基线结果误当成候选结果。
 
-## 有限动画树栅格缓存候选（2026-12-10 后续）
+## v6采用的有限动画树栅格缓存（2026-12-10 后续）
 
 用户仍报告 Firefox 卡顿后，新增 `--sprite-cache` 独立候选。它保留原有 CPU `copyPixels` 快路径，只缓存原来慢分支中的纯时间轴矢量画面。缓存键包括完整子树帧号、变换、颜色和可见性；每个新画面只做一次矢量绘制，随后按原混合方式拷贝。未知节点、位图/文字、滤镜、遮罩、特殊混合、非整数位置等回退原绘制；缓存像素预算8MiB。原生更新、时间轴脚本、随机数、输入、碰撞、销毁与完整状态摘要均不跳过。
 
@@ -112,4 +112,4 @@ node scripts/provision-bad-ice-cream.mjs --baseline-host --responsive --sprite-c
 
 动态graphics审计、回退范围、未采用的组合/序列化实验见 [MODLOG](MODLOG.md)。原生第2关0–360帧完整状态与PNG逐检查点完全相同；第24关已发现透明叠加产生至多1/255的RGB舍入差异，因此进一步比较使用显式 `BADICE_CANDIDATE_PIXEL_TOLERANCE=1`，保持语义状态逐字一致和不变的最终alpha，不把容差比较说成PNG字节完全一致。默认比较仍为0容差，任何2/255差异必须失败。
 
-`verify-bad-ice-cream-candidate.mjs` 现在允许 `BADICE_BASELINE` 指向相同响应规则的冻结基线，`BADICE_CANDIDATE_BROWSER=firefox` 切换独立Firefox图像验证。`profile-bad-ice-cream-readonly.mjs` 支持 `BADICE_PROFILE_VIEW_WIDTH=642` 等实际适配尺寸，仍不改写产物或游戏逻辑。候选完整40关/终局/混合浏览器验收及实际发布状态以当次构建验证清单为准。
+`verify-bad-ice-cream-candidate.mjs` 现在允许 `BADICE_BASELINE` 指向相同响应规则的冻结基线，`BADICE_CANDIDATE_BROWSER=firefox` 切换独立Firefox图像验证。`profile-bad-ice-cream-readonly.mjs` 支持 `BADICE_PROFILE_VIEW_WIDTH=642` 等实际适配尺寸，仍不改写产物或游戏逻辑。022e冻结包已通过40关启动及35帧实际操作；v6真实公网混合浏览器还通过第一关普通输入成功、下一关和刷新。完整条件、文件身份与边界以 [v6验证清单](../../builds/verification/retro-campaign-20261210-v6.json) 为准；不把40关启动说成40关通关。

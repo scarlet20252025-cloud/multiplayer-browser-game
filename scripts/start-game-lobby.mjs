@@ -8,6 +8,7 @@ import {loadGameManifests} from '../server/game-adapter.mjs';
 import {LOCKSTEP_RUNTIME} from '../public/lockstep/protocol.mjs';
 import {ARENA_RUNTIME} from '../public/tank-arena/rules.mjs';
 import {BRAWL_RUNTIME} from '../public/platform-brawl/rules.mjs';
+import {TYPING_RUNTIME} from '../adapters/great-race/protocol.mjs';
 import {BVN33_GAME, BVN33_RUNTIME, createBvn33RoomService} from '../server/bvn33-room-service.mjs';
 import {BVN_VIEWER_PATH, createBvn33ViewerProxy} from '../server/bvn33-viewer-proxy.mjs';
 import {createGlortonViewerProxy} from '../server/glorton-viewer-proxy.mjs';
@@ -55,7 +56,7 @@ export async function startGameLobby({
   const manifests=await loadGameManifests({dir:manifestGames});
   const extraRoots={shanyi:flashRoot};
   for(const manifest of manifests){
-    if(manifest.runtime===LOCKSTEP_RUNTIME)extraRoots[manifest.id]=flashRoot;
+    if([LOCKSTEP_RUNTIME,TYPING_RUNTIME].includes(manifest.runtime))extraRoots[manifest.id]=flashRoot;
     if([ARENA_RUNTIME,BRAWL_RUNTIME].includes(manifest.runtime))extraRoots[manifest.id]=path.join(REPO_ROOT,'public');
     // 经典 Flash 串流：页面与关卡清单都在 public/retro-mirror。
     if(manifest.runtime==='flash-stream')extraRoots[manifest.id]=path.join(REPO_ROOT,'public');

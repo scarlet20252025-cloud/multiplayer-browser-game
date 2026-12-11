@@ -5,6 +5,7 @@ import {DEFAULT_SEATS,loadGameManifests,manifestToCatalogDefinition} from './gam
 import {LOCKSTEP_RUNTIME} from '../public/lockstep/protocol.mjs';
 import {ARENA_RUNTIME} from '../public/tank-arena/rules.mjs';
 import {BRAWL_RUNTIME} from '../public/platform-brawl/rules.mjs';
+import {TYPING_RUNTIME} from '../adapters/great-race/protocol.mjs';
 
 const DEFINITIONS = Object.freeze([
   {id:'forest', dir:'1-forest-temple', title:'森林神庙', subtitle:'Forest Temple',
@@ -77,7 +78,8 @@ export async function loadGameCatalog({root, manifests=null, manifestsDir=null, 
     const isFlash=definition.runtime==='flash-ruffle'||definition.runtime==='flash-stream'||definition.runtime==='flash-authority';
     const isExternal=definition.runtime==='html5-external';
     const isLockstep=definition.runtime===LOCKSTEP_RUNTIME;
-    const isStaticGame=isFlash||isExternal||isLockstep||
+    const isTyping=definition.runtime===TYPING_RUNTIME;
+    const isStaticGame=isFlash||isExternal||isLockstep||isTyping||
       [ARENA_RUNTIME,BRAWL_RUNTIME,'shanyi-native'].includes(definition.runtime);
     const serveRoot=isStaticGame&&extraRoots[definition.id]
       ?path.resolve(extraRoots[definition.id])
@@ -87,8 +89,8 @@ export async function loadGameCatalog({root, manifests=null, manifestsDir=null, 
     catch{continue;}
     if(isStaticGame){
       const levelsPath=path.join(dir,...definition.levelsPath.split('/'));
-      if(isLockstep){
-        const files=[levelsPath,path.join(dir,definition.bridgeFile)];
+      if(isLockstep||isTyping){
+        const files=[levelsPath,path.join(dir,isTyping?definition.entryFile:definition.bridgeFile)];
         const info=await Promise.all(files.map(file=>stat(file).catch(error=>{
           if(error.code==='ENOENT'||error.code==='ENOTDIR')return null;
           throw error;

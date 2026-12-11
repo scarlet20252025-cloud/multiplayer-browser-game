@@ -13,9 +13,18 @@ const catalog=[
   {id:'tank-trouble',runtime:'tank-arena'},
   {id:'bvn33',runtime:'bvn33-online'},
   {id:'frame-fight',runtime:'browser-lockstep'},
+  {id:'great-race',runtime:'typing-race'},
   {id:'forest',runtime:'html5-local'},
   {id:'saved-fight',runtime:'browser-lockstep',capabilities:{save:true}},
 ];
+
+test('an empty typing-race room follows the same ten-minute competitive expiry',async t=>{
+  const f=await fixture(t),room=await f.create('Typing expiry','great-race'),manager=f.manager(f.registry);
+  await manager.sweep();
+  f.advance(TTL+1);
+  assert.deepEqual(await manager.sweep(),[room.key]);
+  assert.equal(f.registry.record(room.key),null);
+});
 
 async function fixture(t){
   const directory=await mkdtemp(path.join(tmpdir(),'room-expiration-'));

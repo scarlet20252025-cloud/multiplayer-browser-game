@@ -30,8 +30,10 @@ node scripts/verify-build-manifest.mjs --manifest builds/manifests/square-meal-2
 ```powershell
 New-Item -ItemType Directory local/square-meal-only -Force
 Copy-Item config/games/retro-magic-monster.json local/square-meal-only/
-node scripts/start-game-lobby.mjs --root local/restored-private-games --shanyi-root local/restored-private-games --manifests-dir local/square-meal-only --viewer-port 19601 --lobby-port 19602 --host 127.0.0.1
+node --input-type=module -e 'import path from "node:path"; import {startGameLobby} from "./scripts/start-game-lobby.mjs"; await startGameLobby({root:path.resolve("local/restored-private-games"),shanyiRoot:path.resolve("local/restored-private-games"),manifestsDir:path.resolve("local/square-meal-only"),viewerPort:19601,lobbyPort:19602,host:"127.0.0.1"});'
 ```
+
+选择单款manifest目录使用上述 `startGameLobby` API；现有CLI没有 `--manifests-dir` 参数，不要把API选项当成已安装CLI能力。
 
 不要把私有密钥、解密后的包或带席位票据的网络记录加进 Git。
 
@@ -91,3 +93,43 @@ node scripts/start-game-lobby.mjs --root local/restored-private-games --shanyi-r
 发布时三包前版备份使用相邻的 `*.before-campaign-v6` 目录。回滚需同时恢复应用 release、三包和对应选择器；不能把只换 CSS/桥接器当成完整恢复。v6 的少量透明叠加 RGB 舍入差异和仍存的检查点卡顿记录在 [冰淇淋 MODLOG](../adapters/bad-ice-cream/MODLOG.md)，不宣称所有浏览器已满 30FPS。
 
 通关/下一关的实际验证范围见本次 `builds/verification/retro-campaign-20261210-v6.json`；40 关启动不等于 40 关自然通关。
+
+
+## v7待发布：生死时速网页移植与BVN40%音量
+
+计划release：`20261211-great-race-v7`。截至本节更新，生死时速已完成本机混合浏览器验收，v7正式公网发布/验收仍待完成；本节不替代未来的实际部署指针和去敏发布记录。此前v3/v4/v5/v6清单、完整归档与冻结标签全部保留。
+
+- 生死时速采用原版素材与经VB6/DirectPlay4静态取证的进度同步结构，网页运行新服务器权威WebSocket协议；不是在浏览器执行原exe，也不承诺原exe协议互通。[原作身份/构建说明](../adapters/great-race/README.md) · [可复现原生取证](verification/great-race-native-20261211.json)
+- 本机实际输入覆盖准备/角色/文章、P1准备刷新与P2工具变更隔离、追捕/完成文章逃脱、双方再战、20秒恢复/到期和返回。生死时速82文件运行包已冻结：[逐文件清单](manifests/great-race-20261211-v7.json)。其中 `cover.webp` 由原版菜单自动裁取，随私有素材包保存，不是生图或另造封面。新版本不覆盖旧确认包。
+- BVN40%声音是已独立完成的公网变更：[双端原Ruffle音量与原版战斗记录](verification/bvn-volume40-20261211.json)。默认静音0，开启0.4，关闭0。实际worker可来自独立旧release路径，新应用release中的兼容 `bvn/` 子包也须保留供worker恢复，不能仅恢复app目录。
+
+完整运行包：服务器 `D:/GameLobby/build-archives/great-race-20261211-v7.tar.gz`，SHA-256 `9f9facb2e193686b6ada0a84718247497f6a533a6b883de1d8c69f4d4105bc03`。归档顶层为 `great-race/`；解到独立目录后验证，不能只检查压缩包存在或页面能开。
+
+```powershell
+New-Item -ItemType Directory local/build-archives -Force
+scp pcs:D:/GameLobby/build-archives/great-race-20261211-v7.tar.gz local/build-archives/
+if ((Get-FileHash local/build-archives/great-race-20261211-v7.tar.gz -Algorithm SHA256).Hash -ne '9F9FACB2E193686B6ADA0A84718247497F6A533A6B883DE1D8C69F4D4105BC03') { throw 'Archive hash mismatch' }
+New-Item -ItemType Directory local/restored-great-race-v7 -Force
+tar -xzf local/build-archives/great-race-20261211-v7.tar.gz -C local/restored-great-race-v7
+node scripts/verify-build-manifest.mjs --manifest builds/manifests/great-race-20261211-v7.json --root local/restored-great-race-v7/great-race
+```
+
+仓库还保存完整包密文 [great-race-20261211-v7.enc](archives/great-race-20261211-v7.enc)，SHA-256 `23175363d29d7866b5a0da89e792694955c4859b38f0a515478734b4e82c4c63`。AES-GCM密钥保存在本机 `local/build-archives/keys/great-race-20261211-v7.key` 与服务器 `D:/GameLobby/conf/build-keys/` 同名文件，密钥不进Git。已实际解密、解包并核对82文件。
+
+```powershell
+New-Item -ItemType Directory local/build-archives/keys -Force
+scp pcs:D:/GameLobby/conf/build-keys/great-race-20261211-v7.key local/build-archives/keys/
+node scripts/archive-private-build.mjs --mode decrypt --input builds/archives/great-race-20261211-v7.enc --output local/build-archives/restored-great-race-v7.tar.gz --key local/build-archives/keys/great-race-20261211-v7.key
+New-Item -ItemType Directory local/restored-great-race-v7-encrypted -Force
+tar -xzf local/build-archives/restored-great-race-v7.tar.gz -C local/restored-great-race-v7-encrypted
+node scripts/verify-build-manifest.mjs --manifest builds/manifests/great-race-20261211-v7.json --root local/restored-great-race-v7-encrypted/great-race
+```
+
+解密脚本拒绝覆盖已有输出；已恢复时直接运行核对，不删除用户现有包。该归档只恢复网页游戏包；部署/回退还需匹配的应用代码及BVN子包。发布完成后补齐v7的源提交和实际公网结果；在结果生成前不创建“公网通过”的冻结标签或将本机报告改成公网来源。
+
+
+### v7还需保全的非Git私有子包
+
+v7准备时确认v6应用缺少 `app/glorton-provider`，实际 `/glorton-local/index.html` 返回404/ENOENT。发布包从已有 `20261205-multiplegame-retro-mirror9/app/glorton-provider` 保全21文件、73,449,746字节，不在本轮重构该引擎；入口index的SHA-256为 `40e54d17c71ac3b88741683c2feb6ba35858c6943e8b541f4ec516769e865f40`。复制及HTTP恢复不是Glorton玩法重新验收。
+
+BVN独立worker所用完整侧车也已复制到v6/v7，以免今后按新指针重启时缺少 `bvn/`。它不是仅凭应用源码即可重建的静态目录。发布/回退需核对应用、GreatRace运行包、`app/glorton-provider`、兼容BVN侧车以及wrapper的实际环境；Git归档和新游戏密文只覆盖各自注明的部分，不能把这些非Git依赖视为已经包含。

@@ -11,6 +11,7 @@ import {readdir, readFile} from 'node:fs/promises';
 import {FRAME_RATE, MAX_FRAME_LEAD, LOCKSTEP_RUNTIME, isFrameRate, isLockstepPlayerCount} from '../public/lockstep/protocol.mjs';
 import {ARENA_RUNTIME} from '../public/tank-arena/rules.mjs';
 import {BRAWL_RUNTIME} from '../public/platform-brawl/rules.mjs';
+import {TYPING_RUNTIME} from '../adapters/great-race/protocol.mjs';
 
 export const MANIFEST_SCHEMA_VERSION = 1;
 export const DEFAULT_ADAPTER = 'fireboy-html5';
@@ -23,7 +24,7 @@ export const SHANYI_NATIVE_RUNTIME = 'shanyi-native';
 export const SHANYI_NATIVE_ADAPTER = 'shanyi-native';
 export const SUPPORTED_ADAPTERS = Object.freeze([
   DEFAULT_ADAPTER, FLASH_MIRROR_ADAPTER, FLASH_STREAM_ADAPTER, 'flash-authority', TANK_COLYSEUS_ADAPTER, LOCKSTEP_ADAPTER, ARENA_RUNTIME, BRAWL_RUNTIME,
-  SHANYI_NATIVE_ADAPTER,
+  SHANYI_NATIVE_ADAPTER, TYPING_RUNTIME,
 ]);
 
 const arenaPolicy = Object.freeze({
@@ -59,6 +60,10 @@ export const RUNTIME_POLICY = Object.freeze({
   }),
   [ARENA_RUNTIME]: arenaPolicy,
   [BRAWL_RUNTIME]: arenaPolicy,
+  [TYPING_RUNTIME]: Object.freeze({
+    label: '生死时速 / 网页移植', online: true,
+    requiredCapabilities: Object.freeze(['authority','levelVote','restartVote']),
+  }),
   // Ruffle can run the original Flash package in the browser; the online tier
   // is input mirroring only (both clients simulate locally, no state authority).
   'flash-ruffle': Object.freeze({
@@ -193,6 +198,8 @@ function packageOf(value, file, online, runtime) {
   const storagePrefix = text(value.storagePrefix, file, 'package.storagePrefix', {max: 60});
   const wrapper = value.wrapper == null ? null : relativePath(value.wrapper, file, 'package.wrapper');
   const game = value.game == null ? null : relativePath(value.game, file, 'package.game');
+  if (runtime === TYPING_RUNTIME && entry !== 'index.html')
+    fail(file, 'typing-race packages require index.html');
   if (runtime === LOCKSTEP_RUNTIME) {
     const bridge = relativePath(value.bridge, file, 'package.bridge');
     if (!/^(?:[\w-]+\/)*[\w.-]+\.mjs$/.test(bridge) || entry !== 'index.html')
@@ -257,6 +264,10 @@ export function validateGameManifest(manifest, {file = 'manifest'} = {}) {
   const seats = seatsOf(manifest.seats, file);
   const minSeats = manifest.minSeats == null ? seats : seatsOf(manifest.minSeats, file);
   if (minSeats > seats) fail(file, 'minSeats must not exceed seats');
+  if ((runtime === TYPING_RUNTIME) !== (manifest.adapter === TYPING_RUNTIME))
+    fail(file, 'typing-race runtime and adapter must be used together');
+  if (runtime === TYPING_RUNTIME && (seats !== 2 || minSeats !== 2))
+    fail(file, 'typing-race requires exactly two players');
   if ((runtime === LOCKSTEP_RUNTIME) !== (manifest.adapter === LOCKSTEP_ADAPTER))
     fail(file, 'browser-lockstep and frame-lockstep must be used together');
   if (runtime === LOCKSTEP_RUNTIME && (!isLockstepPlayerCount(seats) || !isLockstepPlayerCount(minSeats)))

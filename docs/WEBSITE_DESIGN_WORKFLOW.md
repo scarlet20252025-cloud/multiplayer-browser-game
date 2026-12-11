@@ -1,6 +1,6 @@
 # 肥鱼乐园网站设计与维护流程
 
-2026-12-10：神奇小妖怪的加载、房间、输入和恢复入口见 [原作锁步适配说明](SQUARE_MEAL_LOCKSTEP.md)。它复用通用锁步页面及大厅关卡确认，不再进入旧的 retro 坐标投影页。结算加载卡片必须有独立宽度，不能依赖游戏画布撑开。
+2026-12-11：经典原作的共用对局壳见 [闯关/窗口适配](RETRO_CAMPAIGN_FLOW.md)，舞台按可用宽高等比缩放；结算卡有独立宽度并展示下一关/重试，不再显示下载进度。完整入口见 [方向索引](NETPLAY_DIRECTION.md)。
 
 本仓库保存可编辑的网页、主题样式、图标、分层主视觉原稿，以及运行这些页面所需的项目代码。本文以当前嘉年华大厅为准，记录从改页面到验证和发布的步骤。联机架构与协议见 [联机工程总结](NETPLAY_ENGINEERING_GUIDE.md)。
 
@@ -154,24 +154,26 @@ node scripts/verify-glorton-local.mjs http://127.0.0.1:19361 3
 
 | 页面 | 文件 |
 | --- | --- |
-| 泡泡堂 7、死神 vs 火影（帧同步外壳） | `public/lockstep/loading.mjs` + `loading.css`，由 `public/lockstep/client.mjs` 驱动 |
+| 泡泡堂7、经典原作锁步外壳 | `public/lockstep/loading.mjs` + `loading.css`，由 `public/lockstep/client.mjs` 驱动 |
 | 迷宫坦克 | `public/tank-arena/index.html` 的 `#arena-entry` 内联脚本 |
-| 云台乱斗 | `public/platform-brawl/index.html` 的 `#boot-failure` 内联脚本 |
+| 旧隐藏原创夹具 | `public/platform-brawl/`，仅供内部回归，不是Glorton也不是新增游戏模板 |
 | 疯狂小人乱斗 | `public/glorton-online/provider-loader.mjs` |
 | 闪翼双星 | `scripts/html5-research-host.mjs` 的 `#shanyi-gate` + `scripts/shanyi-mirror-client.mjs` |
 | 联机大厅首屏 | `scripts/html5-research-host.mjs` 的 `lobbyPage()` |
-| 死神 vs 火影下载 | `scripts/prepare-bvn33-sidecar.mjs` 给原版页面补的 `#download-percent` |
+| 死神vs火影页面/下载 | 独立BVN侧车，由 `scripts/prepare-bvn33-sidecar.mjs` 补齐加载与进度；不由通用lockstep/client直接驱动 |
 
-百分比规则（照抄，别自己发明）：
+加载阶段规则（复用组件，区分估计与真实进度）：
 
 1. **只能向前**。新目标小于当前值时保持不动，避免回跳。
 2. 有真实字节数时按 `loaded / total` 算；下载阶段映射到 `10%–70%`，把余量留给校验和初始化。
 3. 没有字节数时按阶段预算：`connect 4 → cache 10 → download 12 → verify 72 → initialize 80 → ready 96 → waiting 100`。
 4. 只拿到「已完成 N/M 块」时用 `N/M` 线性映射（Glorton 就是 5 个包）。
-5. 完全拿不到进度（原版 SWF 启动、模块 import）时用慢爬：每 `380–520ms` 加 `1.2–1.4`，上限 `90–92`，就绪后补到 100。
+5. 无可测总量时展示阶段/未知进度；既有组件的阶段估计不能冒充真实下载字节。实际就绪后才进入完成或等待状态。
 6. `waiting`（等其他人）和 `recover`（重连）固定显示 100% 或保持原值，文案改成等待，**不要继续爬**。
 7. 数字用 `font-variant-numeric: tabular-nums`，避免 9%→10% 时整行抖动。
 
 动画参数：数字用 `requestAnimationFrame` 在 `420ms` 内从旧值追到新值，缓动 `1-(1-t)^3`；进度条宽度用 CSS `transition: width .42s cubic-bezier(.22,.68,.32,1)`。无障碍上进度条是 `role="progressbar"`，同时维护 `aria-valuenow` 和 `aria-valuetext`，百分比文本本身标 `aria-hidden`，避免读屏重复朗读。
 
 验收：刷新页面时能看到数字从个位数连续涨到 100；断网或让资源 404 时出现重试；在「等待其他玩家」阶段数字停在 100 且进度条有流光；开启系统「减少动态效果」后不再有补间动画。
+
+结算与加载是不同语义：`result`卡隐藏百分比、轨道和“加载完成”，展示原生结果与有效操作。下一关只在真实成功且存在后继时开放；窗口尺寸验证还需包含浏览器缩放、页尾padding和展开侧栏，不能只检查横向不溢出。

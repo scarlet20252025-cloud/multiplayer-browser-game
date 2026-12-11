@@ -1,6 +1,6 @@
 # 通用游戏适配契约（Game Adapter Contract）
 
-状态：2026-11-18 已实现并接入本机大厅；回归测试覆盖 manifest、探测器和目录加载。
+更新于2026-12-11。字段与支持枚举以当前 `server/game-adapter.mjs`、目录加载器和实际专用服务为准；兼容枚举不代表推荐接入路线。当前游戏与验证范围见 [方向索引](NETPLAY_DIRECTION.md)。
 
 目标：让大厅、房间、投票、存档只依赖一份声明式 manifest，不再硬编码某一款游戏。新游戏通过适配器接入；无法满足运行时条件的包只能进入研究注册表，并由机器可读的 blocker 说明原因。
 
@@ -13,12 +13,13 @@
 | `html5-phaser` | 是（权威/观看） | `authority` `spectator` `levelVote` `restartVote` `returnVote` | 通过探测后可进入大厅 |
 | `html5-external` | 是（外部权威服务） | `authority` `levelVote` `restartVote` `returnVote` | 自带 Colyseus/WebSocket 服务；大厅只分配房间码和按席位入口 |
 | `tank-arena` / `platform-brawl` | 是（服务端权威模拟） | `authority` `levelVote` `returnVote` | 规则由本仓库实现，2–6 人；两者共用同一套策略 |
-| `browser-lockstep` | 是（双人帧同步） | `lockstep` `levelVote` | 私有构建通过确定性步进接口接入大厅 |
+| `typing-race` | 是（固定双人） | `authority` `levelVote` `restartVote` | 生死时速原版素材网页移植；独立权威逐字/进度协议，原生DirectPlay不是WebSocket互通 |
+| `browser-lockstep` | 是（2–4人，具体按包限制） | `lockstep` `levelVote` | `frame-lockstep`桥接完整原作步进、状态检查和恢复；经典原作通常双人 |
 | `flash-ruffle` | 是（仅输入镜像） | `mirrorInput` | 需已审计 wrapper + 本地 Ruffle；实验标签 |
 | `flash-native` | 否 | — | blocker：`NO_BROWSER_RUNTIME` |
 
-`flash-ruffle` 只允许 `flash-mirror` 适配器：两名玩家各自在本机标签页运行同一份 SWF，回环 WS 转发键盘/点击/在线状态，并以约 30Hz 交换各自英雄的位置与速度用于对端纠偏；不存在服务器权威状态、完整快照或画面传输。它不能声明 `authority` 或 `spectator`；`save` 可选。
-`flash-native` 只允许作为研究对象；桌面 Flash projector 可运行不等于浏览器大厅可运行。
+现有实验运行时 `flash-ruffle` 只允许 `flash-mirror` 适配器：两名玩家各自在本机标签页运行同一份 SWF，回环 WS 转发键盘/点击/在线状态，并以约 30Hz 交换各自英雄的位置与速度用于对端纠偏；不存在服务器权威状态、完整快照或画面传输。它不能声明 `authority` 或 `spectator`；`save` 可选。
+`flash-native` 只允许作为研究对象；桌面 Flash projector 可运行不等于浏览器大厅可运行。`flash-stream`/`flash-authority`等旧枚举仍有兼容代码，不应因此把串流或旧经典坐标投影重新列为当前正式路线。BVN与Glorton还由专用目录/服务接入，不一定有对应config manifest。
 
 ## 2. Manifest v1
 
@@ -92,9 +93,9 @@ Flash 输入镜像示例（`config/games/shanyi.json`）：
 - `id` 匹配 `^[a-z][a-z0-9-]{1,31}$`，且在可联机与研究注册表之间全局唯一。
 - `online` 必须等于该 runtime 的策略值；`flash-native` 不可声明为联机。
 - HTML5 联机游戏必须声明的五项能力全部为 `true`；`flash-ruffle` 必须声明 `mirrorInput` 且不得声明 `authority`/`spectator`；`save` 可选，只有声明 `save: true` 的游戏才会写入房间存档；未知能力直接拒绝。
-- 联机游戏必须声明已安装的 `adapter`（HTML5 默认 `fireboy-html5`，Flash 强制 `flash-mirror`）；未安装的适配器会被拒绝。离线游戏不得声明 adapter。
+- 联机游戏必须声明对应运行时支持且已安装的 `adapter`（HTML5 Phaser为 `fireboy-html5`；`flash-ruffle`为 `flash-mirror`；`browser-lockstep`为 `frame-lockstep`）；未安装的适配器会被拒绝。离线游戏不得声明 adapter。
 - `flash-ruffle` 的 `package` 必须同时提供 `wrapper` 与 `game` 两个相对路径；两者都必须在 `package.dir` 内。
-- `order` 是可选整数（0..999），决定大厅中的游戏顺序；未声明时排在已声明项之后，再按 id 排序。当前顺序为森林、光明、冰雪、水晶、闪翼双星，其后是迷宫坦克（200）与云台乱斗（210，隐藏）。
+- `order` 是可选整数（0..999），决定大厅中的游戏顺序；未声明时排在已声明项之后，再按 id 排序。实际顺序读取所有manifest和专用服务合并后的目录，不在文档复制一份易失效的排序。
 - 联机游戏不得声明 blocker；离线游戏必须至少有一个大写下划线 blocker。
 - `package` 内所有路径必须是相对路径，不能包含 `..`，不能以 `/` 或 `\` 开头。
 - `evidence` 只能是安全的相对引用，可带 `#section`。
@@ -149,7 +150,7 @@ node --input-type=module -e "import {loadGameRegistry} from './server/game-adapt
 
 完整的逐步流程、每步产物和已踩过的坑见 [新游戏接入蓝图](NEW_GAME_ONBOARDING.md)。这份契约只保证「声明与校验」正确，跑通一局还需要蓝图里的房间、输入、进度条和验收脚本。
 
-## 6. 当前注册表
+## 6. 注册表入口与历史基线
 
 | id | runtime | 状态 | 说明 |
 | --- | --- | --- | --- |
@@ -161,19 +162,18 @@ node --input-type=module -e "import {loadGameRegistry} from './server/game-adapt
 | `shanyi-native-research` | flash-native | 仅研究 | 原生 projector 可玩；浏览器加载链证据保留为研究注册表 |
 | `tank-trouble` | tank-arena | 可联机 | 原创 2–6 人迷宫坦克；大厅分配独立席位，服务端处理护甲、反弹、信标占领和得分 |
 | `platform-brawl` | platform-brawl | 可联机·大厅隐藏 | 云台乱斗；`listed: false`，只做内部候选，不出现在大厅目录 |
-| `bleach-vs-naruto` | browser-lockstep | 可联机（私有 3.3 构建） | BVN Online 3.3 双人对战与观战已验收；3.4 AIR 包仍只作研究，见下一行 |
+| `bvn33` | bvn33-online（专用服务） | 私有3.3构建 | 实际BVN目录常量见 `server/bvn33-room-service.mjs`；原作帧同步和只读观战见BVN说明 |
 | `bleach-vs-naruto-research` | flash-native | 仅研究 | 官方 3.4 发布包需要 AIR，浏览器步进桥待实机验证 |
 
-注册表口径：上表是「可联机 + 研究」全量清单，不是大厅可见列表；`listed: false` 的游戏（如 `platform-brawl`）可联机但不出现在大厅目录。`shanyi-native-research` 和 `bleach-vs-naruto-research` 属于研究登记。`shanyi` 的实验性输入镜像见 `docs/SHANYI_SOURCE_AUDIT.md` 第 8 节。`tank-trouble` 的双浏览器验收使用 `scripts/verify-tank-trouble.mjs`。
+上表仅保留早期HTML5/研究登记及专用BVN的入口说明，不是当前全量游戏清单。经典 `retro-*` 原作、泡泡堂及Glorton的当前身份和路线见 [方向索引](NETPLAY_DIRECTION.md) 与实际 `/api/games`；`listed: false` 的游戏（如 `platform-brawl`）可联机但不出现在大厅目录。`shanyi-native-research` 和 `bleach-vs-naruto-research` 属于研究登记。`shanyi` 的实验性输入镜像见 `docs/SHANYI_SOURCE_AUDIT.md` 第 8 节。`tank-trouble` 的双浏览器验收使用 `scripts/verify-tank-trouble.mjs`。
 
 ## 7. 不可突破的边界
 
-- 本机/局域网默认监听 `0.0.0.0`（`local/serve.mjs` 自动探测局域网 IPv4 并公布），也可显式设置 `MULTIPLAYER_HOST` / `MULTIPLAYER_PUBLIC_HOST`；未增加面向用户的外部 access token。当前没有 TLS，不应直接暴露到公网；房间密码和内部席位凭证只用于房间流程。
+- `startGameLobby`默认回环监听；当前局域网部署显式监听0.0.0.0，公网源服务在回环由FRP/同源代理连接。实际主机、端口和公开地址读取启动器参数。房间密码和席位凭据分别服务于加入与恢复，旧回环探针配置不是当前公网启动器。
 - 原始 SWF 与资源目录只读；探测和联机都不写回原目录。
-- 原始包体、提取资源不进入公开仓库；使用 `local/`、`private-games/` 或用户数据目录。
+- 明文原包、提取资源使用 `local/`、`private-games/` 或用户数据目录；明确保存的私有加密快照按 `builds/README.md` 的密钥/恢复约定处理。
 - 对局传输结构化输入与状态快照，不传视频或截图；Flash 镜像层只传输入边沿、在线状态和各自英雄的位置/速度用于纠偏，同样不传画面。两个标签页各自模拟，不保证确定性锁步。
 - Ruffle 二进制与原始 SWF 都放在本地忽略目录，不进入公开仓库。
-- 未经用户确认不提交、不推送。
 
 ## 8. 回归
 

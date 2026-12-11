@@ -41,11 +41,12 @@ const seatEntries=()=>{
 const readyToPlay=()=>room?.canStart??room?.bothConnected;
 const typeName=type=>type==='speed'?'限时':type==='puzzle'?'解谜':'普通';
 const levelName=id=>id===0?'教学关':'第 '+id+' 关';
-const versusRuntimes=new Set(['browser-lockstep','bvn33-online','tank-arena','platform-brawl']);
+const versusRuntimes=new Set(['browser-lockstep','bvn33-online','tank-arena','platform-brawl','typing-race']);
 const cooperativeRetroGames=new Set(['retro-magic-monster','retro-double-edged','retro-bad-ice-cream']);
 const isVersusGame=game=>!cooperativeRetroGames.has(game?.id)&&versusRuntimes.has(game?.runtime);
 const cooperativeLevelName=(game,id)=>cooperativeRetroGames.has(game?.id)?'第 '+(Number(id)+1)+' 关':levelName(id);
 function versusModeName(game,level){
+  if(game?.runtime==='typing-race')return '进入准备';
   if(level?.type&&level.type!=='general')return level.type;
   if(game?.id==='bomb-it-7')return '大乱斗';
   return gameSeats(game)===2?'双人对战':'多人对战';
@@ -57,6 +58,7 @@ const matchEntries=new Map([
   ['bvn33',{path:'/bvn33/',header:'X-BVN33-Entry',title:'死神 vs 火影'}],
   ['tank-trouble',{path:'/tank-arena/index.html',header:'X-Tank-Arena-Entry',title:'坦克动荡'}],
   ['platform-brawl',{path:'/platform-brawl/index.html',header:'X-Platform-Brawl-Entry',title:'云台乱斗'}],
+  ['great-race',{path:'/great-race/index.html',header:'X-Typing-Race-Entry',title:'生死时速'}],
 ]);
 const params=new URLSearchParams(location.search);
 const glortonGame={id:'glorton',title:'疯狂小人乱斗'};
@@ -88,6 +90,7 @@ const GAME_STYLE={
   'tank-trouble':{emoji:'🛡️',color:'#16686f',cover:'tank-trouble'},
   'platform-brawl':{emoji:'☁️',color:'#54359e',cover:'platform-brawl'},
   'bomb-it-7':{emoji:'💣',color:'#203f88',cover:'bomb-it-7'},
+  'great-race':{emoji:'🚓',color:'#27426f',cover:'great-race'},
   'bleach-vs-naruto':{emoji:'⚔️',color:'#722f68',cover:'bvn33'},
   bvn33:{emoji:'⚔️',color:'#722f68',cover:'bvn33'},
   glorton:{emoji:'🎮',color:'#3f246a',cover:'glorton'},
@@ -785,7 +788,7 @@ function renderRoom(){
             return `<button type="button" class="level-card ${canSelectLevel?'':'disabled'} ${save?.levelId===level.id?'saved':''}" data-action="level" data-level="${level.id}" data-game="${esc(game.id)}" ${canSelectLevel?'':'disabled'}>
               ${save?.levelId===level.id?'<span class="level-mark">存档</span>':''}
               <span class="level-n">${arena?'开局':versus?esc(versusModeName(game,level)):external||flash?'开始':cooperativeRetroGames.has(game.id)?esc(cooperativeLevelName(game,level.id)):level.id===0?'教学':level.id}</span>
-              <span class="level-t">${external?'新建 4 位房间码':versus?`${gameSeatRange(game)} 人对战`:flash?'联机':cooperativeRetroGames.has(game.id)?'双人合作':typeName(level.type)}</span></button>`;
+              <span class="level-t">${game.runtime==='typing-race'?'双人追逐':external?'新建 4 位房间码':versus?`${gameSeatRange(game)} 人对战`:flash?'联机':cooperativeRetroGames.has(game.id)?'双人合作':typeName(level.type)}</span></button>`;
           }).join('')}</div></section>`:''}
       </section>
       ${chatPanel(onlineStatus)}
@@ -1106,7 +1109,8 @@ function navigateToGame(session){
   query.set('room',session.roomName??room?.name??'');
   query.set('game',session.gameId);
   query.set('level',String(session.levelId));
-  if(!session.lockstep){
+  const privateTicket=session.lockstep||session.tokenInFragment;
+  if(!privateTicket){
     query.set('ws',session.wsUrl);
     query.set('token',session.token);
   }
@@ -1117,7 +1121,7 @@ function navigateToGame(session){
     if(names.some(Boolean))query.set('names',names.join('|'));
   }catch{}
   if(session.roomCode)query.set('code',session.roomCode);
-  const fragment=session.lockstep?'#'+new URLSearchParams({token:session.token}):'';
+  const fragment=privateTicket?'#'+new URLSearchParams({token:session.token}):'';
   location.href=base+'?'+query.toString()+fragment;
 }
 function updateProfileDraft(patch){profileDraft={...(profileDraft??{name:randomGuestName(),avatar:'🐟',bg:'#2ecc71'}),...patch};}

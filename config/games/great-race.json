@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "great-race",
+  "title": "生死时速(网页移植)",
+  "subtitle": "原版素材·双人打字追逐",
+  "runtime": "typing-race",
+  "adapter": "typing-race",
+  "online": true,
+  "listed": true,
+  "order": 25,
+  "seats": 2,
+  "capabilities": {
+    "authority": true,
+    "levelVote": true,
+    "restartVote": true
+  },
+  "package": {
+    "dir": "great-race",
+    "entry": "index.html",
+    "levels": "levels.json",
+    "templeId": "great-race",
+    "storagePrefix": "great-race"
+  },
+  "notes": "金山打字通原版素材的网页移植。原生程序采用VB6与DirectPlay，网页端使用独立的服务端权威打字协议；不将浏览器WebSocket冒充DirectPlay直连。"
+}

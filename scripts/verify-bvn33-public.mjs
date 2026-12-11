@@ -42,6 +42,15 @@ try {
   await Promise.all(pages.map(page => page.waitForFunction(
     () => window.netState?.stage.endsWith('::SelectFighterStage'), null, {timeout: 100_000})));
   console.log('公网 BVN 两席位已到达角色选择');
+  for (const page of pages) {
+    const volume = () => page.evaluate(() => document.querySelector('#engine').contentWindow.gamePlayer.ruffle().volume);
+    assert.equal(await volume(), 0, 'BVN must preserve its initially muted state');
+    await page.locator('#sound').click();
+    await page.waitForFunction(() => Math.abs(document.querySelector('#engine').contentWindow.gamePlayer.ruffle().volume - 0.4) < 1e-6);
+    assert.ok(Math.abs(await volume() - 0.4) < 1e-6, 'Enabled BVN sound must use 40% volume');
+    await page.locator('#sound').click();
+    await page.waitForFunction(() => document.querySelector('#engine').contentWindow.gamePlayer.ruffle().volume === 0);
+  }
   const press = async (page, key) => { await page.keyboard.down(key); await delay(130); await page.keyboard.up(key); await delay(330); };
   const state = page => page.evaluate(() => window.netState);
   for (const field of ['fighter1', 'fuzhu']) {

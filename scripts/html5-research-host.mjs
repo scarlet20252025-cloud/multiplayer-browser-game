@@ -17,6 +17,7 @@ import {gzip} from 'node:zlib';
 import {LOCKSTEP_RUNTIME} from '../public/lockstep/protocol.mjs';
 import {ARENA_RUNTIME, ARENA_SOCKET} from '../public/tank-arena/rules.mjs';
 import {BRAWL_RUNTIME, BRAWL_SOCKET} from '../public/platform-brawl/rules.mjs';
+import {TYPING_RUNTIME,TYPING_SOCKET} from '../adapters/great-race/protocol.mjs';
 import {GLORTON_HEALTH_PATH, GLORTON_SOCKET_PATH} from '../server/glorton-viewer-proxy.mjs';
 import {GLORTON_BROWSER_HEALTH_PATH, GLORTON_BROWSER_SOCKET_PATH} from '../server/glorton-browser-rooms.mjs';
 import {ORIGINAL_SWF_BYTES, ORIGINAL_SWF_PATH, ORIGINAL_SWF_SHA256} from '../experiments/bomb-it-netplay/original-file.mjs';
@@ -29,7 +30,7 @@ const LOBBY_FILES = new Set(['index.html','lobby.mjs','lobby.css','game-chat.mjs
 const GLORTON_LOCAL_PREFIX='/glorton-local/';
 const GLORTON_LOCAL_FILES=new Set(['.html','.js','.mjs','.css','.json','.webmanifest','.wasm','.zip','.apk','.data','.png','.ico','.whl','.txt','.py']);
 const LOBBY_COVERS = ['forest','light','ice','crystal','shanyi','tank-trouble','bvn33','platform-brawl','bomb-it-7','glorton',
-  'retro-double-edged','retro-bad-ice-cream','retro-rotate-racer','retro-chaos-faction','retro-magic-monster','retro-dino-run'];
+  'retro-double-edged','retro-bad-ice-cream','retro-rotate-racer','retro-chaos-faction','retro-magic-monster','retro-dino-run','great-race'];
 const LOBBY_ART = new Set([
   'art/carnival.webp', 'art/title.webp', 'art/boy.webp', 'art/girl.webp', 'art/girl.png',
   'art/corgi.webp', 'art/sprout.webp', 'art/sprite.svg', 'art/flag-mascot.png', 'art/treasure.png',
@@ -646,7 +647,7 @@ export async function startHtml5ResearchHost({root, script, port = 0, publicPort
     for (const game of games) {
       const info = game.runtime === 'flash-ruffle' ? await ensureFlashGame(game)
         : game.runtime === 'flash-stream' || game.runtime === 'flash-authority' ? await ensureStreamGame(game)
-        : ['html5-external', LOCKSTEP_RUNTIME, ARENA_RUNTIME, BRAWL_RUNTIME].includes(game.runtime) ? await ensureExternalGame(game)
+        : ['html5-external', LOCKSTEP_RUNTIME, ARENA_RUNTIME, BRAWL_RUNTIME, TYPING_RUNTIME].includes(game.runtime) ? await ensureExternalGame(game)
         : await ensureGame(game);
       if (game.runtime === 'flash-stream' || game.runtime === 'flash-authority') streamGames.set(game.id, info);
       primary ??= info;
@@ -891,21 +892,23 @@ function proxyRetroUpgrade(req,socket,head){
         return reply(200, 'text/html; charset=utf-8',
           await readContainedFile(externalEntry.serveRoot, externalEntry.entryRel),
           externalEntry.runtime===ARENA_RUNTIME?{'x-tank-arena-entry':'1'}
-            :externalEntry.runtime===BRAWL_RUNTIME?{'x-platform-brawl-entry':'1'}:{});
+            :externalEntry.runtime===BRAWL_RUNTIME?{'x-platform-brawl-entry':'1'}
+              :externalEntry.runtime===TYPING_RUNTIME?{'x-typing-race-entry':'1'}:{});
       }
       for (const [prefix, externalInfo] of externalPrefixes) {
         if (!pathname.startsWith(prefix)) continue;
         const rest = pathname.slice(prefix.length);
         const file = rest ? relativePath(rest) : 'index.html';
         const ext = path.extname(file).toLowerCase();
-        const esModule = ext === '.mjs' && [LOCKSTEP_RUNTIME, ARENA_RUNTIME, BRAWL_RUNTIME].includes(externalInfo.runtime);
+        const esModule = ext === '.mjs' && [LOCKSTEP_RUNTIME, ARENA_RUNTIME, BRAWL_RUNTIME, TYPING_RUNTIME].includes(externalInfo.runtime);
         const moviePage = externalInfo.runtime === LOCKSTEP_RUNTIME && file === 'movie.html';
         const type = moviePage ? 'text/html; charset=utf-8' : esModule ? TYPES['.js'] : TYPES[ext];
         if (!type) return reply(404, 'text/plain; charset=utf-8', 'Not Found');
         const immutableRuntime = externalInfo.runtime === LOCKSTEP_RUNTIME &&
           /^(?:runtime\/(?:core\.ruffle\.[a-f0-9]{20}\.js|[a-f0-9]{20}\.wasm)|(?:game|host|original)-[a-f0-9]{20}\.swf|levels\/[a-f0-9]{32}\.xml)$/.test(file);
+        const immutableTyping = externalInfo.runtime === TYPING_RUNTIME && /^assets\/[a-f0-9]{20}\.(?:png|wav)$/.test(file);
         const bytes=await readContainedFile(externalInfo.serveRoot, externalInfo.dir + '/' + file);
-        const headers=immutableRuntime?{'cache-control':'public, max-age=31536000, immutable'}:{};
+        const headers=immutableRuntime||immutableTyping?{'cache-control':'public, max-age=31536000, immutable'}:{};
         if(immutableRuntime&&ext==='.wasm'){
           headers.vary='Accept-Encoding';
           headers['x-uncompressed-length']=String(bytes.length);
@@ -994,7 +997,7 @@ function proxyRetroUpgrade(req,socket,head){
     if (pathname!==undefined && pathname.startsWith('/retro-mirror/signal')) return proxyRetroUpgrade(req,socket,head);
     if (pathname===GLORTON_BROWSER_SOCKET_PATH && glortonBrowser) return glortonBrowser.handleUpgrade(req,socket,head);
     if (pathname===GLORTON_SOCKET_PATH && glortonProxy) return glortonProxy.handleUpgrade(req,socket,head);
-    if (arenaViewerUpgrade && [ARENA_SOCKET,BRAWL_SOCKET,'/lobby','/lockstep'].includes(pathname)){
+    if (arenaViewerUpgrade && [ARENA_SOCKET,BRAWL_SOCKET,TYPING_SOCKET,'/lobby','/lockstep'].includes(pathname)){
       viewerSockets.add(socket);
       socket.once('close',()=>viewerSockets.delete(socket));
       return arenaViewerUpgrade(req,socket,head);

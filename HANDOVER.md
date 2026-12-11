@@ -1,17 +1,12 @@
-# HANDOVER — Multiplegame / Forest 联机修复（2026-12-04）
+# Forest HTML5 历史修复记录（2026-12-04）
 
-面向下一个会话。只写已经在本机实测过的事实；未验证的会标注“未验证”。
+本文件只保留固定Forest构建的有效修复与测试事实，不是整个网站的当前交接。当前入口见 [方向索引](docs/NETPLAY_DIRECTION.md)、[发布维护](docs/RETRO_LOCKSTEP_OPERATIONS.md) 和 [原作交接](HANDOVER-RETRO.md)。未验证的项目仍按原范围标注。
 
-## 1. 当前线上状态
+## 1. 历史构建身份与当前查询方式
 
-- 部署机：SSH 别名 `pcs`（hostname PCserver，10.13.24.1）。**不要用 `XT-20250409GXPM` 当别名**，那是另一台机器，正确别名是 `xt`。
-- 活动 release：`20261204-multiplegame-device-fix8-1030`（ZIP 7,653,714B / SHA-256 `5B932DA1…B3C8C5E2`）
-- 回滚点：`20261204-multiplegame-device-projection-0215`
-- 房间存档：`D:\GameLobby\data\rooms-public.json` 已清到 2 间（`2333` forest、`23333` shanyi）；备份 `rooms-public.backup-20261204-0256.json`。**写回该文件必须用无 BOM UTF-8**（`[IO.File]::WriteAllText(..., New-Object System.Text.UTF8Encoding($false))`），PS 5.1 的 `Set-Content -Encoding UTF8` 会带 BOM，Node 读取报 `GAME_LOBBY_FAILED: 房间存档不是有效 JSON`，Public 任务会起不来。
-- 任务：`GameLobby-Lan`、`GameLobby-Public` 均 Running；任务 Actions 指向 `D:\GameLobby\releases\<release>\Run-GlortonLobby.ps1 -Role Lan|Public`
-- 公网入口：`http://39.108.93.52:10011/`（HTTP、无 TLS、无鉴权，可信测试环境）
-- 公网端口映射（frpc）：10011→22333 网站、10012→22334 大厅、10013→22335 权威、10014→22336 镜像、10015→18745 BVN33。
-  **22335/22336 在没有活动对局时不监听是正常的**——权威服务按房间懒分配（`room-lobby.mjs` 的 `allocatePorts`），不要因此判断服务坏了。
+本记录对应当时的 `20261204-multiplegame-device-fix8-1030` 及其回退包；它们不是当前线上版本。当前版本读取 PCSERVER `D:/GameLobby/current-release.txt`，任务入口读取实际Scheduled Task Actions，房间数据也以当前文件/接口为准，不按旧房间数量清库。
+
+有效环境约束：SSH别名 `pcs` 指PCSERVER，`xt` 是另一台主机。PS5.1写Node读取的JSON时使用无BOM UTF-8；带BOM的数据曾导致大厅启动失败。每房权威通道可能按需启动，空闲不监听不等于源服务损坏。服务端端口、FRP代理和浏览器实际同源路由分层检查；当前映射见维护操作指南。
 
 ## 2. 本次真正解决的问题
 
@@ -39,42 +34,13 @@
 - 跳跃头 rotation 最大 0，无整圈翻转。
 - 报告：`local/tmp/forest-fix6-acceptance.md`；证据 `local/tmp/forest-fix6-a.json`、`forest-fix6-b.json`、截图 `forest-fix6-{a,b}-r1/r2.png`。
 
-## 3. 闸门与发布流程（必须遵守）
+## 3. 复验与发布范围
 
-**本地闸门（不过不发版）**：
+Forest重开回归使用 `scripts/verify-html5-round-restart.mjs`，传入当前被测资源目录、脚本、require入口和完整SHA，输出独立证据目录。还需核对真实原生更新、房间、轮次、输入和画面；加载页截图不能替代验收。具体参数按脚本实际CLI与被测版本准备，旧 `local/tmp` 里写死的release/哈希脚本不能直接复制上线。
 
-```powershell
-D:\nodejs\node.exe scripts\verify-html5-round-restart.mjs `
-  --root "E:\肥鱼不乐园\flash-archive\02-fireboy-watergirl\html5-online\games" `
-  --script "1-forest-temple/js/game.js" --require-script "lib/require.js" `
-  --entry-path "/1-forest-temple/index.html" `
-  --expected-sha256 "98666cf499473dfadb9b708af10ef2e5e13b50300881a32b7c8d65d7756a5700" `
-  --out "local/tmp/forest-round-restart-<tag>"
-```
+运行相关协议回归；当修改或失败暴露未解决问题时再复测，不把固定“连跑两遍”当成故障定位。Node测试条数以当前执行结果为准，不沿用本记录当年的317项。
 
-要求 `status=passed`、10 项检查全过、`errors=[]`，且**连着跑两次都过**。本轮第二次失败过一次（`physics.paused` 未修时），所以不要只跑一次。
-
-**全量门禁**：
-
-```powershell
-D:\nodejs\node.exe --test tests/*.test.mjs        # 当前 317/317
-python scripts\check_utf8.py                       # 当前 329 个文本文件
-```
-
-**发布**（脚本模板在 `local/tmp/`，每次改 release 名/哈希）：
-
-1. `build-release-*.ps1` 打包（含 `adapters/config/experiments/public/scripts/server/tests` + package 文件，排除 `local/private-games/node_modules`）；
-2. `rsh.ps1 -HostAlias pcs -Put <zip> -Destination D:/GameLobby/incoming/<zip>`；
-3. 远端 stage：以当前活动 release 为基线复制，再用 zip 覆盖 `app/`，校验哈希/关键文件/`node --check`；
-4. 远端 activate：写 `previous-release.txt` → 原子切 `current-release.txt` → 改两个任务 Arguments → 停止/启动（失败 catch 回滚指针）；
-5. 冒烟：loopback `/`、`/api/games`、`/1-forest-temple/index.html` + 公网单次；**失败就回滚，不要反复重试**。
-
-**回滚**：把 `current-release.txt` 指回上一版 + 两个任务 Arguments 里的 release 名替换回上一版 + 重启任务。
-
-> 2026-12-04 实测可用的三件套（release 名/哈希写死在脚本里，复制改名即可）：
-> `local/tmp/build-release-device-projection.ps1`（打包）、`local/tmp/pcserver-stage-device-projection.ps1`（远端 stage，含 markers/syntax 校验）、`local/tmp/pcserver-activate-device-projection.ps1`（激活 + 冒烟 + 失败回滚）。
-> 执行方式：`scp` 上传 zip 与两个 ps1 到 `D:/GameLobby/incoming/`，再 `ssh pcs "powershell -NoProfile -EncodedCommand <base64>"` 调 `-ExecutionPolicy Bypass -File`。
-> 激活脚本支持 `-SkipActiveRooms`（清理房间/已知残留时可跳过“有活动房间就拒绝”的保护）。
+发布在隔离目录/端口验收，先读取活动版本、任务Actions和在线对局。应用、桥接器、运行包及选择器配套切换和回退，不使用旧脚本的 `SkipActiveRooms` 绕过活动玩家保护。[当前发布步骤](docs/RETRO_LOCKSTEP_OPERATIONS.md)
 
 ## 4. 用户提出的四条问题（2026-12-04 处理状态）
 
@@ -152,7 +118,7 @@ python scripts\check_utf8.py                       # 当前 329 个文本文件
 2. **`physics.box2d.paused` 必须与 `game.paused` 同步**，否则“画面在动、输入不生效”会非常难查。
 3. **房间 ready 之前下发的 room 快照不能当成当前状态**；客户端必须在 `state` 里拿实时 `room`。
 4. **每关都有不同的机关数据形状**（顶层 `body/sprite` vs `platform/pos`）；加白名单前先看真实对象结构，否则会把整关弄成 `playableCore=false`。
-5. **上线前必须过本地闸门并且连跑两次**；公网验收必须看 URL/`__game`/轮次/canvas 像素，不能用“加载页截图”当成功。
+5. **按本次变更完成相关本地和公网验收**；检查 URL/原生实例/轮次/实际画面。失败须查明原因，不靠重复运行筛出偶然通过。
 6. **`rooms-public.json` 必须无 BOM**：PS 5.1 `Set-Content -Encoding UTF8` 会写 BOM，Node `JSON.parse` 直接失败（`GAME_LOBBY_FAILED: 房间存档不是有效 JSON`），Public 任务退出、22333 不监听。用 .NET `UTF8Encoding($false)` 写回，写完检查前 3 字节是 `123,13,10`（`{\r\n`）。
 7. **`New-ScheduledTaskAction` 的 `-WorkingDirectory` 不能传空**：现有两个任务的动作没有 WorkingDirectory，激活脚本必须用 splatting 按需带该参数，否则报 `ParameterBindingValidationException`，并在 catch 里回滚（本次已踩，指针恢复成功、Public 停在 Ready）。
 8. **PS 脚本在本机受 ExecutionPolicy 限制**：用 `powershell -NoProfile -ExecutionPolicy Bypass -File <script>` 执行；远端同样。`rsh.ps1` 本身也会被签名策略拦，直接用 ssh + `-EncodedCommand` 更稳。
