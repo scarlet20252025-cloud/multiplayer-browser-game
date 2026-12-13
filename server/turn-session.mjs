@@ -49,6 +49,7 @@ export function createTurnSession({ seats, engine, seed, settings }) {
   }
   return {
     snapshot,
+    timedOut: expire,
     connect(seat, socket) {
       if (!socket || !humans.includes(seat) || expire()) return false
       online.set(seat, socket)
