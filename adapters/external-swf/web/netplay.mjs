@@ -80,7 +80,7 @@ export async function createGame(options){
    present()
   }
   const bindings={KeyA:1,KeyD:2,KeyW:4,KeyS:8,ArrowLeft:1,ArrowRight:2,ArrowUp:4,ArrowDown:8,Space:16,KeyJ:16}
-  if(tickRate!==60)Object.assign(bindings,{KeyE:32,KeyQ:64})
-  return {...game,bindings,dispose,controlsHint:['boxhead-more','boxhead-rooms','boxhead-halloween'].includes(build.id)?'共控一个角色 · P1 方向键或 WASD 移动 · P2 空格或 J 操作，E / Q 选择 1 / 2':tickRate===60?'A D 移动 · W 跳跃 · J 挥拍':'W A S D 移动 · 空格 / J 使用 · Q / E 切换'}
+  if(tickRate===50)Object.assign(bindings,{KeyE:32,KeyQ:64})
+  return {...game,bindings,dispose,controlsHint:tickRate===60?'A D 移动 · W 跳跃 · J 挥拍':'W A S D 移动 · 空格 / J 使用 · Q / E 切换'}
  }catch(e){dispose();throw e}
 }

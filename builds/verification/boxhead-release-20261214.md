@@ -37,25 +37,8 @@
 
 Edge 与 Firefox 均在第 5630 帧显示 P1 获胜，采样哈希 8151a86a。双方投票重开，第 60 帧均为 1033a6c5，均返回房间。见 boxhead-duel-settlement-public-20261214.json。此用例验证结算与重开，不用于估算真人输入延迟。
 
-## More Rooms 分工合作实验
+## 当前上线标准与回退记录
 
-使用 `node scripts/stage-external-swf.mjs local/ruffle-src/web/packages/selfhosted/dist --shared` 构建本机试验包。当前仅 BOXY 地图，P1 移动，P2 操作同一个角色。首页与键位提示须保留“共控一个角色”。用 `node scripts/probe-external-stage.mjs boxhead-more --isolate --frames=45` 比较无操作、P1 移动、P2 操作。首次画面差异分别出现在第 1、3 帧。
+局域网和公网均已切回 20261214-badminton-a，保留 Firefox 显示补丁。More Rooms、The Rooms、Halloween 的共控包已经撤下，Zombie Wars 共控试验没有上线。旧共控报告仅能证明曾运行分工控制，不能作为双人联机证据。不要恢复这些入口。
 
-本机验证使用 `node scripts/verify-retro-lockstep-room.mjs --game boxhead-more --private-root local/external-stage --port 19618`，附加 --settlement 可单测自然结束和重开。跨浏览器断线、重连、刷新重演与主动制造不同步均通过。Firefox 无头环境单步平均 24.8 ms，超过 20 ms 预算。本轮未在公网开放该实验入口。
-
-## 20261214-more-a 与 Firefox 显示补丁
-
-使用 --shared --release 构建 More Rooms，部署到两个大厅。八张地图分别运行 probe-external-stage.mjs boxhead-more --mixed --frames=32 --map=N，N 从 0 到 7，均通过。公网第 8 张地图验证重连与刷新，第一张地图验证结算重开。两人共控一个角色。首发后更新三个游戏的 netplay.mjs，公网复核 SHA256 为 6d3aceeb6475e2d2627f53a11f1347535e3810ccf27b07a85da2df7287c603c3。原文件和服务器同步协议未改。
-
-用户在实际 Firefox 中再次遇到黑屏，先前模拟 iframe 不可见的测试不足以排除 GPU 合成问题。新版在播放器文档内复制到 CPU 画布，再由父页面显示本地 JPEG Blob。最多一帧编码解码任务，回收旧 URL，不经网络。兼容路径可能增加处理时间，JPEG 有损。另在双标签移动时复现第 330 帧失同步，播放器失去焦点会忽略按键。隔离播放器逻辑焦点，保留大厅真实失焦处理。
-
-公网 --tabs 测试强制隐藏原始 iframe，检查第二显示层、窗口切换与缩放，最后两次加入移动按键并比较同尺寸截图。两款各六次通过。测试使用 Playwright Firefox，不能代替用户本机 Firefox 显卡环境。对应报告为 *-public-v2-20261214.json。More Rooms 重连测试在显示补丁之前，结算测试在补丁之后。
-
-## 20261214-classic-a 密室和万圣节
-
-使用 `node scripts/stage-external-swf.mjs local/ruffle-src/web/packages/selfhosted/dist --classic --shared --release` 构建。两个入口均为双人分工共控单一角色。P1 移动，P2 操作。密室投票选择五张地图，40 Hz 网络时钟，每次推进 25 ms。万圣节为 45 Hz。使用 `node scripts/check-external-release.mjs 构建目录 报告路径 游戏ID` 对照局域网和公网目录与每款 13 个运行文件。密室使用 L5Ulsa 初始版本，万圣节后续单独更新 runtime.mjs。参见 boxhead-classic-release、boxhead-halloween-warm-release 和 boxhead-halloween-fade-release 三份摘要。
-
-`node scripts/verify-retro-lockstep-room.mjs --direct --game boxhead-rooms --private-root 构建目录 --origin http://39.108.93.52:10011` 默认测双端输入、断线、刷新回放和不同步保护，附加 --settlement 测自然结束与双方重开。--direct 仅调整测试浏览器代理选项，首次密室验证遇到代理连接失败，直连复测通过。密室第 1725 帧结算。万圣节初版第 7100 帧结算。公网大厅自动检测局域网时部分浏览器会拦截跨网段请求，独立于公网游戏资源。
-
-万圣节开场第 95 帧固定长耗时，空闲、取消操作和将操作改到第 65 帧均可复现。改为双方就绪前多预跑 96 帧，消耗约 2.13 秒原版倒计时，加载仍有该耗时。公网 Firefox 抽样最长步进从 7768 ms 降为 70 ms。初次预热后双端在第 6960 帧同时触发全黑检查，属于结算前淡黑。仅此游戏允许一个全黑检查点，仍提交实际哈希，首次和持续全黑仍报错。该过场与 Firefox 长期合成黑屏应分别排查。
-万圣节最终公网双端在第 7000 帧结算，摘要 205e07d2。重开第 60 帧摘要 23a816b5，均返回房间。断线重连测试在淡黑修正前运行。
+从双人开局固定种子分别运行无操作、仅 P1 移动、仅 P2 移动，要求可见变化落在不同角色区域。使用 node scripts/probe-external-stage.mjs 游戏ID --root=构建目录 --movement --isolate --frames=20。两个独立角色是准入条件，单一角色的两套输入不符合。当前版本用公网 netplay.mjs、runtime.mjs 和对应原文件在本地重放，见两份 movement-20261214.json。此项与跨浏览器联机、重连、结算报告配合使用。

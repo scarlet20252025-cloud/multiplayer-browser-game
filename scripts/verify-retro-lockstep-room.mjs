@@ -8,9 +8,6 @@ import {chromium,firefox} from 'playwright';
 import {startGameLobby} from './start-game-lobby.mjs';
 const {values}=parseArgs({options:{direct:{type:'boolean'},map:{type:'string'},tabs:{type:'boolean'},duel:{type:'boolean'},settlement:{type:'boolean'},game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'},'private-root':{type:'string',default:'local/private-games'}}});
 const definitions={
- 'boxhead-rooms':{dir:'boxhead-rooms',rate:40,external:true},
- 'boxhead-halloween':{dir:'boxhead-halloween',rate:45,external:true},
- 'boxhead-more':{dir:'boxhead-more',rate:50,external:true},
  'boxhead-two':{dir:'boxhead-two',rate:50,external:true},
  'badminton-two':{dir:'badminton-two',rate:60,external:true},
  'retro-magic-monster':{dir:'square-meal',rate:25},
@@ -150,7 +147,7 @@ try{
   await mkdir('local/evidence',{recursive:true})
   await writeFile('local/evidence/'+evidenceId+'-tabs.json',JSON.stringify({origin:app.url,samples},null,2)+'\n')
  }else if(values.settlement){
-  assert.ok(['boxhead-two','badminton-two','boxhead-more','boxhead-rooms','boxhead-halloween'].includes(game))
+  assert.ok(['boxhead-two','badminton-two'].includes(game))
   if(game==='badminton-two')await a.evaluate(()=>{
    let down=false
    const timer=setInterval(()=>{
@@ -181,7 +178,7 @@ try{
  }else{
  await a.keyboard.down('KeyD');await waitFrame(a,23);await a.keyboard.up('KeyD');
  await b.keyboard.down('KeyA');await waitFrame(b,43);await b.keyboard.up('KeyA');
- await (game.startsWith('boxhead-')&&game!=='boxhead-two'?b:a).evaluate(()=>{window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ'}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyJ'}))});
+ await a.evaluate(()=>{window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ'}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyJ'}))});
  await waitFrame(a,70);
  for(const p of pages)await p.evaluate(()=>{const d=document.querySelector('iframe').contentDocument;Object.defineProperty(d,'hidden',{configurable:true,get:()=>true});d.dispatchEvent(new Event('visibilitychange'))});
  await Promise.all(pages.map(p=>waitFrame(p,180)));
