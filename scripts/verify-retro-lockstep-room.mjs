@@ -7,6 +7,8 @@ import {chromium,firefox} from 'playwright';
 import {startGameLobby} from './start-game-lobby.mjs';
 const {values}=parseArgs({options:{game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'},'private-root':{type:'string',default:'local/private-games'}}});
 const definitions={
+ 'boxhead-two':{dir:'boxhead-two',rate:50,external:true},
+ 'badminton-two':{dir:'badminton-two',rate:60,external:true},
  'retro-magic-monster':{dir:'square-meal',rate:25},
  'retro-double-edged':{dir:'double-edged',rate:30},
  'retro-bad-ice-cream':{dir:'bad-ice-cream',rate:30},
@@ -20,18 +22,18 @@ const temporary=await mkdtemp(path.join(os.tmpdir(),'retro-room-'));
 let app,browser,other,pages;
 try{
  const manifestsDir=path.join(temporary,'manifests');await mkdir(manifestsDir);
- const manifest=JSON.parse(await readFile('config/games/'+game+'.json','utf8'));
+ const manifest=JSON.parse(await readFile((definition.external?path.join(values['private-root'],'manifests')+'/':'config/games/')+game+'.json','utf8'));
  Object.assign(manifest,{runtime:'browser-lockstep',adapter:'frame-lockstep',listed:true,capabilities:{lockstep:true,levelVote:true}});
  manifest.package={...manifest.package,dir:definition.dir,entry:'index.html',levels:'levels.json',bridge:'netplay.mjs',tickRate:definition.rate,
    templeId:game,storagePrefix:game+'-lockstep'};
  await writeFile(path.join(manifestsDir,game+'.json'),JSON.stringify(manifest));
  app=values.origin?{url:values.origin,close:async()=>{}}:await startGameLobby({root:temporary,shanyiRoot:path.resolve(values['private-root']),manifestsDir,
    roomsFile:path.join(temporary,'rooms.json'),viewerPort:Number(values.port),lobbyPort:Number(values.port)+1});
- browser=await chromium.launch({args:['--mute-audio','--disable-background-timer-throttling']});
+ browser=await chromium.launch({channel:definition.external?'msedge':undefined,args:['--mute-audio','--disable-background-timer-throttling']});
  if(values.mixed)other=await firefox.launch();
  pages=[await browser.newPage(),await(other??browser).newPage()];const[a,b]=pages;
  for(const page of pages){
-  page.setDefaultTimeout(120000);
+  page.setDefaultTimeout(definition.external?180000:120000);
   page.on('pageerror',e=>console.log('PAGE_ERROR',e.message));
   page.on('console',m=>{if(m.type()==='error')console.log('BROWSER_ERROR',m.text().slice(0,350))});
   await page.addInitScript(()=>{

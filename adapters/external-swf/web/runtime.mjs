@@ -46,14 +46,14 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   for(let i=0;i<ticks;i++){
    signal?.throwIfAborted()
    __ruffleClock.advance(1)
-   if(++loaded%60===0)onProgress?.({phase:'initialize',title:'正在进入双人游戏',loaded,total})
+   if(++loaded%60===0)onProgress?.({phase:'initialize',title:'正在进入双人游戏',detail:'准备进度 '+Math.floor(loaded*100/total)+'%'})
    if(i%4===0)await wait(0)
   }
  }
  const source=player.shadowRoot.querySelector('canvas')
  const buffer=document.createElement('canvas')
- buffer.width=160
- buffer.height=120
+ buffer.width=720
+ buffer.height=540
  const ctx=buffer.getContext('2d',{willReadFrequently:true})
  if(sport){
   // The first rally starts with a red 0-0 display on a dark panel.
@@ -69,10 +69,10 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   if(dark<1400||red.some(n=>n<8))throw Error('未能进入双人球场，请重试')
  }
  function stateHash(){
-  ctx.drawImage(source,0,0,160,120)
-  const bytes=ctx.getImageData(0,0,160,120).data
+  ctx.drawImage(source,0,0)
+  const bytes=ctx.getImageData(0,0,720,540).data
   let hash=2166136261,lit=0
-  for(let i=0;i<bytes.length;i+=4){
+  for(let i=0;i<bytes.length;i+=20){
    const pixel=(bytes[i]>>4)*256+(bytes[i+1]>>4)*16+(bytes[i+2]>>4)
    if(pixel)lit++
    hash=Math.imul(hash^pixel,16777619)
