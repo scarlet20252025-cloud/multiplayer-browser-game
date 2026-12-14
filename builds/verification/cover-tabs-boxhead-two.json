@@ -1,0 +1,47 @@
+{
+  "origin": "http://39.108.93.52:10011",
+  "samples": [
+    {
+      "frame": 73,
+      "lit": 0.8029166666666666,
+      "width": 1004,
+      "height": 752,
+      "digest": "daa4fc94d398b8d296043bc47edd654d5cf6735fc5635a41ba7d60d3c3e75fa9"
+    },
+    {
+      "frame": 145,
+      "lit": 0.79875,
+      "width": 1004,
+      "height": 752,
+      "digest": "2786c2471cb992c2705dc8f422df300868d472c7ab1886db9067e992e5c3bb9a"
+    },
+    {
+      "frame": 203,
+      "lit": 0.8060416666666667,
+      "width": 764,
+      "height": 574,
+      "digest": "28a53bb326e6e4ca7c1aad6c5a4b58182850e22c59143b3f4982d90ea6951bde"
+    },
+    {
+      "frame": 269,
+      "lit": 0.8052083333333333,
+      "width": 764,
+      "height": 574,
+      "digest": "b917a38e18dd29d751b205564f83466ef65e2838a510a4411ddbc6c8fc002398"
+    },
+    {
+      "frame": 325,
+      "lit": 0.800625,
+      "width": 764,
+      "height": 574,
+      "digest": "0a48751ae8590261c822b46959c56b13420d49ced67b4402d6b38eabfb98f663"
+    },
+    {
+      "frame": 395,
+      "lit": 0.799375,
+      "width": 764,
+      "height": 574,
+      "digest": "b2d71cc7577a34514b7eb5dd8a0ae9d08801686895f531259eb1c3942da4cc3e"
+    }
+  ]
+}

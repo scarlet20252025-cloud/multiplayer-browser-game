@@ -60,20 +60,31 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  :[[1050],[70,320,285],[95,320,285]]
  const total=sequence.reduce((sum,[n])=>sum+n,0)
  let loaded=0
- for(const [ticks,x,y] of sequence){
-  if(x){
-   input.pointer('pointermove',x,y)
-   __ruffleClock.advance(3)
-   input.pointer('pointerdown',x,y)
-   __ruffleClock.advance(2)
-   input.pointer('pointerup',x,y)
+ // Yield without the nested timer clamp. Keep every original clock tick.
+ const channel=sport?new MessageChannel():null
+ const yieldBoot=()=>channel?new Promise(resolve=>{
+  channel.port1.onmessage=()=>resolve()
+  channel.port2.postMessage(null)
+ }):wait(0)
+ try{
+  for(const [ticks,x,y] of sequence){
+   if(x){
+    input.pointer('pointermove',x,y)
+    __ruffleClock.advance(3)
+    input.pointer('pointerdown',x,y)
+    __ruffleClock.advance(2)
+    input.pointer('pointerup',x,y)
+   }
+   for(let i=0;i<ticks;i++){
+    signal?.throwIfAborted()
+    __ruffleClock.advance(1)
+    if(++loaded%60===0)onProgress?.({phase:'initialize',title:'正在进入双人游戏',detail:'准备进度 '+Math.floor(loaded*100/total)+'%'})
+    if(i%4===0)await yieldBoot()
+   }
   }
-  for(let i=0;i<ticks;i++){
-   signal?.throwIfAborted()
-   __ruffleClock.advance(1)
-   if(++loaded%60===0)onProgress?.({phase:'initialize',title:'正在进入双人游戏',detail:'准备进度 '+Math.floor(loaded*100/total)+'%'})
-   if(i%4===0)await wait(0)
-  }
+ }finally{
+  channel?.port1.close()
+  channel?.port2.close()
  }
  const source=player.shadowRoot.querySelector('canvas')
  const buffer=document.createElement('canvas')

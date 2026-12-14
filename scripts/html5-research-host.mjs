@@ -30,7 +30,7 @@ const LOBBY_FILES = new Set(['index.html','lobby.mjs','lobby.css','game-chat.mjs
 const GLORTON_LOCAL_PREFIX='/glorton-local/';
 const GLORTON_LOCAL_FILES=new Set(['.html','.js','.mjs','.css','.json','.webmanifest','.wasm','.zip','.apk','.data','.png','.ico','.whl','.txt','.py']);
 const LOBBY_COVERS = ['forest','light','ice','crystal','shanyi','tank-trouble','bvn33','platform-brawl','bomb-it-7','glorton',
-  'retro-double-edged','retro-bad-ice-cream','retro-rotate-racer','retro-chaos-faction','retro-magic-monster','retro-dino-run','great-race'];
+  'retro-double-edged','retro-bad-ice-cream','retro-rotate-racer','retro-chaos-faction','retro-magic-monster','retro-dino-run','great-race','badminton-two','boxhead-two'];
 const LOBBY_ART = new Set([
   'art/carnival.webp', 'art/title.webp', 'art/boy.webp', 'art/girl.webp', 'art/girl.png',
   'art/corgi.webp', 'art/sprout.webp', 'art/sprite.svg', 'art/flag-mascot.png', 'art/treasure.png',

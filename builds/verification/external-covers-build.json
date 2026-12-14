@@ -1,0 +1,80 @@
+{
+  "release": "local/external-release-V50tjd",
+  "checkedAt": "2026-12-14T16:38:40.120Z",
+  "origins": {
+    "http://10.13.24.1:8787": {
+      "badminton-two": {
+        "title": "火柴人打羽毛球2",
+        "levels": 1,
+        "files": {
+          "badminton-two/build.mjs": "6933e4577a1205f4f4e7c1d9b01524fe9568570307f30b8e7fc8a7f41ccbd360",
+          "badminton-two/clock.mjs": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69",
+          "badminton-two/daa78ecf26d1d16ee2c69578a65ac408846bea09bcf3c79a3c442edaa765a6ed.swf": "daa78ecf26d1d16ee2c69578a65ac408846bea09bcf3c79a3c442edaa765a6ed",
+          "badminton-two/input.mjs": "28ae722e1fbd7ca03bd9f391eb9fe8a934d45a0953bc642137d2e62798b565a6",
+          "badminton-two/levels.json": "d4c5c3bc151d25cac2c3dad98dc5620e7facbc55a354be6e356e22f30f7ead80",
+          "badminton-two/movie.html": "9fa7d4b75fa232158fe410225830235b7d79a06a766d1a882219bc7b24d40a4d",
+          "badminton-two/netplay.mjs": "0262a679166526a1ded20659640e913bfa2b3c98fa1c60b1b44b4e42af1db132",
+          "badminton-two/runtime.mjs": "c2e81deb3d1c743ac21540e40d3c984f08cdc1ebfec1a4d0e62b25f637f65831",
+          "badminton-two/runtime/ruffle.js": "7b8628497e6e2ece144751da9c195a00ffdfce527a278aaea7ee9b682dc68a6d",
+          "badminton-two/runtime/ruffle_web_bg.GLCA5O43.wasm": "b12c8bb28e341546e41d1810b356c045ceb7cdd44405efa571aa6ed548a9e09c"
+        }
+      },
+      "boxhead-two": {
+        "title": "僵尸危机3",
+        "levels": 2,
+        "files": {
+          "boxhead-two/34ff145d96891ddea20278700c8b1fb6fd6273ca0e71b73d8bdf0df183fdbece.swf": "34ff145d96891ddea20278700c8b1fb6fd6273ca0e71b73d8bdf0df183fdbece",
+          "boxhead-two/build.mjs": "97b1241965615724acdc648def803e527d65dd953a1220d5daab4281cdd85a99",
+          "boxhead-two/clock.mjs": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69",
+          "boxhead-two/input.mjs": "28ae722e1fbd7ca03bd9f391eb9fe8a934d45a0953bc642137d2e62798b565a6",
+          "boxhead-two/levels.json": "2e846f19a4684a87e5ad9e47b8b9f75348c01803c916bd5abaca111ff32ae5df",
+          "boxhead-two/movie.html": "9fa7d4b75fa232158fe410225830235b7d79a06a766d1a882219bc7b24d40a4d",
+          "boxhead-two/netplay.mjs": "0262a679166526a1ded20659640e913bfa2b3c98fa1c60b1b44b4e42af1db132",
+          "boxhead-two/runtime.mjs": "c2e81deb3d1c743ac21540e40d3c984f08cdc1ebfec1a4d0e62b25f637f65831",
+          "boxhead-two/runtime/172de42e6619eac8f371.wasm": "1ed33b9b71a6b01b9aafafed660be343ffeb2d246c5d79e6425a32bf93e38207",
+          "boxhead-two/runtime/878d548199cddef07035.wasm": "af9b6a13a8f5e8d305bc3ce28a4edf3f6242df1183e8576ad4ca086e9f21eaea",
+          "boxhead-two/runtime/core.ruffle.16d61072ac7fdc4d5013.js": "d27c6bdce2a34afb32e8dfa40970bc7e86cbcb912f92db7eb3e1ac70e943bd82",
+          "boxhead-two/runtime/core.ruffle.994eeef0a471a88cd0e3.js": "d89e507ee60d550629e9229aa1e4dd4f9e75ec7db271e0135cbc87dab042ea51",
+          "boxhead-two/runtime/ruffle.js": "26036a94567088dfb3de88a759e8ed10a4cea07b29500af36f345eef42420098"
+        }
+      }
+    },
+    "http://39.108.93.52:10011": {
+      "badminton-two": {
+        "title": "火柴人打羽毛球2",
+        "levels": 1,
+        "files": {
+          "badminton-two/build.mjs": "6933e4577a1205f4f4e7c1d9b01524fe9568570307f30b8e7fc8a7f41ccbd360",
+          "badminton-two/clock.mjs": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69",
+          "badminton-two/daa78ecf26d1d16ee2c69578a65ac408846bea09bcf3c79a3c442edaa765a6ed.swf": "daa78ecf26d1d16ee2c69578a65ac408846bea09bcf3c79a3c442edaa765a6ed",
+          "badminton-two/input.mjs": "28ae722e1fbd7ca03bd9f391eb9fe8a934d45a0953bc642137d2e62798b565a6",
+          "badminton-two/levels.json": "d4c5c3bc151d25cac2c3dad98dc5620e7facbc55a354be6e356e22f30f7ead80",
+          "badminton-two/movie.html": "9fa7d4b75fa232158fe410225830235b7d79a06a766d1a882219bc7b24d40a4d",
+          "badminton-two/netplay.mjs": "0262a679166526a1ded20659640e913bfa2b3c98fa1c60b1b44b4e42af1db132",
+          "badminton-two/runtime.mjs": "c2e81deb3d1c743ac21540e40d3c984f08cdc1ebfec1a4d0e62b25f637f65831",
+          "badminton-two/runtime/ruffle.js": "7b8628497e6e2ece144751da9c195a00ffdfce527a278aaea7ee9b682dc68a6d",
+          "badminton-two/runtime/ruffle_web_bg.GLCA5O43.wasm": "b12c8bb28e341546e41d1810b356c045ceb7cdd44405efa571aa6ed548a9e09c"
+        }
+      },
+      "boxhead-two": {
+        "title": "僵尸危机3",
+        "levels": 2,
+        "files": {
+          "boxhead-two/34ff145d96891ddea20278700c8b1fb6fd6273ca0e71b73d8bdf0df183fdbece.swf": "34ff145d96891ddea20278700c8b1fb6fd6273ca0e71b73d8bdf0df183fdbece",
+          "boxhead-two/build.mjs": "97b1241965615724acdc648def803e527d65dd953a1220d5daab4281cdd85a99",
+          "boxhead-two/clock.mjs": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69",
+          "boxhead-two/input.mjs": "28ae722e1fbd7ca03bd9f391eb9fe8a934d45a0953bc642137d2e62798b565a6",
+          "boxhead-two/levels.json": "2e846f19a4684a87e5ad9e47b8b9f75348c01803c916bd5abaca111ff32ae5df",
+          "boxhead-two/movie.html": "9fa7d4b75fa232158fe410225830235b7d79a06a766d1a882219bc7b24d40a4d",
+          "boxhead-two/netplay.mjs": "0262a679166526a1ded20659640e913bfa2b3c98fa1c60b1b44b4e42af1db132",
+          "boxhead-two/runtime.mjs": "c2e81deb3d1c743ac21540e40d3c984f08cdc1ebfec1a4d0e62b25f637f65831",
+          "boxhead-two/runtime/172de42e6619eac8f371.wasm": "1ed33b9b71a6b01b9aafafed660be343ffeb2d246c5d79e6425a32bf93e38207",
+          "boxhead-two/runtime/878d548199cddef07035.wasm": "af9b6a13a8f5e8d305bc3ce28a4edf3f6242df1183e8576ad4ca086e9f21eaea",
+          "boxhead-two/runtime/core.ruffle.16d61072ac7fdc4d5013.js": "d27c6bdce2a34afb32e8dfa40970bc7e86cbcb912f92db7eb3e1ac70e943bd82",
+          "boxhead-two/runtime/core.ruffle.994eeef0a471a88cd0e3.js": "d89e507ee60d550629e9229aa1e4dd4f9e75ec7db271e0135cbc87dab042ea51",
+          "boxhead-two/runtime/ruffle.js": "26036a94567088dfb3de88a759e8ed10a4cea07b29500af36f345eef42420098"
+        }
+      }
+    }
+  }
+}
