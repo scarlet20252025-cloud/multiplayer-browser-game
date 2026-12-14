@@ -1,0 +1,48 @@
+{
+  "inventory": {
+    "badminton-two": {
+      "version": "0.8.0",
+      "sha": "daa78ecf26d1d16ee2c69578a65ac408846bea09bcf3c79a3c442edaa765a6ed"
+    },
+    "boxhead-two": {
+      "version": "0.7.1",
+      "sha": "34ff145d96891ddea20278700c8b1fb6fd6273ca0e71b73d8bdf0df183fdbece"
+    }
+  },
+  "hashes": {
+    "manifests/badminton-two.json": "e440590d56ab85e2135ec443315cc4710e2f4cc0f962277a6d5ed0893fc4d9de",
+    "manifests/boxhead-two.json": "3ed07ee6613932f67ebb70ac50b3d9cdc55eb457937a2ef00a59368b870b69f9",
+    "boxhead-two/34ff145d96891ddea20278700c8b1fb6fd6273ca0e71b73d8bdf0df183fdbece.swf": "34ff145d96891ddea20278700c8b1fb6fd6273ca0e71b73d8bdf0df183fdbece",
+    "boxhead-two/build.mjs": "97b1241965615724acdc648def803e527d65dd953a1220d5daab4281cdd85a99",
+    "boxhead-two/clock.mjs": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69",
+    "boxhead-two/input.mjs": "28ae722e1fbd7ca03bd9f391eb9fe8a934d45a0953bc642137d2e62798b565a6",
+    "boxhead-two/levels.json": "2e846f19a4684a87e5ad9e47b8b9f75348c01803c916bd5abaca111ff32ae5df",
+    "boxhead-two/movie.html": "9fa7d4b75fa232158fe410225830235b7d79a06a766d1a882219bc7b24d40a4d",
+    "boxhead-two/netplay.mjs": "569ea3d9079ee21955b8f4cf1c2186a9bdd8df2fe5fc802bce3cb7e55decbf17",
+    "boxhead-two/runtime.mjs": "41d6e4830e386c7b33e24009bab83fbc4f881366d1d76584c6402c3e4fcf7904",
+    "boxhead-two/runtime/172de42e6619eac8f371.wasm": "1ed33b9b71a6b01b9aafafed660be343ffeb2d246c5d79e6425a32bf93e38207",
+    "boxhead-two/runtime/878d548199cddef07035.wasm": "af9b6a13a8f5e8d305bc3ce28a4edf3f6242df1183e8576ad4ca086e9f21eaea",
+    "boxhead-two/runtime/core.ruffle.16d61072ac7fdc4d5013.js": "d27c6bdce2a34afb32e8dfa40970bc7e86cbcb912f92db7eb3e1ac70e943bd82",
+    "boxhead-two/runtime/core.ruffle.994eeef0a471a88cd0e3.js": "d89e507ee60d550629e9229aa1e4dd4f9e75ec7db271e0135cbc87dab042ea51",
+    "boxhead-two/runtime/LICENSE_APACHE": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "boxhead-two/runtime/LICENSE_MIT": "4de9338a7879c68e911742a7d691f0797ff1ef8d8a6fb978b0c711e258fe959c",
+    "boxhead-two/runtime/package.json": "822dd0fe6f6a84d4ab41351acd2a789aa9ef75b3fe454ab846c0858157c48d89",
+    "boxhead-two/runtime/README.md": "cdbeefd04e27a2fe80f735210fa4c054e376802eb43a16d9b6eeae78500f2bde",
+    "boxhead-two/runtime/ruffle.js": "26036a94567088dfb3de88a759e8ed10a4cea07b29500af36f345eef42420098",
+    "badminton-two/build.mjs": "6933e4577a1205f4f4e7c1d9b01524fe9568570307f30b8e7fc8a7f41ccbd360",
+    "badminton-two/clock.mjs": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69",
+    "badminton-two/daa78ecf26d1d16ee2c69578a65ac408846bea09bcf3c79a3c442edaa765a6ed.swf": "daa78ecf26d1d16ee2c69578a65ac408846bea09bcf3c79a3c442edaa765a6ed",
+    "badminton-two/input.mjs": "28ae722e1fbd7ca03bd9f391eb9fe8a934d45a0953bc642137d2e62798b565a6",
+    "badminton-two/levels.json": "d4c5c3bc151d25cac2c3dad98dc5620e7facbc55a354be6e356e22f30f7ead80",
+    "badminton-two/movie.html": "9fa7d4b75fa232158fe410225830235b7d79a06a766d1a882219bc7b24d40a4d",
+    "badminton-two/netplay.mjs": "569ea3d9079ee21955b8f4cf1c2186a9bdd8df2fe5fc802bce3cb7e55decbf17",
+    "badminton-two/runtime.mjs": "41d6e4830e386c7b33e24009bab83fbc4f881366d1d76584c6402c3e4fcf7904",
+    "badminton-two/runtime/LICENSE_APACHE": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "badminton-two/runtime/LICENSE_MIT": "4de9338a7879c68e911742a7d691f0797ff1ef8d8a6fb978b0c711e258fe959c",
+    "badminton-two/runtime/package.json": "79c2054a33ff53361caa32042d575d625ede79234c33ee095cdad529bd8ab80a",
+    "badminton-two/runtime/README.md": "cdbeefd04e27a2fe80f735210fa4c054e376802eb43a16d9b6eeae78500f2bde",
+    "badminton-two/runtime/ruffle.js": "3abfdeee9373e3ad654973d31cbb255d75dfdcbf44124d5d9882f026d99bc8b7",
+    "badminton-two/runtime/ruffle_web-wasm_mvp_bg.UMWKJ7EM.wasm": "070f9859d2ebe421388cc437ccf950fe98c344850ba91faf340730a00e14df44",
+    "badminton-two/runtime/ruffle_web_bg.QDRSAAAZ.wasm": "ab23c8d226603425f4f4b620aa035c64df46dba9e8149e7e33ef54e0a25547cb"
+  }
+}

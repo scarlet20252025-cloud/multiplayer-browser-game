@@ -115,12 +115,46 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   }
   return true
  }
+ // Default duel ends at ten deaths. The left counter is P2, the right P1.
+ // Require a stable counter and the original winner screen before reporting.
+ let candidate,confirmed,winChecks=0
+ function duelResult(){
+  ctx.drawImage(source,0,0)
+  function ten(x){
+   const data=ctx.getImageData(x,86,22,18).data
+   const columns=new Uint8Array(22)
+   for(let i=0;i<data.length;i+=4)if(data[i]>160)columns[(i/4)%22]++
+   return columns[1]<3&&columns[5]>10&&columns[6]>10&&columns[8]<5&&
+    columns[12]>7&&columns[13]>8&&columns[16]<7&&columns[18]>8&&columns[19]>8
+  }
+  const left=ten(137),right=ten(641)
+  if(left!==right){
+   const winner=left?0:1
+   if(candidate===winner)confirmed=winner
+   candidate=winner
+  }else candidate=undefined
+  if(confirmed===undefined)return
+  function label(x,y,w,h,minBlack,minWhite){
+   const data=ctx.getImageData(x,y,w,h).data
+   let black=0,white=0
+   for(let i=0;i<data.length;i+=4){
+    if(data[i]<60&&data[i+1]<60&&data[i+2]<60)black++
+    if(data[i]>225&&data[i+1]>225&&data[i+2]>225)white++
+   }
+   return black>=minBlack&&white>=minWhite
+  }
+  const visible=label(206,294,156,34,1200,640)&&label(402,294,107,34,900,440)&&
+   label(290,351,140,23,170,1200)&&label(330,382,60,27,78,500)
+  winChecks=visible?winChecks+1:0
+  if(winChecks>=2)return {winner:confirmed}
+ }
  let frame=0,scoreChecks=0
  const coop=!sport&&Number(levelId)===0
  return {stateHash,resultLabel:()=>coop?'合作挑战结束':undefined,step(message){
   if(message.frame!==++frame)throw Error('帧序错误')
   input.apply(message.masks,message.pressed)
   __ruffleClock.advance(1)
+  if(!sport&&!coop&&frame%10===0)return duelResult()
   if(coop&&frame%25===0){
    scoreChecks=coopScorePage()?scoreChecks+1:0
    if(scoreChecks>=2)return {winner:null}

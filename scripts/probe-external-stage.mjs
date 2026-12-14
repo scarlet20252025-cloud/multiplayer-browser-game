@@ -1,8 +1,9 @@
-import {writeFile} from 'node:fs/promises'
+import {readFile,writeFile} from 'node:fs/promises'
 import {chromium,firefox} from 'playwright'
 import {loadGameManifests} from '../server/game-adapter.mjs'
 import {resolve} from 'node:path'
-const count=Number(process.argv.find(a=>a.startsWith('--frames='))?.slice(9)??30)
+const replay=process.argv.includes('--finish')?JSON.parse(await readFile(new URL('./boxhead-duel-replay.json',import.meta.url),'utf8')):null
+const count=replay?replay.reduce((n,[length])=>n+length,0):Number(process.argv.find(a=>a.startsWith('--frames='))?.slice(9)??30)
 if(!Number.isSafeInteger(count)||count<1||count>10000)throw Error('Invalid frame count')
 const isolate=process.argv.includes('--isolate')
 const duel=process.argv.includes('--duel')
@@ -14,6 +15,7 @@ try{
  for(const game of games){
   if(process.argv[2] && game.id!==process.argv[2])continue
   if(duel&&game.id!=='boxhead-two')throw Error('Duel requires boxhead-two')
+  if(replay&&(!duel||isolate))throw Error('Use --duel --finish')
   if(isolate&&!duel)throw Error('Use --duel --isolate')
   const results=await Promise.all((isolate?[1,1,1]:[1,1.25]).map(async (deviceScaleFactor,variant)=>{
   const page=await (deviceScaleFactor===1?browser:other??browser).newPage({deviceScaleFactor:other?1:deviceScaleFactor,viewport:{width:720,height:540}})
@@ -34,7 +36,7 @@ try{
   page.on('console',message=>{
    if(message.text().includes('SecurityError:'))faults.push(message.text().slice(0,500))
   })
-  const result=await page.evaluate(async ({game,count,duel,variant,isolate})=>{
+  const result=await page.evaluate(async ({game,count,duel,variant,isolate,replay})=>{
    const start=performance.now()
    const {createGame}=await import('/'+game.package.dir+'/netplay.mjs')
    window.game=await createGame({mount:document.body,tickRate:game.package.tickRate,playerCount:2,seed:1234,levelId:duel?1:0})
@@ -43,17 +45,24 @@ try{
    const ms=performance.now()-start
    await window.startProfile?.()
    const hashes=[],inputs=[],steps=[]
+   const frames=replay?.flatMap(([length,...pair])=>Array(length).fill(pair))
    for(let frame=1;frame<=count;frame++){
-    const masks=isolate?[variant===1?16:0,variant===2?16:0]:duel?(frame<15?[16,0]:frame<30?[0,16]:frame<45?[34,65]:[20,24]):frame<7?[0,0]:frame<24?[2,0]:[0,1]
+    const masks=frames?frames[frame-1]:isolate?[variant===1?16:0,variant===2?16:0]:duel?(frame<15?[16,0]:frame<30?[0,16]:frame<45?[34,65]:[20,24]):frame<7?[0,0]:frame<24?[2,0]:[0,1]
     inputs.push(masks)
     const t=performance.now()
-    window.game.step({frame,masks})
+    const outcome=window.game.step({frame,masks})
     steps.push(performance.now()-t)
+    if(frames){
+     if(frame%30===0||outcome)hashes.push(window.game.stateHash())
+     if(outcome)return {ms,initial,hashes,steps,frame,winner:outcome.winner}
+     if(frame%6===0)await new Promise(resolve=>setTimeout(resolve,0))
+     continue
+    }
     hashes.push(window.game.stateHash())
     await new Promise(resolve=>setTimeout(resolve,16))
    }
    return {ms,initial,hashes,inputs,steps}
-  },{game,count,duel,variant,isolate}).catch(error=>{throw new Error([error.message,...new Set(faults)].join('\n'))})
+  },{game,count,duel,variant,isolate,replay}).catch(error=>{throw new Error([error.message,...new Set(faults)].join('\n'))})
   if(profiler){
    const {profile}=await profiler.send('Profiler.stop')
    await writeFile(root+'/'+game.id+'.cpuprofile',JSON.stringify(profile))
@@ -69,6 +78,13 @@ try{
    console.log('Separate actions vs idle',changed)
    await writeFile(root+'/'+game.id+'-actions.json',JSON.stringify(results,null,2))
    if(changed.includes(0)||results[1].hashes.join()===results[2].hashes.join())throw Error('Action ignored or shared')
+   continue
+  }
+  if(replay){
+   const summary=results.map(({frame,winner,initial,hashes})=>({frame,winner,initial,final:hashes.at(-1),checks:hashes.length}))
+   console.log('Duel replay',summary)
+   if(results.some(r=>r.winner!==0||r.frame!==5630||r.initial!==results[0].initial||r.hashes.join()!==results[0].hashes.join()))throw Error('Duel replay mismatch')
+   await writeFile(root+'/duel-finish.json',JSON.stringify({mixed:Boolean(other),summary,hashes:results[0].hashes},null,2)+'\n')
    continue
   }
   const diff=results[0].hashes.findIndex((v,i)=>results[1].hashes[i]!==v)
