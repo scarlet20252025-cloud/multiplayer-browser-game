@@ -42,3 +42,16 @@ Edge 与 Firefox 均在第 5630 帧显示 P1 获胜，采样哈希 8151a86a。�
 局域网和公网均已切回 20261214-badminton-a，保留 Firefox 显示补丁。More Rooms、The Rooms、Halloween 的共控包已经撤下，Zombie Wars 共控试验没有上线。旧共控报告仅能证明曾运行分工控制，不能作为双人联机证据。不要恢复这些入口。
 
 从双人开局固定种子分别运行无操作、仅 P1 移动、仅 P2 移动，要求可见变化落在不同角色区域。使用 node scripts/probe-external-stage.mjs 游戏ID --root=构建目录 --movement --isolate --frames=20。两个独立角色是准入条件，单一角色的两套输入不符合。当前版本用公网 netplay.mjs、runtime.mjs 和对应原文件在本地重放，见两份 movement-20261214.json。此项与跨浏览器联机、重连、结算报告配合使用。
+
+## 第二张对抗地图与重连修订
+
+前文第 5630 帧的结果只对应历史版本。首张对抗地图能推进逻辑、产生胜负，但实测看不到双方角色。当前对抗模式进入原版第二张地图，合作模式保留原入口。房间 levelId 为 1 表示对抗模式，不等于原作地图编号。原版文件不变。
+
+先运行无输入、仅 P1、仅 P2 三次。对比开局前 20 帧固定左镜头，确认两组变化分别落在两个角色区域，排除镜头平移产生的假阳性。见 boxhead-two-duel-movement-20261214.json。
+
+原版记忆上次地图，重复按一次下一张可能令两个客户端一起进入错误场景。仅在 Boxhead 的独立 iframe 内让播放器走内存存储，保留用户原存档。启动、菜单、实战及重放都逐帧执行。尝试合并启动时钟后原回放未能在预期帧结算，已撤回。重开检查同时比较原局与新局的初始画面。
+
+断开后 20 秒内须重新连回。全部接入后，50 Hz 房间有 120 秒重载及追帧窗口，其他房间初始 60 秒。余量不足 30 秒、所有人在线且通过新的重放检查点时才续期，总计上限 180 秒。状态不同仍终止。公网刷新、恢复与主动失同步检查见 boxhead-arena2-room-public-20261214.json。测试机曾出现 Firefox 无可用 WebAssembly 编译器，重启测试实例后通过。步进耗时含自动化开销，不是网络 RTT。
+
+部署基线 20261214-badminton-a。另更新 app/server/lockstep-match.mjs 和 boxhead-two 下的 runtime.mjs、netplay.mjs。双入口摘要见 boxhead-arena2-release-20261214.json。测试浏览器和测试页面静音，正式音量不变。
+最终公网对抗回放第 6600 帧 P1 胜，双方采样 8151a86a，双方投票重开后仍为同一地图，见 boxhead-arena2-settlement-public-20261214.json。服务端 lockstep-match.mjs 的 SHA256 为 AD0A81B8FB69B1B14E763081EDEFBBA7B67415EAEBC7C593914401BB96F61143。

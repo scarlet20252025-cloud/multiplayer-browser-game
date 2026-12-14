@@ -491,3 +491,24 @@ test('invalid campaign configurations and nonterminal outcomes fail closed', asy
   peers[0].message('ack', {frame: 1, hash: '00000001', outcome: 'success'});
   assert.equal(peers[0].messages.at(-1).reason, 'MATCH_PROTOCOL_ERROR');
 });
+
+test('connected replay that passes a checkpoint can earn catch-up time', async t => {
+  const match = createLockstepMatch({levelId: 0, onEnd: () => {}});
+  t.after(() => match.close());
+  const first = new Peer(), second = new Peer(), restored = new Peer();
+  match.attach(first, 0);
+  match.attach(second, 1);
+  for (const peer of [first, second]) peer.message('ready', {hash:'00000000'});
+  await waitForFrames(first, MAX_FRAME_LEAD);
+  for (const peer of [first, second]) peer.message('ack', {frame:1, hash:'00000001'});
+  first.close();
+  match.attach(restored, 0);
+  const deadline = restored.messages[0].expiresAt;
+  restored.message('resume', {frame:0, hash:'00000000'});
+  t.mock.method(Date, 'now', () => deadline - 15000);
+  restored.message('ack', {frame:1, hash:'00000001'});
+  for (const peer of [restored, second]) {
+    assert.equal(peer.messages.at(-1).type, 'paused');
+    assert.equal(peer.messages.at(-1).expiresAt, deadline + 45000);
+  }
+});

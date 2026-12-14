@@ -35,7 +35,7 @@ try{
  await writeFile(path.join(manifestsDir,game+'.json'),JSON.stringify(manifest));
  app=values.origin?{url:values.origin,close:async()=>{}}:await startGameLobby({root:temporary,shanyiRoot:path.resolve(values['private-root']),manifestsDir,
    roomsFile:path.join(temporary,'rooms.json'),viewerPort:Number(values.port),lobbyPort:Number(values.port)+1});
- const direct=values.direct?{firefoxUserPrefs:{'network.proxy.type':0}}:{}
+ const direct={firefoxUserPrefs:{'media.volume_scale':'0.0',...(values.direct?{'network.proxy.type':0}:{})}}
  browser=values.tabs?await firefox.launch(direct):await chromium.launch({channel:definition.external?'msedge':undefined,args:[...(values.direct?['--no-proxy-server']:[]),'--mute-audio','--disable-background-timer-throttling']});
  if(values.mixed&&!values.tabs)other=await firefox.launch(direct);
  pages=values.tabs?[await (await browser.newContext({viewport:{width:1500,height:900}})).newPage()]:[await browser.newPage(),await(other??browser).newPage()];if(values.tabs)pages.push(await pages[0].context().newPage());const[a,b]=pages;
@@ -43,6 +43,10 @@ try{
   page.setDefaultTimeout(definition.external?180000:120000);
   page.on('pageerror',e=>console.log('PAGE_ERROR',e.message));
   page.on('console',m=>{if(m.text().startsWith('duel-frame'))console.log(m.text());if(m.type()==='error')console.log('BROWSER_ERROR',m.text().replace(/([?&]token=)[^&\s"]+/gi,'$1[redacted]').slice(0,350))});
+  if(definition.external)await page.route('**/'+definition.dir+'/runtime.mjs',async route=>{
+   const response=await route.fetch()
+   await route.fulfill({response,body:(await response.text()).replace('player.volume=0.5','player.volume=0')})
+  })
   await page.addInitScript(tape=>{
    window.retroEvents=[];const Native=WebSocket;
    window.WebSocket=class extends Native{constructor(...args){super(...args);if(new URL(args[0],location.href).pathname==='/lockstep'){
@@ -89,7 +93,7 @@ try{
   },tape);
   await page.route('**/'+definition.dir+'/netplay.mjs',async route=>{
    const response=await route.fetch(),source=await response.text();
-   const wrapper=`\nconst testFactory=createGame;createGame=async options=>{const g=await testFactory(options);window.retroGame=g;window.retroFrame=0;window.retroHashes={};window.retroTimings=[];const step=g.step,hash=g.stateHash;g.step=m=>{const t=performance.now();const result=step.call(g,m);window.retroTimings.push(['step',m.frame,performance.now()-t]);window.retroFrame=m.frame;if(options.tickRate>=50&&m.frame<=30){(window.firstInputs??=[]).push([m.frame,m.masks,m.pressed]);if(m.frame===30)window.firstImage=document.querySelector('iframe').contentDocument.querySelector('ruffle-player').shadowRoot.querySelector('canvas').toDataURL()}return result};g.stateHash=()=>{const t=performance.now();const value=hash.call(g);window.retroTimings.push(['hash',window.retroFrame,performance.now()-t]);window.retroHashes[window.retroFrame]=value;return sessionStorage.getItem('retro-force-desync')?((parseInt(value.slice(0,8),16)^1)>>>0).toString(16).padStart(8,'0'):value};return g};`;
+   const wrapper=`\nconst testFactory=createGame;createGame=async options=>{const g=await testFactory(options);window.retroGame=g;window.retroFrame=0;window.retroHashes={};window.retroTimings=[];const step=g.step,hash=g.stateHash;g.step=m=>{const t=performance.now();const result=step.call(g,m);window.retroTimings.push(['step',m.frame,performance.now()-t]);window.retroFrame=m.frame;if(options.tickRate>=50&&m.frame<=30){(window.firstInputs??=[]).push([m.frame,m.masks,m.pressed]);if(m.frame===30)window.firstImage=document.querySelector('iframe').contentDocument.querySelector('ruffle-player').shadowRoot.querySelector('canvas').toDataURL()}return result};g.stateHash=()=>{const t=performance.now();const value=hash.call(g);if(!window.retroFrame){window.firstImage=document.querySelector("iframe").contentDocument.querySelector("ruffle-player").shadowRoot.querySelector("canvas").toDataURL();window.firstLevel=options.levelId};window.retroTimings.push(['hash',window.retroFrame,performance.now()-t]);window.retroHashes[window.retroFrame]=value;return sessionStorage.getItem('retro-force-desync')?((parseInt(value.slice(0,8),16)^1)>>>0).toString(16).padStart(8,'0'):value};return g};`;
    await route.fulfill({response,body:source+wrapper});
   });
  }
@@ -157,7 +161,7 @@ try{
    },300)
   })
   const retry=p=>p.getByRole('button',{name:/再来一局/})
-  await Promise.all(pages.map(p=>retry(p).waitFor({timeout:480000})))
+  await Promise.all(pages.map(p=>retry(p).waitFor({timeout:800000})))
   const settled=await Promise.all(pages.map(p=>p.evaluate(label=>({frame:retroFrame,hash:retroHashes[retroFrame],label:document.body.innerText.includes(label)}),(scripted||game==='badminton-two')?'P1 获胜':'合作挑战结束')))
   assert.deepEqual(settled[0],settled[1])
   if(scripted)for(const p of pages){
@@ -165,13 +169,15 @@ try{
    assert.deepEqual(await p.evaluate(()=>window.missedInputs??[]),[])
   }
   assert.ok(settled[0].hash&&settled[0].label&&settled[0].frame>0)
+  const initial=await a.evaluate(()=>retroHashes[0])
   await retry(a).click()
   await b.getByRole('button',{name:/再来一局 1\/2/}).click()
   await Promise.all(pages.map(p=>p.waitForFunction(end=>window.retroFrame>=60&&window.retroFrame<end,settled[0].frame)))
   const replay=await Promise.all(pages.map(p=>p.evaluate(()=>retroHashes[60])))
   assert.ok(replay[0]);assert.equal(replay[0],replay[1])
+  if(scripted)for(const p of pages)assert.equal(await p.evaluate(()=>retroHashes[0]),initial,'Arena changed on rematch')
   await returnBoth()
-  const record={game,level,origin:app.url,mixed:values.mixed,scripted:Boolean(scripted),maxFrameLead:manifest.package.maxFrameLead,settled,replay,returned:true}
+  const record={game,level,origin:app.url,mixed:values.mixed,scripted:Boolean(scripted),maxFrameLead:manifest.package.maxFrameLead,settled,initial,replay,returned:true}
   await mkdir('local/evidence',{recursive:true})
   await writeFile('local/evidence/'+evidenceId+'-settlement.json',JSON.stringify(record,null,2)+'\n')
   console.log('PASS settlement and retry',JSON.stringify(record))
@@ -211,7 +217,7 @@ try{
 }catch(error){
  await mkdir('local/evidence',{recursive:true});
  if(definition.external)for(const [i,p] of (pages??[]).entries()){
-  const data=await p.evaluate(()=>({image:window.firstImage,inputs:window.firstInputs,hashes:window.retroHashes})).catch(()=>null)
+  const data=await p.evaluate(()=>({level:window.firstLevel,image:window.firstImage,inputs:window.firstInputs,hashes:window.retroHashes})).catch(()=>null)
   if(data?.image){
    await writeFile('local/evidence/'+evidenceId+'-f30-'+i+'.png',Buffer.from(data.image.split(',')[1],'base64'))
    delete data.image

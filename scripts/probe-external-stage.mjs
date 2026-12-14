@@ -10,8 +10,8 @@ const isolate=process.argv.includes('--isolate')
 const duel=process.argv.includes('--duel')
 const root=process.argv.find(a=>a.startsWith('--root='))?.slice(7)??'local/external-stage'
 const games=await loadGameManifests({dir:root+'/manifests'})
-const browser=await chromium.launch({channel:'msedge'})
-const other=process.argv.includes('--mixed')?await firefox.launch():null
+const browser=await chromium.launch({channel:'msedge',args:['--mute-audio']})
+const other=process.argv.includes('--mixed')?await firefox.launch({firefoxUserPrefs:{'media.volume_scale':'0.0'}}):null
 try{
  for(const game of games){
   if(process.argv[2] && game.id!==process.argv[2])continue
@@ -76,7 +76,7 @@ try{
    if(movement){
     const page=await browser.newPage()
     const images=await Promise.all([0,1,2].map(async i=>(await readFile(root+'/'+game.id+'-variant'+i+'.png')).toString('base64')))
-    const boxes=await page.evaluate(async images=>{
+    const boxes=await page.evaluate(async ({images,duel})=>{
      const c=document.createElement('canvas')
      c.width=720;c.height=540
      const ctx=c.getContext('2d',{willReadFrequently:true})
@@ -88,18 +88,22 @@ try{
       return ctx.getImageData(0,0,720,540).data
      }))
      return active.map(pixels=>{
+      // In split screen both cameras can show both actors. Use the stationary
+      // left view for the first 20 ticks and exclude the right camera's pan.
       let x0=720,y0=540,x1=0,y1=0,n=0
       for(let i=0;i<pixels.length;i+=4){
        if(Math.abs(pixels[i]-base[i])+Math.abs(pixels[i+1]-base[i+1])+Math.abs(pixels[i+2]-base[i+2])<30)continue
        const x=i/4%720,y=Math.floor(i/2880)
+       if(duel&&x>=359)continue
        x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1);n++
       }
       return {x0,y0,x1,y1,n}
      })
-    },images)
+    },{images,duel})
     await page.close()
     const [a,b]=boxes
     if(a.n<100||b.n<100||!(a.x1<b.x0||b.x1<a.x0||a.y1<b.y0||b.y1<a.y0))throw Error('Movement must affect distinct character regions')
+    if(duel&&!(a.x0>=90&&a.x1<180&&a.y0>=190&&a.y1<245&&b.x0>190&&b.x1<295&&b.y0>270&&b.y1<380))throw Error('Expected separate visible actors at spawn')
     console.log(game.id,boxes)
     await writeFile(root+'/'+game.id+'-movement.json',JSON.stringify({game:game.id,count,duel,boxes},null,2)+'\n')
    }
@@ -114,7 +118,7 @@ try{
   if(replay){
    const summary=results.map(({frame,winner,initial,hashes})=>({frame,winner,initial,final:hashes.at(-1),checks:hashes.length}))
    console.log('Duel replay',summary)
-   if(results.some(r=>r.winner!==0||r.frame!==5630||r.initial!==results[0].initial||r.hashes.join()!==results[0].hashes.join()))throw Error('Duel replay mismatch')
+   if(results.some(r=>r.winner!==0||r.frame!==6600||r.initial!==results[0].initial||r.hashes.join()!==results[0].hashes.join()))throw Error('Duel replay mismatch')
    await writeFile(root+'/duel-finish.json',JSON.stringify({mixed:Boolean(other),summary,hashes:results[0].hashes},null,2)+'\n')
    continue
   }

@@ -20,6 +20,9 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  }
  window.addEventListener('blur',()=>parent.dispatchEvent(new parent.Event('blur')))
  const sport=build.tickRate===60
+ // Boxhead persists its last arena. Start each isolated movie with Ruffle's
+ // in-memory backend so relative menu clicks replay from the same selection.
+ if(!sport)Object.defineProperty(window,'localStorage',{value:null,configurable:true})
  document.addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)
  installRuffleClock({epochMs:1700000000000,randomSeed:seed,tickMs:1000/build.tickRate})
  // Checkpoints may be read after the browser has presented the frame.
@@ -52,7 +55,9 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  }
  const input=movieInput(player,sport)
  const sequence=sport?[[900],[400,360,427],[75,555,407],[25,240,155],[25,360,155],[75,360,435],[60,360,449]]
- :[[1050],[70,320,levelId===1?321:285],[95,320,285]]
+ // In the first duel arena Ruffle draws the cameras but omits both actors.
+ :levelId===1?[[1050],[70,320,321],[60,627,255],[110,320,280]]
+ :[[1050],[70,320,285],[95,320,285]]
  const total=sequence.reduce((sum,[n])=>sum+n,0)
  let loaded=0
  for(const [ticks,x,y] of sequence){

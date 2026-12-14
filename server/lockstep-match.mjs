@@ -240,7 +240,8 @@ export function createLockstepMatch({
   function extendPauseIfConnected() {
     if (!pause || pause.extended || players.some(player => player && !player.ws)) return false;
     pause.extended = true;
-    setPauseDeadline(CATCH_UP_TIMEOUT_MS);
+    pause.catchUpLimit = Date.now() + SETUP_TIMEOUT_MS;
+    setPauseDeadline(tickRate === 50 ? 120_000 : CATCH_UP_TIMEOUT_MS);
     return true;
   }
 
@@ -313,6 +314,15 @@ export function createLockstepMatch({
     if (phase === 'ended') return;
     if (replay) {
       replay.ack = received;
+      // Only verified replay progress can extend a connected catch-up.
+      if (pause?.extended && isCheckpoint(received) && received < targetFrame() &&
+          players.every(p => !p || p.ws) && pause.expiresAt - Date.now() < 30_000) {
+        const remaining = pause.catchUpLimit - Date.now();
+        if (remaining > 30_000) {
+          setPauseDeadline(Math.min(CATCH_UP_TIMEOUT_MS, remaining));
+          broadcast(pauseNotice());
+        }
+      }
       fillReplayWindow(player);
     }
     maybeResume();
