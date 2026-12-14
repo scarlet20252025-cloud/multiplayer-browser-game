@@ -1,0 +1,101 @@
+[
+  {
+    "file": "Boxhead-2Play-Rooms.swf",
+    "sha256": "34ff145d96891ddea20278700c8b1fb6fd6273ca0e71b73d8bdf0df183fdbece",
+    "size": 1943061,
+    "lengthOK": true,
+    "fps": 50.0,
+    "abc": false,
+    "version": 8,
+    "source": "https://www.crazymonkeygames.com/Boxhead-2Play-Rooms.html",
+    "edgeSmoke": "COOPERATIVE and DEATH MATCH menu at 20 s"
+  },
+  {
+    "file": "Boxhead-More-Rooms.swf",
+    "sha256": "77382695f72ca1a5d09ad66b36235a826d1db99ff2f0c3d027267bee9a624439",
+    "size": 2445316,
+    "lengthOK": true,
+    "fps": 50.0,
+    "abc": false,
+    "version": 8,
+    "source": "https://www.crazymonkeygames.com/Boxhead-More-Rooms.html",
+    "edgeSmoke": "not run"
+  },
+  {
+    "file": "Boxhead-the-Christmas-Nightmare.swf",
+    "sha256": "a39ec2b2e54e78fa7d55aeb7be444f38253fd87744032fe36a067f7dc048c3f7",
+    "size": 6146831,
+    "lengthOK": true,
+    "fps": 60.0,
+    "abc": true,
+    "version": 10,
+    "source": "https://www.crazymonkeygames.com/Boxhead-the-Christmas-Nightmare.html",
+    "edgeSmoke": "not run"
+  },
+  {
+    "file": "Boxhead-the-Nightmare-Biever-and-Baby.swf",
+    "sha256": "136329f29c55312a67a539997f8fdc1d9c292523b12e1ea26900672a509ec4d0",
+    "size": 5663711,
+    "lengthOK": true,
+    "fps": 60.0,
+    "abc": true,
+    "version": 10,
+    "source": "https://www.crazymonkeygames.com/Boxhead-the-Nightmare:-Biever-and-Baby.html",
+    "edgeSmoke": "not run"
+  },
+  {
+    "file": "Boxhead-the-Nightmare.swf",
+    "sha256": "8a4344de30e053926aec863058c64867e14c0e65e99d12b592e7e338e8942766",
+    "size": 5189782,
+    "lengthOK": true,
+    "fps": 60.0,
+    "abc": true,
+    "version": 10,
+    "source": "https://www.crazymonkeygames.com/Boxhead-the-Nightmare.html",
+    "edgeSmoke": "not run"
+  },
+  {
+    "file": "Boxhead-The-Rooms.swf",
+    "sha256": "4588c667f9ac67f6a047643e05d79c0a71582b35746f8781744c6d3b24a55035",
+    "size": 1874637,
+    "lengthOK": true,
+    "fps": 120.0,
+    "abc": false,
+    "version": 8,
+    "source": "https://www.crazymonkeygames.com/Boxhead-The-Rooms.html",
+    "edgeSmoke": "not run"
+  },
+  {
+    "file": "Boxhead-The-Zombie-Wars.swf",
+    "sha256": "884e9131ffb9d778609212ceb2afea99d182badbca9cf1700975a2031b7bfbea",
+    "size": 2643846,
+    "lengthOK": true,
+    "fps": 50.0,
+    "abc": true,
+    "version": 9,
+    "source": "https://www.crazymonkeygames.com/Boxhead-The-Zombie-Wars.html",
+    "edgeSmoke": "not run"
+  },
+  {
+    "file": "Boxhead.swf",
+    "sha256": "ff730cee79726925632b6484b9b94739d3c8f16b4da4eb6c8f0f09bc3799bace",
+    "size": 693386,
+    "lengthOK": true,
+    "fps": 45.0,
+    "abc": false,
+    "version": 8,
+    "source": "https://www.crazymonkeygames.com/Boxhead.html",
+    "edgeSmoke": "not run"
+  },
+  {
+    "file": "stick-figure-badminton-2.swf",
+    "sha256": "daa78ecf26d1d16ee2c69578a65ac408846bea09bcf3c79a3c442edaa765a6ed",
+    "size": 3416930,
+    "lengthOK": true,
+    "fps": 60.0,
+    "abc": true,
+    "version": 12,
+    "source": "https://external.kongregate-games.com/gamez/0014/5064/live/embeddable_145064.swf",
+    "edgeSmoke": "Play button at 20 s"
+  }
+]
