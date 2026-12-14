@@ -5,7 +5,7 @@ import {parseArgs} from 'node:util';
 import {mkdir,readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
 import {startGameLobby} from './start-game-lobby.mjs';
-const {values}=parseArgs({options:{settlement:{type:'boolean'},game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'},'private-root':{type:'string',default:'local/private-games'}}});
+const {values}=parseArgs({options:{duel:{type:'boolean'},settlement:{type:'boolean'},game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'},'private-root':{type:'string',default:'local/private-games'}}});
 const definitions={
  'boxhead-two':{dir:'boxhead-two',rate:50,external:true},
  'badminton-two':{dir:'badminton-two',rate:60,external:true},
@@ -17,6 +17,9 @@ const definitions={
 };
 const game=values.game,definition=definitions[game];
 assert.ok(definition,'Choose a supported --game');
+if(values.duel)assert.ok(game==='boxhead-two'&&!values.settlement,'Duel requires Boxhead and a separate settlement test');
+const level=values.duel?1:0;
+const evidenceId=game+(values.duel?'-duel':'');
 const room='NP-'+game.slice(6,12)+'-'+Date.now().toString(36),password='retro-acceptance';
 const temporary=await mkdtemp(path.join(os.tmpdir(),'retro-room-'));
 let app,browser,other,pages;
@@ -59,8 +62,9 @@ try{
   return window.retroFrame>=n
  },n,{polling:80});
  const start=async(play=true)=>{
-  await a.locator(`[data-action="level"][data-game="${game}"][data-level="0"]`).click();await b.locator('[data-action="confirm-level"]').click();
+  await a.locator(`[data-action="level"][data-game="${game}"][data-level="${level}"]`).click();await b.locator('[data-action="confirm-level"]').click();
   await Promise.all(pages.map(p=>p.waitForURL('**/'+definition.dir+'/index.html?*')));
+  for(const p of pages)assert.equal(new URL(p.url()).searchParams.get('level'),String(level));
   if(play)await Promise.all(pages.map(p=>waitFrame(p,5)));
  };
  const returnBoth=async()=>{for(const p of pages)await p.locator('#match-return').click();await Promise.all(pages.map(p=>p.locator('.room-layout').waitFor()))};
@@ -104,12 +108,12 @@ try{
  await b.context().setOffline(false);await Promise.all(pages.map(p=>waitFrame(p,paused+4)));
  const refresh=await a.evaluate(()=>retroFrame);await b.reload();await Promise.all(pages.map(p=>waitFrame(p,refresh+8)));
  console.log('PASS',game,'disconnect freeze/recovery and full refresh replay');
- await mkdir('local/evidence',{recursive:true});await a.screenshot({path:'local/evidence/'+game+'-room.png'});
+ await mkdir('local/evidence',{recursive:true});await a.screenshot({path:'local/evidence/'+evidenceId+'-room.png'});
  await returnBoth();await b.evaluate(()=>sessionStorage.setItem('retro-force-desync','1'));await start(false);
  for(const p of pages)await p.locator('.game-loader__detail').filter({hasText:/游戏状态不一致/}).waitFor();
  await returnBoth();
- const report={passed:true,game,room,origin:app.url,mixed:values.mixed,liveTimings,checks:['room create/join','level vote','320 frames','input','visibility','short tap','freeze/recovery','refresh replay','desync','return to room']};
- await writeFile('local/evidence/'+game+'-room-checks.json',JSON.stringify(report,null,2)+'\n');
+ const report={passed:true,game,level,room,origin:app.url,mixed:values.mixed,liveTimings,checks:['room create/join','level vote','320 frames','input','visibility','short tap','freeze/recovery','refresh replay','desync','return to room']};
+ await writeFile('local/evidence/'+evidenceId+'-room-checks.json',JSON.stringify(report,null,2)+'\n');
  console.log('PASS',game,'desync fail-closed, return and room cleanup');
  }
 }catch(error){
@@ -117,9 +121,9 @@ try{
  if(definition.external)for(const [i,p] of (pages??[]).entries()){
   const data=await p.evaluate(()=>({image:window.firstImage,inputs:window.firstInputs,hashes:window.retroHashes})).catch(()=>null)
   if(data?.image){
-   await writeFile('local/evidence/'+game+'-f30-'+i+'.png',Buffer.from(data.image.split(',')[1],'base64'))
+   await writeFile('local/evidence/'+evidenceId+'-f30-'+i+'.png',Buffer.from(data.image.split(',')[1],'base64'))
    delete data.image
-   await writeFile('local/evidence/'+game+'-f30-'+i+'.json',JSON.stringify(data))
+   await writeFile('local/evidence/'+evidenceId+'-f30-'+i+'.json',JSON.stringify(data))
   }
  }
  const diagnostics=await Promise.all((pages||[]).map(p=>p.evaluate(()=>{
@@ -127,5 +131,5 @@ try{
   return {text:document.body.innerText.slice(-1200),events:window.retroEvents,frame:window.retroFrame,state,
     timings:window.retroTimings?.slice(-25)};
  }).catch(e=>({error:e.message}))));
- await writeFile('local/evidence/'+game+'-room-failure.json',JSON.stringify(diagnostics,null,2));console.log('FAILED',game,diagnostics);throw error;
+ await writeFile('local/evidence/'+evidenceId+'-room-failure.json',JSON.stringify(diagnostics,null,2));console.log('FAILED',game,diagnostics);throw error;
 }finally{await other?.close();await browser?.close();await app?.close();await rm(temporary,{recursive:true,force:true})}
