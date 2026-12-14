@@ -13,7 +13,7 @@ for(const [dir,file,title,tickRate,levels] of [
  await mkdir(out,{recursive:true})
  await cp('adapters/external-swf/web',out,{recursive:true})
  await copyFile('scripts/ruffle-clock.mjs',join(out,'clock.mjs'))
- await cp('node_modules/@ruffle-rs/ruffle',join(out,'runtime'),{recursive:true,filter:p=>!p.endsWith('.map')})
+ await cp(process.argv[2]&&tickRate===60?process.argv[2]:'node_modules/@ruffle-rs/ruffle',join(out,'runtime'),{recursive:true,filter:p=>!p.endsWith('.map')})
  await writeFile(join(out,sha+'.swf'),bytes)
  await writeFile(join(out,'build.mjs'),'export default '+JSON.stringify({title,tickRate,file:sha+'.swf'}))
  await writeFile(join(out,'levels.json'),JSON.stringify({levels:levels.map((type,id)=>({id,type}))}))

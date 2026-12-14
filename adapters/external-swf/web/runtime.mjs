@@ -27,6 +27,13 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  HTMLCanvasElement.prototype.getContext=function(type,options){
   return getContext.call(this,type,type.includes('webgl')?{...options,preserveDrawingBuffer:true}:options)
  }
+ // Keep the isolated movie offline except for its local runtime and SWF.
+ const localFetch=window.fetch.bind(window)
+ window.fetch=async (input,init)=>{
+  const request=new Request(input,init)
+  if(new URL(request.url).origin!==location.origin)return new Response(null,{status:403})
+  return localFetch(request,{redirect:'error'})
+ }
  const script=document.createElement('script')
  script.src='./runtime/ruffle.js'
  await new Promise((ok,fail)=>{
