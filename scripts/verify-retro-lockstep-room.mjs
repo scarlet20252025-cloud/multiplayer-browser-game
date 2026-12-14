@@ -17,7 +17,10 @@ const definitions={
 };
 const game=values.game,definition=definitions[game];
 assert.ok(definition,'Choose a supported --game');
-if(values.duel)assert.ok(game==='boxhead-two'&&!values.settlement,'Duel requires Boxhead and a separate settlement test');
+if(values.duel)assert.equal(game,'boxhead-two')
+const scripted=values.duel&&values.settlement
+if(scripted&&values.origin)throw Error('Exact input replay needs the local single-frame test server')
+const tape=scripted?JSON.parse(await readFile(new URL('./boxhead-duel-replay.json',import.meta.url),'utf8')):null
 const level=values.duel?1:0;
 const evidenceId=game+(values.duel?'-duel':'');
 const room='NP-'+game.slice(6,12)+'-'+Date.now().toString(36),password='retro-acceptance';
@@ -29,6 +32,8 @@ try{
  Object.assign(manifest,{runtime:'browser-lockstep',adapter:'frame-lockstep',listed:true,capabilities:{lockstep:true,levelVote:true}});
  manifest.package={...manifest.package,dir:definition.dir,entry:'index.html',levels:'levels.json',bridge:'netplay.mjs',tickRate:definition.rate,
    templeId:game,storagePrefix:game+'-lockstep'};
+ // One outstanding frame lets each browser submit recorded input before its ack.
+ if(scripted)manifest.package.maxFrameLead=1
  await writeFile(path.join(manifestsDir,game+'.json'),JSON.stringify(manifest));
  app=values.origin?{url:values.origin,close:async()=>{}}:await startGameLobby({root:temporary,shanyiRoot:path.resolve(values['private-root']),manifestsDir,
    roomsFile:path.join(temporary,'rooms.json'),viewerPort:Number(values.port),lobbyPort:Number(values.port)+1});
@@ -38,13 +43,29 @@ try{
  for(const page of pages){
   page.setDefaultTimeout(definition.external?180000:120000);
   page.on('pageerror',e=>console.log('PAGE_ERROR',e.message));
-  page.on('console',m=>{if(m.type()==='error')console.log('BROWSER_ERROR',m.text().slice(0,350))});
-  await page.addInitScript(()=>{
+  page.on('console',m=>{if(m.text().startsWith('duel-frame'))console.log(m.text());if(m.type()==='error')console.log('BROWSER_ERROR',m.text().slice(0,350))});
+  await page.addInitScript(tape=>{
    window.retroEvents=[];const Native=WebSocket;
    window.WebSocket=class extends Native{constructor(...args){super(...args);if(new URL(args[0],location.href).pathname==='/lockstep'){
+    if(tape){
+     let seat,round=0,mask=0
+     const frames=tape.flatMap(([count,...pair])=>Array(count).fill(pair))
+     this.addEventListener('message',event=>{
+      const m=JSON.parse(event.data)
+      if(m.type==='welcome')seat=m.seat
+      if(m.type==='start')round++
+      if(round!==1||!['start','frame'].includes(m.type))return
+      const frame=m.frame??0
+      if(frame&&m.masks[seat]!==mask)throw Error('Recorded input missed at '+frame)
+      const next=frames[frame]?.[seat]??0
+      if(next!==mask)this.send(JSON.stringify({type:'input',mask:next}))
+      mask=next
+      if(frame%500===0)console.log('duel-frame',frame)
+     })
+    }
     window.retroSocket=this;this.addEventListener('message',event=>{const m=JSON.parse(event.data);if(m.type!=='frame')window.retroEvents.push(m)});
    }}};
-  });
+  },tape);
   await page.route('**/'+definition.dir+'/netplay.mjs',async route=>{
    const response=await route.fetch(),source=await response.text();
    const wrapper=`\nconst testFactory=createGame;createGame=async options=>{const g=await testFactory(options);window.retroGame=g;window.retroFrame=0;window.retroHashes={};window.retroTimings=[];const step=g.step,hash=g.stateHash;g.step=m=>{const t=performance.now();const result=step.call(g,m);window.retroTimings.push(['step',m.frame,performance.now()-t]);window.retroFrame=m.frame;if(options.tickRate>=50&&m.frame<=30){(window.firstInputs??=[]).push([m.frame,m.masks,m.pressed]);if(m.frame===30)window.firstImage=document.querySelector('iframe').contentDocument.querySelector('ruffle-player').shadowRoot.querySelector('canvas').toDataURL()}return result};g.stateHash=()=>{const t=performance.now();const value=hash.call(g);window.retroTimings.push(['hash',window.retroFrame,performance.now()-t]);window.retroHashes[window.retroFrame]=value;return sessionStorage.getItem('retro-force-desync')?((parseInt(value.slice(0,8),16)^1)>>>0).toString(16).padStart(8,'0'):value};return g};`;
@@ -72,8 +93,8 @@ try{
  if(values.settlement){
   assert.equal(game,'boxhead-two')
   const retry=p=>p.getByRole('button',{name:/再来一局/})
-  await Promise.all(pages.map(p=>retry(p).waitFor({timeout:300000})))
-  const settled=await Promise.all(pages.map(p=>p.evaluate(()=>({frame:retroFrame,hash:retroHashes[retroFrame],label:document.body.innerText.includes('合作挑战结束')}))))
+  await Promise.all(pages.map(p=>retry(p).waitFor({timeout:480000})))
+  const settled=await Promise.all(pages.map(p=>p.evaluate(label=>({frame:retroFrame,hash:retroHashes[retroFrame],label:document.body.innerText.includes(label)}),scripted?'P1 获胜':'合作挑战结束')))
   assert.deepEqual(settled[0],settled[1])
   assert.ok(settled[0].hash&&settled[0].label&&settled[0].frame>0)
   await retry(a).click()
@@ -81,8 +102,11 @@ try{
   await Promise.all(pages.map(p=>p.waitForFunction(end=>window.retroFrame>=60&&window.retroFrame<end,settled[0].frame)))
   const replay=await Promise.all(pages.map(p=>p.evaluate(()=>retroHashes[60])))
   assert.ok(replay[0]);assert.equal(replay[0],replay[1])
-  console.log('PASS settlement and retry',JSON.stringify({settled,replay}))
   await returnBoth()
+  const record={game,level,origin:app.url,mixed:values.mixed,scripted:Boolean(scripted),maxFrameLead:manifest.package.maxFrameLead,settled,replay,returned:true}
+  await mkdir('local/evidence',{recursive:true})
+  await writeFile('local/evidence/'+evidenceId+'-settlement.json',JSON.stringify(record,null,2)+'\n')
+  console.log('PASS settlement and retry',JSON.stringify(record))
  }else{
  await a.keyboard.down('KeyD');await waitFrame(a,23);await a.keyboard.up('KeyD');
  await b.keyboard.down('KeyA');await waitFrame(b,43);await b.keyboard.up('KeyA');
