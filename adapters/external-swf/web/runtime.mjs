@@ -6,6 +6,19 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  // Pin the backing store independently of browser zoom and monitor DPI.
  Object.defineProperty(window,'devicePixelRatio',{value:1,configurable:true})
+ // Menu clicks focus the movie. Physical keys must go through the lobby.
+ for(const type of ['keydown','keyup']){
+  window.addEventListener(type,event=>{
+   if(!event.isTrusted)return
+   event.stopImmediatePropagation()
+   const forwarded=new parent.KeyboardEvent(type,{
+    code:event.code,key:event.key,repeat:event.repeat,ctrlKey:event.ctrlKey,
+    altKey:event.altKey,shiftKey:event.shiftKey,metaKey:event.metaKey,cancelable:true
+   })
+   if(!parent.dispatchEvent(forwarded))event.preventDefault()
+  },true)
+ }
+ window.addEventListener('blur',()=>parent.dispatchEvent(new parent.Event('blur')))
  const sport=build.tickRate===60
  document.addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)
  installRuffleClock({epochMs:1700000000000,randomSeed:seed,tickMs:1000/build.tickRate})
@@ -32,7 +45,7 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  }
  const input=movieInput(player,sport)
  const sequence=sport?[[900],[400,360,427],[75,555,407],[25,240,155],[25,360,155],[75,360,435],[60,360,449]]
- :[[1350],[200,320,levelId===1?321:285],[201,320,285]]
+ :[[1050],[70,320,levelId===1?321:285],[95,320,285]]
  const total=sequence.reduce((sum,[n])=>sum+n,0)
  let loaded=0
  for(const [ticks,x,y] of sequence){

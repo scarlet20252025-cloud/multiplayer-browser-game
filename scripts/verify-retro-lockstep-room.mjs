@@ -44,7 +44,7 @@ try{
   });
   await page.route('**/'+definition.dir+'/netplay.mjs',async route=>{
    const response=await route.fetch(),source=await response.text();
-   const wrapper=`\nconst testFactory=createGame;createGame=async options=>{const g=await testFactory(options);window.retroGame=g;window.retroFrame=0;window.retroHashes={};window.retroTimings=[];const step=g.step,hash=g.stateHash;g.step=m=>{const t=performance.now();const result=step.call(g,m);window.retroTimings.push(['step',m.frame,performance.now()-t]);window.retroFrame=m.frame;return result};g.stateHash=()=>{const t=performance.now();const value=hash.call(g);window.retroTimings.push(['hash',window.retroFrame,performance.now()-t]);window.retroHashes[window.retroFrame]=value;return sessionStorage.getItem('retro-force-desync')?((parseInt(value.slice(0,8),16)^1)>>>0).toString(16).padStart(8,'0'):value};return g};`;
+   const wrapper=`\nconst testFactory=createGame;createGame=async options=>{const g=await testFactory(options);window.retroGame=g;window.retroFrame=0;window.retroHashes={};window.retroTimings=[];const step=g.step,hash=g.stateHash;g.step=m=>{const t=performance.now();const result=step.call(g,m);window.retroTimings.push(['step',m.frame,performance.now()-t]);window.retroFrame=m.frame;if(options.tickRate>=50&&m.frame<=30){(window.firstInputs??=[]).push([m.frame,m.masks,m.pressed]);if(m.frame===30)window.firstImage=document.querySelector('iframe').contentDocument.querySelector('ruffle-player').shadowRoot.querySelector('canvas').toDataURL()}return result};g.stateHash=()=>{const t=performance.now();const value=hash.call(g);window.retroTimings.push(['hash',window.retroFrame,performance.now()-t]);window.retroHashes[window.retroFrame]=value;return sessionStorage.getItem('retro-force-desync')?((parseInt(value.slice(0,8),16)^1)>>>0).toString(16).padStart(8,'0'):value};return g};`;
    await route.fulfill({response,body:source+wrapper});
   });
  }
@@ -54,7 +54,10 @@ try{
  await a.locator('#create-name').fill(room);await a.locator('#create-password').fill(password);await a.locator('[data-action="create-room"]').click();
  await a.locator('.room-layout').waitFor();await b.goto(a.url());await b.locator('#join-password').waitFor();await dismiss(b);
  await b.locator('#join-password').fill(password);await b.locator('[data-action="confirm-join"]').click();await b.locator('.room-layout').waitFor();
- const waitFrame=(page,n)=>page.waitForFunction(n=>window.retroFrame>=n,n,{polling:80});
+ const waitFrame=(page,n)=>page.waitForFunction(n=>{
+  if(window.retroEvents?.some(event=>event.type==='ended'))throw Error('Session ended before frame '+n)
+  return window.retroFrame>=n
+ },n,{polling:80});
  const start=async(play=true)=>{
   await a.locator(`[data-action="level"][data-game="${game}"][data-level="0"]`).click();await b.locator('[data-action="confirm-level"]').click();
   await Promise.all(pages.map(p=>p.waitForURL('**/'+definition.dir+'/index.html?*')));
@@ -95,6 +98,14 @@ try{
  console.log('PASS',game,'desync fail-closed, return and room cleanup');
 }catch(error){
  await mkdir('local/evidence',{recursive:true});
+ if(definition.external)for(const [i,p] of (pages??[]).entries()){
+  const data=await p.evaluate(()=>({image:window.firstImage,inputs:window.firstInputs,hashes:window.retroHashes})).catch(()=>null)
+  if(data?.image){
+   await writeFile('local/evidence/'+game+'-f30-'+i+'.png',Buffer.from(data.image.split(',')[1],'base64'))
+   delete data.image
+   await writeFile('local/evidence/'+game+'-f30-'+i+'.json',JSON.stringify(data))
+  }
+ }
  const diagnostics=await Promise.all((pages||[]).map(p=>p.evaluate(()=>{
   let state;try{state=String(window.retroGame?.inspect?.()).slice(0,2000)}catch(error){state=error.message}
   return {text:document.body.innerText.slice(-1200),events:window.retroEvents,frame:window.retroFrame,state,

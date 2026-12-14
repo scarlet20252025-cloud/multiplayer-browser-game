@@ -1,3 +1,4 @@
+import {writeFile} from 'node:fs/promises'
 import {chromium,firefox} from 'playwright'
 import {loadGameManifests} from '../server/game-adapter.mjs'
 import {resolve} from 'node:path'
@@ -23,16 +24,24 @@ try{
    window.game=await createGame({mount:document.body,tickRate:game.package.tickRate,playerCount:2,seed:1234,levelId:0})
    await new Promise(resolve=>setTimeout(resolve,150))
    const initial=window.game.stateHash()
-   return {ms:performance.now()-start,initial,hashes:[1,2,3].map(frame=>{
-    window.game.step({frame,masks:[1,2]})
-    return window.game.stateHash()
-   })}
+   const ms=performance.now()-start
+   const hashes=[],inputs=[]
+   for(let frame=1;frame<=30;frame++){
+    const masks=frame<7?[0,0]:frame<24?[2,0]:[0,1]
+    inputs.push(masks)
+    window.game.step({frame,masks})
+    hashes.push(window.game.stateHash())
+    await new Promise(resolve=>setTimeout(resolve,16))
+   }
+   return {ms,initial,hashes,inputs}
   },game)
   await page.screenshot({path:root+'/'+game.id+'-'+deviceScaleFactor+'.png'})
   await page.close()
   return result
   }))
-  console.log(game.id,results)
-  if(results[0].initial!==results[1].initial||results[0].hashes.join()!==results[1].hashes.join())throw Error('DPI disagreement')
+  const diff=results[0].hashes.findIndex((v,i)=>results[1].hashes[i]!==v)
+  console.log(game.id,{diffFrame:diff+1,initial:results.map(r=>r.initial)})
+  await writeFile(root+'/'+game.id+'-frames.json',JSON.stringify(results,null,2))
+  if(results[0].initial!==results[1].initial||results[0].hashes.join()!==results[1].hashes.join())throw Error('Frame disagreement')
  }
 }finally{await other?.close();await browser.close()}
