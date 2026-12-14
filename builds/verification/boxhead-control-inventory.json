@@ -1,0 +1,120 @@
+[
+  {
+    "file": "Boxhead-2Play-Rooms.swf",
+    "sha256": "34ff145d96891ddea20278700c8b1fb6fd6273ca0e71b73d8bdf0df183fdbece",
+    "source": "https://www.crazymonkeygames.com/Boxhead-2Play-Rooms.html",
+    "directions": [
+      "Left",
+      "Right",
+      "Up",
+      "Down"
+    ],
+    "tokens": [
+      "CWorld_Init_Player2",
+      "DEATHMATCH",
+      "DeathMatch",
+      "DeathMatch_Exclusives",
+      "DeathMatch_Setup",
+      "State_SelectWorld_DeathMatch",
+      "SubScreen_DeathMatch",
+      "World_Init_Player2",
+      "_LevelIndex_DeathMatch",
+      "_Player2_CharacterIndex",
+      "_Player2_KeyMoveDown",
+      "_Player2_KeyMoveLeft",
+      "_Player2_KeyMoveRight",
+      "_Player2_KeyMoveUp",
+      "_Player2_KeyNextWeapon",
+      "_Player2_KeyPrevWeapon",
+      "_Player2_KeyShoot",
+      "_ViewSide_DeathMatch",
+      "__get__mLevelIndex_DeathMatch",
+      "__get__mPlayer2_CharacterIndex",
+      "__get__mPlayer2_KeyMoveDown",
+      "__get__mPlayer2_KeyMoveLeft",
+      "__get__mPlayer2_KeyMoveRight",
+      "__get__mPlayer2_KeyMoveUp",
+      "__get__mPlayer2_KeyNextWeapon",
+      "__get__mPlayer2_KeyPrevWeapon",
+      "__get__mPlayer2_KeyShoot",
+      "__get__mViewSide_DeathMatch",
+      "__set__mLevelIndex_DeathMatch",
+      "__set__mPlayer2_CharacterIndex",
+      "__set__mPlayer2_KeyMoveDown",
+      "__set__mPlayer2_KeyMoveLeft",
+      "__set__mPlayer2_KeyMoveRight",
+      "__set__mPlayer2_KeyMoveUp",
+      "__set__mPlayer2_KeyNextWeapon",
+      "__set__mPlayer2_KeyPrevWeapon",
+      "__set__mPlayer2_KeyShoot",
+      "__set__mViewSide_DeathMatch",
+      "m2Player",
+      "mLevelIndex_DeathMatch",
+      "mPlayer2_CharacterIndex",
+      "mPlayer2_Deaths",
+      "mPlayer2_KeyMoveDown",
+      "mPlayer2_KeyMoveLeft",
+      "mPlayer2_KeyMoveRight",
+      "mPlayer2_KeyMoveUp",
+      "mPlayer2_KeyNextWeapon",
+      "mPlayer2_KeyPrevWeapon",
+      "mPlayer2_KeyShoot",
+      "mViewSide_DeathMatch",
+      "mc2PlayerCover",
+      "mcPlayer2",
+      "mcPlayer2_Character",
+      "player2"
+    ]
+  },
+  {
+    "file": "Boxhead-More-Rooms.swf",
+    "sha256": "77382695f72ca1a5d09ad66b36235a826d1db99ff2f0c3d027267bee9a624439",
+    "source": "https://www.crazymonkeygames.com/Boxhead-More-Rooms.html",
+    "directions": [],
+    "tokens": [
+      "CWorld_Init_Player2"
+    ]
+  },
+  {
+    "file": "Boxhead-the-Christmas-Nightmare.swf",
+    "sha256": "a39ec2b2e54e78fa7d55aeb7be444f38253fd87744032fe36a067f7dc048c3f7",
+    "source": "https://www.crazymonkeygames.com/Boxhead-the-Christmas-Nightmare.html",
+    "directions": [],
+    "tokens": []
+  },
+  {
+    "file": "Boxhead-the-Nightmare-Biever-and-Baby.swf",
+    "sha256": "136329f29c55312a67a539997f8fdc1d9c292523b12e1ea26900672a509ec4d0",
+    "source": "https://www.crazymonkeygames.com/Boxhead-the-Nightmare:-Biever-and-Baby.html",
+    "directions": [],
+    "tokens": []
+  },
+  {
+    "file": "Boxhead-the-Nightmare.swf",
+    "sha256": "8a4344de30e053926aec863058c64867e14c0e65e99d12b592e7e338e8942766",
+    "source": "https://www.crazymonkeygames.com/Boxhead-the-Nightmare.html",
+    "directions": [],
+    "tokens": []
+  },
+  {
+    "file": "Boxhead-The-Rooms.swf",
+    "sha256": "4588c667f9ac67f6a047643e05d79c0a71582b35746f8781744c6d3b24a55035",
+    "source": "https://www.crazymonkeygames.com/Boxhead-The-Rooms.html",
+    "directions": [],
+    "tokens": []
+  },
+  {
+    "file": "Boxhead-The-Zombie-Wars.swf",
+    "sha256": "884e9131ffb9d778609212ceb2afea99d182badbca9cf1700975a2031b7bfbea",
+    "source": "https://www.crazymonkeygames.com/Boxhead-The-Zombie-Wars.html",
+    "directions": [],
+    "tokens": []
+  },
+  {
+    "file": "Boxhead.swf",
+    "sha256": "ff730cee79726925632b6484b9b94739d3c8f16b4da4eb6c8f0f09bc3799bace",
+    "source": "https://www.crazymonkeygames.com/Boxhead.html",
+    "directions": [],
+    "tokens": []
+  }
+]
