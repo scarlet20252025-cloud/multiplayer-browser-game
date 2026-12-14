@@ -24,6 +24,7 @@ export async function createGame(options){
   })
   const game=await iframe.contentWindow.startMovie(options)
   const bindings={KeyA:1,KeyD:2,KeyW:4,KeyS:8,ArrowLeft:1,ArrowRight:2,ArrowUp:4,ArrowDown:8,Space:16,KeyJ:16}
-  return {...game,bindings,dispose,controlsHint:tickRate===60?'A D 移动 · W 跳跃 · J 挥拍':'W A S D 移动'}
+  if(tickRate===50)Object.assign(bindings,{KeyE:32,KeyQ:64})
+  return {...game,bindings,dispose,controlsHint:tickRate===60?'A D 移动 · W 跳跃 · J 挥拍':'W A S D 移动 · 空格 / J 使用 · Q / E 切换'}
  }catch(e){dispose();throw e}
 }

@@ -2,11 +2,15 @@ export function movieInput(player, sport) {
   const canvas = player.shadowRoot.querySelector('canvas')
   if (!canvas) throw Error('Missing movie canvas')
   const directions = [['KeyA','KeyD','KeyW','KeyS'],['ArrowLeft','ArrowRight','ArrowUp','ArrowDown']]
-  const controls = sport ? directions : directions.slice().reverse()
+  const controls = sport ? directions : [
+    [...directions[1],'Slash','Period','Comma'],
+    [...directions[0],'Space','KeyE','KeyQ']
+  ]
+  const punctuation={Slash:['/',191],Period:['.',190],Comma:[',',188],Space:[' ',32]}
   const active = new Set()
   function emit(code,down) {
-    const key = code.startsWith('Key') ? code.slice(3).toLowerCase() : code
-    const keyCode = ({ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40})[code] ?? code.charCodeAt(3)
+    const key = punctuation[code]?.[0] ?? (code.startsWith('Key') ? code.slice(3).toLowerCase() : code)
+    const keyCode = punctuation[code]?.[1] ?? ({ArrowLeft:37,ArrowUp:38,ArrowRight:39,ArrowDown:40})[code] ?? code.charCodeAt(3)
     canvas.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{
       bubbles:true,composed:true,cancelable:true,code,key,keyCode,which:keyCode
     }))
