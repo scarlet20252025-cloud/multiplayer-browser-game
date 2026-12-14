@@ -4,6 +4,8 @@ import build from './build.mjs'
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
 window.startMovie=async ({seed,levelId,signal,onProgress})=>{
+ // Pin the backing store independently of browser zoom and monitor DPI.
+ Object.defineProperty(window,'devicePixelRatio',{value:1,configurable:true})
  const sport=build.tickRate===60
  document.addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)
  installRuffleClock({epochMs:1700000000000,randomSeed:seed,tickMs:1000/build.tickRate})
@@ -16,7 +18,7 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  script.src='./runtime/ruffle.js'
  await new Promise((ok,fail)=>{
   script.onload=ok
-  script.onerror=()=>fail(Error('²¥·ÅÆ÷¼ÓÔØÊ§°Ü'))
+  script.onerror=()=>fail(Error('æ’­æ”¾å™¨åŠ è½½å¤±è´¥'))
   document.head.append(script)
  })
  const player=RufflePlayer.newest().createPlayer()
@@ -25,11 +27,11 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  player.volume=0.5
  for(let i=0;!player.metadata;i++){
   signal?.throwIfAborted()
-  if(i>1500)throw Error('ÓÎÏ·¼ÓÔØ³¬Ê±')
+  if(i>1500)throw Error('æ¸¸æˆåŠ è½½è¶…æ—¶')
   await wait(50)
  }
  const input=movieInput(player,sport)
- const sequence=sport?[[1080],[600,360,427],[180,555,407],[61,240,155],[62,360,155],[360,360,435],[75,360,449]]
+ const sequence=sport?[[900],[400,360,427],[75,555,407],[25,240,155],[25,360,155],[75,360,435],[60,360,449]]
  :[[1350],[200,320,levelId===1?321:285],[201,320,285]]
  const total=sequence.reduce((sum,[n])=>sum+n,0)
  let loaded=0
@@ -44,8 +46,8 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   for(let i=0;i<ticks;i++){
    signal?.throwIfAborted()
    __ruffleClock.advance(1)
-   if(++loaded%60===0)onProgress?.({phase:'initialize',title:'ÕıÔÚ½øÈëË«ÈËÓÎÏ·',loaded,total})
-   await wait(0)
+   if(++loaded%60===0)onProgress?.({phase:'initialize',title:'æ­£åœ¨è¿›å…¥åŒäººæ¸¸æˆ',loaded,total})
+   if(i%4===0)await wait(0)
   }
  }
  const source=player.shadowRoot.querySelector('canvas')
@@ -53,6 +55,19 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  buffer.width=160
  buffer.height=120
  const ctx=buffer.getContext('2d',{willReadFrequently:true})
+ if(sport){
+  // The first rally starts with a red 0-0 display on a dark panel.
+  ctx.drawImage(source,source.width*320/720,source.height*52/540,source.width*80/720,source.height*30/540,0,0,80,30)
+  const panel=ctx.getImageData(0,0,80,30).data
+  const red=[0,0,0]
+  let dark=0
+  for(let i=0;i<panel.length;i+=4){
+   const x=i/4%80
+   if(panel[i]>150&&panel[i+1]<80&&panel[i+2]<80)red[x<28?0:x<52?1:2]++
+   if(panel[i]<50&&panel[i+1]<50&&panel[i+2]<50)dark++
+  }
+  if(dark<1400||red.some(n=>n<8))throw Error('æœªèƒ½è¿›å…¥åŒäººçƒåœºï¼Œè¯·é‡è¯•')
+ }
  function stateHash(){
   ctx.drawImage(source,0,0,160,120)
   const bytes=ctx.getImageData(0,0,160,120).data
@@ -62,12 +77,12 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
    if(pixel)lit++
    hash=Math.imul(hash^pixel,16777619)
   }
-  if(!lit)throw Error('ÎŞ·¨¶ÁÈ¡ÓÎÏ·»­Ãæ')
+  if(!lit)throw Error('æ— æ³•è¯»å–æ¸¸æˆç”»é¢')
   return (hash>>>0).toString(16).padStart(8,'0')
  }
  let frame=0
  return {stateHash,step(message){
-  if(message.frame!==++frame)throw Error('Ö¡Ğò´íÎó')
+  if(message.frame!==++frame)throw Error('å¸§åºé”™è¯¯')
   input.apply(message.masks,message.pressed)
   __ruffleClock.advance(1)
  }}

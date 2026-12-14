@@ -6,7 +6,9 @@ const games=await loadGameManifests({dir:root+'/manifests'})
 const browser=await chromium.launch({channel:'msedge'})
 try{
  for(const game of games){
-  const page=await browser.newPage({viewport:{width:720,height:540}})
+  if(process.argv[2] && game.id!==process.argv[2])continue
+  const results=await Promise.all([1,1.25].map(async deviceScaleFactor=>{
+  const page=await browser.newPage({deviceScaleFactor,viewport:{width:720,height:540}})
   await page.route('**/*',route=>{
    const url=new URL(route.request().url())
    if(url.host!=='test.local')return route.abort()
@@ -14,7 +16,7 @@ try{
    return route.fulfill({path:resolve(root,url.pathname.slice(1))})
   })
   await page.goto('http://test.local/')
-  console.log(game.id,await page.evaluate(async game=>{
+  const result=await page.evaluate(async game=>{
    const start=performance.now()
    const {createGame}=await import('/'+game.package.dir+'/netplay.mjs')
    window.game=await createGame({mount:document.body,tickRate:game.package.tickRate,playerCount:2,seed:1234,levelId:0})
@@ -24,8 +26,12 @@ try{
     window.game.step({frame,masks:[1,2]})
     return window.game.stateHash()
    })}
-  },game))
-  await page.screenshot({path:root+'/'+game.id+'.png'})
+  },game)
+  await page.screenshot({path:root+'/'+game.id+'-'+deviceScaleFactor+'.png'})
   await page.close()
+  return result
+  }))
+  console.log(game.id,results)
+  if(results[0].initial!==results[1].initial||results[0].hashes.join()!==results[1].hashes.join())throw Error('DPI disagreement')
  }
 }finally{await browser.close()}
