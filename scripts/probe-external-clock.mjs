@@ -1,10 +1,13 @@
+import {probeNetwork} from './probe-external-network.mjs'
 import {installRuffleClock} from './ruffle-clock.mjs'
+import {movieInput} from '../adapters/external-swf/web/input.mjs'
 import {createHash} from 'node:crypto'
 import {chromium} from 'playwright'
 import {resolve} from 'node:path'
 const browser=await chromium.launch({channel:'msedge'})
 try {
 for(const name of ['Boxhead-2Play-Rooms','stick-figure-badminton-2']){
+const pages=[]
 const hashes=await Promise.all([0,1].map(async id=>{
 const fps=name.startsWith('Box')?50:60
 const page=await browser.newPage({viewport:{width:720,height:540}})
@@ -28,6 +31,7 @@ await p.ruffle().load({url:'/game.swf',autoplay:'on',unmuteOverlay:'hidden',allo
 window.player=p
 })
 await page.waitForFunction(()=>window.player.metadata!==null,null,{polling:50,timeout:15000})
+await page.evaluate('window.input=('+movieInput.toString()+')(player,'+(fps===60)+')')
 const hashes=[]
 const sequence=fps===50
  ? [[1350,null],[200,[320,285]],[201,[320,285]]]
@@ -35,12 +39,22 @@ const sequence=fps===50
 sequence.push([40,null,['d','ArrowLeft']],[30,null,['w','ArrowUp']],[20,null,fps===60?['s','ArrowDown']:['a','ArrowRight']],[120,null,[]])
 let held=[]
 for(const [frames,click,keys] of sequence){
- if(keys){
+ if(id===1 && keys){
+  await page.evaluate(([a,b])=>input.apply([a,b]),frames===40?(fps===60?[2,1]:[1,2]):frames===30?[4,4]:frames===20?(fps===60?[16,16]:[2,1]):[0,0])
+ }else if(keys){
   for(const key of held)await page.keyboard.up(key)
   for(const key of keys)await page.keyboard.down(key)
   held=keys
  }
- if(click){
+ if(id===1 && click){
+  await page.evaluate(([x,y])=>{
+   input.pointer('pointermove',x,y)
+   __ruffleClock.advance(3)
+   input.pointer('pointerdown',x,y)
+   __ruffleClock.advance(2)
+   input.pointer('pointerup',x,y)
+  },click)
+ }else if(click){
   await page.mouse.move(...click)
   await page.evaluate(()=>__ruffleClock.advance(3))
   await page.mouse.down()
@@ -59,11 +73,15 @@ for(const [frames,click,keys] of sequence){
  const png=await page.screenshot({path:'local/original-candidates/'+name+'-'+id+'-'+frames+'.png'})
  hashes.push(createHash('sha256').update(png).digest('hex'))
 }
-await page.close()
+pages[id]=page
 return hashes
 }))
+if(process.argv.includes("--network"))await probeNetwork(pages,name.startsWith("Box")?50:60)
+await Promise.all(pages.map(page=>page.close()))
 console.log(name,hashes[0].map((hash,i)=>[i,hash===hashes[1][i]]))
 }
 } finally {await browser.close()}
+
+
 
 
