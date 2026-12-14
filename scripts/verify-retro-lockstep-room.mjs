@@ -43,7 +43,7 @@ try{
  for(const page of pages){
   page.setDefaultTimeout(definition.external?180000:120000);
   page.on('pageerror',e=>console.log('PAGE_ERROR',e.message));
-  page.on('console',m=>{if(m.text().startsWith('duel-frame'))console.log(m.text());if(m.type()==='error')console.log('BROWSER_ERROR',m.text().slice(0,350))});
+  page.on('console',m=>{if(m.text().startsWith('duel-frame'))console.log(m.text());if(m.type()==='error')console.log('BROWSER_ERROR',m.text().replace(/([?&]token=)[^&\s"]+/gi,'$1[redacted]').slice(0,350))});
   await page.addInitScript(tape=>{
    window.retroEvents=[];const Native=WebSocket;
    window.WebSocket=class extends Native{constructor(...args){super(...args);if(new URL(args[0],location.href).pathname==='/lockstep'){
