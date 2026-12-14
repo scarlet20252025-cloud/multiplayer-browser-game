@@ -35,4 +35,4 @@
 
 运行 `node scripts/verify-retro-lockstep-room.mjs --game boxhead-two --private-root local/external-stage --origin http://39.108.93.52:10011 --duel --settlement`。现行脚本不再要求本地单帧服务器。首次尝试在第 5630 帧结算，但开局三个输入不匹配，按失败记录。正式用例保留线上三帧缓冲，将录制输入的前三帧明确替换为中立，后续仅在输入变化边界延后客户端确认，逐帧比对各自席位回包。不修改服务端、游戏判定或胜负消息。
 
-Edge 与 Firefox 均在第 5630 帧显示 P1 获胜，采样哈希 8151a86a。双方投票重开，第 60 帧均为 1033a6c5，均返回房间。见 boxhead-duel-public-20261214.json。此用例验证结算与重开，不用于估算真人输入延迟。
+Edge 与 Firefox 均在第 5630 帧显示 P1 获胜，采样哈希 8151a86a。双方投票重开，第 60 帧均为 1033a6c5，均返回房间。见 boxhead-duel-settlement-public-20261214.json。此用例验证结算与重开，不用于估算真人输入延迟。
