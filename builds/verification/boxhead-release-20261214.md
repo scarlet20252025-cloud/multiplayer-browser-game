@@ -30,3 +30,9 @@
 - 2Play Rooms 明确列出合作和对抗，合作页有两个独立角色位。
 - Halloween、The Rooms、More Rooms 的说明页各只展示一组控制。
 - The Zombie Wars 进入经典或防守选图，三款 Nightmare 进入战场选择。当前路径未发现第二玩家入口，不能以地图数量或多个可选角色推断支持多人。未将这些入口作为双人游戏发布。
+
+## 公网对抗结算补验
+
+运行 `node scripts/verify-retro-lockstep-room.mjs --game boxhead-two --private-root local/external-stage --origin http://39.108.93.52:10011 --duel --settlement`。现行脚本不再要求本地单帧服务器。首次尝试在第 5630 帧结算，但开局三个输入不匹配，按失败记录。正式用例保留线上三帧缓冲，将录制输入的前三帧明确替换为中立，后续仅在输入变化边界延后客户端确认，逐帧比对各自席位回包。不修改服务端、游戏判定或胜负消息。
+
+Edge 与 Firefox 均在第 5630 帧显示 P1 获胜，采样哈希 8151a86a。双方投票重开，第 60 帧均为 1033a6c5，均返回房间。见 boxhead-duel-public-20261214.json。此用例验证结算与重开，不用于估算真人输入延迟。

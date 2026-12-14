@@ -20,7 +20,6 @@ const game=values.game,definition=definitions[game];
 assert.ok(definition,'Choose a supported --game');
 if(values.duel)assert.equal(game,'boxhead-two')
 const scripted=values.duel&&values.settlement
-if(scripted&&values.origin)throw Error('Exact input replay needs the local single-frame test server')
 const tape=scripted?JSON.parse(await readFile(new URL('./boxhead-duel-replay.json',import.meta.url),'utf8')):null
 const level=values.duel?1:0;
 const evidenceId=game+(values.duel?'-duel':'');
@@ -33,8 +32,6 @@ try{
  Object.assign(manifest,{runtime:'browser-lockstep',adapter:'frame-lockstep',listed:true,capabilities:{lockstep:true,levelVote:true}});
  manifest.package={...manifest.package,dir:definition.dir,entry:'index.html',levels:'levels.json',bridge:'netplay.mjs',tickRate:definition.rate,
    templeId:game,storagePrefix:game+'-lockstep'};
- // One outstanding frame lets each browser submit recorded input before its ack.
- if(scripted)manifest.package.maxFrameLead=1
  await writeFile(path.join(manifestsDir,game+'.json'),JSON.stringify(manifest));
  app=values.origin?{url:values.origin,close:async()=>{}}:await startGameLobby({root:temporary,shanyiRoot:path.resolve(values['private-root']),manifestsDir,
    roomsFile:path.join(temporary,'rooms.json'),viewerPort:Number(values.port),lobbyPort:Number(values.port)+1});
@@ -49,18 +46,40 @@ try{
    window.retroEvents=[];const Native=WebSocket;
    window.WebSocket=class extends Native{constructor(...args){super(...args);if(new URL(args[0],location.href).pathname==='/lockstep'){
     if(tape){
-     let seat,round=0,mask=0
+     let seat,round=0,mask=0,lead,received=0
      const frames=tape.flatMap(([count,...pair])=>Array(count).fill(pair))
+     // Delay only acks that would allow the server to cross an input boundary.
+     // Send the new input before releasing those acks on the same socket.
+     const pending=[]
+     const flush=()=>{
+      while(pending.length&&pending[0].until<=received)super.send(pending.shift().data)
+     }
+     this.send=data=>{
+      const m=JSON.parse(data)
+      if(round!==1||m.type!=='ack')return super.send(data)
+      const boundary=m.frame+lead-1
+      const change=frames[boundary]?.[seat]!==frames[boundary-1]?.[seat]
+      pending.push({data,until:change?boundary:0})
+      flush()
+     }
      this.addEventListener('message',event=>{
       const m=JSON.parse(event.data)
-      if(m.type==='welcome')seat=m.seat
+      if(m.type==='welcome'){
+       seat=m.seat
+       lead=window.testLead=m.maxFrameLead
+       // No input is accepted before start. Keep the first flight neutral
+       // so startup RTT cannot determine the first movement frame.
+       frames.fill([0,0],0,lead)
+      }
       if(m.type==='start')round++
       if(round!==1||!['start','frame'].includes(m.type))return
       const frame=m.frame??0
-      if(frame&&m.masks[seat]!==mask)throw Error('Recorded input missed at '+frame)
+      if(frame&&m.masks[seat]!==mask)(window.missedInputs??=[]).push(frame)
       const next=frames[frame]?.[seat]??0
       if(next!==mask)this.send(JSON.stringify({type:'input',mask:next}))
       mask=next
+      received=frame
+      flush()
       if(frame%500===0)console.log('duel-frame',frame)
      })
     }
@@ -137,6 +156,10 @@ try{
   await Promise.all(pages.map(p=>retry(p).waitFor({timeout:480000})))
   const settled=await Promise.all(pages.map(p=>p.evaluate(label=>({frame:retroFrame,hash:retroHashes[retroFrame],label:document.body.innerText.includes(label)}),(scripted||game==='badminton-two')?'P1 获胜':'合作挑战结束')))
   assert.deepEqual(settled[0],settled[1])
+  if(scripted)for(const p of pages){
+   assert.equal(await p.evaluate(()=>testLead),manifest.package.maxFrameLead)
+   assert.deepEqual(await p.evaluate(()=>window.missedInputs??[]),[])
+  }
   assert.ok(settled[0].hash&&settled[0].label&&settled[0].frame>0)
   await retry(a).click()
   await b.getByRole('button',{name:/再来一局 1\/2/}).click()
