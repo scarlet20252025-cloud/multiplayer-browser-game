@@ -11,3 +11,11 @@
 ## 其余版本的限制
 
 [发行方系列说明](https://www.crazymonkeygames.com/series/Boxhead-Series.php)明确列出 2Play Rooms 的双人合作与对抗。运行 node scripts/audit-boxhead-controls.mjs 可用本地原件按已记录哈希复查 8 个版本。结果见 boxhead-control-inventory.json。只扫描可见标识符，遗漏压缩内容或混淆名称的可能性存在。More Rooms 的 CWorld_Init_Player2 名称不能证明有第二套可操作角色。其他七款均未验证独立 P2，不开放共控替代入口。
+
+## 第二玩家入口复核
+
+运行 scripts/audit-boxhead-controls.mjs，除名称匹配外，解析顶层 ExportAssets 和 DoInitAction。2Play Rooms 的 P1、P2 分别有 858、863 两个类链接与初始化块，以及 82、96 两个场景符号。More Rooms 有 P1 类 2419 和场景符号 77，另一个初始化块仅提及 P2 名称，缺少同名 P2 类和场景导出。此检查只覆盖这种命名和链接结构，不证明所有版本都没有其他实现。判断能否上线仍需两个独立角色的实际运动证据。
+
+## Firefox 本机开销对照
+
+使用 scripts/probe-external-stage.mjs badminton-two --mixed --frames=90 加临时 --root 目录。仅在临时副本静音，对比原兼容显示、改用源画布直接 toBlob、停止逐帧 present 三组。每组 90 帧同输入，逐帧画面采样均与 Edge 一致。Firefox 平均步进分别为 59.23、56.93、55.99 毫秒，P95 为 78、73、69 毫秒。Edge 平均 7.81、8.32、8.13 毫秒。这是无头测试机上的同步 step 调用耗时，不包含异步解码完成时间，不等价于显示帧率。第三组仅用于诊断，不能提供可玩的显示。未更改线上兼容层。

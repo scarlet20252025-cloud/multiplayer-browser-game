@@ -64,6 +64,42 @@
       "mcPlayer2",
       "mcPlayer2_Character",
       "player2"
+    ],
+    "players": [
+      {
+        "seat": 1,
+        "exports": [
+          {
+            "id": 858,
+            "name": "__Packages.World.Init.CWorld_Init_Player1"
+          },
+          {
+            "id": 82,
+            "name": "World_Init_Player1"
+          }
+        ],
+        "initializers": [
+          858
+        ],
+        "referenceBlocks": 2
+      },
+      {
+        "seat": 2,
+        "exports": [
+          {
+            "id": 863,
+            "name": "__Packages.World.Init.CWorld_Init_Player2"
+          },
+          {
+            "id": 96,
+            "name": "World_Init_Player2"
+          }
+        ],
+        "initializers": [
+          863
+        ],
+        "referenceBlocks": 2
+      }
     ]
   },
   {
@@ -73,6 +109,31 @@
     "directions": [],
     "tokens": [
       "CWorld_Init_Player2"
+    ],
+    "players": [
+      {
+        "seat": 1,
+        "exports": [
+          {
+            "id": 2419,
+            "name": "__Packages.World.Init.CWorld_Init_Player1"
+          },
+          {
+            "id": 77,
+            "name": "World_Init_Player1"
+          }
+        ],
+        "initializers": [
+          2419
+        ],
+        "referenceBlocks": 2
+      },
+      {
+        "seat": 2,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 1
+      }
     ]
   },
   {
@@ -80,41 +141,125 @@
     "sha256": "a39ec2b2e54e78fa7d55aeb7be444f38253fd87744032fe36a067f7dc048c3f7",
     "source": "https://www.crazymonkeygames.com/Boxhead-the-Christmas-Nightmare.html",
     "directions": [],
-    "tokens": []
+    "tokens": [],
+    "players": [
+      {
+        "seat": 1,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 0
+      },
+      {
+        "seat": 2,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 0
+      }
+    ]
   },
   {
     "file": "Boxhead-the-Nightmare-Biever-and-Baby.swf",
     "sha256": "136329f29c55312a67a539997f8fdc1d9c292523b12e1ea26900672a509ec4d0",
     "source": "https://www.crazymonkeygames.com/Boxhead-the-Nightmare:-Biever-and-Baby.html",
     "directions": [],
-    "tokens": []
+    "tokens": [],
+    "players": [
+      {
+        "seat": 1,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 0
+      },
+      {
+        "seat": 2,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 0
+      }
+    ]
   },
   {
     "file": "Boxhead-the-Nightmare.swf",
     "sha256": "8a4344de30e053926aec863058c64867e14c0e65e99d12b592e7e338e8942766",
     "source": "https://www.crazymonkeygames.com/Boxhead-the-Nightmare.html",
     "directions": [],
-    "tokens": []
+    "tokens": [],
+    "players": [
+      {
+        "seat": 1,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 0
+      },
+      {
+        "seat": 2,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 0
+      }
+    ]
   },
   {
     "file": "Boxhead-The-Rooms.swf",
     "sha256": "4588c667f9ac67f6a047643e05d79c0a71582b35746f8781744c6d3b24a55035",
     "source": "https://www.crazymonkeygames.com/Boxhead-The-Rooms.html",
     "directions": [],
-    "tokens": []
+    "tokens": [],
+    "players": [
+      {
+        "seat": 1,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 0
+      },
+      {
+        "seat": 2,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 0
+      }
+    ]
   },
   {
     "file": "Boxhead-The-Zombie-Wars.swf",
     "sha256": "884e9131ffb9d778609212ceb2afea99d182badbca9cf1700975a2031b7bfbea",
     "source": "https://www.crazymonkeygames.com/Boxhead-The-Zombie-Wars.html",
     "directions": [],
-    "tokens": []
+    "tokens": [],
+    "players": [
+      {
+        "seat": 1,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 0
+      },
+      {
+        "seat": 2,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 0
+      }
+    ]
   },
   {
     "file": "Boxhead.swf",
     "sha256": "ff730cee79726925632b6484b9b94739d3c8f16b4da4eb6c8f0f09bc3799bace",
     "source": "https://www.crazymonkeygames.com/Boxhead.html",
     "directions": [],
-    "tokens": []
+    "tokens": [],
+    "players": [
+      {
+        "seat": 1,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 0
+      },
+      {
+        "seat": 2,
+        "exports": [],
+        "initializers": [],
+        "referenceBlocks": 0
+      }
+    ]
   }
 ]
