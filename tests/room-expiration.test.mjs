@@ -15,6 +15,7 @@ const catalog=[
   {id:'frame-fight',runtime:'browser-lockstep'},
   {id:'great-race',runtime:'typing-race'},
   {id:'forest',runtime:'html5-local'},
+  {id:'retro-dino-run',listed:false,runtime:'browser-lockstep',capabilities:{save:true}},
   {id:'saved-fight',runtime:'browser-lockstep',capabilities:{save:true}},
 ];
 
@@ -172,4 +173,23 @@ test('lobby startup removes an expired room from the HTTP list and allows the na
   }finally{
     await app.close();
   }
+});
+
+test('hidden vacant rooms release names without deleting saves or active sessions',async t=>{
+  const f=await fixture(t),manager=f.manager(f.registry);
+  const free=await f.create('4444','retro-dino-run');
+  const saved=await f.create('saved','retro-dino-run');
+  const busy=await f.create('busy','retro-dino-run');
+  f.sessions.add(busy.key);
+  await manager.sweep();
+  await f.registry.setSave(saved.key,'retro-dino-run',{levelId:2});
+  f.advance(TTL-1);
+  assert.deepEqual(await manager.sweep(),[]);
+  f.advance(1);
+  assert.deepEqual(await manager.sweep(),[free.key]);
+  assert.ok(f.registry.record(busy.key));
+  assert.equal(f.registry.saves(saved.key)['retro-dino-run'].levelId,2);
+  await f.create('4444','frame-fight');
+  const disk=await new RoomRegistry({file:f.file}).load();
+  assert.equal(disk.record('4444').gameId,'frame-fight');
 });

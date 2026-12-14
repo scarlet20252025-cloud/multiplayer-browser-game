@@ -827,6 +827,16 @@ function proxyRetroUpgrade(req,socket,head){
         if(created&&!gameAvailableInRoom(requestedGame?.id))throw unavailableGame();
         if(created&&hasAdditionalRoomName(normalizeRoomName(body.name).key))
           throw Object.assign(Error('这个房间名已被使用，请换一个'),{code:'ROOM_NAME_TAKEN'});
+        if(created){
+          const {key}=normalizeRoomName(body.name);
+          const prior=registry.publicRoom(key);
+          if(prior&&unlistedGames.has(prior.gameId)){
+            const occupied=roomOccupiesName(lobby.roomFor(key),sessions.has(key));
+            const reason=Object.keys(prior.saves).length?'保留了存档，请换一个房间名':
+              occupied?'仍有玩家或对局占用，请换一个房间名':'连续空置 10 分钟后可重新使用';
+            throw Object.assign(Error('该名称属于已下架游戏的隐藏房间，'+reason),{code:'ROOM_NAME_TAKEN'});
+          }
+        }
         const roomInfo=created
           ?await registry.create({name:body.name,password:body.password,gameId:requestedGame?.id})
           :await registry.authenticate({name:body.name,password:body.password});

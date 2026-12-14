@@ -758,3 +758,24 @@ test('offline seats can be replaced while connected seats stay protected',async 
   assert.equal(rejoin.status,200);
   assert.ok(Number.isInteger(rejoin.body.seat));
 });
+
+test('a hidden name conflict explains vacancy, reservation and saved progress',async t=>{
+  const hidden={...catalog[0],id:'retro-dino-run',listed:false};
+  const {app,registry}=await fixture(t,{games:[...catalog,hidden]});
+  const name='4444',password='test-pass';
+  await registry.create({name,password,gameId:hidden.id});
+  const conflict=async pattern=>{
+    const result=await post(app.url+'/api/rooms',{name:' 4444 ',password:'new-pass',gameId:'forest'});
+    assert.equal(result.status,409);
+    assert.equal(result.body.error,'ROOM_NAME_TAKEN');
+    assert.match(result.body.message,pattern);
+    assert.equal((await registry.authenticate({name,password})).gameId,hidden.id);
+  };
+  await conflict(/10 分钟/);
+  const joined=await post(app.url+'/api/rooms/join',{name,password});
+  assert.equal(joined.status,200);
+  await conflict(/占用/);
+  await registry.setSave(name,hidden.id,{levelId:2});
+  await conflict(/存档/);
+  assert.equal(registry.saves(name)[hidden.id].levelId,2);
+});

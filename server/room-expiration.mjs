@@ -7,7 +7,7 @@ export function roomOccupiesName(room,hasSession=false){
 
 export function createRoomExpiration({registry,catalog,isOccupied,onExpire=()=>{},now=Date.now}){
   const gameIds=new Set(catalog.filter(game=>
-    COMPETITIVE_RUNTIMES.has(game.runtime)&&game.capabilities?.save!==true).map(game=>game.id));
+    game.listed===false||(COMPETITIVE_RUNTIMES.has(game.runtime)&&game.capabilities?.save!==true)).map(game=>game.id));
   let dirty=false;
 
   async function reconcile(key){
