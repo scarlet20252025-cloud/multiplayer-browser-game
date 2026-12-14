@@ -4,7 +4,7 @@ import {chromium} from 'playwright'
 import {resolve} from 'node:path'
 const browser=await chromium.launch({channel:'msedge'})
 try {
-for(const name of ['stick-figure-badminton-2','Boxhead-2Play-Rooms']){
+for(const name of ['Boxhead-2Play-Rooms','stick-figure-badminton-2']){
 const hashes=await Promise.all([0,1].map(async id=>{
 const fps=name.startsWith('Box')?50:60
 const page=await browser.newPage({viewport:{width:720,height:540}})
@@ -29,7 +29,17 @@ window.player=p
 })
 await page.waitForFunction(()=>window.player.metadata!==null,null,{polling:50,timeout:15000})
 const hashes=[]
-for(const [frames,click] of [[fps*18,null],[fps*10,fps===50?[350,288]:[360,427]],[fps*3,fps===50?null:[555,407]]]){
+const sequence=fps===50
+ ? [[1350,null],[200,[320,285]],[201,[320,285]]]
+ : [[1080,null],[600,[360,427]],[180,[555,407]],[61,[240,155]],[62,[360,155]],[360,[360,435]],[240,[360,449]]]
+sequence.push([40,null,['d','ArrowLeft']],[30,null,['w','ArrowUp']],[20,null,fps===60?['s','ArrowDown']:['a','ArrowRight']],[120,null,[]])
+let held=[]
+for(const [frames,click,keys] of sequence){
+ if(keys){
+  for(const key of held)await page.keyboard.up(key)
+  for(const key of keys)await page.keyboard.down(key)
+  held=keys
+ }
  if(click){
   await page.mouse.move(...click)
   await page.evaluate(()=>__ruffleClock.advance(3))
@@ -52,7 +62,8 @@ for(const [frames,click] of [[fps*18,null],[fps*10,fps===50?[350,288]:[360,427]]
 await page.close()
 return hashes
 }))
-console.log(name,hashes)
+console.log(name,hashes[0].map((hash,i)=>[i,hash===hashes[1][i]]))
 }
 } finally {await browser.close()}
+
 
