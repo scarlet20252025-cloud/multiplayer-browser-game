@@ -1,0 +1,29 @@
+import build from './build.mjs'
+export async function createGame(options){
+ const {mount,tickRate,playerCount,signal}=options
+ if(tickRate!==build.tickRate||playerCount!==2)throw Error('房间配置不匹配')
+ const box=document.createElement('div')
+ Object.assign(box.style,{width:'100%',aspectRatio:'4 / 3',position:'relative',overflow:'hidden'})
+ const iframe=document.createElement('iframe')
+ Object.assign(iframe.style,{width:'720px',height:'540px',aspectRatio:'4 / 3',position:'absolute',inset:'0',border:'0',pointerEvents:'none',transformOrigin:'0 0'})
+ iframe.title=build.title
+ iframe.tabIndex=-1
+ const observer=new ResizeObserver(()=>{iframe.style.transform='scale('+box.clientWidth/720+')'})
+ const dispose=()=>{observer.disconnect();box.remove()}
+ signal?.throwIfAborted()
+ signal?.addEventListener('abort',dispose,{once:true})
+ try{
+  await new Promise((ok,fail)=>{
+   iframe.onload=()=>ok()
+   iframe.onerror=()=>fail(Error('游戏页面加载失败'))
+   signal?.addEventListener('abort',()=>fail(signal.reason),{once:true})
+   iframe.src=new URL('./movie.html',import.meta.url).href
+   box.append(iframe)
+   mount.append(box)
+   observer.observe(box)
+  })
+  const game=await iframe.contentWindow.startMovie(options)
+  const bindings={KeyA:1,KeyD:2,KeyW:4,KeyS:8,ArrowLeft:1,ArrowRight:2,ArrowUp:4,ArrowDown:8,Space:16,KeyJ:16}
+  return {...game,bindings,dispose,controlsHint:tickRate===60?'A D 移动 · W 跳跃 · J 挥拍':'W A S D 移动'}
+ }catch(e){dispose();throw e}
+}

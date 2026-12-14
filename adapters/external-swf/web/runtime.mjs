@@ -1,0 +1,74 @@
+import {installRuffleClock} from './clock.mjs'
+import {movieInput} from './input.mjs'
+import build from './build.mjs'
+
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
+window.startMovie=async ({seed,levelId,signal,onProgress})=>{
+ const sport=build.tickRate===60
+ document.addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)
+ installRuffleClock({epochMs:1700000000000,randomSeed:seed,tickMs:1000/build.tickRate})
+ // Checkpoints may be read after the browser has presented the frame.
+ const getContext=HTMLCanvasElement.prototype.getContext
+ HTMLCanvasElement.prototype.getContext=function(type,options){
+  return getContext.call(this,type,type.includes('webgl')?{...options,preserveDrawingBuffer:true}:options)
+ }
+ const script=document.createElement('script')
+ script.src='./runtime/ruffle.js'
+ await new Promise((ok,fail)=>{
+  script.onload=ok
+  script.onerror=()=>fail(Error('播放器加载失败'))
+  document.head.append(script)
+ })
+ const player=RufflePlayer.newest().createPlayer()
+ document.body.append(player)
+ await player.ruffle().load({url:build.file,autoplay:'on',unmuteOverlay:'hidden',allowNetworking:'none',allowScriptAccess:false})
+ player.volume=0.5
+ for(let i=0;!player.metadata;i++){
+  signal?.throwIfAborted()
+  if(i>1500)throw Error('游戏加载超时')
+  await wait(50)
+ }
+ const input=movieInput(player,sport)
+ const sequence=sport?[[1080],[600,360,427],[180,555,407],[61,240,155],[62,360,155],[360,360,435],[75,360,449]]
+ :[[1350],[200,320,levelId===1?321:285],[201,320,285]]
+ const total=sequence.reduce((sum,[n])=>sum+n,0)
+ let loaded=0
+ for(const [ticks,x,y] of sequence){
+  if(x){
+   input.pointer('pointermove',x,y)
+   __ruffleClock.advance(3)
+   input.pointer('pointerdown',x,y)
+   __ruffleClock.advance(2)
+   input.pointer('pointerup',x,y)
+  }
+  for(let i=0;i<ticks;i++){
+   signal?.throwIfAborted()
+   __ruffleClock.advance(1)
+   if(++loaded%60===0)onProgress?.({phase:'initialize',title:'正在进入双人游戏',loaded,total})
+   await wait(0)
+  }
+ }
+ const source=player.shadowRoot.querySelector('canvas')
+ const buffer=document.createElement('canvas')
+ buffer.width=160
+ buffer.height=120
+ const ctx=buffer.getContext('2d',{willReadFrequently:true})
+ function stateHash(){
+  ctx.drawImage(source,0,0,160,120)
+  const bytes=ctx.getImageData(0,0,160,120).data
+  let hash=2166136261,lit=0
+  for(let i=0;i<bytes.length;i+=4){
+   const pixel=(bytes[i]>>4)*256+(bytes[i+1]>>4)*16+(bytes[i+2]>>4)
+   if(pixel)lit++
+   hash=Math.imul(hash^pixel,16777619)
+  }
+  if(!lit)throw Error('无法读取游戏画面')
+  return (hash>>>0).toString(16).padStart(8,'0')
+ }
+ let frame=0
+ return {stateHash,step(message){
+  if(message.frame!==++frame)throw Error('帧序错误')
+  input.apply(message.masks,message.pressed)
+  __ruffleClock.advance(1)
+ }}
+}
