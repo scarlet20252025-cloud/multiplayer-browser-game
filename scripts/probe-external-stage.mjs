@@ -2,6 +2,8 @@ import {writeFile} from 'node:fs/promises'
 import {chromium,firefox} from 'playwright'
 import {loadGameManifests} from '../server/game-adapter.mjs'
 import {resolve} from 'node:path'
+const count=Number(process.argv.find(a=>a.startsWith('--frames='))?.slice(9)??30)
+if(!Number.isSafeInteger(count)||count<1||count>10000)throw Error('Invalid frame count')
 const root='local/external-stage'
 const games=await loadGameManifests({dir:root+'/manifests'})
 const browser=await chromium.launch({channel:'msedge'})
@@ -23,7 +25,12 @@ try{
    await profiler.send('Profiler.enable')
    await page.exposeFunction('startProfile',()=>profiler.send('Profiler.start'))
   }
-  const result=await page.evaluate(async game=>{
+  const faults=[]
+  page.on('pageerror',error=>faults.push(error.message))
+  page.on('console',message=>{
+   if(message.text().includes('SecurityError:'))faults.push(message.text().slice(0,500))
+  })
+  const result=await page.evaluate(async ({game,count})=>{
    const start=performance.now()
    const {createGame}=await import('/'+game.package.dir+'/netplay.mjs')
    window.game=await createGame({mount:document.body,tickRate:game.package.tickRate,playerCount:2,seed:1234,levelId:0})
@@ -32,7 +39,7 @@ try{
    const ms=performance.now()-start
    await window.startProfile?.()
    const hashes=[],inputs=[],steps=[]
-   for(let frame=1;frame<=30;frame++){
+   for(let frame=1;frame<=count;frame++){
     const masks=frame<7?[0,0]:frame<24?[2,0]:[0,1]
     inputs.push(masks)
     const t=performance.now()
@@ -42,7 +49,7 @@ try{
     await new Promise(resolve=>setTimeout(resolve,16))
    }
    return {ms,initial,hashes,inputs,steps}
-  },game)
+  },{game,count}).catch(error=>{throw new Error([error.message,...new Set(faults)].join('\n'))})
   if(profiler){
    const {profile}=await profiler.send('Profiler.stop')
    await writeFile(root+'/'+game.id+'.cpuprofile',JSON.stringify(profile))
@@ -52,7 +59,11 @@ try{
   return result
   }))
   const diff=results[0].hashes.findIndex((v,i)=>results[1].hashes[i]!==v)
-  console.log(game.id,{averageMs:results.map(r=>r.steps.reduce((a,b)=>a+b,0)/30),diffFrame:diff+1,initial:results.map(r=>r.initial)})
+  console.log(game.id,{frames:count,budgetMs:1000/game.package.tickRate,timing:results.map(({steps})=>{
+   const mean=a=>a.reduce((sum,n)=>sum+n,0)/a.length
+   const segment=Math.ceil(count/4)
+   return {averageMs:mean(steps),firstMs:mean(steps.slice(0,segment)),lastMs:mean(steps.slice(-segment)),p95Ms:[...steps].sort((a,b)=>a-b)[Math.ceil(count*.95)-1]}
+  }),diffFrame:diff+1,initial:results.map(r=>r.initial)})
   await writeFile(root+'/'+game.id+'-frames.json',JSON.stringify(results,null,2))
   if(results[0].initial!==results[1].initial||results[0].hashes.join()!==results[1].hashes.join())throw Error('Frame disagreement')
  }

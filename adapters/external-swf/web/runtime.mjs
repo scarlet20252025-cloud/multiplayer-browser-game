@@ -43,7 +43,7 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  })
  const player=RufflePlayer.newest().createPlayer()
  document.body.append(player)
- await player.ruffle().load({url:build.file,autoplay:'on',unmuteOverlay:'hidden',allowNetworking:'none',allowScriptAccess:false})
+ await player.ruffle().load({url:build.file,autoplay:'on',unmuteOverlay:'hidden',allowNetworking:sport?'internal':'none',allowScriptAccess:false})
  player.volume=0.5
  for(let i=0;!player.metadata;i++){
   signal?.throwIfAborted()
