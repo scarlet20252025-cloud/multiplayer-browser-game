@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import {parseArgs} from 'node:util';
@@ -92,7 +93,7 @@ try{
  await start();
  if(values.tabs){
   const samples=[]
-  for(const [index,p] of [b,a,b,a].entries()){
+  for(const [index,p] of [b,a,b,a,b,a].entries()){
    await p.bringToFront()
    // Simulate the compositor dropping the original iframe, keeping its backing store live.
    await p.locator('#match-stage iframe').evaluate(el=>{el.style.opacity='0'})
@@ -113,9 +114,11 @@ try{
     for(let i=0;i<pixels.length;i+=4)if(pixels[i]+pixels[i+1]+pixels[i+2]>150)lit++
     return {frame:retroFrame,lit:lit/4800,width:img.width,height:img.height}
    },png.toString('base64'))
-   samples.push(sample)
+   const digest=createHash('sha256').update(png).digest('hex')
+   if(index>=4)assert.notEqual(samples[index-2].digest,digest,'Frozen game surface')
+   samples.push({...sample,digest})
    console.log('TAB',index,sample)
-   assert.ok(sample.lit>.35,'Black game surface')
+   assert.ok(sample.lit>.35&&sample.lit<.98,'Blank game surface')
   }
   await returnBoth()
   await mkdir('local/evidence',{recursive:true})

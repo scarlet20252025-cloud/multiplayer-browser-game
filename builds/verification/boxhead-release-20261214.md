@@ -20,3 +20,13 @@
 原始故障未在自动测试中自然复现。仅热更新 boxhead-two/netplay.mjs，SHA-256 为 453edd2652fe8b9af0b51716a52120c08ba1b60dd0683bfc0de99ded79ffb868。此前发布清单保留用于回滚。Firefox 在父页面显示由本机播放器绘制的第二层画布，重新激活标签页和调整尺寸时刷新。没有网络传输图像或改动锁步时钟。
 
 使用 --tabs --origin http://39.108.93.52:10011 验证。同一 Firefox 上下文的两个页面交替激活，测试将 iframe 透明度设为零模拟合成层不可见，直接检查页面截图。四次结果见 boxhead-firefox-tabs-public-20261214.json。该测试不覆盖底层 WebGL 上下文丢失。
+
+## 公网复验与系列入口核查
+
+20261214-badminton-a 上再次运行 Firefox 双标签测试。隐藏原始 iframe 后，按 P2、P1 顺序交替激活三轮。前两次舞台为 1004×752，后四次为 764×574。两个座位各自最后两次同尺寸截图的 SHA-256 均有变化。结果见 boxhead-tabs-recheck-20261214.json。截图变化只证明采样时画面有更新。
+
+运行 node scripts/audit-boxhead-menus.mjs 可在隔离环境重查八个原文件。脚本校验文件摘要，禁止外联，将截图和最多四条错误样本留在 local/boxhead-audit。仓库只保存摘要、点击坐标及错误样本数，见 boxhead-menu-audit-20261214.json。菜单动画使截图摘要随采样时间而变化。
+
+- 2Play Rooms 明确列出合作和对抗，合作页有两个独立角色位。
+- Halloween、The Rooms、More Rooms 的说明页各只展示一组控制。
+- The Zombie Wars 进入经典或防守选图，三款 Nightmare 进入战场选择。当前路径未发现第二玩家入口，不能以地图数量或多个可选角色推断支持多人。未将这些入口作为双人游戏发布。
