@@ -121,10 +121,18 @@ try{
   await mkdir('local/evidence',{recursive:true})
   await writeFile('local/evidence/'+evidenceId+'-tabs.json',JSON.stringify({origin:app.url,samples},null,2)+'\n')
  }else if(values.settlement){
-  assert.equal(game,'boxhead-two')
+  assert.ok(['boxhead-two','badminton-two'].includes(game))
+  if(game==='badminton-two')await a.evaluate(()=>{
+   let down=false
+   const timer=setInterval(()=>{
+    if(!window.retroGame||document.body.innerText.includes('已结算')){clearInterval(timer);return}
+    down=!down
+    window.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code:'KeyJ'}))
+   },300)
+  })
   const retry=p=>p.getByRole('button',{name:/再来一局/})
   await Promise.all(pages.map(p=>retry(p).waitFor({timeout:480000})))
-  const settled=await Promise.all(pages.map(p=>p.evaluate(label=>({frame:retroFrame,hash:retroHashes[retroFrame],label:document.body.innerText.includes(label)}),scripted?'P1 获胜':'合作挑战结束')))
+  const settled=await Promise.all(pages.map(p=>p.evaluate(label=>({frame:retroFrame,hash:retroHashes[retroFrame],label:document.body.innerText.includes(label)}),(scripted||game==='badminton-two')?'P1 获胜':'合作挑战结束')))
   assert.deepEqual(settled[0],settled[1])
   assert.ok(settled[0].hash&&settled[0].label&&settled[0].frame>0)
   await retry(a).click()

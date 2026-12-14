@@ -100,6 +100,24 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   if(!lit)throw Error('无法读取游戏画面')
   return (hash>>>0).toString(16).padStart(8,'0')
  }
+ // The original red scoreboard replaces the score with P1 WINS or P2 WINS.
+ // Confirm the P and trailing S before identifying the central digit segment.
+ function courtWinner(){
+  ctx.drawImage(source,309,55,103,24,0,0,103,24)
+  const data=ctx.getImageData(0,0,103,24).data
+  function red(x,y,w,h){
+   let n=0
+   for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){
+    const k=(j*103+i)*4
+    if(data[k]>150&&data[k+1]<80&&data[k+2]<80)n++
+   }
+   return n
+  }
+  if(red(37,2,21,20)<50||red(84,1,19,22)<60)return
+  if(red(2,3,5,17)>23&&red(23,3,4,7)>9&&red(22,14,6,7)>9&&red(17,10,8,4)<5)return 0
+  if(red(0,3,2,17)>17&&red(27,3,5,7)>9&&red(18,10,11,4)>9&&red(16,14,5,7)>9)return 1
+ }
+ let previousWinner
  // Compare contrast in the four fixed score-page labels, ignoring score and name.
  function coopScorePage(){
   ctx.drawImage(source,290,239,140,147,0,0,140,147)
@@ -154,6 +172,11 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   if(message.frame!==++frame)throw Error('帧序错误')
   input.apply(message.masks,message.pressed)
   __ruffleClock.advance(1)
+  if(sport&&frame%15===0){
+   const winner=courtWinner()
+   if(winner!==undefined&&winner===previousWinner)return {winner}
+   previousWinner=winner
+  }
   if(!sport&&!coop&&frame%10===0)return duelResult()
   if(coop&&frame%25===0){
    scoreChecks=coopScorePage()?scoreChecks+1:0

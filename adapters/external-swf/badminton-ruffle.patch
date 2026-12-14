@@ -1,0 +1,34 @@
+diff --git a/core/src/frame_lifecycle.rs b/core/src/frame_lifecycle.rs
+index 91bdb52d..0daf58c2 100644
+--- a/core/src/frame_lifecycle.rs
++++ b/core/src/frame_lifecycle.rs
+@@ -134,7 +134,8 @@ pub fn run_inner_goto_frame<'gc>(
+         return;
+     }
+ 
+-    let stage = context.stage;
++    // Badminton-only player: visit the changed subtree during nested timeline jumps.
++    // The outer frame still traverses the entire stage and its orphan list.
+     let old_phase = *context.frame_phase;
+ 
+     // When performing goto, frame scripts behave the same as when entering a new frame
+@@ -144,17 +145,11 @@ pub fn run_inner_goto_frame<'gc>(
+     // Note - we do *not* call `enter_frame` or dispatch an `enterFrame` event
+ 
+     *context.frame_phase = FramePhase::Construct;
+-    OrphanManager::each_orphan_obj(context, |orphan, context| {
+-        orphan.construct_frame(context);
+-    });
+-    stage.construct_frame(context);
++    initial_clip.construct_frame(context);
+     broadcast_frame_constructed(context);
+ 
+     *context.frame_phase = FramePhase::FrameScripts;
+-    stage.run_frame_scripts(context);
+-    OrphanManager::each_orphan_obj(context, |orphan, context| {
+-        orphan.run_frame_scripts(context);
+-    });
++    initial_clip.run_frame_scripts(context);
+ 
+     for child in removed_frame_scripts {
+         child.run_frame_scripts(context);
