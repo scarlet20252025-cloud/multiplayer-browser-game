@@ -5,7 +5,7 @@ import {parseArgs} from 'node:util';
 import {mkdir,readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
 import {startGameLobby} from './start-game-lobby.mjs';
-const {values}=parseArgs({options:{game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'},'private-root':{type:'string',default:'local/private-games'}}});
+const {values}=parseArgs({options:{settlement:{type:'boolean'},game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'},'private-root':{type:'string',default:'local/private-games'}}});
 const definitions={
  'boxhead-two':{dir:'boxhead-two',rate:50,external:true},
  'badminton-two':{dir:'badminton-two',rate:60,external:true},
@@ -65,6 +65,21 @@ try{
  };
  const returnBoth=async()=>{for(const p of pages)await p.locator('#match-return').click();await Promise.all(pages.map(p=>p.locator('.room-layout').waitFor()))};
  await start();
+ if(values.settlement){
+  assert.equal(game,'boxhead-two')
+  const retry=p=>p.getByRole('button',{name:/再来一局/})
+  await Promise.all(pages.map(p=>retry(p).waitFor({timeout:300000})))
+  const settled=await Promise.all(pages.map(p=>p.evaluate(()=>({frame:retroFrame,hash:retroHashes[retroFrame],label:document.body.innerText.includes('合作挑战结束')}))))
+  assert.deepEqual(settled[0],settled[1])
+  assert.ok(settled[0].hash&&settled[0].label&&settled[0].frame>0)
+  await retry(a).click()
+  await b.getByRole('button',{name:/再来一局 1\/2/}).click()
+  await Promise.all(pages.map(p=>p.waitForFunction(end=>window.retroFrame>=60&&window.retroFrame<end,settled[0].frame)))
+  const replay=await Promise.all(pages.map(p=>p.evaluate(()=>retroHashes[60])))
+  assert.ok(replay[0]);assert.equal(replay[0],replay[1])
+  console.log('PASS settlement and retry',JSON.stringify({settled,replay}))
+  await returnBoth()
+ }else{
  await a.keyboard.down('KeyD');await waitFrame(a,23);await a.keyboard.up('KeyD');
  await b.keyboard.down('KeyA');await waitFrame(b,43);await b.keyboard.up('KeyA');
  await a.evaluate(()=>{window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ'}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyJ'}))});
@@ -96,6 +111,7 @@ try{
  const report={passed:true,game,room,origin:app.url,mixed:values.mixed,liveTimings,checks:['room create/join','level vote','320 frames','input','visibility','short tap','freeze/recovery','refresh replay','desync','return to room']};
  await writeFile('local/evidence/'+game+'-room-checks.json',JSON.stringify(report,null,2)+'\n');
  console.log('PASS',game,'desync fail-closed, return and room cleanup');
+ }
 }catch(error){
  await mkdir('local/evidence',{recursive:true});
  if(definition.external)for(const [i,p] of (pages??[]).entries()){

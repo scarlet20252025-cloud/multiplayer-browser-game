@@ -100,10 +100,30 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   if(!lit)throw Error('无法读取游戏画面')
   return (hash>>>0).toString(16).padStart(8,'0')
  }
- let frame=0
- return {stateHash,step(message){
+ // Compare contrast in the four fixed score-page labels, ignoring score and name.
+ function coopScorePage(){
+  ctx.drawImage(source,290,239,140,147,0,0,140,147)
+  const data=ctx.getImageData(0,0,140,147).data
+  for(const [left,top,w,h] of [[10,0,120,26],[0,61,140,24],[0,92,140,23],[43,124,54,23]]){
+   let ink=0,white=0
+   for(let y=top;y<top+h;y++)for(let x=left;x<left+w;x++){
+    const i=(y*140+x)*4
+    if(data[i]<75&&data[i+1]<75&&data[i+2]<75)ink++
+    if(data[i]>225&&data[i+1]>225&&data[i+2]>225)white++
+   }
+   if(ink<w*h*.065||ink>w*h*.2||white<w*h*.32)return false
+  }
+  return true
+ }
+ let frame=0,scoreChecks=0
+ const coop=!sport&&Number(levelId)===0
+ return {stateHash,resultLabel:()=>coop?'合作挑战结束':undefined,step(message){
   if(message.frame!==++frame)throw Error('帧序错误')
   input.apply(message.masks,message.pressed)
   __ruffleClock.advance(1)
+  if(coop&&frame%25===0){
+   scoreChecks=coopScorePage()?scoreChecks+1:0
+   if(scoreChecks>=2)return {winner:null}
+  }
  }}
 }
