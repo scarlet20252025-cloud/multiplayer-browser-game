@@ -16,7 +16,7 @@ try{
   if(process.argv[2] && game.id!==process.argv[2])continue
   if(duel&&game.id!=='boxhead-two')throw Error('Duel requires boxhead-two')
   if(replay&&(!duel||isolate))throw Error('Use --duel --finish')
-  if(isolate&&!duel)throw Error('Use --duel --isolate')
+  if(isolate&&!duel&&game.id!=='boxhead-more')throw Error('Use --duel --isolate')
   const results=await Promise.all((isolate?[1,1,1]:[1,1.25]).map(async (deviceScaleFactor,variant)=>{
   const page=await (deviceScaleFactor===1?browser:other??browser).newPage({deviceScaleFactor:other?1:deviceScaleFactor,viewport:{width:720,height:540}})
   await page.route('**/*',route=>{
@@ -47,7 +47,7 @@ try{
    const hashes=[],inputs=[],steps=[]
    const frames=replay?.flatMap(([length,...pair])=>Array(length).fill(pair))
    for(let frame=1;frame<=count;frame++){
-    const masks=frames?frames[frame-1]:isolate?[variant===1?16:0,variant===2?16:0]:duel?(frame<15?[16,0]:frame<30?[0,16]:frame<45?[34,65]:[20,24]):frame<7?[0,0]:frame<24?[2,0]:[0,1]
+    const masks=frames?frames[frame-1]:isolate?[variant===1?(game.id==='boxhead-more'?2:16):0,variant===2?16:0]:duel?(frame<15?[16,0]:frame<30?[0,16]:frame<45?[34,65]:[20,24]):frame<7?[0,0]:frame<24?[2,0]:[0,1]
     inputs.push(masks)
     const t=performance.now()
     const outcome=window.game.step({frame,masks})

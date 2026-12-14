@@ -19,7 +19,8 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   },true)
  }
  window.addEventListener('blur',()=>parent.dispatchEvent(new parent.Event('blur')))
- const sport=build.tickRate===60
+ const sport=build.id==='badminton-two'
+ const shared=build.id==='boxhead-more'
  document.addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)
  installRuffleClock({epochMs:1700000000000,randomSeed:seed,tickMs:1000/build.tickRate})
  // Checkpoints may be read after the browser has presented the frame.
@@ -50,8 +51,8 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   if(i>1500)throw Error('游戏加载超时')
   await wait(50)
  }
- const input=movieInput(player,sport)
- const sequence=sport?[[900],[400,360,427],[75,555,407],[25,240,155],[25,360,155],[75,360,435],[60,360,449]]
+ const input=movieInput(player,sport,shared)
+ const sequence=shared?[[1050],[90,240,250],[100,125,135]]:sport?[[900],[400,360,427],[75,555,407],[25,240,155],[25,360,155],[75,360,435],[60,360,449]]
  :[[1050],[70,320,levelId===1?321:285],[95,320,285]]
  const total=sequence.reduce((sum,[n])=>sum+n,0)
  let loaded=0
@@ -120,16 +121,18 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  let previousWinner
  // Compare contrast in the four fixed score-page labels, ignoring score and name.
  function coopScorePage(){
-  ctx.drawImage(source,290,239,140,147,0,0,140,147)
-  const data=ctx.getImageData(0,0,140,147).data
-  for(const [left,top,w,h] of [[10,0,120,26],[0,61,140,24],[0,92,140,23],[43,124,54,23]]){
+  const labels=shared?[[5,0,171,19],[0,76,185,20],[3,142,42,21],[60,177,84,20]]:[[10,0,120,26],[0,61,140,24],[0,92,140,23],[43,124,54,23]]
+  const [sx,sy,w0,h0]=shared?[270,202,185,200]:[290,239,140,147]
+  ctx.drawImage(source,sx,sy,w0,h0,0,0,w0,h0)
+  const data=ctx.getImageData(0,0,w0,h0).data
+  for(const [left,top,w,h] of labels){
    let ink=0,white=0
    for(let y=top;y<top+h;y++)for(let x=left;x<left+w;x++){
-    const i=(y*140+x)*4
+    const i=(y*w0+x)*4
     if(data[i]<75&&data[i+1]<75&&data[i+2]<75)ink++
     if(data[i]>225&&data[i+1]>225&&data[i+2]>225)white++
    }
-   if(ink<w*h*.065||ink>w*h*.2||white<w*h*.32)return false
+   if(ink<w*h*.065||ink>w*h*(shared ? .25 : .2)||white<w*h*.32)return false
   }
   return true
  }
