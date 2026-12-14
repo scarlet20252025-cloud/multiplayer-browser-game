@@ -93,6 +93,7 @@ const GAME_STYLE={
   'great-race':{emoji:'🚓',color:'#27426f',cover:'great-race'},
   'bleach-vs-naruto':{emoji:'⚔️',color:'#722f68',cover:'bvn33'},
   bvn33:{emoji:'⚔️',color:'#722f68',cover:'bvn33'},
+  'boxhead-more':{emoji:'🧟',color:'#526438'},
   'boxhead-two':{emoji:'🧟',color:'#803846',cover:'boxhead-two'},
   'badminton-two':{emoji:'🏸',color:'#286a8d',cover:'badminton-two'},
   glorton:{emoji:'🎮',color:'#3f246a',cover:'glorton'},
@@ -300,7 +301,7 @@ function catalogHtml(){
   const cards=listedGames().map(game=>`<article class="catalog-game game-card" data-game="${esc(game.id)}" style="--game-color:${styleFor(game.id).color}">
     <button type="button" class="game-select" data-action="filter-game" data-game="${esc(game.id)}" aria-pressed="${selectedGame===game.id}">
       ${coverImage(game.id,'card-art')}
-      <div class="game-caption"><strong>${esc(game.title)}</strong><small>${icon('users')} ${gameSeatRange(game)} 人 <span>${game.id==='boxhead-two'?'合作 / 对战':isVersusGame(game)?'对战':'合作'}</span></small></div>
+      <div class="game-caption"><strong>${esc(game.title)}</strong><small>${icon('users')} ${gameSeatRange(game)} 人 <span>${game.id==='boxhead-more'?'分工共控':game.id==='boxhead-two'?'合作 / 对战':isVersusGame(game)?'对战':'合作'}</span></small></div>
     </button>
     <button type="button" class="game-create" data-action="focus-create" data-game="${esc(game.id)}" aria-label="创建${esc(game.title)}房间" title="创建房间">${icon('plus')}</button>
   </article>`).join('');

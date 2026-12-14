@@ -24,42 +24,63 @@ export async function createGame(options){
    observer.observe(box)
   })
   const game=await iframe.contentWindow.startMovie(options)
-  // Firefox may stop compositing a scaled WebGL iframe after a tab switch.
-  // Present the local backing buffer in an untransformed sibling canvas.
-  // No extra movie ticks or network messages are generated.
-  if(tickRate===50&&/Firefox\//.test(navigator.userAgent)){
-   const source=iframe.contentDocument.querySelector('ruffle-player')?.shadowRoot?.querySelector('canvas')
-   const display=document.createElement('canvas')
-   display.width=720
-   display.height=540
-   Object.assign(display.style,{position:'absolute',inset:'0',width:'100%',height:'100%',pointerEvents:'none'})
-   const context=display.getContext('2d')
-   if(source&&context){
-    const present=()=>{
-     if(document.hidden||lifetime.signal.aborted||!source.width||!source.height)return
-     context.drawImage(source,0,0,720,540)
-    }
-    box.append(display)
-    const listen={signal:lifetime.signal}
-    document.addEventListener('visibilitychange',present,listen)
-    window.addEventListener('pageshow',present,listen)
-    window.addEventListener('focus',present,listen)
-    window.addEventListener('resize',present,listen)
-    const step=game.step
-    let scheduled=0
-    game.step=message=>{
-     const result=step(message)
-     if(!message.replay&&!scheduled&&!document.hidden){
-      scheduled=requestAnimationFrame(()=>{scheduled=0;present()})
-     }
-     return result
-    }
-    lifetime.signal.addEventListener('abort',()=>cancelAnimationFrame(scheduled),{once:true})
-    present()
+  // Ruffle drops synthetic keys while unfocused. OS focus must only affect
+  // physical input in the lobby, never the authoritative replay in this frame.
+  const movie=iframe.contentDocument.querySelector('ruffle-player')
+  iframe.contentWindow.addEventListener('focusout',event=>event.stopImmediatePropagation(),true)
+  movie?.dispatchEvent(new iframe.contentWindow.FocusEvent('focusin',{bubbles:true}))
+  // Firefox may composite both WebGL and accelerated 2D surfaces as black.
+  // Copy inside the movie realm (same path as stateHash), then present a
+  // decoded local image. Only one encode/decode can be pending at a time.
+  if(/Firefox\//.test(navigator.userAgent)){
+   const doc=iframe.contentDocument
+   const source=doc.querySelector('ruffle-player')?.shadowRoot?.querySelector('canvas')
+   const buffer=doc.createElement('canvas')
+   buffer.width=720
+   buffer.height=540
+   const ctx=buffer.getContext('2d',{willReadFrequently:true,alpha:false})
+   if(!source||!ctx)throw Error('无法初始化兼容显示')
+   const display=new Image()
+   display.alt=''
+   display.dataset.localFrame='0'
+   Object.assign(display.style,{position:'absolute',inset:'0',width:'100%',height:'100%',zIndex:'2',pointerEvents:'none'})
+   box.append(display)
+   let busy=false,previous,version=0
+   const present=()=>{
+    if(busy||document.hidden||lifetime.signal.aborted||!source.width||!source.height)return
+    ctx.drawImage(source,0,0,720,540)
+    busy=true
+    buffer.toBlob(async blob=>{
+     if(!blob||lifetime.signal.aborted){busy=false;return}
+     const url=URL.createObjectURL(blob)
+     try{
+      const next=new Image()
+      next.src=url
+      await next.decode()
+      if(lifetime.signal.aborted){URL.revokeObjectURL(url);return}
+      display.src=url
+      display.dataset.localFrame=String(++version)
+      if(previous)URL.revokeObjectURL(previous)
+      previous=url
+     }catch{URL.revokeObjectURL(url)}
+     finally{busy=false}
+    },'image/jpeg',0.95)
    }
+   const listen={signal:lifetime.signal}
+   document.addEventListener('visibilitychange',present,listen)
+   window.addEventListener('pageshow',present,listen)
+   window.addEventListener('focus',present,listen)
+   lifetime.signal.addEventListener('abort',()=>{if(previous)URL.revokeObjectURL(previous)},{once:true})
+   const step=game.step
+   game.step=message=>{
+    const result=step(message)
+    if(!message.replay)present()
+    return result
+   }
+   present()
   }
   const bindings={KeyA:1,KeyD:2,KeyW:4,KeyS:8,ArrowLeft:1,ArrowRight:2,ArrowUp:4,ArrowDown:8,Space:16,KeyJ:16}
   if(tickRate===50)Object.assign(bindings,{KeyE:32,KeyQ:64})
-  return {...game,bindings,dispose,controlsHint:build.id==='boxhead-more'?'共控一个角色 · P1 方向键或 WASD 移动 · P2 空格或 J 操作，E / Q 选择 1 / 2':build.id==='badminton-two'?'A D 移动 · W 跳跃 · J 挥拍':'W A S D 移动 · 空格 / J 使用 · Q / E 切换'}
+  return {...game,bindings,dispose,controlsHint:build.id==='boxhead-more'?'共控一个角色 · P1 方向键或 WASD 移动 · P2 空格或 J 操作，E / Q 选择 1 / 2':tickRate===60?'A D 移动 · W 跳跃 · J 挥拍':'W A S D 移动 · 空格 / J 使用 · Q / E 切换'}
  }catch(e){dispose();throw e}
 }

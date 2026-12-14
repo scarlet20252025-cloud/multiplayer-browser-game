@@ -42,3 +42,11 @@ Edge 与 Firefox 均在第 5630 帧显示 P1 获胜，采样哈希 8151a86a。�
 使用 `node scripts/stage-external-swf.mjs local/ruffle-src/web/packages/selfhosted/dist --shared` 构建本机试验包。当前仅 BOXY 地图，P1 移动，P2 操作同一个角色。首页与键位提示须保留“共控一个角色”。用 `node scripts/probe-external-stage.mjs boxhead-more --isolate --frames=45` 比较无操作、P1 移动、P2 操作。首次画面差异分别出现在第 1、3 帧。
 
 本机验证使用 `node scripts/verify-retro-lockstep-room.mjs --game boxhead-more --private-root local/external-stage --port 19618`，附加 --settlement 可单测自然结束和重开。跨浏览器断线、重连、刷新重演与主动制造不同步均通过。Firefox 无头环境单步平均 24.8 ms，超过 20 ms 预算。本轮未在公网开放该实验入口。
+
+## 20261214-more-a 与 Firefox 显示补丁
+
+使用 --shared --release 构建 More Rooms，部署到两个大厅。八张地图分别运行 probe-external-stage.mjs boxhead-more --mixed --frames=32 --map=N，N 从 0 到 7，均通过。公网第 8 张地图验证重连与刷新，第一张地图验证结算重开。两人共控一个角色。首发后更新三个游戏的 netplay.mjs，公网复核 SHA256 为 6d3aceeb6475e2d2627f53a11f1347535e3810ccf27b07a85da2df7287c603c3。原文件和服务器同步协议未改。
+
+用户在实际 Firefox 中再次遇到黑屏，先前模拟 iframe 不可见的测试不足以排除 GPU 合成问题。新版在播放器文档内复制到 CPU 画布，再由父页面显示本地 JPEG Blob。最多一帧编码解码任务，回收旧 URL，不经网络。兼容路径可能增加处理时间，JPEG 有损。另在双标签移动时复现第 330 帧失同步，播放器失去焦点会忽略按键。隔离播放器逻辑焦点，保留大厅真实失焦处理。
+
+公网 --tabs 测试强制隐藏原始 iframe，检查第二显示层、窗口切换与缩放，最后两次加入移动按键并比较同尺寸截图。两款各六次通过。测试使用 Playwright Firefox，不能代替用户本机 Firefox 显卡环境。对应报告为 *-public-v2-20261214.json。More Rooms 重连测试在显示补丁之前，结算测试在补丁之后。

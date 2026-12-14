@@ -52,7 +52,8 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   await wait(50)
  }
  const input=movieInput(player,sport,shared)
- const sequence=shared?[[1050],[90,240,250],[100,125,135]]:sport?[[900],[400,360,427],[75,555,407],[25,240,155],[25,360,155],[75,360,435],[60,360,449]]
+ if(shared&&(!Number.isInteger(levelId)||levelId<0||levelId>7))throw Error('地图编号无效')
+ const sequence=shared?[[1050],[90,240,250],[100,125+157*(levelId%4),levelId<4?135:350]]:sport?[[900],[400,360,427],[75,555,407],[25,240,155],[25,360,155],[75,360,435],[60,360,449]]
  :[[1050],[70,320,levelId===1?321:285],[95,320,285]]
  const total=sequence.reduce((sum,[n])=>sum+n,0)
  let loaded=0
@@ -170,7 +171,7 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   if(winChecks>=2)return {winner:confirmed}
  }
  let frame=0,scoreChecks=0
- const coop=!sport&&Number(levelId)===0
+ const coop=shared||(!sport&&Number(levelId)===0)
  return {stateHash,resultLabel:()=>coop?'合作挑战结束':undefined,step(message){
   if(message.frame!==++frame)throw Error('帧序错误')
   input.apply(message.masks,message.pressed)

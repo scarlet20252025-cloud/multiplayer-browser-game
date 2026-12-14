@@ -5,6 +5,7 @@ import {resolve} from 'node:path'
 const replay=process.argv.includes('--finish')?JSON.parse(await readFile(new URL('./boxhead-duel-replay.json',import.meta.url),'utf8')):null
 const count=replay?replay.reduce((n,[length])=>n+length,0):Number(process.argv.find(a=>a.startsWith('--frames='))?.slice(9)??30)
 if(!Number.isSafeInteger(count)||count<1||count>10000)throw Error('Invalid frame count')
+const map=Number(process.argv.find(a=>a.startsWith('--map='))?.slice(6)??0)
 const isolate=process.argv.includes('--isolate')
 const duel=process.argv.includes('--duel')
 const root='local/external-stage'
@@ -36,10 +37,10 @@ try{
   page.on('console',message=>{
    if(message.text().includes('SecurityError:'))faults.push(message.text().slice(0,500))
   })
-  const result=await page.evaluate(async ({game,count,duel,variant,isolate,replay})=>{
+  const result=await page.evaluate(async ({game,count,duel,variant,isolate,replay,map})=>{
    const start=performance.now()
    const {createGame}=await import('/'+game.package.dir+'/netplay.mjs')
-   window.game=await createGame({mount:document.body,tickRate:game.package.tickRate,playerCount:2,seed:1234,levelId:duel?1:0})
+   window.game=await createGame({mount:document.body,tickRate:game.package.tickRate,playerCount:2,seed:1234,levelId:duel?1:map})
    await new Promise(resolve=>setTimeout(resolve,150))
    const initial=window.game.stateHash()
    const ms=performance.now()-start
@@ -62,12 +63,12 @@ try{
     await new Promise(resolve=>setTimeout(resolve,16))
    }
    return {ms,initial,hashes,inputs,steps}
-  },{game,count,duel,variant,isolate,replay}).catch(error=>{throw new Error([error.message,...new Set(faults)].join('\n'))})
+  },{game,count,duel,variant,isolate,replay,map}).catch(error=>{throw new Error([error.message,...new Set(faults)].join('\n'))})
   if(profiler){
    const {profile}=await profiler.send('Profiler.stop')
    await writeFile(root+'/'+game.id+'.cpuprofile',JSON.stringify(profile))
   }
-  await page.screenshot({path:root+'/'+game.id+'-'+(isolate?'variant'+variant:deviceScaleFactor)+'.png'})
+  await page.screenshot({path:root+'/'+game.id+'-'+(map?map+'-':'')+(isolate?'variant'+variant:deviceScaleFactor)+'.png'})
   await page.close()
   return result
   }))

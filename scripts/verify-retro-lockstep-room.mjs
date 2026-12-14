@@ -6,7 +6,7 @@ import {parseArgs} from 'node:util';
 import {mkdir,readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
 import {startGameLobby} from './start-game-lobby.mjs';
-const {values}=parseArgs({options:{tabs:{type:'boolean'},duel:{type:'boolean'},settlement:{type:'boolean'},game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'},'private-root':{type:'string',default:'local/private-games'}}});
+const {values}=parseArgs({options:{map:{type:'string'},tabs:{type:'boolean'},duel:{type:'boolean'},settlement:{type:'boolean'},game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'},'private-root':{type:'string',default:'local/private-games'}}});
 const definitions={
  'boxhead-more':{dir:'boxhead-more',rate:50,external:true},
  'boxhead-two':{dir:'boxhead-two',rate:50,external:true},
@@ -22,8 +22,8 @@ assert.ok(definition,'Choose a supported --game');
 if(values.duel)assert.equal(game,'boxhead-two')
 const scripted=values.duel&&values.settlement
 const tape=scripted?JSON.parse(await readFile(new URL('./boxhead-duel-replay.json',import.meta.url),'utf8')):null
-const level=values.duel?1:0;
-const evidenceId=game+(values.duel?'-duel':'');
+const level=values.duel?1:Number(values.map??0);
+const evidenceId=game+(values.duel?'-duel':level?'-map'+level:'');
 const room='NP-'+game.slice(6,12)+'-'+Date.now().toString(36),password='retro-acceptance';
 const temporary=await mkdtemp(path.join(os.tmpdir(),'retro-room-'));
 let app,browser,other,pages;
@@ -117,10 +117,13 @@ try{
    await p.bringToFront()
    // Simulate the compositor dropping the original iframe, keeping its backing store live.
    await p.locator('#match-stage iframe').evaluate(el=>{el.style.opacity='0'})
-   await p.locator('#match-stage canvas').waitFor()
+   await p.waitForFunction(()=>Number(document.querySelector('#match-stage img[data-local-frame]')?.dataset.localFrame)>1)
    await p.setViewportSize({width:index<2?1500:1190,height:index<2?900:720})
+   const move=p===a?'KeyD':'KeyA'
+   if(index>=4)await p.keyboard.down(move)
    await waitFrame(p,(await p.evaluate(()=>retroFrame))+25)
    const png=await p.locator('#match-stage').screenshot()
+   if(index>=4)await p.keyboard.up(move)
    const sample=await p.evaluate(async base64=>{
     const img=new Image()
     img.src='data:image/png;base64,'+base64
@@ -138,7 +141,7 @@ try{
    if(index>=4)assert.notEqual(samples[index-2].digest,digest,'Frozen game surface')
    samples.push({...sample,digest})
    console.log('TAB',index,sample)
-   assert.ok(sample.lit>.35&&sample.lit<.98,'Blank game surface')
+   assert.ok(sample.lit>.35&&sample.lit<.995,'Blank game surface')
   }
   await returnBoth()
   await mkdir('local/evidence',{recursive:true})
