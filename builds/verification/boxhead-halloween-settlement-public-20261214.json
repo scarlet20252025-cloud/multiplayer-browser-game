@@ -1,0 +1,25 @@
+{
+  "game": "boxhead-halloween",
+  "level": 0,
+  "origin": "http://39.108.93.52:10011",
+  "mixed": true,
+  "scripted": false,
+  "maxFrameLead": 3,
+  "settled": [
+    {
+      "frame": 7100,
+      "hash": "205e07d2",
+      "label": true
+    },
+    {
+      "frame": 7100,
+      "hash": "205e07d2",
+      "label": true
+    }
+  ],
+  "replay": [
+    "94ea3428",
+    "94ea3428"
+  ],
+  "returned": true
+}

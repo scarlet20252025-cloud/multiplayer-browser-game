@@ -4,8 +4,10 @@ import {loadGameManifests} from '../server/game-adapter.mjs'
 import {resolve} from 'node:path'
 const replay=process.argv.includes('--finish')?JSON.parse(await readFile(new URL('./boxhead-duel-replay.json',import.meta.url),'utf8')):null
 const count=replay?replay.reduce((n,[length])=>n+length,0):Number(process.argv.find(a=>a.startsWith('--frames='))?.slice(9)??30)
-if(!Number.isSafeInteger(count)||count<1||count>10000)throw Error('Invalid frame count')
+if(!Number.isSafeInteger(count)||count<1||count>16000)throw Error('Invalid frame count')
 const map=Number(process.argv.find(a=>a.startsWith('--map='))?.slice(6)??0)
+const tap=Number(process.argv.find(a=>a.startsWith('--tap='))?.slice(6)??45)
+const idle=process.argv.includes('--idle')
 const isolate=process.argv.includes('--isolate')
 const duel=process.argv.includes('--duel')
 const root='local/external-stage'
@@ -17,7 +19,7 @@ try{
   if(process.argv[2] && game.id!==process.argv[2])continue
   if(duel&&game.id!=='boxhead-two')throw Error('Duel requires boxhead-two')
   if(replay&&(!duel||isolate))throw Error('Use --duel --finish')
-  if(isolate&&!duel&&game.id!=='boxhead-more')throw Error('Use --duel --isolate')
+  if(isolate&&!duel&&!['boxhead-more','boxhead-rooms','boxhead-halloween'].includes(game.id))throw Error('Use --duel --isolate')
   const results=await Promise.all((isolate?[1,1,1]:[1,1.25]).map(async (deviceScaleFactor,variant)=>{
   const page=await (deviceScaleFactor===1?browser:other??browser).newPage({deviceScaleFactor:other?1:deviceScaleFactor,viewport:{width:720,height:540}})
   await page.route('**/*',route=>{
@@ -37,7 +39,7 @@ try{
   page.on('console',message=>{
    if(message.text().includes('SecurityError:'))faults.push(message.text().slice(0,500))
   })
-  const result=await page.evaluate(async ({game,count,duel,variant,isolate,replay,map})=>{
+  const result=await page.evaluate(async ({game,count,duel,variant,isolate,replay,map,idle,tap})=>{
    const start=performance.now()
    const {createGame}=await import('/'+game.package.dir+'/netplay.mjs')
    window.game=await createGame({mount:document.body,tickRate:game.package.tickRate,playerCount:2,seed:1234,levelId:duel?1:map})
@@ -48,12 +50,12 @@ try{
    const hashes=[],inputs=[],steps=[]
    const frames=replay?.flatMap(([length,...pair])=>Array(length).fill(pair))
    for(let frame=1;frame<=count;frame++){
-    const masks=frames?frames[frame-1]:isolate?[variant===1?(game.id==='boxhead-more'?2:16):0,variant===2?16:0]:duel?(frame<15?[16,0]:frame<30?[0,16]:frame<45?[34,65]:[20,24]):frame<7?[0,0]:frame<24?[2,0]:[0,1]
+    const masks=idle?[0,0]:frames?frames[frame-1]:isolate?[variant===1?(duel?16:2):0,variant===2?16:0]:duel?(frame<15?[16,0]:frame<30?[0,16]:frame<45?[34,65]:[20,24]):frame<7?[0,0]:frame<24?[2,0]:game.id==='boxhead-halloween'?[0,frame===tap?16:0]:[0,1]
     inputs.push(masks)
     const t=performance.now()
     const outcome=window.game.step({frame,masks})
     steps.push(performance.now()-t)
-    if(frames){
+    if(frames||idle){
      if(frame%30===0||outcome)hashes.push(window.game.stateHash())
      if(outcome)return {ms,initial,hashes,steps,frame,winner:outcome.winner}
      if(frame%6===0)await new Promise(resolve=>setTimeout(resolve,0))
@@ -63,7 +65,7 @@ try{
     await new Promise(resolve=>setTimeout(resolve,16))
    }
    return {ms,initial,hashes,inputs,steps}
-  },{game,count,duel,variant,isolate,replay,map}).catch(error=>{throw new Error([error.message,...new Set(faults)].join('\n'))})
+  },{game,count,duel,variant,isolate,replay,map,idle,tap}).catch(error=>{throw new Error([error.message,...new Set(faults)].join('\n'))})
   if(profiler){
    const {profile}=await profiler.send('Profiler.stop')
    await writeFile(root+'/'+game.id+'.cpuprofile',JSON.stringify(profile))
@@ -91,9 +93,9 @@ try{
   const diff=results[0].hashes.findIndex((v,i)=>results[1].hashes[i]!==v)
   console.log(game.id,{frames:count,budgetMs:1000/game.package.tickRate,timing:results.map(({steps})=>{
    const mean=a=>a.reduce((sum,n)=>sum+n,0)/a.length
-   const segment=Math.ceil(count/4)
-   return {averageMs:mean(steps),firstMs:mean(steps.slice(0,segment)),lastMs:mean(steps.slice(-segment)),p95Ms:[...steps].sort((a,b)=>a-b)[Math.ceil(count*.95)-1]}
-  }),diffFrame:diff+1,initial:results.map(r=>r.initial)})
+   const segment=Math.ceil(steps.length/4)
+   return {spikes:steps.flatMap((ms,i)=>ms>250?[{frame:i+1,ms}]:[]).slice(0,10),averageMs:mean(steps),firstMs:mean(steps.slice(0,segment)),lastMs:mean(steps.slice(-segment)),p95Ms:[...steps].sort((a,b)=>a-b)[Math.ceil(steps.length*.95)-1]}
+  }),diffFrame:diff<0?0:(diff+1)*(idle?30:1),end:results.map(r=>r.frame),initial:results.map(r=>r.initial)})
   await writeFile(root+'/'+game.id+(duel?'-duel':'')+'-frames.json',JSON.stringify(results,null,2))
   if(results[0].initial!==results[1].initial||results[0].hashes.join()!==results[1].hashes.join())throw Error('Frame disagreement')
  }

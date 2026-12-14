@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "boxhead-halloween",
+  "title": "僵尸危机 · 万圣节",
+  "subtitle": "双人分工 · 共控一个角色",
+  "runtime": "browser-lockstep",
+  "adapter": "frame-lockstep",
+  "order": 55,
+  "seats": 2,
+  "online": true,
+  "capabilities": {
+    "lockstep": true,
+    "levelVote": true
+  },
+  "package": {
+    "dir": "boxhead-halloween",
+    "entry": "index.html",
+    "levels": "levels.json",
+    "templeId": "retro",
+    "storagePrefix": "boxhead-halloween-lockstep",
+    "bridge": "netplay.mjs",
+    "tickRate": 45,
+    "maxFrameLead": 3
+  }
+}

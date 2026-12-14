@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "boxhead-rooms",
+  "title": "僵尸危机 · 密室",
+  "subtitle": "双人分工 · 共控一个角色",
+  "runtime": "browser-lockstep",
+  "adapter": "frame-lockstep",
+  "order": 54,
+  "seats": 2,
+  "online": true,
+  "capabilities": {
+    "lockstep": true,
+    "levelVote": true
+  },
+  "package": {
+    "dir": "boxhead-rooms",
+    "entry": "index.html",
+    "levels": "levels.json",
+    "templeId": "retro",
+    "storagePrefix": "boxhead-rooms-lockstep",
+    "bridge": "netplay.mjs",
+    "tickRate": 40,
+    "maxFrameLead": 3
+  }
+}

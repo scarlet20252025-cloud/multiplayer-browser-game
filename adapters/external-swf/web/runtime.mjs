@@ -20,7 +20,9 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  }
  window.addEventListener('blur',()=>parent.dispatchEvent(new parent.Event('blur')))
  const sport=build.id==='badminton-two'
- const shared=build.id==='boxhead-more'
+ const rooms=build.id==='boxhead-rooms'
+ const halloween=build.id==='boxhead-halloween'
+ const shared=rooms||halloween||build.id==='boxhead-more'
  document.addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)
  installRuffleClock({epochMs:1700000000000,randomSeed:seed,tickMs:1000/build.tickRate})
  // Checkpoints may be read after the browser has presented the frame.
@@ -52,19 +54,25 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   await wait(50)
  }
  const input=movieInput(player,sport,shared)
- if(shared&&(!Number.isInteger(levelId)||levelId<0||levelId>7))throw Error('地图编号无效')
- const sequence=shared?[[1050],[90,240,250],[100,125+157*(levelId%4),levelId<4?135:350]]:sport?[[900],[400,360,427],[75,555,407],[25,240,155],[25,360,155],[75,360,435],[60,360,449]]
+ if(shared&&(!Number.isInteger(levelId)||levelId<0||levelId>(rooms?4:halloween?0:7)))throw Error('地图编号无效')
+ const sequence=rooms?[[850],[80,230,280],[80,80+140*levelId,225]]
+ // The original scene has a one-off stall on tick 185, even when idle.
+ // Finish this initial transition before both browsers signal ready.
+ :halloween?[[960],[90,250,330],[1,'start'],[186]]
+ :shared?[[1050],[90,240,250],[100,125+157*(levelId%4),levelId<4?135:350]]:sport?[[900],[400,360,427],[75,555,407],[25,240,155],[25,360,155],[75,360,435],[60,360,449]]
  :[[1050],[70,320,levelId===1?321:285],[95,320,285]]
  const total=sequence.reduce((sum,[n])=>sum+n,0)
  let loaded=0
  for(const [ticks,x,y] of sequence){
-  if(x){
+  if(x==='start')input.apply([0,16])
+  else if(x){
    input.pointer('pointermove',x,y)
    __ruffleClock.advance(3)
    input.pointer('pointerdown',x,y)
    __ruffleClock.advance(2)
    input.pointer('pointerup',x,y)
   }
+  if(halloween&&!x)input.apply([0,0])
   for(let i=0;i<ticks;i++){
    signal?.throwIfAborted()
    __ruffleClock.advance(1)
@@ -90,6 +98,7 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   }
   if(dark<1400||red.some(n=>n<8))throw Error('未能进入双人球场，请重试')
  }
+ let darkSince=null
  function stateHash(){
   ctx.drawImage(source,0,0)
   const bytes=ctx.getImageData(0,0,720,540).data
@@ -99,7 +108,13 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
    if(pixel)lit++
    hash=Math.imul(hash^pixel,16777619)
   }
-  if(!lit)throw Error('无法读取游戏画面')
+  // Halloween fades fully to black before its name-entry screen. Still hash
+  // that frame so a one-sided graphics failure cannot silently pass.
+  if(lit)darkSince=null
+  else{
+   darkSince??=frame
+   if(!halloween||!frame||frame-darkSince>=30)throw Error('无法读取游戏画面')
+  }
   return (hash>>>0).toString(16).padStart(8,'0')
  }
  // The original red scoreboard replaces the score with P1 WINS or P2 WINS.
@@ -122,8 +137,10 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  let previousWinner
  // Compare contrast in the four fixed score-page labels, ignoring score and name.
  function coopScorePage(){
-  const labels=shared?[[5,0,171,19],[0,76,185,20],[3,142,42,21],[60,177,84,20]]:[[10,0,120,26],[0,61,140,24],[0,92,140,23],[43,124,54,23]]
-  const [sx,sy,w0,h0]=shared?[270,202,185,200]:[290,239,140,147]
+  const labels=halloween?[[48,89,152,26],[10,159,230,26],[0,241,60,28],[55,285,140,27]]
+   :rooms?[[15,0,220,26],[10,112,230,26],[0,194,60,28],[55,238,140,27]]
+   :shared?[[5,0,171,19],[0,76,185,20],[3,142,42,21],[60,177,84,20]]:[[10,0,120,26],[0,61,140,24],[0,92,140,23],[43,124,54,23]]
+  const [sx,sy,w0,h0]=halloween?[235,193,240,312]:rooms?[235,193,240,265]:shared?[270,202,185,200]:[290,239,140,147]
   ctx.drawImage(source,sx,sy,w0,h0,0,0,w0,h0)
   const data=ctx.getImageData(0,0,w0,h0).data
   for(const [left,top,w,h] of labels){

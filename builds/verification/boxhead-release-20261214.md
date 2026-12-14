@@ -50,3 +50,12 @@ Edge 与 Firefox 均在第 5630 帧显示 P1 获胜，采样哈希 8151a86a。�
 用户在实际 Firefox 中再次遇到黑屏，先前模拟 iframe 不可见的测试不足以排除 GPU 合成问题。新版在播放器文档内复制到 CPU 画布，再由父页面显示本地 JPEG Blob。最多一帧编码解码任务，回收旧 URL，不经网络。兼容路径可能增加处理时间，JPEG 有损。另在双标签移动时复现第 330 帧失同步，播放器失去焦点会忽略按键。隔离播放器逻辑焦点，保留大厅真实失焦处理。
 
 公网 --tabs 测试强制隐藏原始 iframe，检查第二显示层、窗口切换与缩放，最后两次加入移动按键并比较同尺寸截图。两款各六次通过。测试使用 Playwright Firefox，不能代替用户本机 Firefox 显卡环境。对应报告为 *-public-v2-20261214.json。More Rooms 重连测试在显示补丁之前，结算测试在补丁之后。
+
+## 20261214-classic-a 密室和万圣节
+
+使用 `node scripts/stage-external-swf.mjs local/ruffle-src/web/packages/selfhosted/dist --classic --shared --release` 构建。两个入口均为双人分工共控单一角色。P1 移动，P2 操作。密室投票选择五张地图，40 Hz 网络时钟，每次推进 25 ms。万圣节为 45 Hz。使用 `node scripts/check-external-release.mjs 构建目录 报告路径 游戏ID` 对照局域网和公网目录与每款 13 个运行文件。密室使用 L5Ulsa 初始版本，万圣节后续单独更新 runtime.mjs。参见 boxhead-classic-release、boxhead-halloween-warm-release 和 boxhead-halloween-fade-release 三份摘要。
+
+`node scripts/verify-retro-lockstep-room.mjs --direct --game boxhead-rooms --private-root 构建目录 --origin http://39.108.93.52:10011` 默认测双端输入、断线、刷新回放和不同步保护，附加 --settlement 测自然结束与双方重开。--direct 仅调整测试浏览器代理选项，首次密室验证遇到代理连接失败，直连复测通过。密室第 1725 帧结算。万圣节初版第 7100 帧结算。公网大厅自动检测局域网时部分浏览器会拦截跨网段请求，独立于公网游戏资源。
+
+万圣节开场第 95 帧固定长耗时，空闲、取消操作和将操作改到第 65 帧均可复现。改为双方就绪前多预跑 96 帧，消耗约 2.13 秒原版倒计时，加载仍有该耗时。公网 Firefox 抽样最长步进从 7768 ms 降为 70 ms。初次预热后双端在第 6960 帧同时触发全黑检查，属于结算前淡黑。仅此游戏允许一个全黑检查点，仍提交实际哈希，首次和持续全黑仍报错。该过场与 Firefox 长期合成黑屏应分别排查。
+万圣节最终公网双端在第 7000 帧结算，摘要 205e07d2。重开第 60 帧摘要 23a816b5，均返回房间。断线重连测试在淡黑修正前运行。
