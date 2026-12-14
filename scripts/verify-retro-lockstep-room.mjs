@@ -5,7 +5,7 @@ import {parseArgs} from 'node:util';
 import {mkdir,readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {chromium,firefox} from 'playwright';
 import {startGameLobby} from './start-game-lobby.mjs';
-const {values}=parseArgs({options:{duel:{type:'boolean'},settlement:{type:'boolean'},game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'},'private-root':{type:'string',default:'local/private-games'}}});
+const {values}=parseArgs({options:{tabs:{type:'boolean'},duel:{type:'boolean'},settlement:{type:'boolean'},game:{type:'string'},origin:{type:'string'},mixed:{type:'boolean',default:true},port:{type:'string',default:'19610'},'private-root':{type:'string',default:'local/private-games'}}});
 const definitions={
  'boxhead-two':{dir:'boxhead-two',rate:50,external:true},
  'badminton-two':{dir:'badminton-two',rate:60,external:true},
@@ -37,9 +37,9 @@ try{
  await writeFile(path.join(manifestsDir,game+'.json'),JSON.stringify(manifest));
  app=values.origin?{url:values.origin,close:async()=>{}}:await startGameLobby({root:temporary,shanyiRoot:path.resolve(values['private-root']),manifestsDir,
    roomsFile:path.join(temporary,'rooms.json'),viewerPort:Number(values.port),lobbyPort:Number(values.port)+1});
- browser=await chromium.launch({channel:definition.external?'msedge':undefined,args:['--mute-audio','--disable-background-timer-throttling']});
- if(values.mixed)other=await firefox.launch();
- pages=[await browser.newPage(),await(other??browser).newPage()];const[a,b]=pages;
+ browser=values.tabs?await firefox.launch():await chromium.launch({channel:definition.external?'msedge':undefined,args:['--mute-audio','--disable-background-timer-throttling']});
+ if(values.mixed&&!values.tabs)other=await firefox.launch();
+ pages=values.tabs?[await (await browser.newContext({viewport:{width:1500,height:900}})).newPage()]:[await browser.newPage(),await(other??browser).newPage()];if(values.tabs)pages.push(await pages[0].context().newPage());const[a,b]=pages;
  for(const page of pages){
   page.setDefaultTimeout(definition.external?180000:120000);
   page.on('pageerror',e=>console.log('PAGE_ERROR',e.message));
@@ -90,7 +90,37 @@ try{
  };
  const returnBoth=async()=>{for(const p of pages)await p.locator('#match-return').click();await Promise.all(pages.map(p=>p.locator('.room-layout').waitFor()))};
  await start();
- if(values.settlement){
+ if(values.tabs){
+  const samples=[]
+  for(const [index,p] of [b,a,b,a].entries()){
+   await p.bringToFront()
+   // Simulate the compositor dropping the original iframe, keeping its backing store live.
+   await p.locator('#match-stage iframe').evaluate(el=>{el.style.opacity='0'})
+   await p.locator('#match-stage canvas').waitFor()
+   await p.setViewportSize({width:index<2?1500:1190,height:index<2?900:720})
+   await waitFrame(p,(await p.evaluate(()=>retroFrame))+25)
+   const png=await p.locator('#match-stage').screenshot()
+   const sample=await p.evaluate(async base64=>{
+    const img=new Image()
+    img.src='data:image/png;base64,'+base64
+    await img.decode()
+    const c=document.createElement('canvas')
+    c.width=80;c.height=60
+    const ctx=c.getContext('2d')
+    ctx.drawImage(img,0,0,80,60)
+    const pixels=ctx.getImageData(0,0,80,60).data
+    let lit=0
+    for(let i=0;i<pixels.length;i+=4)if(pixels[i]+pixels[i+1]+pixels[i+2]>150)lit++
+    return {frame:retroFrame,lit:lit/4800,width:img.width,height:img.height}
+   },png.toString('base64'))
+   samples.push(sample)
+   console.log('TAB',index,sample)
+   assert.ok(sample.lit>.35,'Black game surface')
+  }
+  await returnBoth()
+  await mkdir('local/evidence',{recursive:true})
+  await writeFile('local/evidence/'+evidenceId+'-tabs.json',JSON.stringify({origin:app.url,samples},null,2)+'\n')
+ }else if(values.settlement){
   assert.equal(game,'boxhead-two')
   const retry=p=>p.getByRole('button',{name:/再来一局/})
   await Promise.all(pages.map(p=>retry(p).waitFor({timeout:480000})))
