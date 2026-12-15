@@ -292,7 +292,7 @@ function glortonRoomCard(item){
 }
 function filteredRooms(){
   const query=plazaQuery.trim().toLocaleLowerCase('en-US');
-  return plazaRooms.filter(item=>item.listed!==false&&(!selectedGame||item.gameId===selectedGame)&&
+  return plazaRooms.filter(item=>item.listed!==false&&(!selectedGame||item.gameId===selectedGame||(isTemple(selectedGame)&&isTemple(item.gameId)))&&
       (!query||[item.name,item.code].some(value=>String(value??'').toLocaleLowerCase('en-US').includes(query))))
     .sort((a,b)=>Number(b.phase==='playing')-Number(a.phase==='playing')||b.connected-a.connected);
 }
@@ -452,7 +452,7 @@ function plazaListHtml(){
   const rooms=filteredRooms();
   if(!rooms.length)return `<p class="catalog-empty">${plazaQuery.trim()?'没有匹配的房间':roomsReadFailed?'正在重新连接…':'暂无房间，创建一间邀请好友吧。'}</p>`;
   return rooms.map(item=>{
-    const card=item.gameId===glortonGame.id?glortonRoomCard(item):roomCard(item,games.find(game=>game.id===item.gameId));
+    const card=item.gameId===glortonGame.id?glortonRoomCard(item):roomCard(item,isTemple(item.gameId)?listedGames().find(g=>isTemple(g.id)):games.find(game=>game.id===item.gameId));
     return `<ul class="catalog-rooms catalog-game" data-game="${esc(item.gameId)}">${card}</ul>`;
   }).join('');
 }
@@ -466,14 +466,14 @@ function renderPlazaCount(){
   if(count)count.textContent=filteredRooms().length+' 个房间';
   const filter=$('#clear-game-filter');
   if(filter){
-    const label=selectedGame===glortonGame.id?glortonGame.title:games.find(game=>game.id===selectedGame)?.title;
+    const label=selectedGame===glortonGame.id?glortonGame.title:listedGames().find(game=>game.id===selectedGame)?.title;
     filter.hidden=!label;
     filter.textContent=label?label+' ×':'';
   }
 }
 function joinModal(){
   if(!joinTarget)return '';
-  const game=games.find(item=>item.id===joinTarget.gameId);
+  const game=isTemple(joinTarget.gameId)?listedGames().find(g=>isTemple(g.id)):games.find(item=>item.id===joinTarget.gameId);
   const watching=joinTarget.spectate===true;
   const caption=watching?'进入观战':joinTarget.midMatch?'加入对局':'加入房间';
   return `<div class="modal-mask"><div class="dialog join-dialog" role="dialog" aria-modal="true" aria-labelledby="join-title">
@@ -630,7 +630,26 @@ function chatPanel(onlineStatus){
     <form class="chat-form" id="chat-form"><input id="chat-input" maxlength="500" autocomplete="off" aria-label="房间聊天消息" placeholder="发送消息…"><button type="submit" class="chat-send">发送</button></form>
   </aside>`;
 }
-function listedGames(){return games.filter(game=>game.listed!==false);}
+const templeIds=['forest','light','ice','crystal'];
+const isTemple=id=>templeIds.includes(id);
+const seriesTitle='森林冰火人';
+function temples(){
+  return templeIds.map(id=>games.find(g=>g.id===id&&g.listed!==false)).filter(Boolean);
+}
+function listedGames(){
+  const first=temples()[0];
+  return games.filter(g=>g.listed!==false&&(!isTemple(g.id)||g===first))
+    .map(g=>g===first?{...g,title:seriesTitle}:g);
+}
+function templePicker(saves){
+  return `<section class="content-card room-play">
+    <div class="card-head"><div><h2>选择系列</h2><p>选择一座神庙，再选择关卡。双方同步查看，进度分别保存。</p></div></div>
+    <div class="temple-grid">${temples().map((g,i)=>`<button type="button" class="temple-choice" data-action="temple" data-game="${g.id}" style="--temple:${styleFor(g.id).color}">
+      ${coverImage(g.id,'temple-preview')}
+      <span class="temple-number">0${i+1}</span>
+      <span class="temple-info"><strong>${esc(g.title)}</strong><small>${g.levels.length} 关${saves[g.id]?' · 存档 '+esc(levelName(saves[g.id].levelId)):''}</small></span>
+    </button>`).join('')}</div></section>`;
+}
 function currentGame(){return games.find(game=>game.id===room?.gameId)??null;}
 function inviteLink(){return (cfg.viewerOrigin||location.origin)+'/?room='+encodeURIComponent(room?.name??'');}
 function bombItOutfitPanel(outfit,locked){
@@ -785,6 +804,8 @@ function renderRoom(){
   const waiting=!readyToPlay();
   const starting=room?.phase==='starting';
   const playing=room?.phase==='playing';
+  const series=isTemple(room.boundGameId);
+  const picking=series&&!room.templeSelected&&!proposal&&!starting&&!playing;
   const canSelectLevel=!(waiting||starting||playing||proposal);
   const levels=game?game.levels:[];
   const versus=isVersusGame(game);
@@ -829,7 +850,7 @@ function renderRoom(){
     <header class="room-banner" style="--game-color:${styleFor(game?.id).color}">
       ${coverImage(game?.id,'room-banner-art')}
       <div class="room-title-block"><span class="eyebrow">${icon('room')} ${phaseText}</span><h1>${esc(room?.name??'')}</h1>
-        <p>${esc(game?.title??'等待选择游戏')} · ${onlineStatus}</p></div>
+        <p>${esc(series?seriesTitle+(picking?'':' · '+game.title):game?.title??'等待选择游戏')} · ${onlineStatus}</p></div>
       <div class="room-banner-actions"><button type="button" class="danger" data-action="leave">退出房间</button></div>
     </header>
     ${waitingBanner}${playingBanner}${matchEntryBanner}${banner}
@@ -859,7 +880,7 @@ function renderRoom(){
         ${bombItSettings?bombItReadyPanel(seats,bombItSettings,bombItLocked)+bombItWardrobe(outfit,seats,bombItLocked)+bombItRules(bombItSettings,bombItLocked):''}
         ${typingSettings?typingRoomPreparation(typingSettings,seats,typingLocked):typingGame?'<section class="content-card"><p role="status">正在同步追逐准备选项…</p></section>':''}
         ${outfit&&!bombItSettings?bombItOutfitPanel(outfit,outfitLocked):''}
-        ${game&&!bombItSettings&&!typingGame?`<section class="content-card room-play"><div class="card-head"><div><h2>${icon('play')}${versus?'开始对战':'选择关卡'}</h2><p>${arena?'在线玩家确认后开局，模式在对局内投票。':'发起提议，在线玩家确认后开始。'}</p></div>${Object.keys(saves).length?`<span class="save-state">${esc(saveSummary(saves))}</span>`:''}</div>
+        ${picking?templePicker(saves):game&&!bombItSettings&&!typingGame?`<section class="content-card room-play"><div class="card-head"><div><h2>${icon('play')}${versus?'开始对战':series?esc(game.title)+' · 选择关卡':'选择关卡'}</h2><p>${arena?'在线玩家确认后开局，模式在对局内投票。':'发起提议，在线玩家确认后开始。'}</p></div>${series?`<button type="button" data-action="temple" ${proposal||starting||playing?'disabled':''}>返回系列</button>`:Object.keys(saves).length?`<span class="save-state">${esc(saveSummary(saves))}</span>`:''}</div>
           <div class="level-grid">${levels.map(level=>{
             const save=saves?.[game.id];
             const flash=game.runtime==='flash-ruffle'||game.runtime==='flash-stream';
@@ -1324,6 +1345,11 @@ app.addEventListener('click',event=>{
   }
   if(action==='cancel-pick'){joinTarget=null;joinForm.password='';joinError='';focusJoin=false;renderAuth();return;}
   if(action==='refresh-plaza'){void refreshLobby(true);return;}
+  if(action==='temple'){
+    if(ws?.readyState===WebSocket.OPEN&&room?.phase==='select'&&!room.proposal)
+      ws.send(JSON.stringify({type:'select-temple',gameId:target.dataset.game??null,revision:room.templeRevision??0}));
+    return;
+  }
   if(action==='select-game'){if(view==='room'&&room&&!room.boundGameId&&ws?.readyState===WebSocket.OPEN&&room.phase==='select')ws.send(JSON.stringify({type:'select-game',gameId:target.dataset.game}));return;}
   if(action==='level'){if(ws?.readyState!==WebSocket.OPEN||!readyToPlay()||room.phase!=='select'||room.proposal)return;ws.send(JSON.stringify({type:'propose-level',gameId:target.dataset.game,levelId:Number(target.dataset.level)}));return;}
   if(action==='cancel-proposal'){if(room?.proposal&&ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify({type:'cancel-proposal',proposalId:room.proposal.id}));return;}

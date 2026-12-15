@@ -972,6 +972,10 @@ function proxyRetroUpgrade(req,socket,head){
       catch{return send(ws,{type:'lobby-error',code:'BAD_JSON'});}
       if(!msg||typeof msg!=='object'||Array.isArray(msg))return send(ws,{type:'lobby-error',code:'BAD_MESSAGE'});
       try{
+        if(msg.type==='select-temple'){
+          if(chatOnly||msg.gameId===undefined||!gameAvailableInRoom(msg.gameId??room.boundGameId,room))throw unavailableGame();
+          broadcastState(lobby.selectTemple(token,msg.gameId,msg.revision));return;
+        }
         if(msg.type==='select-game'){
           if(!gameAvailableInRoom(msg.gameId,room))throw unavailableGame();
           const result=lobby.selectGame(token,msg.gameId,{bind:true});

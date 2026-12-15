@@ -142,3 +142,22 @@ test('a six-seat room can start with two players and invalidates votes when the 
   assert.equal(lobby.confirm(second.member.token,finalProposal.id).ready,true);
   assert.equal(room.phase,'starting');
 });
+
+test('temple selection is shared, versioned and cannot change a pending proposal',()=>{
+  const f=fixture(),a=f.add(),b=f.add();
+  f.room.boundGameId=f.room.gameId='forest';
+  const first=a.member.token,second=b.member.token;
+  f.lobby.attach(first,a.ws);
+  f.lobby.selectTemple(first,'ice',0);
+  f.lobby.attach(second,b.ws);
+  assert.equal(f.lobby.publicState(f.room).gameId,'ice');
+  assert.throws(()=>f.lobby.selectTemple(second,'forest',0),{code:'TEMPLE_CHANGED'});
+  assert.throws(()=>f.lobby.selectTemple(second,'other',1),{code:'ROOM_GAME_LOCKED'});
+  assert.throws(()=>f.lobby.propose(first,{gameId:'forest',levelId:1}),{code:'TEMPLE_CHANGED'});
+  const {proposal}=f.lobby.propose(first,{gameId:'ice',levelId:1});
+  assert.throws(()=>f.lobby.selectTemple(second,null,1),{code:'TEMPLE_CHANGED'});
+  f.lobby.cancel(first,proposal.id);
+  f.lobby.selectTemple(second,null,1);
+  assert.equal(f.lobby.publicState(f.room).templeSelected,false);
+  assert.equal(f.room.boundGameId,'forest');
+});

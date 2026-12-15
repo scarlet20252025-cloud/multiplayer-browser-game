@@ -824,3 +824,24 @@ body.tab-hidden .float-piece { animation-play-state: paused !important }
 @media (prefers-reduced-motion: reduce) {
   .lobby-foreground img { animation: none }
 }
+
+.temple-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px }
+.temple-choice {
+  position:relative; display:grid; padding:0; overflow:hidden; border:3px solid white;
+  border-radius:18px; background:var(--temple); color:white; text-align:left;
+  box-shadow:0 2px 0 #d8cafb,0 5px 12px #35266820;
+}
+.temple-choice:hover,.temple-choice:focus-visible { border-color:#ffda48; background:var(--temple) }
+.temple-preview { width:100%; aspect-ratio:2.1; object-fit:cover; display:block }
+.temple-number { position:absolute; top:9px; left:9px; border:1px solid #ffffff80; background:#1f1546cc; padding:3px 9px; border-radius:20px; font-size:13px }
+.temple-info { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px; padding:10px 12px }
+.temple-info strong { font-size:18px }
+.temple-info small { font-size:13px }
+.room-play .card-head > [data-action="temple"] { flex-shrink:0 }
+@media(max-width:600px){
+  .temple-grid { gap:8px }
+  .temple-preview { aspect-ratio:1.5 }
+  .temple-info { padding:7px; flex-direction:column; align-items:start }
+  .temple-info strong { font-size:15px }
+  .temple-number { font-size:11px; padding:1px 6px; left:5px; top:5px }
+}

@@ -183,6 +183,21 @@ export class RoomLobbyCore {
     room.lastActivity=now;
     return {room,member,message};
   }
+  selectTemple(token,gameId,revision){
+    const {room,member}=this.auth(token);
+    this.requireAttached(room,member);
+    const temples=['forest','light','ice','crystal'];
+    if(gameId===undefined||!temples.includes(room.boundGameId)||!temples.includes(gameId??room.boundGameId)||
+       !this.catalogIds.has(gameId??room.boundGameId))throw fail('ROOM_GAME_LOCKED','神庙不可用');
+    if(room.proposal||revision!==(room.templeRevision??0))
+      throw fail('TEMPLE_CHANGED','房间选择已更新，请重新选择');
+    // Preserve the original registry binding and per-temple save keys.
+    room.gameId=gameId??room.boundGameId;
+    room.templeSelected=gameId!==null;
+    room.templeRevision=revision+1;
+    room.lastActivity=this.now();
+    return room;
+  }
   requireGame(room,gameId){
     if(this.catalogIds.size&&!this.catalogIds.has(gameId))
       throw fail('GAME_UNKNOWN','未接入这个游戏');
@@ -192,6 +207,7 @@ export class RoomLobbyCore {
   selectGame(token,gameId,{bind=false}={}){
     const {room,member}=this.auth(token);
     this.requireAttached(room,member);
+    if(room.templeRevision)throw fail('ROOM_GAME_LOCKED','请从系列选择神庙');
     this.requireGame(room,gameId);
     this.resizeRoom(room,this.capacityForGame(gameId));
     if(bind)room.boundGameId=gameId;
@@ -206,7 +222,12 @@ export class RoomLobbyCore {
   propose(token,{gameId,levelId}){
     const {room,member}=this.auth(token);
     this.requireAttached(room,member);
-    this.requireGame(room,gameId);
+    if(room.templeSelected){
+      if(gameId!==room.gameId)throw fail('TEMPLE_CHANGED','神庙已切换');
+    }else{
+      if(room.templeRevision)throw fail('TEMPLE_CHANGED','请先选择神庙');
+      this.requireGame(room,gameId);
+    }
     if(!Number.isInteger(levelId)||levelId<0)throw fail('LEVEL_INVALID','关卡无效');
     const minimum=this.minimumForGame(gameId);
     if(!this.canStart(room,gameId))
@@ -289,6 +310,7 @@ export class RoomLobbyCore {
   publicState(room,{saves=null,viewerSeat=null}={}){
     return {
       key:room.key,name:room.name,phase:room.phase,gameId:room.gameId,boundGameId:room.boundGameId,
+      templeSelected:room.templeSelected===true,templeRevision:room.templeRevision??0,
       capacity:room.members.length,minimumSeats:this.minimumForGame(room.gameId),
       connectedCount:this.connectedMembers(room).length,canStart:this.canStart(room),
       seats:room.members.map((member,seat)=>({seat,label:seatLabel(seat),
