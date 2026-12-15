@@ -907,6 +907,12 @@ function proxyRetroUpgrade(req,socket,head){
   }
 
   server.on('upgrade',(req,socket,head)=>{
+    // HTTP stops handling socket errors on upgrade, even on rejected handshakes.
+    socket.on('error',error=>{
+      if(error.code!=='ECONNRESET'&&error.code!=='EPIPE')
+        console.warn('Upgrade socket failed',error.code);
+      socket.destroy();
+    });
     let url;
     try{url=new URL(req.url,'http://'+host);}catch{return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');}
     const h=String(req.headers.host??''),hostname=h.replace(/:\d+$/,'');

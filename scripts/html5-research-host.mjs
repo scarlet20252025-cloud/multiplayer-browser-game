@@ -993,6 +993,12 @@ function proxyRetroUpgrade(req,socket,head){
   });
   const viewerSockets=new Set();
   server.on('upgrade',(req,socket,head)=>{
+    // HTTP stops handling socket errors on upgrade, even on rejected handshakes.
+    socket.on('error',error=>{
+      if(error.code!=='ECONNRESET'&&error.code!=='EPIPE')
+        console.warn('Upgrade socket failed',error.code);
+      socket.destroy();
+    });
     const pathname=req.url?.split('?')[0];
     if (pathname!==undefined && pathname.startsWith('/retro-mirror/signal')) return proxyRetroUpgrade(req,socket,head);
     if (pathname===GLORTON_BROWSER_SOCKET_PATH && glortonBrowser) return glortonBrowser.handleUpgrade(req,socket,head);

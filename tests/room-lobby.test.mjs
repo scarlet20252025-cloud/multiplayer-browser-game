@@ -779,3 +779,19 @@ test('a hidden name conflict explains vacancy, reservation and saved progress',a
   await conflict(/存档/);
   assert.equal(registry.saves(name)[hidden.id].levelId,2);
 });
+
+test('reset during a rejected upgrade leaves the lobby reachable',async t=>{
+  const {app}=await fixture(t);
+  const {connect}=await import('node:net');
+  const {hostname,port}=new URL(app.url);
+  await Promise.all(Array.from({length:12},()=>new Promise((resolve,reject)=>{
+    const client=connect({host:hostname,port},()=>{
+      client.write('GET /lobby HTTP/1.1\r\nHost: invalid\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+    });
+    client.setTimeout(2000,()=>client.destroy(Error('handshake timeout')));
+    client.once('data',()=>client.resetAndDestroy());
+    client.once('error',reject);
+    client.once('close',resolve);
+  })));
+  assert.equal((await fetch(app.url+'/api/rooms')).status,200);
+});
