@@ -122,17 +122,53 @@ try{
  }
  if(values.tabs){
   const samples=[]
+  await mkdir('local/evidence',{recursive:true})
+  if(game==='badminton-two')for(const page of pages)await page.evaluate(left=>{
+   const c=document.createElement('canvas')
+   c.width=150;c.height=30
+   const ctx=c.getContext('2d',{willReadFrequently:true})
+   window.motion=[]
+   window.trackMotion=()=>{
+    const start=performance.now()
+    function sample(){
+     const ms=Math.round(performance.now()-start)
+     if(ms>5000)return
+     const img=document.querySelector('[data-local-frame]')
+     if(!img)return
+     ctx.drawImage(img,left?30:390,370,300,60,0,0,150,30)
+     const data=ctx.getImageData(0,0,150,30).data
+     let sum=0,n=0
+     for(let i=0;i<data.length;i+=4){
+      if(data[i]>230&&data[i+1]>230&&data[i+2]>230){sum+=(i/4)%150;n++}
+     }
+     if(n)motion.push([retroFrame,ms,Math.round(sum*2/n)])
+     requestAnimationFrame(sample)
+    }
+    sample()
+   }
+  },page===a)
   for(const [index,p] of [b,a,b,a,b,a].entries()){
    await p.bringToFront()
    // Simulate the compositor dropping the original iframe, keeping its backing store live.
    await p.locator('#match-stage iframe').evaluate(el=>{el.style.opacity='0'})
-   await p.waitForFunction(()=>Number(document.querySelector('#match-stage img[data-local-frame]')?.dataset.localFrame)>1)
+   await p.waitForFunction(()=>Number(document.querySelector('#match-stage [data-local-frame]')?.dataset.localFrame)>1)
    await p.setViewportSize({width:index<2?1500:1190,height:index<2?900:720})
    const move=p===a?'KeyD':'KeyA'
+   if(index>=4&&game==='badminton-two')await p.evaluate(()=>window.trackMotion())
    if(index>=4)await p.keyboard.down(move)
    await waitFrame(p,(await p.evaluate(()=>retroFrame))+25)
    const png=await p.locator('#match-stage').screenshot()
    if(index>=4)await p.keyboard.up(move)
+   if(game==='badminton-two'){
+    await writeFile('local/evidence/rally-'+index+'.png',png)
+    if(index>=4){
+     const trace=await p.evaluate(()=>window.motion)
+     const first=trace.find(row=>Math.abs(row[2]-trace[0][2])>=4)
+     console.log('response',first,'samples',trace.length)
+     assert.ok(first,'No visible player movement')
+     await writeFile('local/evidence/rally-'+index+'.json',JSON.stringify(trace))
+    }
+   }
    const sample=await p.evaluate(async base64=>{
     const img=new Image()
     img.src='data:image/png;base64,'+base64

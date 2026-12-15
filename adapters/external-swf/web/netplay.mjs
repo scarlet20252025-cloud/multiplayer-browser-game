@@ -40,7 +40,10 @@ export async function createGame(options){
    buffer.height=540
    const ctx=buffer.getContext('2d',{willReadFrequently:true,alpha:false})
    if(!source||!ctx)throw Error('无法初始化兼容显示')
-   const display=new Image()
+   const fast=tickRate===60 ? document.createElement('canvas') : null
+   const surface=fast?.getContext('2d',{willReadFrequently:true,alpha:false})
+   if(surface){fast.width=720;fast.height=540}
+   let display=surface?fast:new Image()
    display.alt=''
    display.dataset.localFrame='0'
    Object.assign(display.style,{position:'absolute',inset:'0',width:'100%',height:'100%',zIndex:'2',pointerEvents:'none'})
@@ -48,6 +51,22 @@ export async function createGame(options){
    let busy=false,previous,version=0
    const present=()=>{
     if(busy||document.hidden||lifetime.signal.aborted||!source.width||!source.height)return
+
+    // Copy the preserved frame synchronously into the parent software
+    // canvas. Avoid a JPEG round trip and never queue stale frames.
+    if(display===fast){
+     try{
+      surface.drawImage(source,0,0,720,540)
+      display.dataset.localFrame=String(++version)
+      return
+     }catch{
+      const fallback=new Image()
+      fallback.alt=''
+      fallback.style.cssText=display.style.cssText
+      display.replaceWith(fallback)
+      display=fallback
+     }
+    }
     ctx.drawImage(source,0,0,720,540)
     busy=true
     buffer.toBlob(async blob=>{
