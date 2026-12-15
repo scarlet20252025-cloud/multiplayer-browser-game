@@ -1,4 +1,12 @@
 import build from './build.mjs'
+async function bounded(promise,ms,label){
+ let timer
+ try{
+  return await Promise.race([promise,new Promise((_,reject)=>{
+   timer=setTimeout(()=>reject(Error(label()+'超时，请重试')),ms)
+  })])
+ }finally{clearTimeout(timer)}
+}
 export async function createGame(options){
  const {mount,tickRate,playerCount,signal}=options
  if(tickRate!==build.tickRate||playerCount!==2)throw Error('房间配置不匹配')
@@ -14,7 +22,10 @@ export async function createGame(options){
  signal?.throwIfAborted()
  signal?.addEventListener('abort',dispose,{once:true})
  try{
-  await new Promise((ok,fail)=>{
+  const sport=tickRate===60
+  let stage='加载游戏页面'
+  if(sport)options.onProgress?.({phase:'cache',title:'正在打开球场',detail:'正在加载游戏页面和启动模块。'})
+  const opened=new Promise((ok,fail)=>{
    iframe.onload=()=>ok()
    iframe.onerror=()=>fail(Error('游戏页面加载失败'))
    signal?.addEventListener('abort',()=>fail(signal.reason),{once:true})
@@ -23,7 +34,13 @@ export async function createGame(options){
    mount.append(box)
    observer.observe(box)
   })
-  const game=await iframe.contentWindow.startMovie(options)
+  await (sport?bounded(opened,20000,()=>stage):opened)
+  if(typeof iframe.contentWindow.startMovie!=='function')throw Error('启动模块未能加载，请重试')
+  const started=iframe.contentWindow.startMovie({...options,signal:lifetime.signal,onProgress:p=>{
+   stage=p.title
+   if(!lifetime.signal.aborted)options.onProgress?.(p)
+  }})
+  const game=await (sport?bounded(started,125000,()=>stage):started)
   // Ruffle drops synthetic keys while unfocused. OS focus must only affect
   // physical input in the lobby, never the authoritative replay in this frame.
   const movie=iframe.contentDocument.querySelector('ruffle-player')

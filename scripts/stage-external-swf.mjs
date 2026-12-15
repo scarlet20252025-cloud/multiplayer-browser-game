@@ -1,5 +1,6 @@
 import {readFile,writeFile,cp,mkdir,copyFile,mkdtemp,readdir} from 'node:fs/promises'
 import {createHash} from 'node:crypto'
+import {prepareCourtAssets} from './prepare-court-assets.mjs'
 import {join} from 'node:path'
 const records=JSON.parse(await readFile('builds/verification/flash-candidates-20261214.json','utf8'))
 const release=process.argv.includes('--release')
@@ -23,6 +24,7 @@ for(const [dir,file,title,tickRate,levels] of [
  await cp(runtime,join(out,'runtime'),{recursive:true,filter:p=>!p.endsWith('.map')})
  await writeFile(join(out,sha+'.swf'),bytes)
  await writeFile(join(out,'build.mjs'),'export default '+JSON.stringify({title,tickRate,file:sha+'.swf'}))
+ if(override&&tickRate===60)await prepareCourtAssets(out)
  await writeFile(join(out,'levels.json'),JSON.stringify({levels:levels.map((type,id)=>({id,type}))}))
  const manifest={schemaVersion:1,id:dir,title,subtitle:levels.join(' · '),runtime:'browser-lockstep',adapter:'frame-lockstep',order:tickRate===60?51:52,seats:2,online:true,capabilities:{lockstep:true,levelVote:true},package:{dir,entry:'index.html',levels:'levels.json',templeId:'retro',storagePrefix:dir+'-lockstep',bridge:'netplay.mjs',tickRate,maxFrameLead:dir==='badminton-two'?5:3}}
  await mkdir(join(root,'manifests'),{recursive:true})

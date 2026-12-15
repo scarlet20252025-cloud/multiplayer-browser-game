@@ -148,6 +148,25 @@ function sendReady() {
   }
 }
 
+async function openBridge() {
+  if (gameId !== 'badminton-two') return import(bridgeUrl);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const url = new URL(bridgeUrl, location.href);
+    if (attempt) {
+      showLoading({phase:'cache',title:'正在重试启动脚本',detail:'首次连接未完成，正在重新请求。'});
+      url.searchParams.set('retry', String(Date.now()));
+    }
+    let timer;
+    try {
+      return await Promise.race([import(url.href), new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error('请求超时')), 12000);
+      })]);
+    } catch (error) {
+      if (loading.signal.aborted || attempt) throw Error('启动脚本加载失败，请重新加载页面。', {cause:error});
+    } finally { clearTimeout(timer); }
+  }
+}
+
 async function loadGame(retry = false) {
   phase = 'loading';
   loader.reset();
@@ -155,8 +174,10 @@ async function loadGame(retry = false) {
   // 否则 initialize 的 80% 会先把进度顶死，下载数字就看不见了。
   showLoading({phase: 'cache', title: '正在加载游戏', detail: '正在准备游戏脚本。'});
   let retryDownload = false;
+  let bridgeLoaded = false;
   try {
-    const {createGame} = await import(bridgeUrl);
+    const {createGame} = await openBridge();
+    bridgeLoaded = true;
     if (loading.signal.aborted) return;
     const engine = await createGame({mount, levelId, seed: match.seed, tickRate: match.tickRate, playerCount,
       playerOutfits: match.playerOutfits, bombItSettings: match.bombItSettings, renderQuality: renderPreference?.value,
@@ -190,6 +211,7 @@ async function loadGame(retry = false) {
     phase = 'retry';
     const detail = error.name === 'TimeoutError' ? '下载原版资源超时。' : error.message;
     showLoading({phase: 'error', title: '游戏加载失败', detail, retry: () => {
+      if (phase === 'retry' && !bridgeLoaded && gameId === 'badminton-two') return location.reload();
       if (phase === 'retry') void loadGame(retryDownload);
     }});
   }

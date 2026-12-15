@@ -44,3 +44,5 @@ node scripts/check-netplay-visual.mjs local/native-rally.json
 - 失败样本、单变量对照、适用边界、未验证项、回退版本和复验命令
 
 把记录放在 builds/verification，更新方向索引。新证据推翻旧判断时，在原报告顶部标明失效范围和替代方法，保留原始数据用于回归。
+
+启动阶段卡住时，参照[首次加载、缓存和故障注入实测](../builds/verification/badminton-loading.md)逐段排查。

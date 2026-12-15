@@ -51,27 +51,48 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  }
  // Keep the isolated movie offline except for its local runtime and SWF.
  const localFetch=window.fetch.bind(window)
+ let assetFailure
+ const report=(title,detail)=>onProgress?.({phase:'initialize',title,detail})
  window.fetch=async (input,init)=>{
   const request=new Request(input,init)
   if(new URL(request.url).origin!==location.origin)return new Response(null,{status:403})
+  const asset=sport&&build.assets?.find(a=>new URL(a.original,import.meta.url).href===request.url)
+  if(asset){
+   try{
+    const response=await downloadAsset(asset,localFetch,signal,onProgress)
+    report(asset.original.endsWith('.wasm')?'正在编译播放器':'正在解析游戏文件','首次在此设备启动可能需要一些时间。')
+    return response
+   }catch(error){assetFailure=error;throw error}
+  }
   return localFetch(request,{redirect:'error'})
  }
+ if(sport)onProgress?.({phase:'cache',title:'正在加载播放器脚本',detail:'正在建立本地运行环境。'})
  const script=document.createElement('script')
  script.src='./runtime/ruffle.js'
  await new Promise((ok,fail)=>{
-  script.onload=ok
-  script.onerror=()=>fail(Error('播放器加载失败'))
+  const timer=sport?setTimeout(()=>fail(Error('播放器脚本加载超时，请重试')),20000):null
+  script.onload=()=>{clearTimeout(timer);ok()}
+  script.onerror=()=>{clearTimeout(timer);fail(Error('播放器脚本加载失败'))}
   document.head.append(script)
  })
  const player=RufflePlayer.newest().createPlayer()
  document.body.append(player)
- await player.ruffle().load({...(sport?{preferredRenderer:'canvas'}:{}),url:build.file,autoplay:'on',unmuteOverlay:'hidden',allowNetworking:sport?'internal':'none',allowScriptAccess:false})
+ if(sport)onProgress?.({phase:'download',title:'正在启动播放器',detail:'正在检查浏览器兼容性。'})
+ try{
+  await player.ruffle().load({...(sport?{preferredRenderer:'canvas'}:{}),url:build.file,autoplay:'on',unmuteOverlay:'hidden',allowNetworking:sport?'internal':'none',allowScriptAccess:false})
+ }catch(error){
+  if(assetFailure)throw assetFailure
+  if(sport&&error?.name==='CompileError')throw Error('此浏览器无法编译播放器，请更新 Firefox 或 Edge 后重试。')
+  throw error
+ }
  player.volume=0.5
  for(let i=0;!player.metadata;i++){
+  if(assetFailure)throw assetFailure
   signal?.throwIfAborted()
   if(i>1500)throw Error('游戏加载超时')
   await wait(50)
  }
+ if(sport)report('正在进入双人游戏','正在载入球场和双方角色。')
  const input=movieInput(player,sport)
  const sequence=sport?[[900],[400,360,427],[75,555,407],[25,240,155],[25,360,155],[75,360,435],[60,360,449]]
  // In the first duel arena Ruffle draws the cameras but omits both actors.
@@ -280,5 +301,56 @@ function cacheCourt(source){
   this.globalAlpha=1
   this.drawImage(entry.canvas,0,0)
   this.restore()
+ }
+}
+
+// The game clock is frozen during setup. Use the outer wall clock for progress.
+async function downloadAsset(asset,fetchFile,signal,onProgress){
+ const {size,label,url,original}=asset
+ for(let attempt=0;attempt<3;attempt++){
+  signal?.throwIfAborted()
+  const controller=new AbortController()
+  const stop=()=>controller.abort()
+  signal?.addEventListener('abort',stop,{once:true})
+  let timer,loaded=0,last=-Infinity
+  const arm=()=>{clearTimeout(timer);timer=setTimeout(stop,12000)}
+  const progress=()=>{
+   const now=parent.performance.now()
+   if(loaded<size&&now-last<150)return
+   last=now
+   onProgress?.({phase:'download',title:'正在加载'+label,loaded,total:size,
+    detail:(attempt?'连接中断，自动重试 '+attempt+'/2。':'')+'已读取 '+Math.floor(loaded*100/size)+'%'})
+  }
+  try{
+   arm()
+   progress()
+   const response=await fetchFile(new URL(attempt===2?original:url,import.meta.url),{
+    redirect:'error',signal:controller.signal,cache:attempt?'reload':'default'
+   })
+   if(!response.ok)throw Error('HTTP '+response.status)
+   const reader=response.body.getReader()
+   const chunks=[]
+   for(;;){
+    const {done,value}=await reader.read()
+    if(done)break
+    arm()
+    loaded+=value.byteLength
+    if(loaded>size)throw Error('文件大小异常')
+    chunks.push(value)
+    progress()
+   }
+   if(loaded!==size)throw Error('文件不完整')
+   const result=new Response(new Blob(chunks),{headers:{'content-type':original.endsWith('.wasm')?'application/wasm':'application/x-shockwave-flash','content-length':String(size)}})
+   Object.defineProperty(result,'url',{value:new URL(original,import.meta.url).href})
+   return result
+  }catch(error){
+   stop()
+   signal?.throwIfAborted()
+   if(attempt===2)throw Error(label+'下载失败（'+(error.name==='AbortError'?'长时间未收到数据':error.message)+'），请重试。')
+  }finally{
+   clearTimeout(timer)
+   signal?.removeEventListener('abort',stop)
+  }
+  await wait(400*(attempt+1))
  }
 }
