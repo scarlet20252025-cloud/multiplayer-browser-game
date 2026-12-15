@@ -33,6 +33,18 @@ let phase = 'connecting';
 let frame = 0;
 let input = 0;
 const physicalKeys = createKeyState();
+let touchControls;
+if (matchMedia('(pointer: coarse) and (hover: none)').matches) {
+  import('/__research__/touch.mjs').then(({mountTouchControls}) => {
+    touchControls = mountTouchControls(mount.parentElement, gameId, keys => {
+      if (phase !== 'playing' || reconnecting) return;
+      const bindings = game?.bindings ?? CONTROLS;
+      let bits = 0;
+      for (const code of keys) bits |= bindings[code] ?? 0;
+      updateInput(bits ? physicalKeys.press('touch', bits) : physicalKeys.release('touch'));
+    });
+  }).catch(error => console.warn('Touch controls unavailable', error));
+}
 let playerCount = 2;
 let fpsStartedAt = 0;
 let fpsStartedFrame = 0;
@@ -127,6 +139,8 @@ function returnToRoom() {
 returnButton.addEventListener('click', returnToRoom);
 
 function showLoading(progress) {
+  mount.parentElement.removeAttribute('data-playing');
+  touchControls?.clear();
   status.hidden = true;
   status.textContent = progress.detail || progress.title;
   loader.show(progress);
@@ -269,12 +283,15 @@ function onWelcome(message) {
 }
 
 function showPlaying() {
+  touchControls?.clear();
+  mount.parentElement.setAttribute('data-playing','');
   physicalKeys.clear();
   input = 0;
   reconnecting = false;
   reconnectStartedAt = catchupTarget = undefined;
   phase = 'playing';
   loader.hide();
+  if (touchControls) window.dispatchEvent(new Event('resize'));
   status.hidden = false;
   controls.hidden = false;
   status.textContent = '对战中 · P' + (seat + 1);

@@ -48,3 +48,10 @@ node scripts/check-netplay-visual.mjs local/native-rally.json
 启动阶段卡住时，参照[首次加载、缓存和故障注入实测](../builds/verification/badminton-loading.md)逐段排查。
 
 遇到异机卡在准备脚本、重复下载或切换游戏很慢，先按[加载与缓存验收指南](NETPLAY_LOADING.md)分阶段排查。
+
+## 手机触控与横竖屏验收
+
+- 触控组件统一维护在 public/tank-arena/touch.mjs 和 touch.css。新游戏按实际绑定登记动作名、键码、两向或四向布局。输入进入现有按键队列或状态掩码，不能把触摸事件作为第二条网络协议。触屏与实体键盘同时按住一个动作时，释放其中一个来源应保持动作。
+- 竖屏按键放画面下，横屏宽度达到 540 CSS 像素后在画面两侧预留空间。中间透明区域不能截获点击。注意横屏有左右安全区，按钮按下为黄色，紫色标记主要动作。桌面、观战和加载状态分别验证。
+- 运行 node scripts/verify-touch-layout.mjs。静音 Edge 通过模拟触摸检查 320×640、390×844、568×320、844×390 以及桌面不挂载。脚本使用精简容器，检查控件边界、双指、拖动和失焦。再用实际页面核对宿主 CSS、弹窗和得分区域。运行 node --test tests/glorton-touch.test.mjs 检查混合输入和短按。
+- 发布后同时核对 /__research__/touch.mjs、/tank-arena/touch.mjs、/bvn33/touch.js 和各自的 touch.css。死神服务独立运行，当前进程可能仍使用上次启动的发布目录。以实际 HTTP 内容为准，保留旧文件备份。用真实手机补测系统手势、安全区、地址栏收放和连续对战。

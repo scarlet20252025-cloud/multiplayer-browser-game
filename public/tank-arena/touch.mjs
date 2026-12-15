@@ -1,6 +1,17 @@
 const platformDirections=[null,['KeyA','◀','向左移动'],['KeyD','▶','向右移动']];
 const jump=['KeyW','跳跃','跳跃'];
+const cross=[['KeyW','▲','上'],['KeyA','◀','左'],['KeyD','▶','右'],['KeyS','▼','下']];
+const action=(code,title)=>[code,title,title];
 const layouts={
+  'badminton-two':{directions:platformDirections,actions:[jump,action('KeyJ','挥拍')]},
+  'boxhead-two':{directions:cross,actions:[action('KeyQ','上个'),action('KeyE','下个'),action('KeyJ','使用')]},
+  'retro-double-edged':{directions:cross,actions:[action('KeyL','必杀'),action('KeyK','跳跃'),action('KeyJ','攻击')]},
+  'retro-magic-monster':{directions:cross,actions:[action('KeyJ','吞吐')]},
+  'retro-bad-ice-cream':{directions:cross,actions:[action('KeyJ','冰墙')]},
+  'retro-rotate-racer':{directions:platformDirections,actions:[action('KeyW','翻转')]},
+  'retro-chaos-faction':{directions:cross,actions:[action('KeyK','副攻'),action('KeyJ','主攻')]},
+  'bomb-it-7':{directions:cross,actions:[action('KeyJ','放泡')]},
+  glorton:{directions:cross,actions:[action('ShiftLeft','护盾'),action('KeyK','特殊'),action('KeyJ','攻击')]},
   tank:{label:'坦克触屏控制',directions:[['KeyW','▲','前进'],['KeyA','↶','左转'],['KeyD','↷','右转'],['KeyS','▼','后退']],
     actions:[['Space','开火','朝车头方向开火']]},
   fighter:{label:'格斗触屏控制',directions:[['KeyW','▲','上'],['KeyA','◀','左'],['KeyD','▶','右'],['KeyS','▼','下']],
@@ -22,9 +33,13 @@ export function canMountTouchControls(){
 export function mountTouchControls(anchor,variant,onChange){
   if(!canMountTouchControls())return null;
   const layout=layouts[variant];
-  const panel=document.createElement('section');
+  if(!layout)return null;
+  const panel=document.createElement('div');
   panel.className=`match-touch match-touch--${variant}`;
-  panel.setAttribute('aria-label',layout.label);
+  panel.setAttribute('role','group');
+  panel.setAttribute('aria-label',layout.label??'游戏触控');
+  panel.classList.toggle('two-way',!layout.directions[0]);
+  panel.dataset.actions=layout.actions.length;
   panel.hidden=true;
 
   const directions=document.createElement('div');
@@ -41,6 +56,8 @@ export function mountTouchControls(anchor,variant,onChange){
     button.type='button';
     button.dataset.touchCode=code;
     button.textContent=title;
+    if(group===actions&&(code==='KeyJ'||code==='Space'||layout.actions.length===1||
+      (code==='KeyW'&&['shanyi','brawl'].includes(variant))))button.className='touch-primary';
     button.setAttribute('aria-label',label);
     if(area)button.style.gridArea=area;
     group.append(button);
@@ -76,8 +93,9 @@ export function mountTouchControls(anchor,variant,onChange){
     const y=(event.clientY-rect.top-rect.height/2)/(rect.height/2);
     if(Math.abs(x)>1.3||Math.abs(y)>1.3)return [];
     const codes=[];
-    if(x<-.32)codes.push('KeyA');
-    if(x>.32)codes.push('KeyD');
+    const threshold=layout.directions[0] ? .32 : .08;
+    if(x< -threshold)codes.push('KeyA');
+    if(x>threshold)codes.push('KeyD');
     if(layout.directions[0]&&y<-.32)codes.push('KeyW');
     if(layout.directions[3]&&y>.32)codes.push('KeyS');
     return codes;
@@ -153,7 +171,7 @@ export function mountTouchControls(anchor,variant,onChange){
       if(!retry)loadStyles(true);
     };
     const timer=setTimeout(failed,4500);
-    style.onload=()=>{clearTimeout(timer);stylesLoaded=true;syncVisibility();};
+    style.onload=()=>{clearTimeout(timer);stylesLoaded=true;syncVisibility();window.dispatchEvent(new Event("resize"));};
     style.onerror=failed;
     document.head.append(style);
   }

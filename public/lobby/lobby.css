@@ -845,3 +845,37 @@ body.tab-hidden .float-piece { animation-play-state: paused !important }
   .temple-info strong { font-size:15px }
   .temple-number { font-size:11px; padding:1px 6px; left:5px; top:5px }
 }
+
+/* Keep compact screens usable with browser chrome and the soft keyboard open. */
+@media (pointer:coarse) and (max-width:1024px) {
+  .top-nav :is(a,button), .game-create, .catalog-room button, .room-banner button,
+  .room-play button, .chat-form button, .dialog button, .network-retry { min-height:44px }
+  .game-create { width:44px; height:44px }
+  .modal-mask { padding:10px; overflow:auto; align-items:safe center }
+  .dialog { max-height:calc(100dvh - 24px); overflow-y:auto; overscroll-behavior:contain }
+  .dialog :is(input,select), .room-layout :is(input,select) { font-size:16px }
+  .room-banner { min-height:0; padding:14px; gap:10px; flex-wrap:wrap }
+  .room-title-block { min-width:0; overflow-wrap:anywhere }
+  .room-title-block h1 { font-size:clamp(23px,6vw,34px) }
+  .room-play .card-head { flex-wrap:wrap; gap:8px }
+  .room-play .level-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,78px),1fr)) }
+  .room-center,.room-left,.room-layout>* { min-width:0 }
+  .lobby-content { padding-bottom:max(16px,env(safe-area-inset-bottom)) }
+  .lobby-foreground { display:none }
+}
+@media (pointer:coarse) and (orientation:landscape) and (max-height:540px) {
+  .hero { height:122px }
+  .room-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(190px,32%); align-items:start }
+  .room-layout>.room-center { grid-area:1/1/3/2 }
+  .room-layout>.room-left { grid-template-columns:minmax(0,1fr) }
+  .room-banner { margin-top:6px; padding:8px 14px }
+  .room-banner .eyebrow { display:none }
+  .chat-log { height:140px }
+}
+@media(max-width:370px) {
+  .top-nav { width:100%; min-width:0; display:flex; gap:2px }
+  .top-nav :is(a,button) { min-width:0; flex:1; padding-inline:2px; gap:3px; white-space:nowrap }
+  .top-nav .icon { font-size:15px }
+  .game-caption strong { font-size:13px }
+  .dialog { min-width:0; width:100% }
+}
