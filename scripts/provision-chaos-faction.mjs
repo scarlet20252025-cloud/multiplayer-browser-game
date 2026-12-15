@@ -34,6 +34,7 @@ const gameHash=createHash('sha256').update(movie).digest('hex'),gameFile='game-'
 await writeFile(path.join(output,gameFile),movie);
 await cp(path.join(root,'adapters/chaos-faction/web'),output,{recursive:true});
 await copyFile(path.join(root,'scripts/ruffle-clock.mjs'),path.join(output,'clock.mjs'));
+await copyFile(path.join(root,'scripts/ruffle-assets.mjs'),path.join(output,'assets.mjs'));
 await cp(path.join(root,'node_modules/@ruffle-rs/ruffle'),path.join(output,'runtime'),{recursive:true,
   filter:source=>source===path.join(root,'node_modules/@ruffle-rs/ruffle')||/^(ruffle\.js|core\.ruffle\.[a-f0-9]+\.js|[a-f0-9]+\.wasm|LICENSE_[A-Z]+)$/.test(path.basename(source))});
 await writeFile(path.join(output,'build.mjs'),`export const GAME_FILE=${JSON.stringify(gameFile)};\nexport const GAME_SHA256=${JSON.stringify(gameHash)};\n`);

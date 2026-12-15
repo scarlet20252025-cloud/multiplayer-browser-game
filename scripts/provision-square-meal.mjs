@@ -22,6 +22,7 @@ const gameFile='game-'+gameHash.slice(0,20)+'.swf';
 await copyFile(path.join(output,'game.swf'),path.join(output,gameFile));
 await cp(path.join(root,'adapters/square-meal/web'),output,{recursive:true});
 await copyFile(path.join(root,'scripts/ruffle-clock.mjs'),path.join(output,'clock.mjs'));
+await copyFile(path.join(root,'scripts/ruffle-assets.mjs'),path.join(output,'assets.mjs'));
 await cp(path.join(path.dirname(input),'levels'),path.join(output,'levels'),{recursive:true});
 await cp(path.join(root,'node_modules/@ruffle-rs/ruffle'),path.join(output,'runtime'),{recursive:true,
   filter:source=>source===path.join(root,'node_modules/@ruffle-rs/ruffle')||/^(ruffle\.js|core\.ruffle\.[a-f0-9]+\.js|[a-f0-9]+\.wasm|LICENSE_[A-Z]+)$/.test(path.basename(source))});

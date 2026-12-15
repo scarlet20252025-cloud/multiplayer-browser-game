@@ -51,11 +51,16 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  }
  // Keep the isolated movie offline except for its local runtime and SWF.
  const localFetch=window.fetch.bind(window)
+ const shared=sport?null:await import('./assets.mjs')
  let assetFailure
  const report=(title,detail)=>onProgress?.({phase:'initialize',title,detail})
  window.fetch=async (input,init)=>{
   const request=new Request(input,init)
   if(new URL(request.url).origin!==location.origin)return new Response(null,{status:403})
+  if(shared){
+   try{return await shared.fetchGameAsset(localFetch,new Request(request,{redirect:'error'}),signal,onProgress)}
+   catch(error){assetFailure=error;throw error}
+  }
   const asset=sport&&build.assets?.find(a=>new URL(a.original,import.meta.url).href===request.url)
   if(asset){
    try{

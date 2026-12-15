@@ -5,6 +5,7 @@
 ## 接手入口
 
 - [联机卡顿排查与新项目验收模板](docs/NETPLAY_VISUAL_QA.md)（含双端数据复核命令和失败案例）
+- [联机加载与缓存复用指南](docs/NETPLAY_LOADING.md)（含异机启动、故障注入和换游戏验收）
 
 - [当前方向与证据索引](docs/NETPLAY_DIRECTION.md)：先辨认游戏、运行时与实际验证范围。
 - [原作锁步维护与发布](docs/RETRO_LOCKSTEP_OPERATIONS.md)：当前 Windows 大厅、私有运行包、候选验收与发布。

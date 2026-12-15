@@ -22,8 +22,11 @@ for(const [dir,file,title,tickRate,levels] of [
  const {version}=JSON.parse(await readFile(join(runtime,'package.json'),'utf8'))
  if(release&&version!==(tickRate===60?'0.8.0':'0.7.1'))throw Error('Unexpected runtime '+version+' for '+dir)
  await cp(runtime,join(out,'runtime'),{recursive:true,filter:p=>!p.endsWith('.map')})
+ const movie=tickRate===50?'original-'+sha.slice(0,20)+'.swf':sha+'.swf'
+ if(tickRate===50)await copyFile('scripts/ruffle-assets.mjs',join(out,'assets.mjs'))
  await writeFile(join(out,sha+'.swf'),bytes)
- await writeFile(join(out,'build.mjs'),'export default '+JSON.stringify({title,tickRate,file:sha+'.swf'}))
+ if(tickRate===50)await writeFile(join(out,movie),bytes)
+ await writeFile(join(out,'build.mjs'),'export default '+JSON.stringify({title,tickRate,file:movie}))
  if(override&&tickRate===60)await prepareCourtAssets(out)
  await writeFile(join(out,'levels.json'),JSON.stringify({levels:levels.map((type,id)=>({id,type}))}))
  const manifest={schemaVersion:1,id:dir,title,subtitle:levels.join(' · '),runtime:'browser-lockstep',adapter:'frame-lockstep',order:tickRate===60?51:52,seats:2,online:true,capabilities:{lockstep:true,levelVote:true},package:{dir,entry:'index.html',levels:'levels.json',templeId:'retro',storagePrefix:dir+'-lockstep',bridge:'netplay.mjs',tickRate,maxFrameLead:dir==='badminton-two'?5:3}}

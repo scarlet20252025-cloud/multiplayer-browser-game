@@ -1,3 +1,4 @@
+import {fetchGameAsset} from './assets.mjs';
 import {installRuffleClock} from './clock.mjs';
 import {GAME_FILE} from './build.mjs';
 
@@ -25,22 +26,7 @@ export async function createRuntime({seed,levelId,signal,onProgress=()=>{}}) {
   window.fetch=(input,options)=>{
     const request=(async()=>{
       const resource=new Request(input,options);
-      const combined=AbortSignal.any([resource.signal,AbortSignal.timeout(60000),...(signal?[signal]:[])]);
-      const response=await nativeFetch(new Request(resource,{signal:combined}));
-      if(!response.ok)throw Error('DOUBLE_EDGED_RESOURCE_HTTP_'+response.status);
-      // Wait for the body as well: a response header is not a resource barrier.
-      const reader=response.clone().body?.getReader();
-      if(reader){
-        let loaded=0;
-        const total=Number(response.headers.get('x-uncompressed-length')||response.headers.get('content-length'))||undefined;
-        const report=/\.(?:wasm|swf)(?:\?|$)/.test(resource.url);
-        while(true){
-          const {done,value}=await reader.read();if(done)break;
-          loaded+=value.byteLength;
-          if(report)onProgress({phase:'download',title:'正在加载游戏资源',detail:'正在下载并解码游戏运行环境。',loaded,total});
-        }
-      }
-      return response;
+      return fetchGameAsset(nativeFetch,resource,signal,onProgress);
     })();
     pending.add(request);
     request.finally(()=>pending.delete(request)).catch(()=>{});

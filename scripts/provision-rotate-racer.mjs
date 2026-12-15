@@ -41,6 +41,7 @@ await mkdir(path.join(out,'levels'),{recursive:true});
 for(let level=1;level<=15;level++){const filename=createHash('md5').update('trailblazing'+level).digest('hex')+'.xml';await copyFile(path.join(root,'local/games-raw/levels',filename),path.join(out,'levels',filename));}
 
 await copyFile(path.join(root,'scripts/ruffle-clock.mjs'),path.join(out,'clock.mjs'));
+await copyFile(path.join(root,'scripts/ruffle-assets.mjs'),path.join(out,'assets.mjs'));
 await cp(path.join(root,'node_modules/@ruffle-rs/ruffle'),path.join(out,'runtime'),{recursive:true,
  filter:p=>p===path.join(root,'node_modules/@ruffle-rs/ruffle')||/^(ruffle\.js|core\.ruffle\.[a-f0-9]+\.js|[a-f0-9]+\.wasm|LICENSE_[A-Z]+)$/.test(path.basename(p))});
 await writeFile(path.join(out,'build.mjs'),`export const GAME_FILE=${JSON.stringify(hostName)};\nexport const ORIGINAL_FILE=${JSON.stringify(originalName)};\n`);

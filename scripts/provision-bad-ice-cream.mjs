@@ -71,6 +71,7 @@ const hash=createHash('sha256').update(original).digest('hex');const originalNam
 await writeFile(path.join(out,originalName),original);
 await cp(path.join(root,'adapters/bad-ice-cream/web'),out,{recursive:true});
 await copyFile(path.join(root,'scripts/ruffle-clock.mjs'),path.join(out,'clock.mjs'));
+await copyFile(path.join(root,'scripts/ruffle-assets.mjs'),path.join(out,'assets.mjs'));
 await cp(path.join(root,'node_modules/@ruffle-rs/ruffle'),path.join(out,'runtime'),{recursive:true,
  filter:p=>p===path.join(root,'node_modules/@ruffle-rs/ruffle')||/^(ruffle\.js|core\.ruffle\.[a-f0-9]+\.js|[a-f0-9]+\.wasm|LICENSE_[A-Z]+)$/.test(path.basename(p))});
 await writeFile(path.join(out,'build.mjs'),`export const GAME_FILE=${JSON.stringify(hostName)};\nexport const ORIGINAL_FILE=${JSON.stringify(originalName)};\n`);

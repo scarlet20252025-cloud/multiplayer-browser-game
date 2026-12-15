@@ -52,6 +52,7 @@ const gameHash=createHash('sha256').update(movie).digest('hex');const gameFile='
 await copyFile(path.join(output,'game.swf'),path.join(output,gameFile));
 await cp(path.join(root,'adapters/double-edged/web'),output,{recursive:true});
 await copyFile(path.join(root,'scripts/ruffle-clock.mjs'),path.join(output,'clock.mjs'));
+await copyFile(path.join(root,'scripts/ruffle-assets.mjs'),path.join(output,'assets.mjs'));
 await mkdir(path.join(output,'levels'),{recursive:true});
 for(let level=1;level<=12;level++){
   const name=createHash('md5').update('squibbidee'+level).digest('hex')+'.xml';

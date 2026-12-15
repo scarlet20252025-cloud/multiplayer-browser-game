@@ -46,3 +46,5 @@ node scripts/check-netplay-visual.mjs local/native-rally.json
 把记录放在 builds/verification，更新方向索引。新证据推翻旧判断时，在原报告顶部标明失效范围和替代方法，保留原始数据用于回归。
 
 启动阶段卡住时，参照[首次加载、缓存和故障注入实测](../builds/verification/badminton-loading.md)逐段排查。
+
+遇到异机卡在准备脚本、重复下载或切换游戏很慢，先按[加载与缓存验收指南](NETPLAY_LOADING.md)分阶段排查。
