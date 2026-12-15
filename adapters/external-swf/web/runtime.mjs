@@ -25,6 +25,22 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  if(!sport)Object.defineProperty(window,'localStorage',{value:null,configurable:true})
  document.addEventListener('visibilitychange',e=>e.stopImmediatePropagation(),true)
  installRuffleClock({epochMs:1700000000000,randomSeed:seed,tickMs:1000/build.tickRate})
+ // Hash the original draw sequence before platform-specific rasterization.
+ // This iframe owns its Canvas prototype. Keep the last complete draw when
+ // the movie advances without painting a new frame.
+ let drawHash=2166136261,drawCount=0,reset=true
+ if(sport){
+  const proto=CanvasRenderingContext2D.prototype
+  const set=proto.setTransform
+  proto.setTransform=function(a,b,c,d,x,y){
+   if(arguments.length===6){
+    if(reset){drawHash=2166136261;drawCount=0;reset=false}
+    drawCount++
+    for(const v of arguments)drawHash=Math.imul(drawHash^Math.round(v*65536),16777619)
+   }
+   return set.apply(this,arguments)
+  }
+ }
  // Checkpoints may be read after the browser has presented the frame.
  const getContext=HTMLCanvasElement.prototype.getContext
  HTMLCanvasElement.prototype.getContext=function(type,options){
@@ -46,7 +62,7 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  })
  const player=RufflePlayer.newest().createPlayer()
  document.body.append(player)
- await player.ruffle().load({url:build.file,autoplay:'on',unmuteOverlay:'hidden',allowNetworking:sport?'internal':'none',allowScriptAccess:false})
+ await player.ruffle().load({...(sport?{preferredRenderer:'canvas'}:{}),url:build.file,autoplay:'on',unmuteOverlay:'hidden',allowNetworking:sport?'internal':'none',allowScriptAccess:false})
  player.volume=0.5
  for(let i=0;!player.metadata;i++){
   signal?.throwIfAborted()
@@ -77,6 +93,7 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
    }
    for(let i=0;i<ticks;i++){
     signal?.throwIfAborted()
+    reset=true
     __ruffleClock.advance(1)
     if(++loaded%60===0)onProgress?.({phase:'initialize',title:'正在进入双人游戏',detail:'准备进度 '+Math.floor(loaded*100/total)+'%'})
     if(i%4===0)await yieldBoot()
@@ -87,6 +104,20 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   channel?.port2.close()
  }
  const source=player.shadowRoot.querySelector('canvas')
+ if(sport){
+  cacheCourt(source)
+  // Detect changes in the actual paths too (e.g. digits at a fixed position).
+  const screen=source.getContext('2d')
+  const fill=screen.fill,paths=new WeakMap()
+  let serial=0
+  screen.fill=function(path){
+   if(path instanceof Path2D){
+    if(!paths.has(path))paths.set(path,++serial)
+    drawHash=Math.imul(drawHash^paths.get(path),16777619)
+   }
+   return fill.apply(this,arguments)
+  }
+ }
  const buffer=document.createElement('canvas')
  buffer.width=720
  buffer.height=540
@@ -105,6 +136,12 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   if(dark<1400||red.some(n=>n<8))throw Error('未能进入双人球场，请重试')
  }
  function stateHash(){
+  if(sport){
+   if(!drawCount)throw Error('球场渲染未就绪')
+   ctx.drawImage(source,0,0,8,6)
+   if(!ctx.getImageData(0,0,8,6).data.some((v,i)=>i%4!==3&&v>50))throw Error('无法读取球场画面')
+   return (drawHash>>>0).toString(16).padStart(8,'0')
+  }
   ctx.drawImage(source,0,0)
   const bytes=ctx.getImageData(0,0,720,540).data
   let hash=2166136261,lit=0
@@ -186,6 +223,7 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  const coop=!sport&&Number(levelId)===0
  return {stateHash,resultLabel:()=>coop?'合作挑战结束':undefined,step(message){
   if(message.frame!==++frame)throw Error('帧序错误')
+  reset=true
   input.apply(message.masks,message.pressed)
   __ruffleClock.advance(1)
   if(sport&&frame%15===0){
@@ -199,4 +237,45 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
    if(scoreChecks>=2)return {winner:null}
   }
  }}
+}
+
+// Reuse only the two fixed bitmap paths (wall and floor). Keep the rest of
+// the display list live, including shadows, trails, score and the players.
+function cacheCourt(source){
+ const context=source.getContext('2d')
+ const fill=context.fill
+ const layers=new Map()
+ context.fill=function(path,rule){
+  const style=this.fillStyle
+  if(!(style instanceof CanvasPattern)||!(path instanceof Path2D)||
+     this.globalCompositeOperation!=='source-over')return fill.apply(this,arguments)
+  const m=this.getTransform()
+  const wall=Math.abs(m.e-360.05)<0.01&&m.f===294.75
+  const floor=Math.abs(m.e-311.55)<0.01&&Math.abs(m.f-473.05)<0.01
+  if(!wall&&!floor)return fill.apply(this,arguments)
+  const filter=this.filter
+  const matrix=filter==='none'?'':document.querySelector('feColorMatrix')?.getAttribute('values')
+  const key=[m.a,m.b,m.c,m.d,m.e,m.f,this.globalAlpha,this.imageSmoothingEnabled,filter,matrix,rule].join('|')
+  let entry=layers.get(wall)
+  if(!entry||entry.path!==path||entry.key!==key||entry.style!==style){
+   const canvas=entry?.canvas??document.createElement('canvas')
+   canvas.width=source.width
+   canvas.height=source.height
+   const layer=canvas.getContext('2d')
+   layer.setTransform(m)
+   layer.fillStyle=style
+   layer.filter=filter
+   layer.globalAlpha=this.globalAlpha
+   layer.imageSmoothingEnabled=this.imageSmoothingEnabled
+   fill.apply(layer,arguments)
+   entry={key,style,path,canvas}
+   layers.set(wall,entry)
+  }
+  this.save()
+  this.resetTransform()
+  this.filter='none'
+  this.globalAlpha=1
+  this.drawImage(entry.canvas,0,0)
+  this.restore()
+ }
 }

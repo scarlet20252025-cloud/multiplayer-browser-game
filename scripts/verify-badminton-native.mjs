@@ -3,12 +3,15 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {setTimeout as wait} from 'node:timers/promises'
 if(!/^https?:/.test(process.argv[2]||''))throw Error('Provide lobby origin')
+const independent=process.argv.includes('--independent')
+const instances=[]
+async function launch(port){
 const profile=await mkdtemp(tmpdir()+'/bird-')
 await writeFile(profile+'/user.js','user_pref("media.volume_scale","0.0");\nuser_pref("network.proxy.type",0);\nuser_pref("browser.shell.checkDefaultBrowser",false);')
-const child=spawn('C:/Program Files/Mozilla Firefox/firefox.exe',['-no-remote','-headless','-profile',profile,'--remote-debugging-port','19682','about:blank'],{windowsHide:true,stdio:'ignore'})
-try{
+const child=spawn('C:/Program Files/Mozilla Firefox/firefox.exe',['-no-remote','-headless','-profile',profile,'--remote-debugging-port',String(port),'about:blank'],{windowsHide:true,stdio:'ignore'})
+instances.push({child,profile})
 await wait(3000)
-const sock=new WebSocket('ws://127.0.0.1:19682/session')
+const sock=new WebSocket('ws://127.0.0.1:'+port+'/session')
 await new Promise((r,j)=>{sock.onopen=r;sock.onerror=j})
 let id=0
 const pending=new Map()
@@ -19,7 +22,12 @@ const cmd=async(method,params={})=>{
  return reply.result
 }
 await cmd('session.new',{capabilities:{}})
-const a=(await cmd('browsingContext.getTree')).contexts[0].context,b=(await cmd('browsingContext.create',{type:'window'})).context
+return {cmd,sock,context:(await cmd('browsingContext.getTree')).contexts[0].context}
+}
+try{
+const first=await launch(19682),second=independent?await launch(19683):first
+const a=first.context,b=independent?second.context:(await first.cmd('browsingContext.create',{type:'window'})).context
+const cmd=(method,params)=>([params.context,params.target?.context].includes(b)?second:first).cmd(method,params)
 const ev=async(context,expression)=>(await cmd('script.evaluate',{target:{context},expression,awaitPromise:true})).result?.value
 const go=(context,url)=>cmd('browsingContext.navigate',{context,url,wait:'complete'})
 const click=async(c,s,value)=>{
@@ -51,6 +59,7 @@ await Promise.all([a,b].map(async c=>{
  }
  throw Error(await ev(c,'document.body.innerText'))
 }))
+const report={independent,origin:process.argv[2],responses:[],rallies:[]}
 for(const [context,key] of [[b,'a'],[a,'d']]){
  await cmd('browsingContext.activate',{context})
  await ev(context,`(()=>{
@@ -59,7 +68,6 @@ for(const [context,key] of [[b,'a'],[a,'d']]){
  const ctx=c.getContext('2d',{willReadFrequently:true})
  window.trace=[]
  function begin(){
- 
  const t=performance.now()
  function tick(){
  const ms=Math.round(performance.now()-t)
@@ -78,11 +86,66 @@ for(const [context,key] of [[b,'a'],[a,'d']]){
  await cmd('input.performActions',{context,actions:[{type:'key',id:'keys',actions:[{type:'keyDown',value:key},{type:'pause',duration:800},{type:'keyUp',value:key}]}]})
  await wait(400)
  const trace=JSON.parse(await ev(context,'JSON.stringify(trace)'))
+ const first=trace.find(r=>r[2]!=null&&Math.abs(r[2]-trace[0][2])>3)
+ if(!first||trace[0][2]==null)throw Error('No visible movement: '+key)
+ report.responses.push({key,ms:first[0],trace})
  console.log(key,trace.length,trace.slice(0,3),trace.at(-1),trace.find(r=>Math.abs(r[2]-trace[0][2])>3))
  await writeFile('local/native-'+key+'.json',JSON.stringify(trace))
  const shot=await cmd('browsingContext.captureScreenshot',{context})
  await writeFile('local/native-'+key+'.png',Buffer.from(shot.data,'base64'))
 }
+// Read both visible presentation layers during a rally. Screenshot capture
+// runs separately to avoid delaying the browser compositor while measuring.
+for(const context of [a,b])await ev(context,`(()=>{
+ const img=document.querySelector('[data-local-frame]')
+ const c=document.createElement('canvas')
+ c.width=120;c.height=75
+ const ctx=c.getContext('2d',{willReadFrequently:true})
+ window.rally=[]
+ const start=performance.now()
+ let last
+ function poll(){
+  const t=Math.round(performance.now()-start)
+  if(t>=8000)return
+  ctx.drawImage(img,0,90,720,450,0,0,120,75)
+  const pixels=new Uint32Array(ctx.getImageData(0,0,120,75).data.buffer)
+  let hash=0
+  for(const pixel of pixels)hash=Math.imul(hash^pixel,16777619)
+  if(last!==hash)rally.push([t,+img.dataset.localFrame,hash])
+  last=hash
+  requestAnimationFrame(poll)
+ }
+ poll()
+})()`)
+if(independent){
+ await Promise.all([a,b].map((context,i)=>{
+  const actions=[]
+  for(let j=0;j<24;j++){
+   const keys=['j',((j+i)%2?'d':'a')]
+   if(j%3===i)keys.push('w')
+   for(const value of keys)actions.push({type:'keyDown',value})
+   actions.push({type:'pause',duration:300})
+   for(const value of keys)actions.push({type:'keyUp',value})
+   actions.push({type:'pause',duration:45})
+  }
+  return cmd('input.performActions',{context,actions:[{type:'key',id:'keys',actions}]})
+ }))
+}else for(let i=0;i<24;i++){
+ const context=i%2?b:a
+ await cmd('browsingContext.activate',{context})
+ const keys=['j',['a','d','d','a'][i%4],'w']
+ const actions=keys.map(value=>({type:'keyDown',value}))
+ await cmd('input.performActions',{context,actions:[{type:'key',id:'keys',actions:[...actions,{type:'pause',duration:335},...actions.map(x=>({...x,type:'keyUp'}))]}]})
+}
+for(const context of [a,b]){
+ const frames=JSON.parse(await ev(context,'JSON.stringify(rally)'))
+ const gaps=frames.map(([t],i)=>t-(i?frames[i-1][0]:0)).concat(8000-frames.at(-1)[0]).sort((a,b)=>a-b)
+ const stats={changes:frames.length,p95:gaps[Math.floor(gaps.length*.95)],max:gaps.at(-1)}
+ console.log(stats)
+ if(frames.length<2)throw Error('Frozen rally')
+ report.rallies.push({...stats,frames})
+}
+await writeFile('local/native-rally.json',JSON.stringify(report))
 for(let i=0;i<8;i++){
  const context=i%2?b:a
  await cmd('browsingContext.activate',{context})
@@ -93,6 +156,12 @@ for(let i=0;i<8;i++){
  await writeFile('local/rally-action-'+i+'.png',Buffer.from(shot.data,'base64'))
  console.log(i,await ev(context,"document.querySelector('[data-local-frame]')?.dataset.localFrame"))
 }
-await cmd('session.end')
-sock.close()
-}finally{child.kill();await wait(1200);await rm(profile,{recursive:true,force:true,maxRetries:5})}
+for(const browser of new Set([first,second])){
+ await browser.cmd('session.end')
+ browser.sock.close()
+}
+}finally{
+ for(const {child} of instances)child.kill()
+ await wait(1200)
+ for(const {profile} of instances)await rm(profile,{recursive:true,force:true,maxRetries:5})
+}
