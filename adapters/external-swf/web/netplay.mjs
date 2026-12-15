@@ -8,6 +8,14 @@ async function bounded(promise,ms,label){
  }finally{clearTimeout(timer)}
 }
 export async function createGame(options){
+ try{return await openMovie(options,false)}
+ catch(error){
+  if(build.tickRate!==60||error.code!=='COURT_NOT_READY'||options.signal?.aborted)throw error
+  options.onProgress?.({phase:'initialize',title:'正在重新进入双人球场',detail:'正在使用兼容模式，保留当前席位。'})
+  return openMovie(options,true)
+ }
+}
+async function openMovie(options,courtRecovery){
  const {mount,tickRate,playerCount,signal}=options
  if(tickRate!==build.tickRate||playerCount!==2)throw Error('房间配置不匹配')
  const box=document.createElement('div')
@@ -32,15 +40,16 @@ export async function createGame(options){
    iframe.src=new URL('./movie.html',import.meta.url).href
    box.append(iframe)
    mount.append(box)
-   observer.observe(box)
+   if(!courtRecovery)observer.observe(box)
   })
   await (sport?bounded(opened,20000,()=>stage):opened)
   if(typeof iframe.contentWindow.startMovie!=='function')throw Error('启动模块未能加载，请重试')
-  const started=iframe.contentWindow.startMovie({...options,signal:lifetime.signal,onProgress:p=>{
+  const started=iframe.contentWindow.startMovie({...options,courtRecovery,signal:lifetime.signal,onProgress:p=>{
    stage=p.title
    if(!lifetime.signal.aborted)options.onProgress?.(p)
   }})
   const game=await (sport?bounded(started,125000,()=>stage):started)
+  if(courtRecovery)observer.observe(box)
   // Ruffle drops synthetic keys while unfocused. OS focus must only affect
   // physical input in the lobby, never the authoritative replay in this frame.
   const movie=iframe.contentDocument.querySelector('ruffle-player')

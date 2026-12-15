@@ -3,7 +3,7 @@ import {movieInput} from './input.mjs'
 import build from './build.mjs'
 
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
-window.startMovie=async ({seed,levelId,signal,onProgress})=>{
+window.startMovie=async ({seed,levelId,signal,onProgress,courtRecovery=false})=>{
  // Pin the backing store independently of browser zoom and monitor DPI.
  Object.defineProperty(window,'devicePixelRatio',{value:1,configurable:true})
  // Menu clicks focus the movie. Physical keys must go through the lobby.
@@ -45,7 +45,7 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  const getContext=HTMLCanvasElement.prototype.getContext
  HTMLCanvasElement.prototype.getContext=function(type,options){
   // The Firefox badminton mirror and score probe both read from this surface.
-  if(sport&&type==='2d'&&/Firefox\//.test(navigator.userAgent))
+  if(sport&&type==='2d'&&(courtRecovery||/Firefox\//.test(navigator.userAgent)))
    return getContext.call(this,type,{...options,willReadFrequently:true})
   return getContext.call(this,type,type.includes('webgl')?{...options,preserveDrawingBuffer:true}:options)
  }
@@ -98,7 +98,7 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
   await wait(50)
  }
  if(sport)report('正在进入双人游戏','正在载入球场和双方角色。')
- const input=movieInput(player,sport)
+ const input=movieInput(player,sport,courtRecovery)
  const sequence=sport?[[900],[400,360,427],[75,555,407],[25,240,155],[25,360,155],[75,360,435],[60,360,449]]
  // In the first duel arena Ruffle draws the cameras but omits both actors.
  :levelId===1?[[1050],[70,320,321],[60,627,255],[110,320,280]]
@@ -114,6 +114,8 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  try{
   for(const [ticks,x,y] of sequence){
    if(x){
+    // Let the browser commit layout without advancing either peer's clock.
+    if(courtRecovery)await wait(16)
     input.pointer('pointermove',x,y)
     __ruffleClock.advance(3)
     input.pointer('pointerdown',x,y)
@@ -162,7 +164,14 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
    if(panel[i]>150&&panel[i+1]<80&&panel[i+2]<80)red[x<28?0:x<52?1:2]++
    if(panel[i]<50&&panel[i+1]<50&&panel[i+2]<50)dark++
   }
-  if(dark<1400||red.some(n=>n<8))throw Error('未能进入双人球场，请重试')
+  // Some mobile browsers alter canvas readback. The pinned court has the
+  // same draw sequence before rasterization on Chromium, Firefox and WebKit.
+  const signature=(drawHash>>>0).toString(16).padStart(8,'0')
+  if((dark<1400||red.some(n=>n<8))&&signature!=='17e3c2b4'){
+   const error=Error('双人球场未就绪，请重试（'+signature+'）')
+   error.code='COURT_NOT_READY'
+   throw error
+  }
  }
  function stateHash(){
   if(sport){

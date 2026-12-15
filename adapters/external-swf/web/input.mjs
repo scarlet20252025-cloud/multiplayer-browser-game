@@ -1,4 +1,4 @@
-export function movieInput(player, sport) {
+export function movieInput(player, sport, courtRecovery=false) {
   const canvas = player.shadowRoot.querySelector('canvas')
   if (!canvas) throw Error('Missing movie canvas')
   const directions = [['KeyA','KeyD','KeyW','KeyS'],['ArrowLeft','ArrowRight','ArrowUp','ArrowDown']]
@@ -30,11 +30,16 @@ export function movieInput(player, sport) {
   function pointer(type,x,y){
     const box=canvas.getBoundingClientRect()
     const down=type==='pointerdown'
-    canvas.dispatchEvent(new PointerEvent(type,{
+    const event=new PointerEvent(type,{
       bubbles:true,composed:true,cancelable:true,pointerType:'mouse',pointerId:1,isPrimary:true,
       clientX:box.left+x*box.width/720,clientY:box.top+y*box.height/540,
       button:type==='pointermove'?-1:0,buttons:down?1:0
-    }))
+    })
+    if(sport&&courtRecovery){
+      // Synthetic events can report zero offset in a scaled child frame.
+      Object.defineProperties(event,{offsetX:{value:x*box.width/720},offsetY:{value:y*box.height/540}})
+    }
+    canvas.dispatchEvent(event)
   }
   return {apply,pointer}
 }
