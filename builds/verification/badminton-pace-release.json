@@ -1,0 +1,10 @@
+{
+  "http://10.13.24.1:8787": {
+    "sha256": "1baae611191318f813aa987ce7f9e6fd58815c6a58bb0cb78b9d9f388cb1ca95",
+    "cache": "no-store"
+  },
+  "http://39.108.93.52:10011": {
+    "sha256": "1baae611191318f813aa987ce7f9e6fd58815c6a58bb0cb78b9d9f388cb1ca95",
+    "cache": "no-store"
+  }
+}

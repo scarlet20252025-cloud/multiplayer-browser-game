@@ -4,6 +4,8 @@ import {tmpdir} from 'node:os'
 import {setTimeout as wait} from 'node:timers/promises'
 if(!/^https?:/.test(process.argv[2]||''))throw Error('Provide lobby origin')
 const independent=process.argv.includes('--independent')
+const extended=process.argv.includes('--extended')
+const duration=extended?16000:8000
 const instances=[]
 async function launch(port){
 const profile=await mkdtemp(tmpdir()+'/bird-')
@@ -22,6 +24,24 @@ const cmd=async(method,params={})=>{
  return reply.result
 }
 await cmd('session.new',{capabilities:{}})
+if(extended)await cmd('script.addPreloadScript',{functionDeclaration:String(()=>{
+ if(window!==top||location.pathname!=='/badminton-two/index.html')return
+ const send=WebSocket.prototype.send
+ const observed=new WeakSet()
+ window.arrivals=[]
+ WebSocket.prototype.send=function(...args){
+  if(!observed.has(this)&&new URL(this.url).pathname==='/lockstep'){
+   observed.add(this)
+   this.addEventListener('message',({data})=>{
+    if(!window.rallyStart)return
+    const time=Math.round(performance.now()-window.rallyStart)
+    const packet=JSON.parse(data)
+    if(packet.type==='frame')arrivals.push([time,packet.frame])
+   })
+  }
+  return send.apply(this,args)
+ }
+})})
 return {cmd,sock,context:(await cmd('browsingContext.getTree')).contexts[0].context}
 }
 try{
@@ -59,7 +79,7 @@ await Promise.all([a,b].map(async c=>{
  }
  throw Error(await ev(c,'document.body.innerText'))
 }))
-const report={independent,origin:process.argv[2],responses:[],rallies:[]}
+const report={duration,independent,origin:process.argv[2],responses:[],rallies:[]}
 for(const [context,key] of [[b,'a'],[a,'d']]){
  await cmd('browsingContext.activate',{context})
  await ev(context,`(()=>{
@@ -101,12 +121,13 @@ for(const context of [a,b])await ev(context,`(()=>{
  const c=document.createElement('canvas')
  c.width=120;c.height=75
  const ctx=c.getContext('2d',{willReadFrequently:true})
- window.rally=[]
- const start=performance.now()
+ window.rally=[];window.presentations=[]
+ const start=window.rallyStart=performance.now()
  let last
  function poll(){
   const t=Math.round(performance.now()-start)
-  if(t>=8000)return
+  if(t>=${duration})return
+  presentations.push([t,+img.dataset.localFrame])
   ctx.drawImage(img,0,90,720,450,0,0,120,75)
   const pixels=new Uint32Array(ctx.getImageData(0,0,120,75).data.buffer)
   let hash=0
@@ -120,7 +141,7 @@ for(const context of [a,b])await ev(context,`(()=>{
 if(independent){
  await Promise.all([a,b].map((context,i)=>{
   const actions=[]
-  for(let j=0;j<24;j++){
+  for(let j=0;j<Math.ceil(duration/345);j++){
    const keys=['j',((j+i)%2?'d':'a')]
    if(j%3===i)keys.push('w')
    for(const value of keys)actions.push({type:'keyDown',value})
@@ -130,7 +151,7 @@ if(independent){
   }
   return cmd('input.performActions',{context,actions:[{type:'key',id:'keys',actions}]})
  }))
-}else for(let i=0;i<24;i++){
+}else for(let i=0;i<Math.ceil(duration/345);i++){
  const context=i%2?b:a
  await cmd('browsingContext.activate',{context})
  const keys=['j',['a','d','d','a'][i%4],'w']
@@ -139,11 +160,24 @@ if(independent){
 }
 for(const context of [a,b]){
  const frames=JSON.parse(await ev(context,'JSON.stringify(rally)'))
- const gaps=frames.map(([t],i)=>t-(i?frames[i-1][0]:0)).concat(8000-frames.at(-1)[0]).sort((a,b)=>a-b)
- const stats={changes:frames.length,p95:gaps[Math.floor(gaps.length*.95)],max:gaps.at(-1)}
+ const gaps=frames.map(([t],i)=>t-(i?frames[i-1][0]:0)).concat(duration-frames.at(-1)[0]).sort((a,b)=>a-b)
+ const presentations=JSON.parse(await ev(context,'JSON.stringify(presentations)'))
+ const visible=new Set(presentations.map(row=>row[1])).size
+ const submitted=presentations.at(-1)[1]-presentations[0][1]+1
+ const stats={submitted,visible,changes:frames.length,p95:gaps[Math.floor(gaps.length*.95)],max:gaps.at(-1)}
  console.log(stats)
  if(frames.length<2)throw Error('Frozen rally')
- report.rallies.push({...stats,frames})
+ const arrivals=extended?JSON.parse(await ev(context,'JSON.stringify(arrivals)')).filter(([ms])=>ms<duration):undefined
+ if(extended&&!arrivals.length)throw Error('No frame arrival trace')
+ report.rallies.push({...stats,frames,presentations,arrivals})
+}
+if(independent){
+ // Both isolated windows begin at the same presentation sequence number.
+ const first=new Map(report.rallies[0].frames.map(([,id,hash])=>[id,hash]))
+ const overlap=report.rallies[1].frames.filter(([,id])=>first.has(id))
+ report.shared=overlap.length
+ report.identical=overlap.filter(([,id,hash])=>first.get(id)===hash).length
+ console.log('Matching visible frames',report.identical,'/',report.shared)
 }
 await writeFile('local/native-rally.json',JSON.stringify(report))
 for(let i=0;i<8;i++){
