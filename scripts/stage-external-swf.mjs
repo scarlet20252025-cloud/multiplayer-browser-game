@@ -24,7 +24,7 @@ for(const [dir,file,title,tickRate,levels] of [
  await writeFile(join(out,sha+'.swf'),bytes)
  await writeFile(join(out,'build.mjs'),'export default '+JSON.stringify({title,tickRate,file:sha+'.swf'}))
  await writeFile(join(out,'levels.json'),JSON.stringify({levels:levels.map((type,id)=>({id,type}))}))
- const manifest={schemaVersion:1,id:dir,title,subtitle:levels.join(' · '),runtime:'browser-lockstep',adapter:'frame-lockstep',order:tickRate===60?51:52,seats:2,online:true,capabilities:{lockstep:true,levelVote:true},package:{dir,entry:'index.html',levels:'levels.json',templeId:'retro',storagePrefix:dir+'-lockstep',bridge:'netplay.mjs',tickRate,maxFrameLead:3}}
+ const manifest={schemaVersion:1,id:dir,title,subtitle:levels.join(' · '),runtime:'browser-lockstep',adapter:'frame-lockstep',order:tickRate===60?51:52,seats:2,online:true,capabilities:{lockstep:true,levelVote:true},package:{dir,entry:'index.html',levels:'levels.json',templeId:'retro',storagePrefix:dir+'-lockstep',bridge:'netplay.mjs',tickRate,maxFrameLead:dir==='badminton-two'?5:3}}
  await mkdir(join(root,'manifests'),{recursive:true})
  await writeFile(join(root,'manifests',dir+'.json'),JSON.stringify(manifest,null,2))
  inventory[dir]={version,sha}

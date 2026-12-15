@@ -1,0 +1,44 @@
+[
+  {
+    "maxFrameLead": 3,
+    "delay": 25,
+    "peak": 3,
+    "fps": 59.96,
+    "p95GapMs": 30.24
+  },
+  {
+    "maxFrameLead": 5,
+    "delay": 25,
+    "peak": 3,
+    "fps": 59.96,
+    "p95GapMs": 30.24
+  },
+  {
+    "maxFrameLead": 3,
+    "delay": 59,
+    "peak": 3,
+    "fps": 40.12,
+    "p95GapMs": 46.47
+  },
+  {
+    "maxFrameLead": 5,
+    "delay": 59,
+    "peak": 5,
+    "fps": 59.96,
+    "p95GapMs": 30.25
+  },
+  {
+    "maxFrameLead": 3,
+    "delay": 76,
+    "peak": 3,
+    "fps": 32.75,
+    "p95GapMs": 61.73
+  },
+  {
+    "maxFrameLead": 5,
+    "delay": 76,
+    "peak": 5,
+    "fps": 53.65,
+    "p95GapMs": 30.93
+  }
+]

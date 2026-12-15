@@ -115,6 +115,11 @@ try{
  };
  const returnBoth=async()=>{for(const p of pages)await p.locator('#match-return').click();await Promise.all(pages.map(p=>p.locator('.room-layout').waitFor()))};
  await start();
+ if(game==='badminton-two'){
+  const leads=await Promise.all(pages.map(page=>page.evaluate(()=>retroEvents.find(e=>e.type==='welcome')?.maxFrameLead)))
+  assert.deepEqual(leads,[manifest.package.maxFrameLead,manifest.package.maxFrameLead])
+  console.log('Confirmed frame lead limits',leads)
+ }
  if(values.tabs){
   const samples=[]
   for(const [index,p] of [b,a,b,a,b,a].entries()){
