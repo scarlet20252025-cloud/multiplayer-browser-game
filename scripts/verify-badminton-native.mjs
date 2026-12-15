@@ -79,7 +79,7 @@ await Promise.all([a,b].map(async c=>{
  }
  throw Error(await ev(c,'document.body.innerText'))
 }))
-const report={duration,independent,origin:process.argv[2],responses:[],rallies:[]}
+const report={duration,targetHz:60,independent,origin:process.argv[2],responses:[],rallies:[]}
 for(const [context,key] of [[b,'a'],[a,'d']]){
  await cmd('browsingContext.activate',{context})
  await ev(context,`(()=>{
@@ -127,12 +127,12 @@ for(const context of [a,b])await ev(context,`(()=>{
  function poll(){
   const t=Math.round(performance.now()-start)
   if(t>=${duration})return
-  presentations.push([t,+img.dataset.localFrame])
+  presentations.push([t,+img.dataset.localFrame,Number(img.dataset.logicFrame)])
   ctx.drawImage(img,0,90,720,450,0,0,120,75)
   const pixels=new Uint32Array(ctx.getImageData(0,0,120,75).data.buffer)
   let hash=0
   for(const pixel of pixels)hash=Math.imul(hash^pixel,16777619)
-  if(last!==hash)rally.push([t,+img.dataset.localFrame,hash])
+  if(last!==hash)rally.push([t,Number(img.dataset.logicFrame??img.dataset.localFrame),hash])
   last=hash
   requestAnimationFrame(poll)
  }
@@ -162,9 +162,11 @@ for(const context of [a,b]){
  const frames=JSON.parse(await ev(context,'JSON.stringify(rally)'))
  const gaps=frames.map(([t],i)=>t-(i?frames[i-1][0]:0)).concat(duration-frames.at(-1)[0]).sort((a,b)=>a-b)
  const presentations=JSON.parse(await ev(context,'JSON.stringify(presentations)'))
+ if(!presentations.every(p=>Number.isSafeInteger(p[2])))throw Error('Missing logical frame ID on Firefox mirror')
  const visible=new Set(presentations.map(row=>row[1])).size
  const submitted=presentations.at(-1)[1]-presentations[0][1]+1
- const stats={submitted,visible,changes:frames.length,p95:gaps[Math.floor(gaps.length*.95)],max:gaps.at(-1)}
+ const logicHz=(presentations.at(-1)[2]-presentations[0][2])*1000/(presentations.at(-1)[0]-presentations[0][0])
+ const stats={logicHz,submitted,visible,changes:frames.length,p95:gaps[Math.floor(gaps.length*.95)],max:gaps.at(-1)}
  console.log(stats)
  if(frames.length<2)throw Error('Frozen rally')
  const arrivals=extended?JSON.parse(await ev(context,'JSON.stringify(arrivals)')).filter(([ms])=>ms<duration):undefined

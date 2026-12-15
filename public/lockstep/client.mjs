@@ -351,50 +351,12 @@ function connect(url) {
   const handshakeTimer = setTimeout(() => {
     if (candidate.readyState <= WebSocket.OPEN && !welcomeReceived && socket === candidate) candidate.close();
   }, 6_000);
-  // Firefox can process consecutive WebSocket events without a paint between
-  // them. Present one live court step per refresh, preserving wire order and
-  // every input. The server bounds outstanding frames via its ACK window.
-  const paceCourt = gameId === 'badminton-two' && /Firefox\//.test(navigator.userAgent);
-  const pending = [];
-  let paint, watchdog;
-  function unschedule() {
-    if (watchdog === undefined) return;
-    cancelAnimationFrame(paint);
-    clearTimeout(watchdog);
-    watchdog = undefined;
-  }
-  function schedule() {
-    if (watchdog !== undefined || !pending.length) return;
-    paint = requestAnimationFrame(drain);
-    watchdog = setTimeout(drain, 24);
-  }
-  function drain() {
-    unschedule();
-    if (!pending.length) return;
-    dispatch(pending.shift());
-    // Control messages following this frame need no extra display interval.
-    while (pending.length && (pending[0].type !== 'frame' || document.hidden || reconnecting)) {
-      dispatch(pending.shift());
-    }
-    schedule();
-  }
-  if (paceCourt) document.addEventListener('visibilitychange', drain);
   candidate.addEventListener('message', ({data}) => {
     if (socket !== candidate || phase === 'ended') return;
     clearTimeout(handshakeTimer);
     lastPacketAt = performance.now();
     try {
       const message = JSON.parse(data);
-      if (pending.length || (paceCourt && message.type === 'frame' &&
-          phase === 'playing' && !reconnecting && !document.hidden)) {
-        pending.push(message);
-        schedule();
-      } else dispatch(message);
-    } catch (error) { if (phase !== 'ended') fail(error); }
-  });
-  function dispatch(message) {
-    if (socket !== candidate || phase === 'ended') return;
-    try {
       switch (message.type) {
         case 'welcome': onWelcome(message); break;
         case 'pong': {
@@ -439,11 +401,8 @@ function connect(url) {
         default: throw Error('Unknown match message');
       }
     } catch (error) { if (phase !== 'ended') fail(error); }
-  }
+  });
   candidate.addEventListener('close', () => {
-    unschedule();
-    pending.length = 0;
-    if (paceCourt) document.removeEventListener('visibilitychange', drain);
     clearTimeout(handshakeTimer);
     if (socket !== candidate || phase === 'ended') return;
     reconnectStartedAt ??= performance.now();

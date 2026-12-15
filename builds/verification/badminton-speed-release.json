@@ -1,0 +1,46 @@
+{
+  "http://10.13.24.1:8787": {
+    "runtime.mjs": {
+      "digest": "edd5eca24eb3d6084321042d223caea2e19ed6b7f84a1f80cddf1a4d95798dc6",
+      "cache": "no-store"
+    },
+    "netplay.mjs": {
+      "digest": "497399b2065eb56f72d02c8985eaa232843d5415348a323d18d8d5435b132ab2",
+      "cache": "no-store"
+    },
+    "client.mjs": {
+      "digest": "6f63b247653ef51c280a033d369d121cfc0d41815b601f0df9e31ecde635ce08",
+      "cache": "no-store"
+    },
+    "ruffle.js": {
+      "digest": "d9b7a6553cf62cc96333f4ae576a6600420eea067900942aa06c0029490b03ff",
+      "cache": "no-store"
+    },
+    "ruffle_web_bg.RYH5CSQK.wasm": {
+      "digest": "edd6933e6e08b57a092150d3f3ad791f4b10c29d8101fb082794da4691742154",
+      "cache": "no-store"
+    }
+  },
+  "http://39.108.93.52:10011": {
+    "runtime.mjs": {
+      "digest": "edd5eca24eb3d6084321042d223caea2e19ed6b7f84a1f80cddf1a4d95798dc6",
+      "cache": "no-store"
+    },
+    "netplay.mjs": {
+      "digest": "497399b2065eb56f72d02c8985eaa232843d5415348a323d18d8d5435b132ab2",
+      "cache": "no-store"
+    },
+    "client.mjs": {
+      "digest": "6f63b247653ef51c280a033d369d121cfc0d41815b601f0df9e31ecde635ce08",
+      "cache": "no-store"
+    },
+    "ruffle.js": {
+      "digest": "d9b7a6553cf62cc96333f4ae576a6600420eea067900942aa06c0029490b03ff",
+      "cache": "no-store"
+    },
+    "ruffle_web_bg.RYH5CSQK.wasm": {
+      "digest": "edd6933e6e08b57a092150d3f3ad791f4b10c29d8101fb082794da4691742154",
+      "cache": "no-store"
+    }
+  }
+}

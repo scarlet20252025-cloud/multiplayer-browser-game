@@ -44,6 +44,9 @@ window.startMovie=async ({seed,levelId,signal,onProgress})=>{
  // Checkpoints may be read after the browser has presented the frame.
  const getContext=HTMLCanvasElement.prototype.getContext
  HTMLCanvasElement.prototype.getContext=function(type,options){
+  // The Firefox badminton mirror and score probe both read from this surface.
+  if(sport&&type==='2d'&&/Firefox\//.test(navigator.userAgent))
+   return getContext.call(this,type,{...options,willReadFrequently:true})
   return getContext.call(this,type,type.includes('webgl')?{...options,preserveDrawingBuffer:true}:options)
  }
  // Keep the isolated movie offline except for its local runtime and SWF.

@@ -20,6 +20,6 @@
     "storagePrefix": "badminton-two-lockstep",
     "bridge": "netplay.mjs",
     "tickRate": 60,
-    "maxFrameLead": 3
+    "maxFrameLead": 5
   }
 }

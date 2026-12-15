@@ -24,7 +24,7 @@
 
 沿着[显示复制](../builds/verification/badminton-motion.md) → [场地缓存](../builds/verification/badminton-canvas.md) → [刷新限速](../builds/verification/badminton-pace.md)查看。每步只改变一个主要变量。每帧 JPEG 编解码代价高，缓存只覆盖确定静态的绘制，变换或滤镜改变需失效。Firefox 兼容策略和球场坐标都只适用于这个案例。
 
-旧版 16 秒局域网 P1 采到 681 次提交，全部采到仍只有约 71% 的目标进度。每次刷新只允许执行一个逻辑步，会让慢端拖住全房间。保留这组数据作为反例。
+旧版 16 秒局域网 P1 采到 681 次提交，全部采到仍只有约 71% 的目标进度。每次刷新只允许执行一个逻辑步，会让慢端拖住全房间。保留这组数据作为反例。见[长回合定位和最终版实测](../builds/verification/badminton-speed.md)。
 
 在 Windows 安装版 Firefox 上，从仓库根目录运行以下命令。替换入口，串行执行，测试会创建双人房间。每轮另存 local/native-rally.json，下一轮会覆盖。
 

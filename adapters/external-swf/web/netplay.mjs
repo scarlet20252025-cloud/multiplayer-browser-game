@@ -48,7 +48,7 @@ export async function createGame(options){
    display.dataset.localFrame='0'
    Object.assign(display.style,{position:'absolute',inset:'0',width:'100%',height:'100%',zIndex:'2',pointerEvents:'none'})
    box.append(display)
-   let busy=false,previous,version=0
+   let busy=false,previous,version=0,paint=null,latest=0
    const present=()=>{
     if(busy||document.hidden||lifetime.signal.aborted||!source.width||!source.height)return
 
@@ -57,9 +57,12 @@ export async function createGame(options){
     if(display===fast){
      try{
       surface.drawImage(source,0,0,720,540)
+      if(iframe.style.opacity!=='0')iframe.style.opacity='0'
+      display.dataset.logicFrame=String(latest)
       display.dataset.localFrame=String(++version)
       return
      }catch{
+      iframe.style.opacity=''
       const fallback=new Image()
       fallback.alt=''
       fallback.style.cssText=display.style.cssText
@@ -89,11 +92,23 @@ export async function createGame(options){
    document.addEventListener('visibilitychange',present,listen)
    window.addEventListener('pageshow',present,listen)
    window.addEventListener('focus',present,listen)
-   lifetime.signal.addEventListener('abort',()=>{if(previous)URL.revokeObjectURL(previous)},{once:true})
+   lifetime.signal.addEventListener('abort',()=>{
+    if(paint!==null)cancelAnimationFrame(paint)
+    if(previous)URL.revokeObjectURL(previous)
+   },{once:true})
    const step=game.step
    game.step=message=>{
     const result=step(message)
-    if(!message.replay)present()
+    // Never put the simulation or ACK behind vsync. Only coalesce the
+    // parent canvas copy, preserving every input and checkpoint.
+    latest=message.frame
+    if(!message.replay){
+     if(display!==fast)present()
+     else if(paint===null&&!document.hidden)paint=requestAnimationFrame(()=>{
+      paint=null
+      present()
+     })
+    }
     return result
    }
    present()

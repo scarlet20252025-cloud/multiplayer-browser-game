@@ -1,3 +1,18 @@
+diff --git a/core/src/avm2/globals/flash/display/movie_clip.rs b/core/src/avm2/globals/flash/display/movie_clip.rs
+index 7e592674..6159e9a5 100644
+--- a/core/src/avm2/globals/flash/display/movie_clip.rs
++++ b/core/src/avm2/globals/flash/display/movie_clip.rs
+@@ -10,3 +10,3 @@ use crate::avm2::parameters::ParametersExt;
+ use crate::avm2::value::Value;
+-use crate::display_object::{GotoInfo, MovieClip, Scene, StopOrPlay};
++use crate::display_object::{GotoInfo, MovieClip, Scene, StopOrPlay, TDisplayObject};
+ use crate::string::{AvmString, WString};
+@@ -386,1 +386,5 @@ pub fn goto_and_stop<'gc>(
++        // Test detached effect timelines only in the dedicated sports player.
++        if !mc.is_on_stage(activation.context) {
++            return Ok(Value::Undefined);
++        }
+         goto_frame(activation, mc, frame_or_label, scene, StopOrPlay::Stop)?;
 diff --git a/core/src/frame_lifecycle.rs b/core/src/frame_lifecycle.rs
 index 91bdb52d..0daf58c2 100644
 --- a/core/src/frame_lifecycle.rs

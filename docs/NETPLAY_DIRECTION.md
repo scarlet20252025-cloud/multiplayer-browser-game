@@ -46,7 +46,7 @@ BVN启用音量40%已在实际公网双端单独通过：默认/静音为0，开
 - 原创探针：[历史架构决策](ARCHITECTURE_DECISION.md)、[探针说明](../experiments/as3-probe/README.md)。这些不是当前原作部署器。
 ## 2026-12-15 动作游戏接入记录
 
-火柴人打羽毛球2已有[双端实操与发布记录](../builds/verification/badminton-pace.md)，僵尸危机3已有[双人版验收记录](../builds/verification/boxhead-release-20261214.md)。复验先查[视觉验收手册](NETPLAY_VISUAL_QA.md)。下表保留版本依据与复验重点，各版本的覆盖范围以对应报告为准。
+火柴人打羽毛球2已有[双端实操与发布记录](../builds/verification/badminton-speed.md)，僵尸危机3已有[双人版验收记录](../builds/verification/boxhead-release-20261214.md)。复验先查[视觉验收手册](NETPLAY_VISUAL_QA.md)。下表保留版本依据与复验重点，各版本的覆盖范围以对应报告为准。
 
 | 顺序 | 版本依据 | 实机验收重点 |
 | --- | --- | --- |
