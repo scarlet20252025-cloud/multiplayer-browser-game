@@ -909,3 +909,37 @@ body.tab-hidden .float-piece { animation-play-state: paused !important }
   .top-nav :is(button,a) { flex:auto }
 }
 @media(max-width:405px){.top-nav .icon {display:none}}
+
+/* Separate fixed-width ordering from flexible search, including Firefox. */
+.browse-row { display:grid; grid-template-columns:minmax(0,1fr) 140px; gap:12px }
+.browse-row select { width:100%; cursor:pointer; background:#f4f0ff; font-weight:700 }
+.browse-row label { background:white }
+.browse-row input { width:100%; padding:0 4px; height:34px; border-radius:0 }
+.browse-tags { margin:12px 0 16px }
+.browse-tags button { padding:6px 10px }
+.room-browser .browse-tags button { padding:5px 8px; font-size:12px }
+.room-browser .browse-tags { margin:10px 0 }
+.catalog-room { background:white; padding:10px; border:1px solid #ebe5ff; border-radius:14px; margin-bottom:6px }
+.catalog-room-copy small { margin-top:4px; font-size:12px; color:#635d80 }
+.room-thumbnail { display:grid; place-items:center; color:white }
+#waiting-count:not([hidden]) { background:#ffdb4f; color:#522d0b; font-size:11px; padding:1px 5px; border-radius:14px }
+[data-view="mine"] .games-column,[data-view="join"] :is(.games-column,.rooms-column) { display:none }
+:is([data-view="mine"],[data-view="join"]) .carnival-board { max-width:820px; min-height:0 }
+[data-view="mine"] #plaza-list { max-height:none }
+.history-note { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; font-size:13px }
+.history-note button { font-size:12px; flex:none }
+#friend-form { width:min(100%,570px); margin:24px auto 36px; text-align:center }
+#friend-form h2 { display:flex; align-items:center; justify-content:center; gap:10px }
+#friend-form p,.history-note { color:#625d85 }
+#friend-form div { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px }
+#friend-form button { padding:10px 20px }
+#friend-form output { display:block; color:#a1324e; margin-top:12px }
+@media(max-width:780px){
+  .browse-row { grid-template-columns:minmax(0,1fr) 104px; gap:6px }
+  .browse-row label { padding:0 6px }
+  .browse-tags { gap:5px }
+  .browse-tags button { padding:6px 8px }
+  .top-nav :is(button,a) { justify-content:center }
+  #friend-form button { padding:8px 10px }
+}
+@media(max-width:480px){.top-nav .icon { display:none }}
