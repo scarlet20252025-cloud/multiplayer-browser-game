@@ -1,0 +1,134 @@
+[
+  {
+    "file": "Boxhead-2Play-Rooms.swf",
+    "sha256": "34ff145d96891ddea20278700c8b1fb6fd6273ca0e71b73d8bdf0df183fdbece",
+    "samples": [
+      "50fdce2bb7abb5e6b205081ca2f7c87d64c0a4e55684a62d5c17aeab54984650",
+      "a2b30eadffa26bacc2bcf3ea9bd78033a52aa13cbd6aacaa267a473f462a7165"
+    ],
+    "click": [
+      350,
+      288
+    ],
+    "play": null,
+    "menuHash": "80cb057bb5e1fa77b7411255610e891bfb2741ecea812a32246051a2b16c493d",
+    "errorCountShown": 3
+  },
+  {
+    "file": "Boxhead-More-Rooms.swf",
+    "sha256": "77382695f72ca1a5d09ad66b36235a826d1db99ff2f0c3d027267bee9a624439",
+    "samples": [
+      "50fdce2bb7abb5e6b205081ca2f7c87d64c0a4e55684a62d5c17aeab54984650",
+      "d0db5832d5a617d1dd61d6daf32d366a316ec11f01806bf5ded8fa05bac27ba4"
+    ],
+    "click": [
+      240,
+      250
+    ],
+    "play": null,
+    "menuHash": "223d6eb08dee4c7ae5c813346ef0153d4c94b9019eb2b37a2d0c3f999482cabe",
+    "errorCountShown": 1
+  },
+  {
+    "file": "Boxhead-the-Christmas-Nightmare.swf",
+    "sha256": "a39ec2b2e54e78fa7d55aeb7be444f38253fd87744032fe36a067f7dc048c3f7",
+    "samples": [
+      "2722c499ee49e05deb04b991695060cf5d58b482c5d244c17ae897b9ff5346e2",
+      "2722c499ee49e05deb04b991695060cf5d58b482c5d244c17ae897b9ff5346e2"
+    ],
+    "click": [
+      360,
+      485
+    ],
+    "play": [
+      360,
+      260
+    ],
+    "menuHash": "6570bc0b39ffd07aff7039d69f8a0a932f644873cae5de100d677e7f3352cef6",
+    "errorCountShown": 3
+  },
+  {
+    "file": "Boxhead-the-Nightmare-Biever-and-Baby.swf",
+    "sha256": "136329f29c55312a67a539997f8fdc1d9c292523b12e1ea26900672a509ec4d0",
+    "samples": [
+      "293c5edef382001bcd657292e1bccf09ceeefacfa77f0b6bc6c7da9ded684265",
+      "293c5edef382001bcd657292e1bccf09ceeefacfa77f0b6bc6c7da9ded684265"
+    ],
+    "click": [
+      360,
+      465
+    ],
+    "play": [
+      360,
+      260
+    ],
+    "menuHash": "66a81d76423d0e6845fdcd791f25f157c815c0d56612c0cf734c9efffb3833f4",
+    "errorCountShown": 4
+  },
+  {
+    "file": "Boxhead-the-Nightmare.swf",
+    "sha256": "8a4344de30e053926aec863058c64867e14c0e65e99d12b592e7e338e8942766",
+    "samples": [
+      "aa4354176607d6543d132022100e6eb600094bc8be6bf991232a519e81820027",
+      "aa4354176607d6543d132022100e6eb600094bc8be6bf991232a519e81820027"
+    ],
+    "click": [
+      360,
+      485
+    ],
+    "play": [
+      360,
+      260
+    ],
+    "menuHash": "7e0760a0e055c3a737b04d37bac4dfe030f1f7b7a2174198e416ca78783b8088",
+    "errorCountShown": 3
+  },
+  {
+    "file": "Boxhead-The-Rooms.swf",
+    "sha256": "4588c667f9ac67f6a047643e05d79c0a71582b35746f8781744c6d3b24a55035",
+    "samples": [
+      "50fdce2bb7abb5e6b205081ca2f7c87d64c0a4e55684a62d5c17aeab54984650",
+      "068691fbb922cc35236da902d506b1ea1f7d977b5d6c54d3f74d95874ff0f3b9"
+    ],
+    "click": [
+      230,
+      280
+    ],
+    "play": null,
+    "menuHash": "61bd8c9a67d57fbdaca32acd5539198d7473682be33164547b8b03bb2847fad6",
+    "errorCountShown": 1
+  },
+  {
+    "file": "Boxhead-The-Zombie-Wars.swf",
+    "sha256": "884e9131ffb9d778609212ceb2afea99d182badbca9cf1700975a2031b7bfbea",
+    "samples": [
+      "6dce48ef2f04a517e8c3cad0b9131cda97c941341c9ce542337122fce5ed33d8",
+      "6d18a1a8f0c76f1d21cb479dbb134f276194024df7164acb3a1a9bae3016d824"
+    ],
+    "click": [
+      350,
+      450
+    ],
+    "play": [
+      350,
+      338
+    ],
+    "menuHash": "87ea734d91d108a1501dac4a12bd389ffb26752e76f79767cd679615b10d7751",
+    "errorCountShown": 3
+  },
+  {
+    "file": "Boxhead.swf",
+    "sha256": "ff730cee79726925632b6484b9b94739d3c8f16b4da4eb6c8f0f09bc3799bace",
+    "samples": [
+      "50fdce2bb7abb5e6b205081ca2f7c87d64c0a4e55684a62d5c17aeab54984650",
+      "c12918f58dba1f341c76a4430d03717f2b62b4a9520f23669065eeaee7ab8980"
+    ],
+    "click": [
+      250,
+      330
+    ],
+    "play": null,
+    "menuHash": "fa64828576bec41e7ddd47a99d1757dbb0da1d9981c76d5b6a21c671bcd0d206",
+    "errorCountShown": 0
+  }
+]

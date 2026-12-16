@@ -175,6 +175,11 @@ test('return-to-selection can be cancelled and tolerates a departing seat',()=>{
   const cmd=(command,id)=>({type:'room-command',command,
     roomEpoch:'fixture-room-1',roundNumber:0,commandId:id});
   assert.equal(core.voteReturn('client-aaaa',cmd('return.request','a1')).returnVotes,1);
+  // 界面要显示「谁请求的」：对外给席位号，内部 memberId 不外泄。
+  const request=core.voteReturn('client-aaaa',cmd('return.request','a1b'));
+  assert.equal(request.returnRequestedBy,'client-aaaa');
+  assert.equal(request.returnRequestedSeat,0);
+  assert.equal(core.publicState().returnRequestedSeat,0);
   core.suspend('CHARACTER_DEAD');
   assert.equal(core.voteReturn('client-bbbb',cmd('return.confirm','b1')).execute,true);
   const cancelled=core.voteReturn('client-aaaa',cmd('return.cancel','a2'));
@@ -274,4 +279,18 @@ test('two valid advance votes select same action, clear old leases and reject mi
   assert.equal(newRoom.roundNumber,1);
   assert.equal(newRoom.roundAction,null);
   assert.deepEqual(newRoom.ready,[false,false]);
+});
+test('an auto restart survives a viewer detach during the restart window',()=>{
+  const x=room();x.attach('client-aaaa');x.attach('client-bbbb');
+  x.markReady('client-aaaa');x.markReady('client-bbbb');
+  x.suspend('CHARACTER_DYING');
+  assert.equal(x.prepareAutoRestart().action,'restart');
+  // A refresh/reconnect during the 5s auto-restart window must not cancel the
+  // approved round: detach() used to treat the empty vote set as "no approval".
+  x.detach('client-bbbb');
+  assert.equal(x.publicState().restartPending,true);
+  const next=x.beginNewRound({force:true});
+  assert.equal(next.completedAction,'restart');
+  assert.equal(next.roundNumber,1);
+  assert.equal(next.suspendedReason,null);
 });

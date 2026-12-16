@@ -155,6 +155,31 @@ export class RoomRegistry {
     await this.persist();
     return {...record.saves[gameId]};
   }
+  reconcileVacancies({key,gameIds,isOccupied,now,ttlMs}){
+    const keys=key===undefined?Object.keys(this.data.rooms):[key];
+    const expired=[];
+    let changed=false;
+    for(const roomKey of keys){
+      const room=this.record(roomKey);
+      if(!room||!gameIds.has(room.gameId)||Object.keys(room.saves??{}).length)continue;
+      if(isOccupied(roomKey)){
+        if(Object.hasOwn(room,'vacantSince')){
+          delete room.vacantSince;
+          changed=true;
+        }
+        continue;
+      }
+      if(!Number.isSafeInteger(room.vacantSince)||room.vacantSince<0||room.vacantSince>now){
+        room.vacantSince=now;
+        changed=true;
+      }else if(now-room.vacantSince>=ttlMs){
+        delete this.data.rooms[roomKey];
+        expired.push(roomKey);
+        changed=true;
+      }
+    }
+    return {changed,expired};
+  }
   list(){
     return Object.keys(this.data.rooms)
       .map(key=>this.publicRoom(key))

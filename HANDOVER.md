@@ -1,16 +1,12 @@
-# HANDOVER — Multiplegame / Forest 联机修复（2026-12-04）
+# Forest HTML5 历史修复记录（2026-12-04）
 
-面向下一个会话。只写已经在本机实测过的事实；未验证的会标注“未验证”。
+本文件只保留固定Forest构建的有效修复与测试事实，不是整个网站的当前交接。当前入口见 [方向索引](docs/NETPLAY_DIRECTION.md)、[发布维护](docs/RETRO_LOCKSTEP_OPERATIONS.md) 和 [原作交接](HANDOVER-RETRO.md)。未验证的项目仍按原范围标注。
 
-## 1. 当前线上状态
+## 1. 历史构建身份与当前查询方式
 
-- 部署机：SSH 别名 `pcs`（hostname PCserver，10.13.24.1）。**不要用 `XT-20250409GXPM` 当别名**，那是另一台机器，正确别名是 `xt`。
-- 活动 release：`20261203-multiplegame-forest-fix6-0105`
-- 回滚点：`20261202-multiplegame-forest-fix3-2310`
-- 任务：`GameLobby-Lan`、`GameLobby-Public` 均 Running；任务 Actions 指向 `D:\GameLobby\releases\<release>\Run-GlortonLobby.ps1 -Role Lan|Public`
-- 公网入口：`http://39.108.93.52:10011/`（HTTP、无 TLS、无鉴权，可信测试环境）
-- 公网端口映射（frpc）：10011→22333 网站、10012→22334 大厅、10013→22335 权威、10014→22336 镜像、10015→18745 BVN33。
-  **22335/22336 在没有活动对局时不监听是正常的**——权威服务按房间懒分配（`room-lobby.mjs` 的 `allocatePorts`），不要因此判断服务坏了。
+本记录对应当时的 `20261204-multiplegame-device-fix8-1030` 及其回退包；它们不是当前线上版本。当前版本读取 PCSERVER `D:/GameLobby/current-release.txt`，任务入口读取实际Scheduled Task Actions，房间数据也以当前文件/接口为准，不按旧房间数量清库。
+
+有效环境约束：SSH别名 `pcs` 指PCSERVER，`xt` 是另一台主机。PS5.1写Node读取的JSON时使用无BOM UTF-8；带BOM的数据曾导致大厅启动失败。每房权威通道可能按需启动，空闲不监听不等于源服务损坏。服务端端口、FRP代理和浏览器实际同源路由分层检查；当前映射见维护操作指南。
 
 ## 2. 本次真正解决的问题
 
@@ -38,71 +34,70 @@
 - 跳跃头 rotation 最大 0，无整圈翻转。
 - 报告：`local/tmp/forest-fix6-acceptance.md`；证据 `local/tmp/forest-fix6-a.json`、`forest-fix6-b.json`、截图 `forest-fix6-{a,b}-r1/r2.png`。
 
-## 3. 闸门与发布流程（必须遵守）
+## 3. 复验与发布范围
 
-**本地闸门（不过不发版）**：
+Forest重开回归使用 `scripts/verify-html5-round-restart.mjs`，传入当前被测资源目录、脚本、require入口和完整SHA，输出独立证据目录。还需核对真实原生更新、房间、轮次、输入和画面；加载页截图不能替代验收。具体参数按脚本实际CLI与被测版本准备，旧 `local/tmp` 里写死的release/哈希脚本不能直接复制上线。
 
-```powershell
-D:\nodejs\node.exe scripts\verify-html5-round-restart.mjs `
-  --root "E:\肥鱼不乐园\flash-archive\02-fireboy-watergirl\html5-online\games" `
-  --script "1-forest-temple/js/game.js" --require-script "lib/require.js" `
-  --entry-path "/1-forest-temple/index.html" `
-  --expected-sha256 "98666cf499473dfadb9b708af10ef2e5e13b50300881a32b7c8d65d7756a5700" `
-  --out "local/tmp/forest-round-restart-<tag>"
-```
+运行相关协议回归；当修改或失败暴露未解决问题时再复测，不把固定“连跑两遍”当成故障定位。Node测试条数以当前执行结果为准，不沿用本记录当年的317项。
 
-要求 `status=passed`、10 项检查全过、`errors=[]`，且**连着跑两次都过**。本轮第二次失败过一次（`physics.paused` 未修时），所以不要只跑一次。
+发布在隔离目录/端口验收，先读取活动版本、任务Actions和在线对局。应用、桥接器、运行包及选择器配套切换和回退，不使用旧脚本的 `SkipActiveRooms` 绕过活动玩家保护。[当前发布步骤](docs/RETRO_LOCKSTEP_OPERATIONS.md)
 
-**全量门禁**：
+## 4. 用户提出的四条问题（2026-12-04 处理状态）
 
-```powershell
-D:\nodejs\node.exe --test tests/*.test.mjs        # 当前 317/317
-python scripts\check_utf8.py                       # 当前 329 个文本文件
-```
+### 4.1 死亡后自动重开等待太长 —— 已修复并发布（3s）
 
-**发布**（脚本模板在 `local/tmp/`，每次改 release 名/哈希）：
+- 自动重开 `5000ms → 3000ms`（`HTML5_AUTO_RESTART_MS` 可覆盖 500–30000）；双票仍立即重开。
+- `scripts/verify-auto-restart-stress.mjs` 6/6 轮通过（`ok:true`，每轮 `playableCore=true`、scene=level、input 不 stale）。
+- 低于 2s 不建议：观战端来不及看到死亡与投票提示。
 
-1. `build-release-*.ps1` 打包（含 `adapters/config/experiments/public/scripts/server/tests` + package 文件，排除 `local/private-games/node_modules`）；
-2. `rsh.ps1 -HostAlias pcs -Put <zip> -Destination D:/GameLobby/incoming/<zip>`；
-3. 远端 stage：以当前活动 release 为基线复制，再用 zip 覆盖 `app/`，校验哈希/关键文件/`node --check`；
-4. 远端 activate：写 `previous-release.txt` → 原子切 `current-release.txt` → 改两个任务 Arguments → 停止/启动（失败 catch 回滚指针）；
-5. 冒烟：loopback `/`、`/api/games`、`/1-forest-temple/index.html` + 公网单次；**失败就回滚，不要反复重试**。
+### 4.2 水、火、毒页面没有动画 —— 已修复并发布
 
-**回滚**：把 `current-release.txt` 指回上一版 + 两个任务 Arguments 里的 release 名替换回上一版 + 重启任务。
+- 根因：Liquid 表面是 `liquidGraphics` 组里的 30fps 循环帧序列（`WaterBoxLeft0000`…），不是单 sprite 动画；观战端 `game.paused=true` 冻结动画时钟，且投影从未采集这组对象。
+- 修复：快照新增 `liquids[]`（type/frozen/position/visible/iceVisible + 每格 `frameName/frame/x/y`，最多 32 组×64 格）；投影端按 liquids 层构造顺序匹配并逐格写显示帧，不启动本地动画时钟。
+- 验收：light_18 实测 5 组液体，8 次采样出现 7 种帧组合（`local/tmp/liquid-animation/liquid-animation-level-18.json` + 截图）。
+- 原版本来就动（`animations.play('loop')` 30fps），不是素材静态。
 
-## 4. 未解决问题（用户已提出，下一个会话继续）
+### 4.3 光明神殿激光静止不更新 —— 已修投影，开关联动待实测
 
-> 这四条都属于**整个 Fireboy & Watergirl 系列**（四款神庙共用同一 adapter 与同一套引擎代码），不要按单款神庙各修一遍。系列级证据与通用方案见第 8 节。
+- 根因：`SUPPORTED_MECHANISMS` 未含 `beamer`，激光设备被 `mechanism-type-not-projected` 丢弃；且光束画在 `game.layers.lights` 的 Graphics 上，任何 sprite 快照都覆盖不到。
+- 修复：白名单加 `beamer`；快照导出 `beam`（Box2D 米制折线 `{type,x,y}`）+ `graphicsColor`；观战端 `repaintBeam()` 按原版三遍线宽（30/10/2，alpha 0.05/0.3/1）重画，仅在折线/颜色变化时重画。
+- 验收：light_11 两条、light_12 一条光束重画成功（`local/tmp/viewer-projection/viewer-projection-level-11.json`、`-12.json`）。
+- 未验证：拨动 lever/lightpusher 后光路是否实时变化。需要真实操作后对比两次快照的 `beam` 是否不同。
 
-### 4.1 死亡后自动重开等待太长
+### 4.4 镜子方块无法交互、直接被穿过 —— 已修投影，交互待实测
 
-- 现状：`evaluateBoundary()` 死亡后 `scheduleAutoRestart()` 固定 `5000ms` 再自动重开（`server/html5-research-room.mjs`，`autoRestartTimer = setTimeout(..., 5000)`）。
-- 历史上这个 5s 是为了给双席位手动投票（`R`）留窗口；但用户体感“太长”。
-- 建议方向：缩短到 2–3s、或“双票立即重开 + 超时才自动”、或在等待期间给可点击/可按键的“立即重开”。改动后必须重跑 §3 闸门，因为 `restartLocked` 与投票窗口有耦合（`html5-room-core.mjs` 的 `prepareAutoRestart` / `detach` / `beginNewRound`）。
+- 根因（显示侧）：`rotmirror/infinitemirror/boxmirror` 不在白名单，观战端镜子停在初始位置/角度，而权威端已转动或推动 → 看起来角色穿过。
+- 修复：三类加入白名单；通用解析取 `body`（位置/旋转）与 `body.sprite`（显示），观战端同步。
+- 待实测：权威端物理本身是否挡住角色（BoxMirror 含 BoxPrototype 实体 fixture，理论上会挡）。若权威端也穿过，才需要查关卡数据/交互键位。
+- 交互机制已读源码：RotMirror 由 **revolute joint + motor** 驱动，`state` 决定转动方向（组联动），不是玩家按键直接旋转；`infinitemirror` 是静态、`boxmirror` 可推。不要把“不能按键转镜子”当成 bug。
 
-### 4.2 水、火、毒页面似乎没有动画
+### 4.5 类型统计修正（推翻 §8.2 旧结论）
 
-- 现状：观战端只按快照回写 sprite 的位置/帧/缩放，**动画时钟是冻结的**（`spectator-projection.mjs` 里 `game.paused` 恒 true、`animations.currentAnim.isPlaying` 被强制 false）。
-- 因此凡是“靠 Phaser 动画帧推进”的水面、火焰、毒液、粒子，在观战页都会静止；**权威端是真在跑的**（快照坐标会变）。
-- 未验证：原版单机页面里这些 hazard 是否也偏静态（部分模板本来就是静态贴图）。排查方法：公网单开一个未联机页面（或本地静态服务）对同一关截图，对照 hazard 是否在动；再决定是“补投影动画”还是“原版本来如此”。
-- 若要补：不要放开本地 update；应从快照里增加 hazard 的 `animation.frameIndex/animation.name`，在 `applySprite` 里写 `sprite.animations.currentFrame.index` 或 `sprite.frame`（只改显示帧，不推进动画），并在 `state-snapshot.mjs` 的 `mechanisms`/新类别里暴露这些对象。
+旧扫描把 Chars 层的 gid（角色出生点/钻石）误判成机关。按每关 `tilesets[].firstgid` 重新解析后（正确口径）：
 
-### 4.3 光明神殿激光静止不更新
+| 包 | 实际机关类型 |
+|---|---|
+| 1-forest | pusher 73, lever 74, box 42, platform 223, hanging 20, boxheavy 17, wind 33, ball 20, pulley 11, roman 6, window 2（**无 beamer/镜子/slider**） |
+| 2-light | beamer 21, rotmirror 17, boxmirror 21, infinitemirror 12, slider 12, lightpusher 35, lever 44, pusher 46, box 11, ball 13, wind 10, boxheavy 3 |
+| 3-ice | beamer 41, slider 11, infinitemirror 13, timedpusher 25, ball 30, rotmirror 15, boxmirror 9, boxheavy 14 |
+| 4-crystal | portal 184, beamer 8, rotmirror 6, lightpusher 12, timedpusher 16, box 10, boxheavy 4 |
+| 5-elements / 6-fairy-tales | portal/beamer/lightpusher/boxmirror/window/cover/decal 等 |
 
-- 现象（用户截图，level 18）：激光看着是静止的黄线，不随开关/昼夜更新。
-- 尚未定位。已知线索：
-  - 观战投影白名单只有 `lever/pusher/platform/box/hanging/pulley/roman`；激光类（原版 `shooter*`/`VRay`/`HRay` 或 Tiled 的 `shooter`/`laser` 类型）**很可能被 `mechanism-type-not-projected:` 丢弃**，因此从未回写。
-  - 验证方法：进光明神殿对应关，读 baseline 快照的 `unsupported`，看是否有 `mechanism-type-not-projected:*`；同时用 `scripts/verify-html5-mechanisms.mjs --root ... --script 2-light-temple/js/game.js ...` 调 `app.inspectMechanisms()` 拿运行时 `options.type` 全集。
-- 修复方向：把该类型加入两处白名单（`state-snapshot.mjs` 的 `SUPPORTED_MECHANISMS`、`spectator-projection.mjs` 的 `mechanismTypes`），补 `spriteOf` 映射与位置来源（参考 hanging 的 `platform`/`pos` 写法），再跑 §3 闸门确认第 2 关不回归。
+结论：机关类型修复必须在共用 adapter 层做（已做）；forest 没有激光/镜子，别在 forest 上复现光明神殿的问题。
 
-### 4.4 镜子方块无法交互、直接被穿过
+### 4.6 fix8 复测补充（2026-12-04）
 
-- 现象（用户截图，光明神殿）：可推动/可旋转的镜子方块，联机页里角色直接穿过。
-- 可能原因（未验证）：
-  1. 镜子方块属于 `box`/`mirror` 类，`box` 已在白名单，但若其 `options.type` 是别的名字（如 `mirror`、`rotatable`），会被丢弃；
-  2. 即便投影存在，**角色碰撞发生在权威端**；若权威端该方块是静态碰撞体而镜子需要玩家交互（推动/旋转），则可能是权威端没暴露该交互，或输入只映射了移动/跳跃；
-  3. 观战端不做本地物理，穿透感也可能只是显示不同步（权威端挡住但画面没画）。
-- 排查顺序：先读该关 baseline 的 `unsupported` 与 `counts.mechanisms`，确认类型是否被丢弃；再做“权威端角色 x 是否被挡住”的坐标对比（若权威挡住而画面穿过 = 投影问题；若权威也穿过 = 物理/关卡数据问题，需要看原版 `game.js` 的该机关实现）。
+用户复测又报三件事，均已在 `20261204-multiplegame-device-fix8-1030` 修复：
+
+1. **红色滑块（Slider）不动**：Slider 的圆点是构造里的局部变量 `g`（加进 `overChars`），设备上没有 `sprite` 引用。快照/投影都用 prismatic joint 的 `GetBodyA()` 原生 body 反查 `overChars.children` 里 `body.data` 相同的精灵（`sliderSpriteOf`）。
+2. **风没有动画**：Wind 的阵风在 `windEffect`（`wind_effect0000..0030`，30fps）。快照导出 `entity.windEffect` 的 display，投影端同步；base 的 `wind_base` 动画走通用 sprite 投影。
+3. **传送门光晕**：补充 `Portal.glowLeft/glowRight` 的 display 投影。
+
+稳定性：
+
+- **Unmapped 降级**：`mapScene` 遇到权威端有、本地没有的 mechanism 时记入 `unmapped[]` 并跳过，不再抛错冻结观战（`inspect().unmappedCount` 可查）。角色/钻石/门仍失败关闭。
+- **启动概率失败**：menu 超时 60s→120s、后两步 90s；失败给“重试载入”按钮；代理/网络类错误提示直连 `39.108.93.52`。`sw.js` 共享资源 fetch 加 fallback。
+- 实测：**本机 Playwright 走系统代理时 `net::ERR_PROXY_CONNECTION_FAILED` 约 25% 失败；直连 6/6 成功、均值 1.7s**。用户侧“概率失败”先怀疑代理/加速器，而不是服务端慢。
 
 ## 5. 关键代码位置
 
@@ -123,7 +118,10 @@ python scripts\check_utf8.py                       # 当前 329 个文本文件
 2. **`physics.box2d.paused` 必须与 `game.paused` 同步**，否则“画面在动、输入不生效”会非常难查。
 3. **房间 ready 之前下发的 room 快照不能当成当前状态**；客户端必须在 `state` 里拿实时 `room`。
 4. **每关都有不同的机关数据形状**（顶层 `body/sprite` vs `platform/pos`）；加白名单前先看真实对象结构，否则会把整关弄成 `playableCore=false`。
-5. **上线前必须过本地闸门并且连跑两次**；公网验收必须看 URL/`__game`/轮次/canvas 像素，不能用“加载页截图”当成功。
+5. **按本次变更完成相关本地和公网验收**；检查 URL/原生实例/轮次/实际画面。失败须查明原因，不靠重复运行筛出偶然通过。
+6. **`rooms-public.json` 必须无 BOM**：PS 5.1 `Set-Content -Encoding UTF8` 会写 BOM，Node `JSON.parse` 直接失败（`GAME_LOBBY_FAILED: 房间存档不是有效 JSON`），Public 任务退出、22333 不监听。用 .NET `UTF8Encoding($false)` 写回，写完检查前 3 字节是 `123,13,10`（`{\r\n`）。
+7. **`New-ScheduledTaskAction` 的 `-WorkingDirectory` 不能传空**：现有两个任务的动作没有 WorkingDirectory，激活脚本必须用 splatting 按需带该参数，否则报 `ParameterBindingValidationException`，并在 catch 里回滚（本次已踩，指针恢复成功、Public 停在 Ready）。
+8. **PS 脚本在本机受 ExecutionPolicy 限制**：用 `powershell -NoProfile -ExecutionPolicy Bypass -File <script>` 执行；远端同样。`rsh.ps1` 本身也会被签名策略拦，直接用 ssh + `-EncodedCommand` 更稳。
 
 ## 7. 遗留风险（非本次范围）
 
@@ -146,37 +144,29 @@ python scripts\check_utf8.py                       # 当前 329 个文本文件
 
 差异只在关卡数据与图集，**adapter 层（`adapters/fireboy-html5/`）与权威房间（`server/html5-research-room.mjs`）是共用的**。所以机关类型、投影、动画、输入、重开这些修复都应在共用层做一次，四款自动受益。
 
-### 8.2 关卡机关类型分布（全量扫描，实测）
+### 8.2 关卡机关类型分布（2026-12-04 修正版，见 §4.5）
 
-扫描 `games/<包>/data/<temple>/levels/*.json` 的 `layers[].objects[].type`：
-
-```
-1-forest  => (无 type):994, platform:223, hanging:20, pulley:11, roman:6, window:2
-2-light   => (无 type):717, platform:143, slider:12, pulley:9, hanging:3, roman:3
-3-ice     => (无 type):1031, platform:245, pulley:13, slider:11, hanging:10, beamer:2, window:1, roman:1, infinitemirror:1
-4-crystal => (无 type):1067, platform:95, pulley:4, roman:1, hanging:1, slider:1
-5-elements/6-fairy-tales 也出现 cover / decal 等
-```
+旧的按 `layers[].objects[].type` 直接统计的口径是错的：**Tiled 的 gid 对象类型在 `tilesets[].tiles[].type`，必须按每关 `tilesets[].firstgid` 换算**（Objects.json 的 firstgid 在不同关卡是 16/23/24…，不是固定 16）。正确统计见 §4.5。
 
 结论：
 
-- 当前白名单（`lever,pusher,platform,box,hanging,pulley,roman`）**仍缺少 `slider`、`beamer`、`infinitemirror`、`cover`、`window`、`decal`**。
-- 光明神殿的激光/镜子很可能正是 `slider`（12 个）或 `type` 为空的具名对象；冰神殿的 `beamer`（2）与 `infinitemirror`（1）是同类机关的明确类型名。**先补类型，再去查具体关卡**，比按神庙逐个猜更有效。
-- 大量 `type` 为空的 object 是地形/装饰/危险物，必须有选择地纳入，不能一股脑投影（否则 `playableCore` 和路径映射会出问题）。
+- `SUPPORTED_MECHANISMS` / `mechanismTypes` 现已覆盖 `lever,pusher,platform,box,hanging,pulley,roman,beamer,rotmirror,infinitemirror,boxmirror,boxheavy,ball,slider,timedpusher,lightpusher,wind,portal`。
+- 未纳入：`cover`（BackgroundCover，纯背景）、`window`（Window，风窗视觉）、`decal`（装饰）。这些是装饰/视觉类，纳入收益低且会放大快照体积；若后续有明确问题再加。
+- `type` 为空的 object 是地形/装饰/危险物，不能一股脑投影。
 
-### 8.3 通用实现方案（一次改完，四款共用）
+### 8.3 通用实现方案（已于 2026-12-04 落地）
 
-1. **类型白名单集中一处**：把 `slider/beamer/infinitemirror/cover` 加进 `state-snapshot.mjs` 的 `SUPPORTED_MECHANISMS` 与 `spectator-projection.mjs` 的 `mechanismTypes`（两处必须同步，否则会“采样有、投影无”或者反过来）。
-2. **通用位置/精灵解析**（替换现在按 kind 写的分支）：按顺序尝试 `object.body` → `object.platform?.body` → `object.sprite` → `object.platform` → `object.base`，取第一个带有限 `x/y` 的作为 position；sprite 取第一个是显示对象且带 `frame/x` 的。hanging 的 `platform/pos` 特例可以并进这个解析器。
-3. **危险物动画（水/火/毒）**：在快照里新增 `hazards` 类别（或给 mechanism 增加 `animation` 字段），采集 `sprite.frame` / `animations.currentFrame.index` / `currentAnim.name`；投影端 `applySprite` 只写显示帧，不推进本地动画时钟。先按 8.4 的方法确认原版是否本来就在动。
-4. **激光**：`beamer`/`slider` 若带 `state`/`open`/`enabled` 属性，一并放进快照；投影端按状态切换帧或可见性。射线本体若是单独对象（如 `VRay` 类似的线），需要按 8.2 的扫描结果补类别。
-5. **镜子方块**：`infinitemirror`/镜子若属于“可推动/可旋转”交互，先确认权威端是否有对应输入映射；没有就需要新增交互键位并在 `authority-input.mjs` 里扩按钮位，而不是只改投影。
+1. **类型白名单集中一处**：`state-snapshot.mjs` 的 `SUPPORTED_MECHANISMS` 与 `spectator-projection.mjs` 的 `mechanismTypes` 必须同步（已同步，测试覆盖）。
+2. **通用位置/精灵解析**（已替换按 kind 写的分支）：位置按 `object.body → platform.body → object.pos → sprite` 顺序取；显示按 `object.sprite → platform.sprite → platform → button → body.sprite` 取；pusher/lever 保留原顺序；slider 用 prismatic joint 的米制坐标再退回 Tiled 坐标。
+3. **危险物动画（水/火/毒）**：**不是** `hazards` 类别，而是新增顶层 `snapshot.liquids[]`（Liquid 在 `game.layers.liquids`，与 Portal 共享该层，按原型过滤）。每格只写 `frameName/frame/x/y/visible/alpha`，不推进动画时钟。
+4. **激光**：`beamer` 的射线是 `game.layers.lights` 里的 Graphics，不是 sprite。快照导出 `beam`（米制折线）+ `graphicsColor`；投影端 `repaintBeam()` 三遍线宽重画，按 `JSON.stringify(points)+color` 去重。
+5. **镜子方块**：`rotmirror` 由 revolute joint + motor 驱动（组联动 `state`），`infinitemirror` 静态，`boxmirror` 可推；投影端只同步 body 位置/旋转与 `body.sprite` 显示，不需要新增按键。
 
-### 8.4 先做一次“原版是否也这样”的对照（避免改错方向）
+### 8.4 原版对照结论（2026-12-04 已做）
 
-1. 用本地静态服务直接打开 `2-light-temple/index.html`（不联机、不注入 spectator），观察同一关的水/火/毒/激光是否在动；
-2. 记录 `window.__game.level` 里对应对象的 `frame`、`currentAnim.name`、`state` 是否随时间变化；
-3. 若原版也不动 → 是素材/关卡本身如此，不要补投影动画；若原版在动 → 按 8.3 第 3 条补。
+- 水/火/毒：原版在动（`Liquid.createLiquidGraphics()` 对每格 `animations.play('loop')`，30fps 循环 0–14 帧）→ 必须补投影，已补。
+- 激光：原版由 `Beamer.update()` 每帧 RayCast 重算 `points` 并重画 Graphics → 静态投影必然错误，已按折线重画。
+- 暗关（light_18/light_06/light_15）的黑暗遮罩由 `drawDarkMask` 画在 canvas 上，观战端未重放；目前只是“暗处不可见”，不影响玩法，未处理。
 
 ### 8.5 验收要求（与本次一致）
 

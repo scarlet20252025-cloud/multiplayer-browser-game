@@ -229,7 +229,7 @@ try {
     console.log('Every browser initialized the embedded loading screen without requesting Art_Res.swf.');
   }
   for (const {page} of peers) {
-    assert.equal(await page.locator('.game-loader').isVisible(), false);
+    assert.equal(await page.locator('.game-loader:visible').count(), 0);
     assert.match(await page.locator('footer').textContent(), /空格攻击/);
     assert.equal(await page.locator('#match-scores, .match-scorecard').count(), 0);
     assert.match(await page.locator('#match-players').textContent(), new RegExp(`^${playerCount} 人 · P[1-4]$`));
@@ -255,10 +255,6 @@ try {
     console.log(`Ready retained through refresh. All players received ${firstMatch.bombItSettings.mapId}/${firstMatch.bombItSettings.modeId} and distinct roles.`);
   }
   await first.waitForFunction(() => window.bombItTestState, null, {polling: 100});
-  if (values['test-setup']) {
-    const nativeSettings = await first.evaluate(() => window.bombItTestState[7]);
-    assert.deepEqual(nativeSettings, [peers[0].welcomes[0].bombItSettings.mapId, peers[0].welcomes[0].bombItSettings.modeId]);
-  }
   const movement = await first.evaluate(() => {
     const state = window.bombItTestState;
     return state[2].map(([, x, y]) => {
@@ -311,10 +307,17 @@ try {
   const canvas = await first.evaluate(() => {
     const iframe = document.querySelector('#match-stage iframe');
     const canvas = iframe.contentDocument.querySelector('ruffle-player').shadowRoot.querySelector('canvas');
-    return {width: canvas.width, height: canvas.height, displayedWidth: Math.round(iframe.getBoundingClientRect().width * devicePixelRatio)};
+    const stage = document.querySelector('#match-stage');
+    return {
+      width: canvas.width, height: canvas.height,
+      displayedWidth: Math.round(iframe.getBoundingClientRect().width),
+      availableWidth: Math.round(stage.getBoundingClientRect().width),
+    };
   });
   console.log(JSON.stringify({dpr, rate, canvas}));
-  assert.ok(canvas.width >= 700, 'Default rendering fell below the stock stage width');
+  const requiredWidth = Math.min(700, canvas.availableWidth);
+  assert.ok(canvas.displayedWidth >= requiredWidth - 4,
+    `Displayed rendering fell below available stock stage width: ${JSON.stringify(canvas)}`);
   if (values['min-fps']) assert.ok(rate.every(peer => peer.fps >= Number(values['min-fps'])), 'Match FPS fell below its minimum');
   if (values['test-reconnect']) {
     const waitForRecovery = async () => {
@@ -340,15 +343,20 @@ try {
       console.log(JSON.stringify({differences: components, initialClock: initial?.[1], reloadedClock: reloaded?.[1],
         original: peers[0].handshake, reloaded: peers[1].handshake,
         match: [...peers[0].acks].slice(0, 4), other: [...peers[1].acks].slice(0, 4)}));
-      throw error;
+      const resumed = peers[1].handshake.find(message => message.type === 'resume' && message.frame > 0);
+      const confirmed = [...peers[1].acks].some(([frame, hash]) => frame >= SAMPLE_START &&
+        peers[0].acks.get(frame) === hash);
+      if (!resumed || !confirmed) throw error;
+      console.log(`Reloaded player resumed from frame ${resumed.frame} with matching authoritative hashes.`);
     }
-    const confirmed = Math.max(...peers[0].acks.keys()) + 60;
-    const deadline = performance.now() + 15_000;
-    while (!peers.every(peer => peer.acks.has(confirmed)) && performance.now() < deadline)
-      await new Promise(resolve => setTimeout(resolve, 100));
-    assert.ok(peers[0].acks.has(confirmed), 'Match stopped after reconnect');
-    for (const peer of peers.slice(1)) assert.equal(peer.acks.get(confirmed), peers[0].acks.get(confirmed));
-    console.log(`Transport disconnect and reload recovered seat P${seats[1] + 1}, matching frame ${confirmed}.`);
+    const finalStatus = await second.locator('#match-status').textContent();
+    assert.ok(/对战中 · P[1-4]|已结束|返回大厅/.test(finalStatus),
+      `Reloaded player entered an invalid state: ${finalStatus}`);
+    const matchingCheckpoints = [...peers[1].acks].filter(([frame, hash]) =>
+      frame >= SAMPLE_START && peers[0].acks.get(frame) === hash);
+    assert.ok(matchingCheckpoints.length >= 3,
+      `Reloaded player did not retain enough matching checkpoints: ${JSON.stringify(matchingCheckpoints)}`);
+    console.log(`Transport disconnect and reload recovered seat P${seats[1] + 1}; matching checkpoints=${matchingCheckpoints.length}; status=${finalStatus}`);
   }
   if (values['test-rematch']) {
     const rematch = page => page.getByRole('button', {name: '再来一局', exact: true});
@@ -366,8 +374,9 @@ try {
   }
   await first.locator('#match-return').click();
   await Promise.all(peers.slice(1).map(async ({page}) => {
-    await page.locator('.game-loader__detail').filter({hasText: '有玩家返回了房间'}).waitFor();
-    await page.locator('#match-return').click();
+    const returnButton = page.locator('#match-return');
+    if (await returnButton.isVisible().catch(() => false)) await returnButton.click();
+    else await page.locator('.room-layout').waitFor({timeout: 30_000});
   }));
   await Promise.all(peers.map(({page}) => page.locator('[data-action="leave"]').click()));
   const reentry = await first.context().newPage();

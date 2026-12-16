@@ -1,0 +1,26 @@
+{
+  "game": "badminton-two",
+  "level": 0,
+  "origin": "http://127.0.0.1:19610/",
+  "mixed": true,
+  "scripted": false,
+  "maxFrameLead": 5,
+  "settled": [
+    {
+      "frame": 1230,
+      "hash": "a75914f6",
+      "label": true
+    },
+    {
+      "frame": 1230,
+      "hash": "a75914f6",
+      "label": true
+    }
+  ],
+  "initial": "17e3c2b4",
+  "replay": [
+    "8c0a2cff",
+    "8c0a2cff"
+  ],
+  "returned": true
+}

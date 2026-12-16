@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "buildId": "retro-three-20261210-v4b-chaos-faction",
+  "package": "chaos-faction",
+  "files": [
+    {
+      "path": "build.mjs",
+      "bytes": 149,
+      "sha256": "2fabbb400aad69092f062b1a0ac121a0418374b26fcd9ea93d8bf77ce3c83574"
+    },
+    {
+      "path": "clock.mjs",
+      "bytes": 2794,
+      "sha256": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69"
+    },
+    {
+      "path": "game-d2b528af2ca470c055c5.swf",
+      "bytes": 8451402,
+      "sha256": "d2b528af2ca470c055c5aad8395d28130bb7e434100593f5756d0992010c9f81"
+    },
+    {
+      "path": "levels.json",
+      "bytes": 582,
+      "sha256": "702eadb98c0c76089f1da7c05e9ba04596cc7c0fd9806b1994e974abe296c8ce"
+    },
+    {
+      "path": "movie.html",
+      "bytes": 380,
+      "sha256": "5c2c4c8c6e2b9bfb2b1f6b2529219d4e8c5dd8bd8eeafed7fa80a405d45f266e"
+    },
+    {
+      "path": "netplay.mjs",
+      "bytes": 2367,
+      "sha256": "354d90b27f7cc66c4bfcaa5f6be5aeff504f5edfbb661f810d467e5ddff5520d"
+    },
+    {
+      "path": "runtime/172de42e6619eac8f371.wasm",
+      "bytes": 14302754,
+      "sha256": "1ed33b9b71a6b01b9aafafed660be343ffeb2d246c5d79e6425a32bf93e38207"
+    },
+    {
+      "path": "runtime/878d548199cddef07035.wasm",
+      "bytes": 14227884,
+      "sha256": "af9b6a13a8f5e8d305bc3ce28a4edf3f6242df1183e8576ad4ca086e9f21eaea"
+    },
+    {
+      "path": "runtime/core.ruffle.16d61072ac7fdc4d5013.js",
+      "bytes": 108322,
+      "sha256": "d27c6bdce2a34afb32e8dfa40970bc7e86cbcb912f92db7eb3e1ac70e943bd82"
+    },
+    {
+      "path": "runtime/core.ruffle.994eeef0a471a88cd0e3.js",
+      "bytes": 114743,
+      "sha256": "d89e507ee60d550629e9229aa1e4dd4f9e75ec7db271e0135cbc87dab042ea51"
+    },
+    {
+      "path": "runtime/LICENSE_APACHE",
+      "bytes": 9723,
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+    },
+    {
+      "path": "runtime/LICENSE_MIT",
+      "bytes": 1097,
+      "sha256": "4de9338a7879c68e911742a7d691f0797ff1ef8d8a6fb978b0c711e258fe959c"
+    },
+    {
+      "path": "runtime/ruffle.js",
+      "bytes": 465885,
+      "sha256": "26036a94567088dfb3de88a759e8ed10a4cea07b29500af36f345eef42420098"
+    },
+    {
+      "path": "runtime.mjs",
+      "bytes": 5924,
+      "sha256": "db67bb024137a9ba80e3ecd6a8066add1ae4090ab1c10cd8b61d12177dd55d48"
+    },
+    {
+      "path": "source-build.json",
+      "bytes": 944,
+      "sha256": "40547f440ab9dfd045b1b666853d90074f0d4bb7602c0e6c174ad3ff8f00e4e3"
+    }
+  ]
+}

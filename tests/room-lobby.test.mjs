@@ -7,6 +7,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {WebSocket} from 'ws';
 import {startRoomLobby} from '../server/room-lobby.mjs';
 import {RoomRegistry} from '../server/room-registry.mjs';
+import {BVN33_GAME,createBvn33RoomService} from '../server/bvn33-room-service.mjs';
 
 const catalog=[Object.freeze({
   id:'forest',title:'森林神庙',subtitle:'Forest',dir:'forest',
@@ -29,11 +30,11 @@ async function fakeAuthority({gameId,levelId,templeId,connected}){
     close:()=>new Promise(resolve=>server.close(()=>resolve())),startedAt:{gameId,levelId,templeId}};
 }
 
-async function fixture(t,{games=catalog,connected=[true,true]}={}){
+async function fixture(t,{games=catalog,connected=[true,true],bvn33Service=null,listAdditionalRooms}={}){
   const dir=await mkdtemp(path.join(os.tmpdir(),'room-lobby-'));
   const registry=await new RoomRegistry({file:path.join(dir,'rooms.json')}).load();
   const calls=[];
-  const app=await startRoomLobby({port:0,catalog:games,registry,
+  const app=await startRoomLobby({port:0,catalog:games,registry,bvn33Service,listAdditionalRooms,
     authorityFactory:async options=>{
       const authority={...options,connected:[...connected]};
       calls.push(authority);
@@ -43,8 +44,8 @@ async function fixture(t,{games=catalog,connected=[true,true]}={}){
   return {app,calls,registry};
 }
 
-const post=async(url,body)=>{
-  const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},
+const post=async(url,body,headers={})=>{
+  const response=await fetch(url,{method:'POST',headers:{'content-type':'application/json',...headers},
     body:JSON.stringify(body)});
   return {status:response.status,body:await response.json()};
 };
@@ -67,6 +68,42 @@ function client(t,app,token,{url=app.lobbyWsUrl,origin,presence}={}){
       throw Error('Timed out waiting for lobby message: '+JSON.stringify(messages.slice(-4)));
     }};
 }
+
+test('unlisted games reject new rooms and stay available by invitation in an existing room',async t=>{
+  const hidden={...catalog[0],id:'platform-brawl',listed:false};
+  const {app,registry}=await fixture(t,{games:[...catalog,hidden]});
+  const name='已下架游戏存档';
+  const password='pass1234';
+  const saved=await registry.create({name,password,gameId:hidden.id});
+  await registry.setSave(saved.key,hidden.id,{levelId:2});
+
+  const games=await fetch(app.url+'/api/games').then(response=>response.json());
+  assert.deepEqual(games.games.map(game=>game.id),['forest']);
+  const rooms=await fetch(app.url+'/api/rooms').then(response=>response.json());
+  assert.equal(rooms.rooms.find(room=>room.key===saved.key).listed,false);
+  const rejected=await post(app.url+'/api/rooms',{name:'试建下架房',password,gameId:hidden.id});
+  assert.equal(rejected.body.error,'GAME_UNLISTED');
+
+  const legacy=await post(app.url+'/api/rooms',{name:'等待选择游戏',password});
+  const legacyClient=client(t,app,legacy.body.token);
+  await legacyClient.waitFor(message=>message.type==='welcome');
+  for(const type of ['select-game','propose-level']){
+    legacyClient.messages.length=0;
+    legacyClient.ws.send(JSON.stringify({type,gameId:hidden.id,levelId:2}));
+    const error=await legacyClient.waitFor(message=>message.type==='lobby-error');
+    assert.equal(error.code,'GAME_UNLISTED');
+  }
+
+  const first=await post(app.url+'/api/rooms/join',{name,password});
+  const second=await post(app.url+'/api/rooms/join',{name,password});
+  assert.equal(first.status,200);
+  assert.equal(second.status,200);
+  assert.equal(first.body.games.find(game=>game.id===hidden.id).save.levelId,2);
+  const a=client(t,app,first.body.token),b=client(t,app,second.body.token);
+  await a.waitFor(message=>message.type==='state'&&message.room.bothConnected);
+  a.ws.send(JSON.stringify({type:'propose-level',gameId:hidden.id,levelId:2}));
+  await b.waitFor(message=>message.type==='state'&&message.room.proposal?.gameId===hidden.id);
+});
 
 test('persistent room name + password matching runs one authoritative session',async t=>{
   const {app,calls,registry}=await fixture(t);
@@ -127,6 +164,200 @@ test('persistent room name + password matching runs one authoritative session',a
 
   const health=await fetch(app.url+'/health').then(response=>response.json());
   assert.equal(health.activeSession.levelId,2);
+});
+
+test('lockstep compacts connected lobby seats and authenticates each match token',async t=>{
+  const lockstep={...catalog[0],id:'lockstep-test',runtime:'browser-lockstep',seats:4,minSeats:2,tickRate:40};
+  const {app}=await fixture(t,{games:[lockstep]});
+  const name='不连续席位',password='pass1234';
+  const members=[(await post(app.url+'/api/rooms',{name,password,gameId:lockstep.id})).body];
+  for(let seat=1;seat<4;seat++)members.push((await post(app.url+'/api/rooms/join',{name,password})).body);
+  assert.deepEqual(members.map(member=>member.seat),[0,1,2,3]);
+
+  const peers=[0,2,3].map(seat=>client(t,app,members[seat].token));
+  const names=['Ada','Cam','Dee'];
+  await peers[0].waitFor(message=>message.type==='state'&&message.room.connectedCount===3);
+  for(const [seat,peer] of peers.entries())peer.ws.send(JSON.stringify({type:'profile',name:names[seat]}));
+  await peers[0].waitFor(message=>message.type==='state'&&
+    [0,2,3].every((seat,index)=>message.room.seats[seat].name===names[index]));
+  peers[0].ws.send(JSON.stringify({type:'propose-level',gameId:lockstep.id,levelId:1}));
+  const {room:{proposal}}=await peers[1].waitFor(message=>message.type==='state'&&message.room.proposal);
+  for(const peer of peers.slice(1))peer.ws.send(JSON.stringify({type:'confirm-level',proposalId:proposal.id}));
+  const sessions=await Promise.all(peers.map(peer=>peer.waitFor(message=>message.type==='session-start')
+    .then(message=>message.session)));
+  assert.deepEqual(sessions.map(session=>session.seat),[0,1,2]);
+  assert.equal(new Set(sessions.map(session=>session.token)).size,3);
+
+  const url=app.lobbyWsUrl.replace('/lobby','/lockstep');
+  const origin='http://127.0.0.1:8787';
+  const matches=sessions.map(session=>client(t,app,session.token,{url,origin}));
+  for(const [seat,match] of matches.entries()){
+    const welcome=await match.waitFor(message=>message.type==='welcome');
+    assert.equal(welcome.seat,seat);
+    assert.equal(welcome.playerCount,3);
+    assert.deepEqual(welcome.playerNames,names);
+  }
+  async function rejected(token){
+    return new Promise((resolve,reject)=>{
+      const ws=new WebSocket(`${url}?token=${token}`,{origin,handshakeTimeout:2000});
+      t.after(()=>ws.terminate());
+      ws.once('open',()=>reject(Error('Unexpected lockstep admission')));
+      ws.once('error',reject);
+      ws.once('unexpected-response',(_request,response)=>{
+        response.resume();
+        resolve(response.statusCode);
+      });
+    });
+  }
+  assert.equal(await rejected(members[1].token),403);
+  assert.equal(await rejected(sessions[2].token),403);
+});
+
+test('campaign advancement updates the same lobby session and recovered match level',async t=>{
+  const game={...catalog[0],id:'retro-bad-ice-cream',runtime:'browser-lockstep',seats:2,tickRate:30};
+  const {app}=await fixture(t,{games:[game]});
+  const name='合作下一关',password='pass1234';
+  const members=[(await post(app.url+'/api/rooms',{name,password,gameId:game.id})).body,
+    (await post(app.url+'/api/rooms/join',{name,password})).body];
+  const lobbyPeers=members.map(member=>client(t,app,member.token));
+  await lobbyPeers[0].waitFor(message=>message.type==='state'&&message.room.connectedCount===2);
+  lobbyPeers[0].ws.send(JSON.stringify({type:'propose-level',gameId:game.id,levelId:1}));
+  const {room:{proposal}}=await lobbyPeers[1].waitFor(message=>message.type==='state'&&message.room.proposal);
+  lobbyPeers[1].ws.send(JSON.stringify({type:'confirm-level',proposalId:proposal.id}));
+  const sessions=await Promise.all(lobbyPeers.map(peer=>peer.waitFor(message=>message.type==='session-start')
+    .then(message=>message.session)));
+  const url=app.lobbyWsUrl.replace('/lobby','/lockstep'),origin='http://127.0.0.1:8787';
+  const matches=sessions.map(session=>client(t,app,session.token,{url,origin}));
+  for(const peer of matches){
+    await peer.waitFor(message=>message.type==='welcome');
+    peer.ws.send(JSON.stringify({type:'ready',hash:'00000000'}));
+  }
+  for(const peer of matches){
+    await peer.waitFor(message=>message.type==='frame'&&message.frame===1);
+    peer.ws.send(JSON.stringify({type:'ack',frame:1,hash:'00000001',winner:null,outcome:'success'}));
+  }
+  for(const peer of matches){
+    const result=await peer.waitFor(message=>message.type==='ended');
+    assert.equal(result.canNextLevel,true);
+    assert.equal(result.nextLevelId,2);
+    peer.ws.send(JSON.stringify({type:'rematch',action:'next'}));
+  }
+  for(const peer of matches){
+    const welcome=await peer.waitFor(message=>message.type==='welcome'&&message.nextRound);
+    assert.equal(welcome.levelId,2);
+  }
+  const lobbyUpdate=await lobbyPeers[0].waitFor(message=>message.type==='state'&&message.room.session?.levelId===2);
+  assert.equal(lobbyUpdate.room.phase,'playing');
+  const health=await fetch(app.url+'/health').then(response=>response.json());
+  assert.equal(health.activeSession.levelId,2);
+});
+
+test('Bomb It owns character claims, preserves readiness on refresh, and starts with the confirmed rules',async t=>{
+  const bombIt={...catalog[0],id:'bomb-it-7',runtime:'browser-lockstep',seats:4,minSeats:2,tickRate:40};
+  const {app}=await fixture(t,{games:[bombIt]});
+  const roomOptions={name:'泡泡堂选人',password:'pass1234',gameId:bombIt.id};
+  const first=(await post(app.url+'/api/rooms',roomOptions)).body;
+  const second=(await post(app.url+'/api/rooms/join',roomOptions)).body;
+  const a=client(t,app,first.token),b=client(t,app,second.token);
+  const emit=(peer,type,fields)=>peer.ws.send(JSON.stringify({type,...fields}));
+  const state=(peer,check)=>peer.waitFor(message=>message.type==='state'&&check(message.room)).then(message=>message.room);
+  const initial=await state(a,room=>room.connectedCount===2);
+  assert.deepEqual(initial.seats.slice(0,2).map(seat=>seat.outfit.robotId),[0,1]);
+  assert.equal(initial.bombItSettings.hostSeat,0);
+  assert.equal(initial.bombItSettings.mapId,'FashionShop');
+  assert.equal(initial.bombItSettings.modeId,'kill');
+
+  for(const peer of [a,b])emit(peer,'set-outfit',{part:'robotId',value:6});
+  const claimed=await state(a,room=>room.seats.some(seat=>seat.outfit?.robotId===6));
+  const claimant=claimed.seats.find(seat=>seat.outfit?.robotId===6).seat;
+  await [b,a][claimant].waitFor(message=>message.code==='BOMB_IT_CHARACTER_TAKEN');
+
+  emit(a,'set-bomb-it-ready',{ready:true,revision:0});
+  await state(b,room=>room.seats[0].ready===true);
+  emit(b,'set-bomb-it-settings',{mapId:'Forest',modeId:'collect',revision:0});
+  await b.waitFor(message=>message.code==='BOMB_IT_HOST_ONLY');
+  emit(a,'set-bomb-it-settings',{mapId:'Forest',modeId:'collect',revision:0});
+  const newRules=await state(b,room=>room.bombItSettings.revision===1);
+  assert.equal(newRules.seats[0].ready,false);
+  emit(a,'set-bomb-it-ready',{ready:true,revision:0});
+  await a.waitFor(message=>message.code==='BOMB_IT_SETTINGS_STALE');
+  emit(a,'set-bomb-it-ready',{ready:true,revision:1});
+  emit(a,'set-bomb-it-ready',{ready:true,revision:1});
+  await state(b,room=>room.bombItSettings.revision===1&&room.seats[0].ready===true);
+
+  a.ws.close();
+  await state(b,room=>room.seats[0].ready&&!room.seats[0].connected);
+  emit(b,'set-bomb-it-ready',{ready:true,revision:1});
+  await state(b,room=>room.seats[0].ready&&room.seats[1].ready&&!room.seats[0].connected);
+  assert.equal(app.activeSession,null);
+
+  const refreshed=client(t,app,first.token);
+  const preLaunch=await refreshed.waitFor(message=>message.type==='welcome');
+  assert.equal(preLaunch.room.bombItSettings.hostSeat,0);
+  assert.deepEqual(preLaunch.room.seats.slice(0,2).map(seat=>seat.ready),[true,true]);
+  const sessionA=(await refreshed.waitFor(message=>message.type==='session-start')).session;
+  const sessionB=(await b.waitFor(message=>message.type==='session-start')).session;
+  assert.equal((await fetch(app.url+'/health').then(response=>response.json())).activeSessions.length,1);
+  assert.notEqual(sessionA.token,sessionB.token);
+
+  refreshed.ws.close();
+  await state(b,room=>room.phase==='playing'&&!room.seats[0].connected);
+  const launchRefresh=client(t,app,first.token);
+  const resumedSession=(await launchRefresh.waitFor(message=>message.type==='session-start')).session;
+  assert.deepEqual(resumedSession,sessionA);
+
+  const url=app.lobbyWsUrl.replace('/lobby','/lockstep');
+  const match=client(t,app,resumedSession.token,{url,origin:'http://127.0.0.1:8787'});
+  const welcome=await match.waitFor(message=>message.type==='welcome');
+  assert.deepEqual(welcome.bombItSettings,{mapId:'Forest',modeId:'collect'});
+  assert.deepEqual(welcome.playerOutfits,claimed.seats.slice(0,2).map(player=>player.outfit));
+});
+
+test('a full Bomb It room holds a disconnected player’s character and seat through a refresh',async t=>{
+  const bombIt={...catalog[0],id:'bomb-it-7',runtime:'browser-lockstep',seats:4,minSeats:2};
+  const {app}=await fixture(t,{games:[bombIt]});
+  const roomOptions={name:'泡泡堂满员',password:'pass1234',gameId:bombIt.id};
+  const owner=(await post(app.url+'/api/rooms',roomOptions)).body;
+  const a=client(t,app,owner.token);
+  await a.waitFor(message=>message.type==='welcome');
+  a.ws.send(JSON.stringify({type:'set-outfit',part:'robotId',value:3}));
+  await a.waitFor(message=>message.room?.seats[0].outfit?.robotId===3);
+  const members=[];
+  for(let seat=1;seat<4;seat++)members.push((await post(app.url+'/api/rooms/join',roomOptions)).body);
+  const entrants=members.map(member=>client(t,app,member.token));
+  const full=(await a.waitFor(message=>message.room?.connectedCount===4)).room;
+  assert.deepEqual(full.seats.map(seat=>seat.outfit.robotId),[3,1,2,0]);
+  a.ws.close();
+  await entrants[0].waitFor(message=>message.room?.connectedCount===3&&message.room?.seats[0].connected===false);
+  assert.equal((await post(app.url+'/api/rooms/join',roomOptions)).body.error,'ROOM_FULL');
+  const restored=client(t,app,owner.token);
+  const rejoined=(await restored.waitFor(message=>message.type==='welcome')).room;
+  assert.equal(rejoined.seats[0].outfit.robotId,3);
+  assert.equal(rejoined.connectedCount,4);
+});
+
+test('Bomb It releases a closed lobby seat at its grace deadline and keeps the new host',async t=>{
+  const bombIt={...catalog[0],id:'bomb-it-7',runtime:'browser-lockstep',seats:4,minSeats:2};
+  const {app}=await fixture(t,{games:[bombIt]});
+  const roomOptions={name:'泡泡堂超时换房主',password:'pass1234',gameId:bombIt.id};
+  const owner=(await post(app.url+'/api/rooms',roomOptions)).body;
+  const a=client(t,app,owner.token);
+  await a.waitFor(message=>message.type==='welcome');
+  const guest=(await post(app.url+'/api/rooms/join',roomOptions)).body;
+  const b=client(t,app,guest.token);
+  await b.waitFor(message=>message.type==='welcome');
+  const room=app.lobby.roomFor(owner.room.key);
+  a.ws.close();
+  await b.waitFor(m=>m.room?.seats[0].occupied&&!m.room.seats[0].connected&&m.room.bombItSettings.hostSeat===0);
+  assert.doesNotThrow(()=>app.lobby.memberForToken(owner.token));
+  room.members[0].lastSeen=Date.now()-20_000;
+  assert.throws(()=>app.lobby.memberForToken(owner.token),{code:'LOBBY_TOKEN_EXPIRED'});
+  await b.waitFor(m=>m.room?.seats[0].occupied===false&&m.room.bombItSettings.hostSeat===1);
+  const replacement=(await post(app.url+'/api/rooms/join',roomOptions)).body;
+  assert.equal(replacement.seat,0);
+  assert.equal(replacement.room.bombItSettings.hostSeat,1);
+  b.ws.send(JSON.stringify({type:'set-bomb-it-settings',mapId:'Forest',modeId:'collect',revision:0}));
+  await b.waitFor(m=>m.room?.bombItSettings.mapId==='Forest');
 });
 
 test('two rooms play concurrently and only the empty game session is reclaimed',async t=>{
@@ -279,6 +510,123 @@ test('room plaza lists persisted rooms with live occupancy and no secrets',async
   assert.ok(!raw.includes('salt')&&!raw.includes('hash')&&!raw.includes('token'));
 });
 
+test('room plaza reflects the current list from a separate browser game',async t=>{
+  let additional=[];
+  const {app}=await fixture(t,{listAdditionalRooms:()=>additional});
+  await post(app.url+'/api/rooms',{name:'现有合作房间',password:'pass1234'});
+  const room={key:'glorton:ABC234',name:'网页对战',code:'ABC234',gameId:'glorton',
+    available:true,phase:'select',occupied:1,connected:1,capacity:2};
+  const getRooms=()=>fetch(app.url+'/api/rooms').then(response=>response.json()).then(body=>body.rooms);
+  additional=[room];
+  const rooms=await getRooms();
+  assert.deepEqual(rooms.find(item=>item.gameId==='glorton'),room);
+  assert(rooms.some(item=>item.name==='现有合作房间'));
+  additional=[];
+  assert(!(await getRooms()).some(item=>item.gameId==='glorton'));
+});
+
+test('BVN spectator admission authenticates the room, checks the live fight and never returns player credentials',async t=>{
+  const code='BVN-ROOM',hostToken='host-player-seat',guestToken='guest-player-seat';
+  const watchKey='private-watch-authority',viewToken='valid-viewer-ticket';
+  const status={players:[true,true],state:'select',watchable:false};
+  const calls=[];
+  let stalledGrant;
+  const sidecar=http.createServer(async(req,res)=>{
+    let body='';
+    for await(const chunk of req)body+=chunk;
+    const data=body?JSON.parse(body):null;
+    calls.push({pathname:req.url,data});
+    const reply=(httpStatus,result)=>{
+      res.writeHead(httpStatus,{'content-type':'application/json'});
+      res.end(JSON.stringify(result));
+    };
+    if(req.url==='/health')return reply(200,{gameInstalled:true,mode:'local-lockstep',spectatorMode:'lobby-lockstep'});
+    if(req.url==='/api/create')return reply(200,{code,token:hostToken,watchKey,slot:1});
+    if(req.url==='/api/join')return reply(200,{code,token:guestToken,slot:2});
+    if(req.url==='/api/lobby-close')return reply(200,{ok:true});
+    if(req.url==='/api/lobby-status')return reply(200,status);
+    if(req.url==='/api/lobby-watch'){
+      if(data.code!==code||data.token!==hostToken||data.watchKey!==watchKey)return reply(404,{error:'invalid host'});
+      if(!status.watchable||!status.players.every(Boolean))return reply(409,{error:'fight unavailable'});
+      if(stalledGrant)await stalledGrant.promise;
+      return reply(200,{role:'watch',code,token:viewToken});
+    }
+    return reply(404,{error:'unknown test route'});
+  });
+  await new Promise(resolve=>sidecar.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise(resolve=>sidecar.close(resolve)));
+  const publicSidecar='http://bvn-fixture.example.test:18745';
+  const bvn33Service=createBvn33RoomService(`http://127.0.0.1:${sidecar.address().port}`,publicSidecar);
+  await bvn33Service.check();
+  const {app}=await fixture(t,{games:[...catalog,BVN33_GAME],bvn33Service});
+  const credentials={name:'联网观战房',password:'fixture-pass-1234',gameId:'bvn33'};
+  const spectate=app.url+'/api/rooms/spectate';
+  const watchCalls=()=>calls.filter(call=>call.pathname==='/api/lobby-watch');
+  const until=async query=>{
+    const deadline=Date.now()+4500;
+    while(Date.now()<deadline){if(await query())return;await new Promise(resolve=>setTimeout(resolve,30));}
+    assert.fail('Spectator state was not observed before the deadline');
+  };
+  const publicRoom=async()=>{
+    const {rooms}=await fetch(app.url+'/api/rooms').then(response=>response.json());
+    return rooms.find(room=>room.name===credentials.name);
+  };
+  const first=await post(app.url+'/api/rooms',credentials);
+  assert.equal((await publicRoom()).spectatable,false);
+  assert.equal((await post(spectate,credentials)).body.error,'ROOM_NOT_WATCHABLE');
+  const second=await post(app.url+'/api/rooms/join',credentials);
+  const a=client(t,app,first.body.token),b=client(t,app,second.body.token);
+  await a.waitFor(m=>m.room?.canStart);
+  a.ws.send(JSON.stringify({type:'propose-level',gameId:'bvn33',levelId:0}));
+  const proposal=await b.waitFor(m=>m.room?.proposal);
+  b.ws.send(JSON.stringify({type:'confirm-level',proposalId:proposal.room.proposal.id}));
+  const playerLaunch=await a.waitFor(m=>m.type==='session-start');
+  assert(!playerLaunch.session.launchUrl.includes(watchKey));
+  assert.equal((await publicRoom()).phase,'playing');
+  const beforeResume=a.messages.length;
+  a.ws.send(JSON.stringify({type:'join-active'}));
+  const resumed=await a.waitFor(m=>m.type==='session-start'&&a.messages.indexOf(m)>=beforeResume);
+  assert.deepEqual(resumed.session,playerLaunch.session);
+  assert.equal((await publicRoom()).spectatable,false);
+  assert.equal((await post(spectate,credentials)).status,409);
+
+  status.state='running';status.watchable=true;
+  await until(async()=>(await publicRoom()).spectatable);
+  const count=watchCalls().length;
+  assert.equal((await post(spectate,{...credentials,password:'wrong-pass'})).status,403);
+  assert.equal(watchCalls().length,count,'an invalid password reached the sidecar');
+  const admitted=await post(spectate,{...credentials,nickname:'  测试观众  '},{origin:'http://localhost:8787'});
+  assert.equal(admitted.status,200);
+  assert.deepEqual(Object.keys(admitted.body),['launchUrl']);
+  const address=new URL(admitted.body.launchUrl);
+  assert.equal(address.origin,publicSidecar);
+  assert.equal(address.pathname,'/lobby-watch');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(address.hash.slice(1))),{watch:code,view:viewToken});
+  assert.deepEqual(watchCalls().at(-1).data,{code,token:hostToken,watchKey,nickname:'测试观众',
+    returnUrl:'http://localhost:8787/'});
+  const info=await publicRoom();
+  assert.equal(info.occupied,2);
+  assert.equal(info.available,false);
+  assert(![hostToken,guestToken,viewToken,watchKey].some(secret=>JSON.stringify(info).includes(secret)));
+
+  status.players=[false,true];
+  assert.equal((await post(spectate,credentials)).body.error,'ROOM_NOT_WATCHABLE');
+  await until(async()=>!(await publicRoom()).spectatable);
+
+  status.players=[true,true];
+  stalledGrant=Promise.withResolvers();
+  const upcoming=watchCalls().length+1;
+  const pendingGrant=post(spectate,credentials);
+  try{
+    await until(()=>watchCalls().length>=upcoming);
+    a.ws.send(JSON.stringify({type:'leave'}));
+    await b.waitFor(m=>m.type==='session-ended');
+    stalledGrant.resolve();
+    assert.equal((await pendingGrant).body.error,'ROOM_NOT_WATCHABLE');
+    assert.equal((await publicRoom()).spectatable,false);
+  }finally{stalledGrant.resolve();}
+});
+
 test('a game-bound room starts only its confirmed occupants and issues dense match seats',async t=>{
   const arena={id:'tank-trouble',title:'迷宫坦克',runtime:'tank-arena',seats:6,minSeats:2,
     entryPath:'/tank-arena/index.html',levels:[{id:1,order:0,type:'general'}]};
@@ -409,4 +757,41 @@ test('offline seats can be replaced while connected seats stay protected',async 
   const rejoin=await post(app.url+'/api/rooms/join',{name:'离线重进房',password:'pass1234'});
   assert.equal(rejoin.status,200);
   assert.ok(Number.isInteger(rejoin.body.seat));
+});
+
+test('a hidden name conflict explains vacancy, reservation and saved progress',async t=>{
+  const hidden={...catalog[0],id:'retro-dino-run',listed:false};
+  const {app,registry}=await fixture(t,{games:[...catalog,hidden]});
+  const name='4444',password='test-pass';
+  await registry.create({name,password,gameId:hidden.id});
+  const conflict=async pattern=>{
+    const result=await post(app.url+'/api/rooms',{name:' 4444 ',password:'new-pass',gameId:'forest'});
+    assert.equal(result.status,409);
+    assert.equal(result.body.error,'ROOM_NAME_TAKEN');
+    assert.match(result.body.message,pattern);
+    assert.equal((await registry.authenticate({name,password})).gameId,hidden.id);
+  };
+  await conflict(/10 分钟/);
+  const joined=await post(app.url+'/api/rooms/join',{name,password});
+  assert.equal(joined.status,200);
+  await conflict(/占用/);
+  await registry.setSave(name,hidden.id,{levelId:2});
+  await conflict(/存档/);
+  assert.equal(registry.saves(name)[hidden.id].levelId,2);
+});
+
+test('reset during a rejected upgrade leaves the lobby reachable',async t=>{
+  const {app}=await fixture(t);
+  const {connect}=await import('node:net');
+  const {hostname,port}=new URL(app.url);
+  await Promise.all(Array.from({length:12},()=>new Promise((resolve,reject)=>{
+    const client=connect({host:hostname,port},()=>{
+      client.write('GET /lobby HTTP/1.1\r\nHost: invalid\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+    });
+    client.setTimeout(2000,()=>client.destroy(Error('handshake timeout')));
+    client.once('data',()=>client.resetAndDestroy());
+    client.once('error',reject);
+    client.once('close',resolve);
+  })));
+  assert.equal((await fetch(app.url+'/api/rooms')).status,200);
 });

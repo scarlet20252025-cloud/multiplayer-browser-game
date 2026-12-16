@@ -267,3 +267,102 @@ test('hanging and pulley platforms are projected instead of dropped', () => {
   assert.ok(!output.unsupported.some(x => String(x.reason).includes('hanging')));
   assert.ok(!output.unsupported.some(x => String(x.reason).includes('pulley')));
 });
+test('beamer exports the rendered beam polyline and stays playable', () => {
+  const { game, options } = fixture();
+  const beamer = {
+    options: { type: 'beamer', id: 40, properties: { group: 6 } },
+    state: 1, lights: [],
+    sprite: sprite(640, 672), body: body(640, 672),
+    points: [{ point: { x: -20, y: -21 } },
+      { type: 'line', point: { x: -20, y: -4 } },
+      { type: 'line', point: { x: -12, y: -16 } }],
+    graphicsColor: 16777096,
+  };
+  game.level.objects.push(beamer);
+  game.MechManager.deviceGroups['6'] = [beamer];
+  const output = createSnapshotExporter(game, options).capture();
+  const projected = output.mechanisms.find(x => x.kind === 'beamer');
+  assert.ok(projected, 'beamer must be projected instead of dropped');
+  assert.deepEqual(projected.position, { x: 640, y: 672 });
+  assert.deepEqual(projected.beam.map(row => row.type), [null, 'line', 'line']);
+  assert.deepEqual(projected.beam[1], { type: 'line', x: -20, y: -4 });
+  assert.equal(projected.graphicsColor, 16777096);
+  assert.equal(projected.state, 1);
+  assert.equal(output.coverage.playableCore, true);
+  assert.ok(!output.unsupported.some(x => String(x.reason).includes('beamer')));
+});
+test('mirror devices take their display from the body sprite and expose rotation', () => {
+  const { game, options } = fixture();
+  const mirror = {
+    options: { type: 'rotmirror', id: 41, properties: { group: 8 } },
+    state: 0, lights: [],
+    // Real RotMirror keeps the movable sprite on the Box2D body, not on .sprite.
+    body: { ...body(640, 127), rotation: 5.77, sprite: sprite(640, 127) },
+  };
+  game.level.objects.push(mirror);
+  const output = createSnapshotExporter(game, options).capture();
+  const projected = output.mechanisms.find(x => x.kind === 'rotmirror');
+  assert.ok(projected, 'rotmirror must be projected');
+  assert.deepEqual(projected.position, { x: 640, y: 127 });
+  assert.equal(projected.rotation, 5.77);
+  assert.equal(projected.display.x, 640);
+  assert.equal(projected.display.y, 127);
+  assert.equal(output.coverage.allObservedPositionsFinite, true);
+});
+test('slider without a body uses the prismatic joint or the authored position', () => {
+  const { game, options } = fixture();
+  const slider = {
+    options: { type: 'slider', id: 42, properties: { group: 2 }, x: 264, y: 872 },
+    state: 0, lights: [],
+    joint: {
+      GetBodyA() { return { GetPosition() { return { x: -13.25, y: -27.25 }; } }; },
+      GetJointTranslation() { return 0; },
+    },
+  };
+  game.level.objects.push(slider);
+  game.physics.box2d.mpx = value => Math.round(value * 32 * 1000) / 1000;
+  const output = createSnapshotExporter(game, options).capture();
+  const projected = output.mechanisms.find(x => x.kind === 'slider');
+  assert.ok(projected, 'slider must be projected');
+  assert.deepEqual(projected.position, { x: 424, y: 872 });
+  assert.equal(output.coverage.playableCore, true);
+});
+test('slider dot display is recovered from overChars through the joint body', () => {
+  const { game, options } = fixture();
+  const nativeBody = { GetPosition() { return { x: -13.25, y: -27.25 }; } };
+  const dot = { ...sprite(424, 872), body: { data: nativeBody } };
+  game.layers.overChars = { children: [dot, sprite(1, 1)] };
+  const slider = {
+    options: { type: 'slider', id: 43, properties: { group: 2 }, x: 264, y: 872 },
+    state: 0, lights: [],
+    joint: { GetBodyA() { return nativeBody; } },
+  };
+  game.level.objects.push(slider);
+  game.physics.box2d.mpx = value => Math.round(value * 32 * 1000) / 1000;
+  const output = createSnapshotExporter(game, options).capture();
+  const projected = output.mechanisms.find(x => x.kind === 'slider');
+  assert.ok(projected.display, 'slider dot display must not be null');
+  assert.equal(projected.display.x, 424);
+  assert.equal(projected.display.y, 872);
+  assert.equal(projected.display.frame, 4);
+});
+test('liquid strips export the frames the authority is showing', () => {
+  class Liquid {}
+  const cell = (name) => ({ ...sprite(0, 0), frameName: name });
+  const liquid = Object.assign(new Liquid(), sprite(352, 160), {
+    options: { type: 7 },
+    liquidGraphics: { children: [cell('GreenBoxLeft0007'), cell('GreenBox0007'), cell('GreenBoxRight0007')] },
+    iceGraphics: { visible: false },
+  });
+  const { game, options } = fixture();
+  game.layers.liquids = { children: [liquid, { not: 'a liquid' }] };
+  options.devices = { Diamond, Liquid };
+  const output = createSnapshotExporter(game, options).capture();
+  assert.equal(output.liquids.length, 1);
+  const observed = output.liquids[0];
+  assert.equal(observed.type, 7);
+  assert.deepEqual(observed.position, { x: 352, y: 160 });
+  assert.deepEqual(observed.frames.map(row => row.frameName),
+    ['GreenBoxLeft0007', 'GreenBox0007', 'GreenBoxRight0007']);
+  assert.equal(observed.frames[0].x, 0);
+});

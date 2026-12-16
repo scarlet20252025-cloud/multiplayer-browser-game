@@ -1,0 +1,50 @@
+{
+  "passed": true,
+  "game": "boxhead-halloween",
+  "level": 0,
+  "room": "NP-d-hall-mxn7b0k1",
+  "origin": "http://39.108.93.52:10011",
+  "mixed": true,
+  "liveTimings": [
+    {
+      "step": {
+        "samples": 326,
+        "meanMs": 7.152760736370014,
+        "p95Ms": 24.5,
+        "maxMs": 45.79999999701977
+      },
+      "checkpoint": {
+        "samples": 12,
+        "meanMs": 8.241666665921608,
+        "p95Ms": 61.599999994039536,
+        "maxMs": 61.599999994039536
+      }
+    },
+    {
+      "step": {
+        "samples": 325,
+        "meanMs": 19.41846153846154,
+        "p95Ms": 38,
+        "maxMs": 70
+      },
+      "checkpoint": {
+        "samples": 12,
+        "meanMs": 4,
+        "p95Ms": 5,
+        "maxMs": 5
+      }
+    }
+  ],
+  "checks": [
+    "room create/join",
+    "level vote",
+    "320 frames",
+    "input",
+    "visibility",
+    "short tap",
+    "freeze/recovery",
+    "refresh replay",
+    "desync",
+    "return to room"
+  ]
+}

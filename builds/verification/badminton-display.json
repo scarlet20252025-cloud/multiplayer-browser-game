@@ -1,0 +1,42 @@
+{
+  "release": "local/external-release-Q4llhb",
+  "checkedAt": "2026-12-15T05:05:49.490Z",
+  "origins": {
+    "http://10.13.24.1:8787": {
+      "badminton-two": {
+        "title": "火柴人打羽毛球2",
+        "levels": 1,
+        "files": {
+          "badminton-two/build.mjs": "6933e4577a1205f4f4e7c1d9b01524fe9568570307f30b8e7fc8a7f41ccbd360",
+          "badminton-two/clock.mjs": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69",
+          "badminton-two/daa78ecf26d1d16ee2c69578a65ac408846bea09bcf3c79a3c442edaa765a6ed.swf": "daa78ecf26d1d16ee2c69578a65ac408846bea09bcf3c79a3c442edaa765a6ed",
+          "badminton-two/input.mjs": "28ae722e1fbd7ca03bd9f391eb9fe8a934d45a0953bc642137d2e62798b565a6",
+          "badminton-two/levels.json": "d4c5c3bc151d25cac2c3dad98dc5620e7facbc55a354be6e356e22f30f7ead80",
+          "badminton-two/movie.html": "9fa7d4b75fa232158fe410225830235b7d79a06a766d1a882219bc7b24d40a4d",
+          "badminton-two/netplay.mjs": "4ad311c7a73540dd5ca23410850d045f4d01e1474e8beac3702d84e2c5b20483",
+          "badminton-two/runtime.mjs": "c2e81deb3d1c743ac21540e40d3c984f08cdc1ebfec1a4d0e62b25f637f65831",
+          "badminton-two/runtime/ruffle.js": "7b8628497e6e2ece144751da9c195a00ffdfce527a278aaea7ee9b682dc68a6d",
+          "badminton-two/runtime/ruffle_web_bg.GLCA5O43.wasm": "b12c8bb28e341546e41d1810b356c045ceb7cdd44405efa571aa6ed548a9e09c"
+        }
+      }
+    },
+    "http://39.108.93.52:10011": {
+      "badminton-two": {
+        "title": "火柴人打羽毛球2",
+        "levels": 1,
+        "files": {
+          "badminton-two/build.mjs": "6933e4577a1205f4f4e7c1d9b01524fe9568570307f30b8e7fc8a7f41ccbd360",
+          "badminton-two/clock.mjs": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69",
+          "badminton-two/daa78ecf26d1d16ee2c69578a65ac408846bea09bcf3c79a3c442edaa765a6ed.swf": "daa78ecf26d1d16ee2c69578a65ac408846bea09bcf3c79a3c442edaa765a6ed",
+          "badminton-two/input.mjs": "28ae722e1fbd7ca03bd9f391eb9fe8a934d45a0953bc642137d2e62798b565a6",
+          "badminton-two/levels.json": "d4c5c3bc151d25cac2c3dad98dc5620e7facbc55a354be6e356e22f30f7ead80",
+          "badminton-two/movie.html": "9fa7d4b75fa232158fe410225830235b7d79a06a766d1a882219bc7b24d40a4d",
+          "badminton-two/netplay.mjs": "4ad311c7a73540dd5ca23410850d045f4d01e1474e8beac3702d84e2c5b20483",
+          "badminton-two/runtime.mjs": "c2e81deb3d1c743ac21540e40d3c984f08cdc1ebfec1a4d0e62b25f637f65831",
+          "badminton-two/runtime/ruffle.js": "7b8628497e6e2ece144751da9c195a00ffdfce527a278aaea7ee9b682dc68a6d",
+          "badminton-two/runtime/ruffle_web_bg.GLCA5O43.wasm": "b12c8bb28e341546e41d1810b356c045ceb7cdd44405efa571aa6ed548a9e09c"
+        }
+      }
+    }
+  }
+}

@@ -8,18 +8,30 @@
  */
 import path from 'node:path';
 import {readdir, readFile} from 'node:fs/promises';
-import {LOCKSTEP_RUNTIME} from '../public/lockstep/protocol.mjs';
+import {FRAME_RATE, MAX_FRAME_LEAD, LOCKSTEP_RUNTIME, isFrameRate, isLockstepPlayerCount} from '../public/lockstep/protocol.mjs';
 import {ARENA_RUNTIME} from '../public/tank-arena/rules.mjs';
+import {BRAWL_RUNTIME} from '../public/platform-brawl/rules.mjs';
+import {TYPING_RUNTIME} from '../adapters/great-race/protocol.mjs';
 
 export const MANIFEST_SCHEMA_VERSION = 1;
 export const DEFAULT_ADAPTER = 'fireboy-html5';
 export const FLASH_MIRROR_ADAPTER = 'flash-mirror';
+export const FLASH_STREAM_ADAPTER = 'flash-stream';
+export const FLASH_STREAM_RUNTIME = 'flash-stream';
 export const TANK_COLYSEUS_ADAPTER = 'tank-trouble-colyseus';
 export const LOCKSTEP_ADAPTER = 'frame-lockstep';
+export const SHANYI_NATIVE_RUNTIME = 'shanyi-native';
+export const SHANYI_NATIVE_ADAPTER = 'shanyi-native';
 export const SUPPORTED_ADAPTERS = Object.freeze([
-  DEFAULT_ADAPTER, FLASH_MIRROR_ADAPTER, TANK_COLYSEUS_ADAPTER, LOCKSTEP_ADAPTER, ARENA_RUNTIME,
+  DEFAULT_ADAPTER, FLASH_MIRROR_ADAPTER, FLASH_STREAM_ADAPTER, 'flash-authority', TANK_COLYSEUS_ADAPTER, LOCKSTEP_ADAPTER, ARENA_RUNTIME, BRAWL_RUNTIME,
+  SHANYI_NATIVE_ADAPTER, TYPING_RUNTIME,
 ]);
 
+const arenaPolicy = Object.freeze({
+  label: 'HTML5 多人对战', online: true,
+  requiredCapabilities: Object.freeze(['authority','levelVote','returnVote']),
+});
+const arenaRuntimes = new Set([ARENA_RUNTIME, BRAWL_RUNTIME]);
 export const RUNTIME_POLICY = Object.freeze({
   'html5-phaser': Object.freeze({
     label: 'HTML5',
@@ -38,14 +50,41 @@ export const RUNTIME_POLICY = Object.freeze({
     requiredCapabilities: Object.freeze(['authority', 'levelVote', 'restartVote', 'returnVote']),
     optionalCapabilities: Object.freeze(['save']),
   }),
-  [ARENA_RUNTIME]: Object.freeze({
-    label: 'HTML5 多人对战', online: true,
-    requiredCapabilities: Object.freeze(['authority','levelVote','returnVote']),
+  // 原生还原的闪翼：服务端跑固定步长模拟，客户端只发输入收状态。
+  [SHANYI_NATIVE_RUNTIME]: Object.freeze({
+    label: '闪翼双星 / 原生',
+    online: true,
+    requiredCapabilities: Object.freeze(['authority', 'levelVote', 'returnVote']),
+    optionalCapabilities: Object.freeze(['save']),
+    experimental: true,
+  }),
+  [ARENA_RUNTIME]: arenaPolicy,
+  [BRAWL_RUNTIME]: arenaPolicy,
+  [TYPING_RUNTIME]: Object.freeze({
+    label: '生死时速 / 网页移植', online: true,
+    requiredCapabilities: Object.freeze(['authority','levelVote','restartVote']),
   }),
   // Ruffle can run the original Flash package in the browser; the online tier
   // is input mirroring only (both clients simulate locally, no state authority).
   'flash-ruffle': Object.freeze({
     label: 'Flash / Ruffle（实验）',
+    online: true,
+    requiredCapabilities: Object.freeze(['mirrorInput']),
+    optionalCapabilities: Object.freeze(['save']),
+    experimental: true,
+  }),
+  // 经典 Flash 服务端权威：8890 的 headless 主机跑原版游戏逻辑，客户端只发输入、
+  // 收服务端算出的角色坐标并写回本地画面（不是按键镜像，也不传画面）。
+  'flash-authority': Object.freeze({
+    label: '经典 Flash / 服务端权威',
+    online: true,
+    requiredCapabilities: Object.freeze(['serverAuthority']),
+    optionalCapabilities: Object.freeze(['levelVote', 'restartVote', 'returnVote']),
+  }),
+  // Ruffle runs the original SWF on the host seat; the guest watches a WebRTC
+  // stream of that canvas and forwards keys back through the room relay.
+  [FLASH_STREAM_RUNTIME]: Object.freeze({
+    label: 'Flash / Ruffle（画面串流）',
     online: true,
     requiredCapabilities: Object.freeze(['mirrorInput']),
     optionalCapabilities: Object.freeze(['save']),
@@ -159,11 +198,18 @@ function packageOf(value, file, online, runtime) {
   const storagePrefix = text(value.storagePrefix, file, 'package.storagePrefix', {max: 60});
   const wrapper = value.wrapper == null ? null : relativePath(value.wrapper, file, 'package.wrapper');
   const game = value.game == null ? null : relativePath(value.game, file, 'package.game');
+  if (runtime === TYPING_RUNTIME && entry !== 'index.html')
+    fail(file, 'typing-race packages require index.html');
   if (runtime === LOCKSTEP_RUNTIME) {
     const bridge = relativePath(value.bridge, file, 'package.bridge');
     if (!/^(?:[\w-]+\/)*[\w.-]+\.mjs$/.test(bridge) || entry !== 'index.html')
       fail(file, 'lockstep packages require index.html and a local .mjs bridge');
-    return Object.freeze({dir, entry, levels, templeId, storagePrefix, bridge});
+    const tickRate = value.tickRate ?? FRAME_RATE;
+    if (!isFrameRate(tickRate)) fail(file, 'package.tickRate must be an integer from 1 to 120');
+    const maxFrameLead = value.maxFrameLead ?? MAX_FRAME_LEAD;
+    if (!Number.isInteger(maxFrameLead) || maxFrameLead < 1 || maxFrameLead > MAX_FRAME_LEAD)
+      fail(file, 'package.maxFrameLead must be an integer from 1 to '+MAX_FRAME_LEAD);
+    return Object.freeze({dir, entry, levels, templeId, storagePrefix, bridge, tickRate, maxFrameLead});
   }
   if (runtime === 'flash-ruffle' && (!wrapper || !game))
     fail(file, 'flash-ruffle packages require package.wrapper and package.game');
@@ -207,22 +253,31 @@ export function validateGameManifest(manifest, {file = 'manifest'} = {}) {
   const runtime = text(manifest.runtime, file, 'runtime', {max: 40});
   if (!Object.hasOwn(RUNTIME_POLICY, runtime)) fail(file, 'unknown runtime ' + runtime);
   if (typeof manifest.online !== 'boolean') fail(file, 'online must be boolean');
+  if (manifest.listed !== undefined && typeof manifest.listed !== 'boolean')
+    fail(file, 'listed must be boolean');
   if (manifest.online !== RUNTIME_POLICY[runtime].online)
     fail(file, 'runtime ' + runtime + ' cannot be declared online=' + manifest.online);
   if (runtime === 'flash-ruffle' && manifest.adapter !== FLASH_MIRROR_ADAPTER)
     fail(file, 'flash-ruffle games require adapter ' + FLASH_MIRROR_ADAPTER);
+  if (runtime === FLASH_STREAM_RUNTIME && manifest.adapter !== FLASH_STREAM_ADAPTER)
+    fail(file, 'flash-stream games require adapter ' + FLASH_STREAM_ADAPTER);
   const seats = seatsOf(manifest.seats, file);
   const minSeats = manifest.minSeats == null ? seats : seatsOf(manifest.minSeats, file);
   if (minSeats > seats) fail(file, 'minSeats must not exceed seats');
+  if ((runtime === TYPING_RUNTIME) !== (manifest.adapter === TYPING_RUNTIME))
+    fail(file, 'typing-race runtime and adapter must be used together');
+  if (runtime === TYPING_RUNTIME && (seats !== 2 || minSeats !== 2))
+    fail(file, 'typing-race requires exactly two players');
   if ((runtime === LOCKSTEP_RUNTIME) !== (manifest.adapter === LOCKSTEP_ADAPTER))
     fail(file, 'browser-lockstep and frame-lockstep must be used together');
-  if (runtime === LOCKSTEP_RUNTIME && seats !== 2)
-    fail(file, 'browser-lockstep requires exactly two seats');
-  if ((runtime === ARENA_RUNTIME) !== (manifest.adapter === ARENA_RUNTIME))
-    fail(file, 'tank-arena runtime requires the tank-arena adapter');
-  if (runtime === ARENA_RUNTIME && minSeats < 2)
-    fail(file, 'tank-arena requires at least two players');
-  if (runtime !== ARENA_RUNTIME && (seats > 4 || minSeats !== seats))
+  if (runtime === LOCKSTEP_RUNTIME && (!isLockstepPlayerCount(seats) || !isLockstepPlayerCount(minSeats)))
+    fail(file, 'browser-lockstep requires two to four players');
+  const arena = arenaRuntimes.has(runtime);
+  if ((arena || arenaRuntimes.has(manifest.adapter)) && manifest.adapter !== runtime)
+    fail(file, runtime + ' runtime requires its matching arena adapter');
+  if (arena && minSeats < 2)
+    fail(file, runtime + ' requires at least two players');
+  if (!arena && runtime !== LOCKSTEP_RUNTIME && (seats > 4 || minSeats !== seats))
     fail(file, 'runtime requires a fixed seat count of four or fewer');
   const normalized = {
     schemaVersion: MANIFEST_SCHEMA_VERSION,
@@ -233,6 +288,7 @@ export function validateGameManifest(manifest, {file = 'manifest'} = {}) {
     runtimeLabel: RUNTIME_POLICY[runtime].label,
     adapter: adapterOf(manifest.adapter, file, manifest.online),
     online: manifest.online,
+    listed: manifest.listed !== false,
     blockers: blockersOf(manifest.blockers, file, manifest.online),
     capabilities: capabilitiesOf(manifest.capabilities, file, manifest.online, runtime),
     seats,
@@ -255,6 +311,7 @@ function publicManifest(manifest) {
     runtimeLabel: manifest.runtimeLabel,
     adapter: manifest.adapter,
     online: manifest.online,
+    listed: manifest.listed !== false,
     blockers: manifest.blockers,
     capabilities: manifest.capabilities,
     seats: manifest.seats ?? DEFAULT_SEATS,
@@ -336,10 +393,12 @@ export function manifestToCatalogDefinition(manifest) {
     levelsPath: pkg.levels,
     entryFile: pkg.entry,
     bridgeFile: pkg.bridge ?? null,
+    ...(manifest.runtime === LOCKSTEP_RUNTIME ? {tickRate: pkg.tickRate ?? FRAME_RATE, maxFrameLead: pkg.maxFrameLead ?? MAX_FRAME_LEAD} : {}),
     wrapperFile: pkg.wrapper ?? null,
     gameFile: pkg.game ?? null,
     runtime: manifest.runtime,
     adapter: manifest.adapter,
+    listed: manifest.listed !== false,
     capabilities: manifest.capabilities,
     seats: manifest.seats ?? DEFAULT_SEATS,
     minSeats: manifest.minSeats ?? manifest.seats ?? DEFAULT_SEATS,

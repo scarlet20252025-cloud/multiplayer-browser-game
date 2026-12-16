@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MM lockstep spike</title>
+<style>
+  html,body{margin:0;height:100%;background:#111;color:#eee;font:13px/1.5 monospace}
+  #player{position:absolute;left:0;top:0}
+  #log{position:absolute;right:0;top:0;width:460px;height:100%;overflow:auto;background:#000a;padding:8px;white-space:pre-wrap}
+</style>
+<script src="/retro-mirror/runtime/ruffle.js"></script>
+<script>
+// 内联 scripts/ruffle-clock.mjs 的逻辑：固定时钟 + 种子 + 手动推进 rAF。
+function installRuffleClock({epochMs, tickMs, constantDate = false, randomSeed}) {
+  if (randomSeed !== undefined) {
+    let state = randomSeed >>> 0;
+    const seededRandom = () => {
+      state = (state + 0x6D2B79F5) >>> 0;
+      let value = state;
+      value = Math.imul(value ^ (value >>> 15), value | 1);
+      value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+      return ((value ^ (value >>> 14)) >>> 0) / 0x1_0000_0000;
+    };
+    Object.defineProperty(Math, 'random', {configurable: true, writable: true, value: seededRandom});
+  }
+  let frame = 0;
+  let nextCallbackId = 0;
+  let firstWallFrame = constantDate ? null : 0;
+  const pending = new Map();
+  const now = () => frame * tickMs;
+  const wallNow = () => epochMs + (firstWallFrame === null ? 0 : (frame - firstWallFrame) * tickMs);
+  const OriginalDate = Date;
+  globalThis.Date = new Proxy(OriginalDate, {
+    apply() { return new OriginalDate(wallNow()).toString(); },
+    construct(target, args, newTarget) { return Reflect.construct(target, args.length ? args : [wallNow()], newTarget); },
+    get(target, property, receiver) { if (property === 'now') return wallNow; return Reflect.get(target, property, receiver); },
+  });
+  Object.defineProperties(performance, { now: {value: now}, timeOrigin: {value: epochMs} });
+  globalThis.requestAnimationFrame = callback => { const id = ++nextCallbackId; pending.set(id, callback); return id; };
+  globalThis.cancelAnimationFrame = id => { pending.delete(id); };
+  function runCallbacks(ticks) {
+    frame += ticks;
+    for (const id of [...pending.keys()]) {
+      const callback = pending.get(id);
+      if (!callback) continue;
+      pending.delete(id);
+      callback(now());
+    }
+  }
+  globalThis.__ruffleClock = {
+    get frame() { return frame; },
+    resumeWallClock() { firstWallFrame ??= frame; },
+    advance(frames) { for (let i = 0; i < frames; i++) runCallbacks(1); },
+    advanceBoot(ticks) { runCallbacks(ticks); },
+  };
+}
+</script>
+</head>
+<body>
+<div id="player"></div>
+<div id="log"></div>
+<script type="module">
+const logEl = document.getElementById('log');
+const log = (...a) => { logEl.textContent += a.join(' ') + '\n'; };
+const state = { lines: [], lastState: '' };
+let paused = false;
+window.__spike = {
+  advance: n => window.__ruffleClock?.advance(n),
+  tapKey: (code) => tap(code),
+  log: () => state.lines.slice(-20),
+  testInput: (dir) => { try { return player.ruffle().callExternalInterface('retroTestInput', 1, dir); } catch(e) { return String(e); } },
+  pause: () => { try { player.ruffle().pause(); paused = true; } catch(e) { return String(e); } },
+  resume: () => { try { player.ruffle().resume(); paused = false; } catch(e) { return String(e); } },
+  stepOnce: async () => {
+    player.ruffle().resume();
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    player.ruffle().pause();
+  },
+};
+
+function tap(code) {
+  const key = code.startsWith('Key') ? code.slice(3).toLowerCase() : code;
+  for (const type of ['keydown', 'keyup']) {
+    window.dispatchEvent(new KeyboardEvent(type, {code, key, bubbles: true, cancelable: true}));
+  }
+}
+
+const normalMode = new URLSearchParams(location.search).get('normal') === '1';
+if (!normalMode) installRuffleClock({epochMs: 1700000000000 + 12345, tickMs: 25, constantDate: true, randomSeed: 12345});
+log('mode=' + (normalMode ? 'normal' : 'clock'));
+
+const player = RufflePlayer.newest().createPlayer();
+player.config = {logLevel: 'info', autoplay: 'on', unmuteOverlay: 'hidden', allowScriptAccess: 'always', allowNetworking: 'all', letterbox: 'on'};
+player.style.width = '1032px';
+player.style.height = '580px';
+document.getElementById('player').append(player);
+
+// 不依赖 traceObserver：Ruffle 的 trace 走 console.log，测试脚本从 console 抓。
+const origLog = console.log.bind(console);
+console.log = (...args) => {
+  const text = args.map(a => typeof a === 'string' ? a : '').join(' ');
+  if (/RETRO_STATE|MM_/.test(text)) { state.lines.push(text); }
+  origLog(...args);
+};
+
+try {
+  await player.ruffle().load({
+    url: '/g/magic-monster-proj20.swf',
+    base: new URL('/g/', location.origin).href,
+    parameters: {authority: '', room: 'spike'},
+    autoplay: 'on',
+    allowScriptAccess: 'always',
+    allowNetworking: 'all',
+    unmuteOverlay: 'hidden',
+    letterbox: 'on',
+  });
+  log('loaded, clock frame=' + window.__ruffleClock.frame);
+  // 启动阶段：推进若干帧让 SWF 跑到目标帧
+  for (let i = 0; i < 40; i++) window.__ruffleClock.advance(1);
+  log('after boot advance frame=' + window.__ruffleClock.frame);
+  window.__spikeReady = true;
+} catch (e) {
+  log('LOAD_ERR ' + e.message);
+  window.__spikeError = String(e);
+}
+</script>
+</body>
+</html>

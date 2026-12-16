@@ -1,0 +1,26 @@
+{
+  "game": "boxhead-two",
+  "level": 0,
+  "origin": "http://39.108.93.52:10011",
+  "mixed": true,
+  "scripted": false,
+  "maxFrameLead": 3,
+  "settled": [
+    {
+      "frame": 2350,
+      "hash": "b8aba1d1",
+      "label": true
+    },
+    {
+      "frame": 2350,
+      "hash": "b8aba1d1",
+      "label": true
+    }
+  ],
+  "initial": "f64bcbaa",
+  "replay": [
+    "5ce86834",
+    "5ce86834"
+  ],
+  "returned": true
+}

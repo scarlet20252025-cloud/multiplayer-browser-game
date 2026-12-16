@@ -15,7 +15,15 @@
 export const SNAPSHOT_SOURCE_SHA256 = '337125629748bace45e23b040e54b0d206e4cd78c9c8709d7785faa637e00677';
 const CATEGORIES = ['characters', 'diamonds', 'doors', 'mechanisms'];
 // HTML5 first-level Box/BoxPrototype is a movable Box2D entity, not a static tile.
-const SUPPORTED_MECHANISMS = new Set(['lever', 'pusher', 'platform', 'box', 'hanging', 'pulley', 'roman']);
+// Series-wide device types: the four temples share one engine, and Tiled objects
+// carry their type either directly or through the Objects/LargeObjects tileset
+// gid table. Beams, mirrors, sliders and heavy crates were previously dropped
+// here, so viewers showed a frozen laser and an unmirrored crate.
+const SUPPORTED_MECHANISMS = new Set([
+  'lever', 'pusher', 'platform', 'box', 'hanging', 'pulley', 'roman',
+  'beamer', 'rotmirror', 'infinitemirror', 'boxmirror', 'boxheavy',
+  'ball', 'slider', 'timedpusher', 'lightpusher', 'wind', 'portal',
+]);
 const objectLike = value => value !== null && (typeof value === 'object' || typeof value === 'function');
 const ownData = (object, key) => {
   if (!objectLike(object)) return undefined;
@@ -252,18 +260,108 @@ export function createSnapshotExporter(game, {
       const button = ownData(object, 'button');
       const platform = ownData(object, 'platform');
       const hangingLike = kind === 'hanging' || kind === 'pulley' || kind === 'roman';
-      const baseBody = kind === 'pusher' ? ownData(button, 'body') : ownData(object, 'body');
-      const baseSprite = kind === 'pusher' ? button : kind === 'lever' ? ownData(baseBody, 'sprite') : ownData(object, 'sprite');
-      // Hanging/pulley/roman chain points carry no top-level body or sprite:
-      // the movable part lives under .platform and the anchor under .pos.
-      const body = hangingLike ? (baseBody ?? ownData(platform, 'body') ?? ownData(object, 'pos')) : baseBody;
-      const sprite = hangingLike ? (baseSprite ?? ownData(platform, 'sprite') ?? platform) : baseSprite;
+      const finiteXY = candidate => {
+        if (!objectLike(candidate)) return false;
+        try { return Number.isFinite(candidate.x) && Number.isFinite(candidate.y); } catch { return false; }
+      };
+      // Pick the first candidate that carries coordinates at all; a non-finite
+      // value on a present body must stay a reported observation, not silently
+      // fall through to a sprite that still looks plausible.
+      const hasCoordinates = candidate => {
+        if (!objectLike(candidate)) return false;
+        try { return candidate.x !== undefined && candidate.y !== undefined; } catch { return false; }
+      };
+      // Ordered body candidates: the audited pusher/lever shapes stay first,
+      // then a generic chain shared by every BoxedDevice family in the series.
+      // Hanging/pulley/roman keep the movable part under .platform and the
+      // anchor under .pos; mirrors/crates keep body on the device itself.
+      const bodyCandidates = kind === 'pusher' ? [ownData(button, 'body')]
+        : kind === 'lever' ? [ownData(object, 'body')]
+        : [ownData(object, 'body'), ownData(platform, 'body'), ownData(object, 'pos')];
+      // Slider exposes neither a top-level body nor a sprite reference: its
+      // movable dot is a local sprite joined to level.groundBody. Read the
+      // prismatic joint body in meters and convert it back to pixels; fall back
+      // to the authored Tiled position when the joint is not observable.
+      let sliderPosition = null;
+      // The slider dot is a local sprite added to game.layers.overChars; the
+      // device keeps no reference to it, so neither .sprite nor sourcePaths can
+      // reach it. Recover it through the prismatic joint body: the Phaser body
+      // wrapper on that sprite points at the same native b2Body as GetBodyA().
+      let sliderSprite = null;
+      if (kind === 'slider') {
+        try {
+          const joint = ownData(object, 'joint');
+          const jointBody = joint && typeof joint.GetBodyA === 'function' ? joint.GetBodyA() : null;
+          const meters = jointBody && typeof jointBody.GetPosition === 'function' ? jointBody.GetPosition() : null;
+          const box2d = ownData(ownData(game, 'physics'), 'box2d');
+          if (meters && box2d && typeof box2d.mpx === 'function') {
+            sliderPosition = { x: box2d.mpx(-meters.x), y: box2d.mpx(-meters.y) };
+          }
+          const overChars = ownData(ownData(game, 'layers'), 'overChars');
+          const children = ownData(overChars, 'children');
+          if (jointBody && Array.isArray(children)) {
+            for (const child of children) {
+              const phaserBody = ownData(child, 'body');
+              const nativeBody = ownData(phaserBody, 'data');
+              if (nativeBody && nativeBody === jointBody) { sliderSprite = child; break; }
+            }
+          }
+        } catch { sliderPosition = null; sliderSprite = null; }
+        if (!finiteXY(sliderPosition)) {
+          const authoredX = ownData(options, 'x'), authoredY = ownData(options, 'y');
+          sliderPosition = Number.isFinite(authoredX) && Number.isFinite(authoredY)
+            ? { x: authoredX, y: authoredY } : null;
+        }
+      }
+      const body = kind === 'slider'
+        ? (finiteXY(sliderPosition) ? sliderPosition : null)
+        : (bodyCandidates.find(hasCoordinates) ?? null);
+      const spriteCandidates = kind === 'pusher' ? [button]
+        : kind === 'lever' ? [ownData(ownData(object, 'body'), 'sprite'), ownData(object, 'sprite')]
+        : kind === 'slider' ? [sliderSprite, ownData(object, 'sprite')]
+        : [ownData(object, 'sprite'), ownData(platform, 'sprite'), platform, button,
+           ownData(ownData(object, 'body'), 'sprite')];
+      const sprite = spriteCandidates.find(candidate => objectLike(candidate)) ?? null;
+      // Some devices (e.g. lightpusher) expose a sprite but no body. Use the
+      // display position as the observation position so a level never loses
+      // playableCore just because a decorative device has no Box2D body.
+      // A present body always wins, even when its coordinates are non-finite:
+      // that must stay a reported observation instead of a sprite fallback.
+      const positionSource = objectLike(body) ? body : (objectLike(sprite) ? sprite : null);
       const entity = {
         id, kind, sourcePaths: paths,
-        position: position(body, `${path}.${kind === 'pusher' ? 'button.body' : 'body'}`),
+        position: position(positionSource, `${path}.${kind === 'pusher' ? 'button.body' : 'body'}`),
         rotation: field(body, 'rotation', `${path}.body`),
         display: display(sprite, `${path}.display`),
       };
+      // Beamers draw their ray into a Graphics object (game.layers.lights) that
+      // no sprite snapshot can reach. Export the resolved polyline in Box2D
+      // meters so a viewer can repaint the same beam without running physics.
+      if (kind === 'beamer') {
+        const points = ownData(object, 'points');
+        entity.beam = Array.isArray(points) ? points.slice(0, 64).map((row, index) => {
+          const point = ownData(row, 'point');
+          const stepType = ownData(row, 'type');
+          return {
+            type: typeof stepType === 'string' && stepType.length <= 16 ? stepType : null,
+            x: field(point, 'x', `${path}.points[${index}]`),
+            y: field(point, 'y', `${path}.points[${index}]`),
+          };
+        }).filter(row => Number.isFinite(row.x) && Number.isFinite(row.y)) : null;
+        entity.graphicsColor = field(object, 'graphicsColor', path);
+      }
+      // Wind keeps its animated gust sprite on .windEffect (added to overChars)
+      // and only toggles its visibility with state. Export the display frame so
+      // a frozen viewer shows the same gust, not a still base plate.
+      if (kind === 'wind') {
+        entity.windEffect = display(ownData(object, 'windEffect'), `${path}.windEffect`);
+      }
+      // Portal glow sprites animate on their own clock and are not reachable
+      // through the body sprite; export both sides so the viewer keeps the halo.
+      if (kind === 'portal') {
+        entity.glowLeft = display(ownData(object, 'glowLeft'), `${path}.glowLeft`);
+        entity.glowRight = display(ownData(object, 'glowRight'), `${path}.glowRight`);
+      }
       if (!entity.position || !Number.isFinite(entity.position.x) || !Number.isFinite(entity.position.y)) report(path, 'body-position-unavailable');
       if (category === 'characters') {
         const cursors = ownData(object, 'cursors');
@@ -340,6 +438,44 @@ export function createSnapshotExporter(game, {
       scaleX: field(ownData(camera,'scale'),'x','game.camera.scale'),
       scaleY: field(ownData(camera,'scale'),'y','game.camera.scale'),
     }:null;
+    // Liquid surfaces (water/fire/poison) are animated sprite strips, not
+    // mechanisms. A frozen viewer keeps their Phaser animation clock stopped,
+    // so the snapshot carries each strip cell's current display frame. Order is
+    // the liquids-layer order, which is stable for the same level. Portal
+    // sprites share that layer and are excluded by prototype.
+    snapshot.liquids=[];
+    try{
+      const Liquid=ownData(devices,'Liquid');
+      const liquidPrototype=ownData(Liquid,'prototype');
+      const liquidsLayer=ownData(ownData(game,'layers'),'liquids');
+      const liquidChildren=ownData(liquidsLayer,'children');
+      if(objectLike(liquidPrototype)&&Array.isArray(liquidChildren)){
+        for(const liquid of liquidChildren){
+          if(!objectLike(liquid)||!Object.prototype.isPrototypeOf.call(liquidPrototype,liquid))continue;
+          if(snapshot.liquids.length>=32)break;
+          const liquidGraphics=ownData(liquid,'liquidGraphics');
+          const iceGraphics=ownData(liquid,'iceGraphics');
+          const stripChildren=ownData(liquidGraphics,'children');
+          const frames=[];
+          if(Array.isArray(stripChildren)){
+            for(const cell of stripChildren.slice(0,64)){
+              const shown=display(cell,'liquidGraphics');
+              if(!shown)continue;
+              frames.push({x:shown.x,y:shown.y,frame:shown.frame,frameName:shown.frameName,
+                visible:shown.visible,alpha:shown.alpha});
+            }
+          }
+          snapshot.liquids.push({
+            type: field(ownData(liquid,'options'),'type','liquid.options'),
+            frozen: field(liquid,'frozen','liquid'),
+            position: position(liquid,'liquid'),
+            visible: field(liquid,'visible','liquid'),
+            iceVisible: field(iceGraphics,'visible','liquid.iceGraphics'),
+            frames,
+          });
+        }
+      }
+    }catch{report('game.layers.liquids','liquid-observation-threw');}
     return snapshot;
   }
 

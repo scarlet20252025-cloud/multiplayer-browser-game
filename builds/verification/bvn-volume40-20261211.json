@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "origin": "http://39.108.93.52:10011",
+  "test": "scripts/verify-bvn33-public.mjs",
+  "volume": {"initial": 0, "enabledTarget": 0.4, "enabledTolerance": 0.000001, "muted": 0, "verifiedPlayers": 2},
+  "nativeGame": {"fighters": ["ichigo", "naruto"], "map": "xianshi", "hpLost": [20, 160]},
+  "socketPaths": ["/lobby", "/lobby", "/bvn33/socket", "/bvn33/socket"],
+  "errors": [],
+  "notes": "Real public clients, original Ruffle API volume getter checked after sound button on/off; no runtime, gameplay or existing room mutations. Both browsers closed in finally."
+}

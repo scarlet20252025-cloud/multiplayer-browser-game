@@ -120,7 +120,7 @@ export async function createGame({mount, seed, tickRate, playerCount = 2, player
     // Keep the emulator on the match clock when its tab becomes hidden.
     movie.document.addEventListener('visibilitychange', event => event.stopImmediatePropagation(), true);
     // The function runs in the movie realm so its clock never affects lobby networking.
-    movie.installMovieClock({epochMs: 1_700_000_000_000 + seed, tickMs: 25, constantDate: true});
+    movie.installMovieClock({epochMs: 1_700_000_000_000 + seed, tickMs: 25, constantDate: true, randomSeed: seed});
     const originalUrl = movie.URL.createObjectURL(new movie.Blob([runtimeBytes], {type: 'application/x-shockwave-flash'}));
     let snapshot, fetched = false, initialized = false, duelRequested = false, resumed = false, humanPlayers, probeError;
     const player = movie.RufflePlayer.newest().createPlayer();

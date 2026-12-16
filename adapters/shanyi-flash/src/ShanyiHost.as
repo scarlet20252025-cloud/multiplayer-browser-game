@@ -33,6 +33,9 @@ package
         private var lastClickTarget:String = "";
         private var relayGuard:Boolean = false;
         private var keyRelayGuard:Boolean = false;
+        private var traceEnabled:Boolean = false;
+        private var traceFrameCount:int = 0;
+        private var traceSamples:Array = [];
 
         public function ShanyiHost()
         {
@@ -67,9 +70,25 @@ package
                 ExternalInterface.addCallback("shanyiKeys", keysDownReport);
                 ExternalInterface.addCallback("shanyiHeroes", heroesReport);
                 ExternalInterface.addCallback("shanyiLevel", levelReport);
+                ExternalInterface.addCallback("shanyiDoors", listDoors);
+                ExternalInterface.addCallback("shanyiLevelChildren", levelChildren);
+                ExternalInterface.addCallback("shanyiObjectives", shanyiObjectives);
                 ExternalInterface.addCallback("shanyiHeroState", heroState);
+                ExternalInterface.addCallback("shanyiHeroFlags", heroFlags);
                 ExternalInterface.addCallback("shanyiApplyHero", applyHero);
                 ExternalInterface.addCallback("shanyiPaused", pauseReport);
+                ExternalInterface.addCallback("shanyiTraceStart", beginHeroTrace);
+                ExternalInterface.addCallback("shanyiTraceFrame", heroTraceFrameNumber);
+                ExternalInterface.addCallback("shanyiTraceStop", endHeroTrace);
+                // Read-only diagnostics added 2026-12-01 for the Level4 ray-shooter boss puzzle.
+                // shanyiConf / shanyiDevices / shanyiEntityState never mutate game state.
+                // shanyiSetCurrentLevel writes Conf.nowConf.currentLevel and exists only as a
+                // diagnostic entry point for level >= 5 wing verification.
+                ExternalInterface.addCallback("shanyiConf", confReport);
+                ExternalInterface.addCallback("shanyiDevices", deviceReport);
+                ExternalInterface.addCallback("shanyiEntityState", entityStateReport);
+                ExternalInterface.addCallback("shanyiSetCurrentLevel", setCurrentLevel);
+                ExternalInterface.addCallback("shanyiClickPageChild", clickPageChild);
             }
         }
 
@@ -79,6 +98,7 @@ package
             stage.addEventListener(MouseEvent.CLICK, onStageClick, true);
             stage.addEventListener(KeyboardEvent.KEY_DOWN, onNativeKey, true);
             stage.addEventListener(KeyboardEvent.KEY_UP, onNativeKey, true);
+            addEventListener(Event.ENTER_FRAME, captureHeroTrace);
             tintTimer = new Timer(250);
             tintTimer.addEventListener(TimerEvent.TIMER, fixIntroTint);
             tintTimer.start();
@@ -470,6 +490,44 @@ package
             return seat == 1 ? level["iceMan"] : level["fireMan"];
         }
 
+        private function beginHeroTrace():int
+        {
+            traceSamples = [];
+            traceFrameCount = 0;
+            traceEnabled = true;
+            return traceFrameCount;
+        }
+
+        private function heroTraceFrameNumber():int
+        {
+            return traceFrameCount;
+        }
+
+        private function endHeroTrace():String
+        {
+            traceEnabled = false;
+            return JSON.stringify(traceSamples);
+        }
+
+        private function captureHeroTrace(event:Event):void
+        {
+            if (!traceEnabled)
+            {
+                return;
+            }
+            traceFrameCount++;
+            traceSamples.push({
+                frame: traceFrameCount,
+                page: currentPageClass(),
+                fire: heroState(0),
+                ice: heroState(1)
+            });
+            if (traceSamples.length >= 1000)
+            {
+                traceEnabled = false;
+            }
+        }
+
         private function heroState(seat:int):String
         {
             try
@@ -493,6 +551,90 @@ package
                     }
                 }
                 return sprite.x + "," + sprite.y + "," + vx + "," + vy;
+            }
+            catch (error:Error)
+            {
+                return "error:" + error.message;
+            }
+            return "unreachable";
+        }
+
+        private function heroFlags(seat:int):String
+        {
+            try
+            {
+                var hero:Object = heroForSeat(seat);
+                if (!(hero is DisplayObject))
+                {
+                    return "none";
+                }
+                var sprite:DisplayObject = hero as DisplayObject;
+                var ladder:Object = hero["climbingLadder"];
+                var ladderInfo:String = ladder is DisplayObject
+                    ? getQualifiedClassName(ladder) + "@" + DisplayObject(ladder).x + "," + DisplayObject(ladder).y
+                    : String(ladder);
+                var level:Object = findLevelObject(loader.content, 0);
+                var levelDisplay:DisplayObject = level as DisplayObject;
+                var levelContainer:DisplayObjectContainer = level as DisplayObjectContainer;
+                var nearest:DisplayObject = null;
+                var transition:DisplayObject = null;
+                var nearestDistance:Number = Number.MAX_VALUE;
+                if (levelContainer != null)
+                {
+                    for (var i:int = 0; i < levelContainer.numChildren; i++)
+                    {
+                        var child:DisplayObject = levelContainer.getChildAt(i);
+                        var className:String = getQualifiedClassName(child);
+                        if (className == "jiguan::GotoArea")
+                        {
+                            transition = child;
+                        }
+                        if (className == "jiguan::Ladder" && Math.abs(child.x - sprite.x) < nearestDistance)
+                        {
+                            nearest = child;
+                            nearestDistance = Math.abs(child.x - sprite.x);
+                        }
+                    }
+                }
+                var head:Object = hero["head"];
+                var body:Object = hero["hitTestBodyMC"];
+                var ladderBounds:String = "none";
+                var hitState:String = "no-hitboxes";
+                var transitionHit:String = "none";
+                var heroBounds:String = "none";
+                var transitionBounds:String = "none";
+                if (body is DisplayObject && levelDisplay != null)
+                {
+                    var bodyRect:Rectangle = (body as DisplayObject).getBounds(levelDisplay);
+                    heroBounds = bodyRect.x + "," + bodyRect.y + "," + bodyRect.width + "," + bodyRect.height;
+                }
+                if (transition != null && levelDisplay != null)
+                {
+                    var triggerRect:Rectangle = transition.getBounds(levelDisplay);
+                    transitionBounds = triggerRect.x + "," + triggerRect.y + "," + triggerRect.width + "," + triggerRect.height;
+                }
+                if (transition != null && body is DisplayObject)
+                {
+                    transitionHit = String((body as DisplayObject).hitTestObject(transition));
+                }
+                if (nearest != null && levelDisplay != null)
+                {
+                    var bounds:Rectangle = nearest.getBounds(levelDisplay);
+                    ladderBounds = bounds.x + "," + bounds.y + "," + bounds.width + "," + bounds.height;
+                    if (head is DisplayObject && body is DisplayObject)
+                    {
+                        hitState = "head=" + nearest.hitTestObject(head as DisplayObject)
+                            + " body=" + nearest.hitTestObject(body as DisplayObject);
+                    }
+                }
+                return "inLadder=" + String(hero["inLadder"])
+                    + " active=" + String(hero["active"])
+                    + " inLongBar=" + String(hero["inLongBar"])
+                    + " climbingLadder=" + ladderInfo
+                    + " nearestLadder=" + (nearest == null ? "none" : String(nearest.x) + "," + String(nearest.y))
+                    + " ladderBounds=" + ladderBounds + " " + hitState
+                    + " gotoBody=" + transitionHit
+                    + " heroBounds=" + heroBounds + " gotoBounds=" + transitionBounds;
             }
             catch (error:Error)
             {
@@ -762,6 +904,157 @@ package
             return parts.length == 0 ? "no-buttons" : parts.join("\n");
         }
 
+        private function levelChildren():String
+        {
+            var level:DisplayObjectContainer = findLevelObject(loader.content, 0) as DisplayObjectContainer;
+            if (level == null)
+            {
+                return "no-level";
+            }
+            var parts:Array = [];
+            for (var i:int = 0; i < level.numChildren; i++)
+            {
+                var child:DisplayObject = level.getChildAt(i);
+                var bounds:Rectangle = child.getBounds(level);
+                parts.push(i + ":" + getQualifiedClassName(child) + "#" + child.name
+                    + " xy=" + child.x + "," + child.y
+                    + " bounds=" + bounds.x + "," + bounds.y + "," + bounds.width + "," + bounds.height
+                    + " visible=" + child.visible + " alpha=" + child.alpha);
+            }
+            return parts.length == 0 ? "none" : parts.join("\n");
+        }
+
+        private function shanyiObjectives():String
+        {
+            var level:DisplayObjectContainer = findLevelObject(loader.content, 0) as DisplayObjectContainer;
+            if (level == null)
+            {
+                return "no-level";
+            }
+            var parts:Array = [];
+            for (var i:int = 0; i < level.numChildren; i++)
+            {
+                var child:DisplayObject = level.getChildAt(i);
+                var className:String = getQualifiedClassName(child);
+                if (className.indexOf("GotoArea") < 0 && className.indexOf("FlashWing") < 0
+                    && className.indexOf("FireDoor") < 0 && className.indexOf("IceDoor") < 0)
+                {
+                    continue;
+                }
+                var point:Point = child.localToGlobal(new Point(0, 0));
+                var state:Array = ["jihuo", "haveHeros", "delayTime", "gotoPageName", "disabled",
+                    "type", "collected", "visible"];
+                var fields:Array = [];
+                for each (var key:String in state)
+                {
+                    try
+                    {
+                        fields.push(key + "=" + child[key]);
+                    }
+                    catch (error:Error)
+                    {
+                    }
+                }
+                parts.push(className + "#" + child.name + " local=" + child.x + "," + child.y
+                    + " global=" + point.x + "," + point.y + " " + fields.join(" "));
+            }
+            return parts.length == 0 ? "none" : parts.join("\n");
+        }
+
+        private function listDoors():String
+        {
+            var level:DisplayObject = findLevelObject(loader.content, 0) as DisplayObject;
+            if (level == null)
+            {
+                return "no-level";
+            }
+            var found:Array = [];
+            try
+            {
+                appendDoor(level["fireDoor"], level, found);
+                appendDoor(level["iceDoor"], level, found);
+            }
+            catch (propertyError:Error)
+            {
+            }
+            collectDoors(level, level, found, 0);
+            return found.length == 0 ? "none" : found.join("\n");
+        }
+
+        private function appendDoor(object:Object, level:DisplayObject, found:Array):void
+        {
+            if (!(object is DisplayObject))
+            {
+                return;
+            }
+            var display:DisplayObject = object as DisplayObject;
+            var levelPoint:Point = level.globalToLocal(display.localToGlobal(new Point()));
+            var bounds:Rectangle = display.getBounds(level);
+            var className:String = getQualifiedClassName(display);
+            var doorType:String = "";
+            var isSensorValue:String = "unknown";
+            var readyValue:String = "unknown";
+            try { doorType = display["doorType"] == null ? "" : String(display["doorType"]); } catch (typeError:Error) {}
+            try { isSensorValue = String(display["isSensor"]); } catch (sensorError:Error) {}
+            try { readyValue = String(display["ready"]); } catch (readyError:Error) {}
+            found.push(className + "#" + display.name + " type=" + doorType
+                + " level=" + levelPoint.x + "," + levelPoint.y
+                + " bounds=" + bounds.x + "," + bounds.y + "," + bounds.width + "," + bounds.height
+                + " visible=" + display.visible + " alpha=" + display.alpha
+                + " sensor=" + isSensorValue + " ready=" + readyValue);
+        }
+
+        private function collectDoors(object:DisplayObject, level:DisplayObject, found:Array, depth:int):void
+        {
+            if (object == null || depth > 24 || found.length >= 256)
+            {
+                return;
+            }
+            var className:String = getQualifiedClassName(object);
+            var doorType:String = "";
+            try
+            {
+                doorType = object["doorType"] == null ? "" : String(object["doorType"]);
+            }
+            catch (error:Error)
+            {
+            }
+            if (className.toLowerCase().indexOf("door") >= 0 || doorType == "fire" || doorType == "ice")
+            {
+                var levelPoint:Point = level.globalToLocal(object.localToGlobal(new Point()));
+                var bounds:Rectangle = object.getBounds(level);
+                var isSensorValue:String = "unknown";
+                var readyValue:String = "unknown";
+                try
+                {
+                    isSensorValue = String(object["isSensor"]);
+                }
+                catch (sensorError:Error)
+                {
+                }
+                try
+                {
+                    readyValue = String(object["ready"]);
+                }
+                catch (readyError:Error)
+                {
+                }
+                found.push(className + "#" + object.name + " type=" + doorType
+                    + " level=" + levelPoint.x + "," + levelPoint.y
+                    + " bounds=" + bounds.x + "," + bounds.y + "," + bounds.width + "," + bounds.height
+                    + " visible=" + object.visible + " alpha=" + object.alpha
+                    + " sensor=" + isSensorValue + " ready=" + readyValue);
+            }
+            var container:DisplayObjectContainer = object as DisplayObjectContainer;
+            if (container != null)
+            {
+                for (var i:int = 0; i < container.numChildren; i++)
+                {
+                    collectDoors(container.getChildAt(i), level, found, depth + 1);
+                }
+            }
+        }
+
         private function buttonRect():String
         {
             if (main == null)
@@ -798,6 +1091,325 @@ package
                 + " ct=" + ct.redMultiplier + "/" + ct.greenMultiplier + "/" + ct.blueMultiplier
                 + " hasClick=" + hasClick + " enabled=" + enabledValue + " mouseEnabled=" + mouseEnabledValue
                 + " hitCenter=" + hitCenter + " pageStage=" + (DisplayObject(page).stage != null);
+        }
+
+        // ---- Level4 ray-shooter diagnostics (2026-12-01) ----
+        // These callbacks only read live objects. See jiguan/RayShooterController.as:
+        // a Hero or FatRabbitBoss.foot overlapping btnHitBox presses the visual frame, and the
+        // physical button (btn.y >= 5.5) makes the linked VRayShooter cast its VRay. The boss
+        // loses blood only when a VRay hitbox overlaps its sprite while VRay.currentFrame <= 12.
+
+        private function confReport():String
+        {
+            try
+            {
+                var confClass:Class = ApplicationDomain.currentDomain.getDefinition("config.Conf") as Class;
+                if (confClass == null)
+                {
+                    return "no-conf-class";
+                }
+                var conf:Object = confClass["nowConf"];
+                if (conf == null)
+                {
+                    return "no-nowConf";
+                }
+                return "currentLevel=" + conf["currentLevel"]
+                    + " girlCanDoubleJump=" + conf["girlCanDoubleJump"]
+                    + " girlCanFly=" + conf["girlCanFly"]
+                    + " boyCanRunFast=" + conf["boyCanRunFast"]
+                    + " boyCanHide=" + conf["boyCanHide"]
+                    + " score=" + conf["score"]
+                    + " boyBlood=" + conf["boyCurrentBlood"] + "/" + conf["boyBloodLimit"]
+                    + " boyLife=" + conf["boyCurrentLife"]
+                    + " girlBlood=" + conf["girlCurrentBlood"] + "/" + conf["girlBloodLimit"]
+                    + " girlLife=" + conf["girlCurrentLife"];
+            }
+            catch (error:Error)
+            {
+                return "error:" + error.message;
+            }
+            return "unreachable";
+        }
+
+        private function setCurrentLevel(level:int):String
+        {
+            try
+            {
+                var confClass:Class = ApplicationDomain.currentDomain.getDefinition("config.Conf") as Class;
+                if (confClass == null)
+                {
+                    return "no-conf-class";
+                }
+                var conf:Object = confClass["nowConf"];
+                if (conf == null)
+                {
+                    return "no-nowConf";
+                }
+                var previous:int = int(conf["currentLevel"]);
+                conf["currentLevel"] = level;
+                // MainPage.continueLevel calls Conf.readSO() first, which would overwrite the
+                // in-memory value, so mirror the write into the SharedObject and flush it.
+                var soState:String = "so:absent";
+                try
+                {
+                    var so:Object = conf["so"];
+                    if (so != null && so["data"] != null)
+                    {
+                        so["data"]["currentLevel"] = level;
+                        // MainPage.continueLevel reloads the save, so the abilities already earned
+                        // in this SWF instance must ride along or the jump would erase them.
+                        so["data"]["girlCanDoubleJump"] = conf["girlCanDoubleJump"];
+                        so["data"]["girlCanFly"] = conf["girlCanFly"];
+                        so["flush"]();
+                        soState = "so:currentLevel=" + so["data"]["currentLevel"]
+                            + " girlCanDoubleJump=" + so["data"]["girlCanDoubleJump"]
+                            + " girlCanFly=" + so["data"]["girlCanFly"];
+                    }
+                }
+                catch (soError:Error)
+                {
+                    soState = "so-error:" + soError.message;
+                }
+                return "previous=" + previous + " now=" + conf["currentLevel"] + " " + soState;
+            }
+            catch (error:Error)
+            {
+                return "error:" + error.message;
+            }
+            return "unreachable";
+        }
+
+        private function boundsText(object:DisplayObject, space:DisplayObject):String
+        {
+            if (object == null)
+            {
+                return "none";
+            }
+            if (space == null)
+            {
+                return "no-space";
+            }
+            var rect:Rectangle = object.getBounds(space);
+            return rect.x + "," + rect.y + "," + rect.width + "," + rect.height;
+        }
+
+        private function frameText(object:DisplayObject):String
+        {
+            var clip:MovieClip = object as MovieClip;
+            if (clip == null)
+            {
+                return "not-mc";
+            }
+            return clip.currentFrame + "/" + clip.totalFrames + " label=" + clip.currentLabel;
+        }
+
+        private function clickPageChild(name:String):String
+        {
+            if (main == null)
+            {
+                return "no-main";
+            }
+            var found:InteractiveObject = findNamedInteractive(main as DisplayObjectContainer, name, 0);
+            if (found == null)
+            {
+                return "not-found:" + name;
+            }
+            found.dispatchEvent(new MouseEvent(MouseEvent.CLICK, true));
+            return "clicked:" + getQualifiedClassName(found);
+        }
+
+        private function findNamedInteractive(container:DisplayObjectContainer, name:String,
+            depth:int):InteractiveObject
+        {
+            if (container == null || depth > 10)
+            {
+                return null;
+            }
+            for (var i:int = 0; i < container.numChildren; i++)
+            {
+                var child:DisplayObject = container.getChildAt(i);
+                if (child.name == name && child is InteractiveObject)
+                {
+                    return child as InteractiveObject;
+                }
+                var nested:DisplayObjectContainer = child as DisplayObjectContainer;
+                if (nested != null)
+                {
+                    var hit:InteractiveObject = findNamedInteractive(nested, name, depth + 1);
+                    if (hit != null)
+                    {
+                        return hit;
+                    }
+                }
+            }
+            return null;
+        }
+
+        private function describeController(child:DisplayObject, level:DisplayObject):String
+        {
+            var text:String = " frame=" + frameText(child);
+            try { text += " who=" + child["controlWho"]; } catch (whoError:Error) {}
+            try
+            {
+                var sub:Object = child["btn"];
+                if (sub is DisplayObject)
+                {
+                    text += " btn=" + DisplayObject(sub).x + "," + DisplayObject(sub).y
+                        + " btnBox=" + boundsText(DisplayObject(sub), level);
+                }
+            }
+            catch (btnError:Error) {}
+            try
+            {
+                var hit:Object = child["btnHitBox"];
+                if (hit is DisplayObject)
+                {
+                    text += " hitBox=" + boundsText(DisplayObject(hit), level);
+                }
+            }
+            catch (hitError:Error) {}
+            try
+            {
+                var gun:Object = child["shooter"];
+                if (gun is DisplayObject)
+                {
+                    text += " shooter=" + gun.name + "@" + DisplayObject(gun).x + "," + DisplayObject(gun).y
+                        + " shFrame=" + frameText(DisplayObject(gun));
+                }
+            }
+            catch (gunError:Error) {}
+            return text;
+        }
+
+        private function describeShooter(child:DisplayObject, level:DisplayObject):String
+        {
+            var text:String = " frame=" + frameText(child);
+            var fields:Array = ["rayName", "receiverName", "delay", "wait", "pause", "closed",
+                "oneShootClose", "canShoot"];
+            for each (var field:String in fields)
+            {
+                try { text += " " + field + "=" + child[field]; } catch (fieldError:Error) {}
+            }
+            try
+            {
+                var rayObject:Object = child["ray"];
+                if (rayObject is DisplayObject)
+                {
+                    text += " ray=" + rayObject.name + "@" + DisplayObject(rayObject).x + "," + DisplayObject(rayObject).y
+                        + " rayFrame=" + frameText(DisplayObject(rayObject))
+                        + " rayBox=" + boundsText(DisplayObject(rayObject), level);
+                }
+            }
+            catch (rayError:Error) {}
+            return text;
+        }
+
+        private function describeBoss(child:DisplayObject, level:DisplayObject):String
+        {
+            var text:String = "";
+            var fields:Array = ["blood", "jihuo", "died", "gravityScale", "type"];
+            for each (var field:String in fields)
+            {
+                try { text += " " + field + "=" + child[field]; } catch (fieldError:Error) {}
+            }
+            var fields2:Array = ["sprite", "head", "foot"];
+            for each (var part:String in fields2)
+            {
+                try
+                {
+                    var sub:Object = child[part];
+                    if (sub is DisplayObject)
+                    {
+                        text += " " + part + "=" + frameText(DisplayObject(sub))
+                            + " box=" + boundsText(DisplayObject(sub), level);
+                    }
+                }
+                catch (partError:Error) {}
+            }
+            return text;
+        }
+
+        private function deviceReport():String
+        {
+            var levelObject:Object = findLevelObject(loader.content, 0);
+            var level:DisplayObjectContainer = levelObject as DisplayObjectContainer;
+            var levelDisplay:DisplayObject = levelObject as DisplayObject;
+            if (level == null || levelDisplay == null)
+            {
+                return "no-level";
+            }
+            var parts:Array = [];
+            for (var i:int = 0; i < level.numChildren; i++)
+            {
+                var child:DisplayObject = level.getChildAt(i);
+                if (child == null)
+                {
+                    continue;
+                }
+                var className:String = getQualifiedClassName(child);
+                var interesting:Boolean = className.indexOf("RayShooter") >= 0
+                    || className.indexOf("Ray") >= 0
+                    || className.indexOf("Shooter") >= 0
+                    || className.indexOf("FatRabbitBoss") >= 0
+                    || className == "Btn";
+                if (!interesting)
+                {
+                    continue;
+                }
+                var line:String = i + ":" + className + "#" + child.name
+                    + " xy=" + child.x + "," + child.y
+                    + " box=" + boundsText(child, levelDisplay)
+                    + " vis=" + child.visible + " alpha=" + child.alpha;
+                try
+                {
+                    if (className.indexOf("RayShooterController") >= 0)
+                    {
+                        line += describeController(child, levelDisplay);
+                    }
+                    else if (className.indexOf("RayShooter") >= 0)
+                    {
+                        line += describeShooter(child, levelDisplay);
+                    }
+                    else if (className.indexOf("FatRabbitBoss") >= 0)
+                    {
+                        line += describeBoss(child, levelDisplay);
+                    }
+                    else
+                    {
+                        line += " frame=" + frameText(child);
+                    }
+                }
+                catch (describeError:Error)
+                {
+                    line += " describeError=" + describeError.message;
+                }
+                parts.push(line);
+            }
+            return parts.length == 0 ? "no-devices" : parts.join("\n");
+        }
+
+        private function entityStateReport(name:String):String
+        {
+            var levelObject:Object = findLevelObject(loader.content, 0);
+            var level:DisplayObjectContainer = levelObject as DisplayObjectContainer;
+            var levelDisplay:DisplayObject = levelObject as DisplayObject;
+            if (level == null || levelDisplay == null)
+            {
+                return "no-level";
+            }
+            var found:DisplayObject = level.getChildByName(name);
+            if (found == null)
+            {
+                return "not-found:" + name;
+            }
+            var className:String = getQualifiedClassName(found);
+            var text:String = className + "#" + found.name + " xy=" + found.x + "," + found.y
+                + " box=" + boundsText(found, levelDisplay) + " vis=" + found.visible
+                + " alpha=" + found.alpha + " frame=" + frameText(found);
+            try { text += describeBoss(found, levelDisplay); } catch (bossError:Error) {}
+            try { text += describeShooter(found, levelDisplay); } catch (shooterError:Error) {}
+            try { text += describeController(found, levelDisplay); } catch (controllerError:Error) {}
+            return text;
         }
     }
 }

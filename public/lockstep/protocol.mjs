@@ -1,12 +1,11 @@
 export const LOCKSTEP_RUNTIME = 'browser-lockstep';
 export const FRAME_RATE = 30;
-// Reading a state hash out of the Flash movie is synchronous. With a GPU-backed
-// renderer a 30-frame cadence still holds 40 fps, so keep the tight divergence
-// check; software rendering is what makes this call look expensive.
+// Reading a Flash state hash is synchronous. Keep the divergence cadence;
+// optimize each adapter's serialization rather than masking expensive checks.
 export const CHECKPOINT_FRAMES = 30;
 // How many frames the server may run ahead of the slowest acknowledgement.
-// Four frames (100 ms at 40 Hz) stalls on any public-route round trip, so keep
-// enough slack to absorb a ~250 ms ack while the client catches up.
+// Compatibility ceiling for existing games. Responsive grid-game manifests
+// use a smaller window: ten queued frames can add hundreds of ms on a slow peer.
 export const MAX_FRAME_LEAD = 10;
 export const MIN_LOCKSTEP_PLAYERS = 2;
 export const MAX_LOCKSTEP_PLAYERS = 4;

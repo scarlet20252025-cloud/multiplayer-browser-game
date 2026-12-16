@@ -30,6 +30,7 @@ export class Html5RoomCore {
     this.roundNumber=0;
     this.restartVotes=new Set();
     this.restartPending=false;
+    this.restartLocked=false;
     this.restartRequestedBy=null;
     this.roundAction=null;
     this.returnVotes=new Set();
@@ -87,8 +88,11 @@ export class Html5RoomCore {
       suspendedReason:this.suspendedReason,roundNumber:this.roundNumber,
       restartVotes:this.restartVotes.size,restartPending:this.restartPending,
       restartRequestedBy:this.restartRequestedBy,
+      // 发起人是服务端内部 memberId；界面要显示的是席位号，两个都给。
+      restartRequestedSeat:this.seatFor(this.restartRequestedBy),
       roundAction:this.roundAction,returnVotes:this.returnVotes.size,
-      returnRequestedBy:this.returnRequestedBy,returnApproved:this.returnApproved};
+      returnRequestedBy:this.returnRequestedBy,returnApproved:this.returnApproved,
+      returnRequestedSeat:this.seatFor(this.returnRequestedBy)};
   }
   suspend(reason){
     if(typeof reason!=='string'||!/^[-A-Z_]{3,64}$/.test(reason))
@@ -105,6 +109,10 @@ export class Html5RoomCore {
       throw new Error('NATIVE_WIN_REQUIRED');
     this.roundAction=action;
     this.restartPending=true;
+    // An auto-restart is approved by the room itself, not by member votes, so a
+    // viewer reconnecting during the restart window must not be able to clear it
+    // (detach() sees an empty vote set and would otherwise cancel the round).
+    this.restartLocked=true;
     this.restartVotes.clear();
     this.restartRequestedBy=null;
     return {action,roundNumber:this.roundNumber};
@@ -172,11 +180,12 @@ export class Html5RoomCore {
       this.returnApproved=false;
       this.resetPending();
       return {accepted:true,cancelled:true,returnVotes:0,
-        returnRequestedBy:null,execute:false};
+        returnRequestedBy:null,returnRequestedSeat:null,execute:false};
     }
     if(this.returnVotes.size>=this.members.length)this.returnApproved=true;
     return {accepted:true,cancelled:false,returnVotes:this.returnVotes.size,
-      returnRequestedBy:this.returnRequestedBy,execute:this.returnApproved};
+      returnRequestedBy:this.returnRequestedBy,
+      returnRequestedSeat:this.seatFor(this.returnRequestedBy),execute:this.returnApproved};
   }
   beginNewRound({force=false}={}){
     if(!force&&(!this.restartPending||this.restartVotes.size!==this.members.length||!this.suspendedReason))
@@ -191,6 +200,7 @@ export class Html5RoomCore {
     this.userPaused=false;
     this.suspendedReason=null;
     this.restartPending=false;
+    this.restartLocked=false;
     this.roundAction=null;
     this.restartVotes.clear();
     this.restartRequestedBy=null;
@@ -215,7 +225,7 @@ export class Html5RoomCore {
     this.members[seat].input.resetPending();
     this.restartVotes.delete(memberId);
     if(this.restartRequestedBy===memberId)this.restartRequestedBy=null;
-    if(!this.restartVotes.size){this.restartPending=false;this.roundAction=null;this.restartRequestedBy=null;}
+    if(!this.restartVotes.size&&!this.restartLocked){this.restartPending=false;this.roundAction=null;this.restartRequestedBy=null;}
     if(!this.returnApproved){
       this.returnVotes.delete(memberId);
       if(this.returnRequestedBy===memberId||!this.returnVotes.size){

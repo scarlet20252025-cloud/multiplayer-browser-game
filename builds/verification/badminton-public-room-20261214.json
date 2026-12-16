@@ -1,0 +1,50 @@
+{
+  "passed": true,
+  "game": "badminton-two",
+  "level": 0,
+  "room": "NP-ton-tw-mxn0ies9",
+  "origin": "http://39.108.93.52:10011",
+  "mixed": true,
+  "liveTimings": [
+    {
+      "step": {
+        "samples": 324,
+        "meanMs": 11.125308642140878,
+        "p95Ms": 17.400000005960464,
+        "maxMs": 25.399999991059303
+      },
+      "checkpoint": {
+        "samples": 12,
+        "meanMs": 4.191666665176551,
+        "p95Ms": 11.5,
+        "maxMs": 11.5
+      }
+    },
+    {
+      "step": {
+        "samples": 324,
+        "meanMs": 74.29629629629629,
+        "p95Ms": 92,
+        "maxMs": 109
+      },
+      "checkpoint": {
+        "samples": 12,
+        "meanMs": 4.166666666666667,
+        "p95Ms": 6,
+        "maxMs": 6
+      }
+    }
+  ],
+  "checks": [
+    "room create/join",
+    "level vote",
+    "320 frames",
+    "input",
+    "visibility",
+    "short tap",
+    "freeze/recovery",
+    "refresh replay",
+    "desync",
+    "return to room"
+  ]
+}

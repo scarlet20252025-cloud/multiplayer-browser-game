@@ -213,3 +213,85 @@ test('native paused renderer replays last authoritative sprites after local phys
   projector.uninstall();
   assert.equal(f.game.renderer.render,originalRender);
 });
+test('beamer beams are repainted from the snapshot polyline without running update',()=>{
+  const f=fixture();
+  const calls={clear:0,lineStyle:[],moveTo:[],lineTo:[]};
+  const graphics={clear(){calls.clear++;},lineStyle(w,c,a){calls.lineStyle.push([w,c,a]);},
+    moveTo(x,y){calls.moveTo.push([x,y]);},lineTo(x,y){calls.lineTo.push([x,y]);}};
+  const beamer={options:{type:'beamer'},sprite:sprite(640,672),lights:[],graphics,
+    mpx(value){return value*32;}};
+  f.level.objects.push(beamer);
+  f.snapshot.mechanisms.push({...f.snapshot.mechanisms[0],id:'beam',kind:'beamer',
+    sourcePaths:['level.objects[1]'],position:{x:640,y:672},
+    display:{x:640,y:672,visible:true},state:1,graphicsColor:16777096,
+    beam:[{type:null,x:-20,y:-21},{type:'line',x:-20,y:-4}]});
+  const projector=installHtml5Spectator(f.game,{devices:f.devices});
+  const result=projector.initialize(f.snapshot);
+  assert.equal(result.liquids,0);
+  assert.equal(calls.clear,1);
+  assert.equal(calls.lineStyle.length,3);
+  assert.deepEqual(calls.lineStyle[0],[30,16777096,0.05]);
+  assert.deepEqual(calls.moveTo[0],[-640,-672]);
+  assert.ok(calls.lineTo.some(([x,y])=>x===-640&&y===-128));
+  // Same polyline again must not clear/redraw every frame.
+  projector.apply({...f.snapshot,snapshotSeq:2});
+  assert.equal(calls.clear,1);
+  projector.uninstall();
+});
+test('liquid strip frames are projected onto the frozen viewer layer',()=>{
+  class Liquid{}
+  const f=fixture();
+  const cell=(name)=>({x:0,y:0,rotation:0,alpha:1,visible:true,frameName:name,scale:{x:1,y:1}});
+  const liquid=Object.assign(new Liquid(),{x:352,y:160,liquidGraphics:{
+    children:[cell('GreenBoxLeft0000'),cell('GreenBox0000'),cell('GreenBoxRight0000')]},
+    iceGraphics:{visible:false}});
+  f.game.layers.liquids={children:[liquid]};
+  f.devices.Liquid=Liquid;
+  f.snapshot.liquids=[{type:7,frozen:false,position:{x:352,y:160},visible:true,
+    iceVisible:false,frames:[{x:0,y:0,frameName:'GreenBoxLeft0007',visible:true},
+      {x:0,y:0,frameName:'GreenBox0007',visible:true},
+      {x:0,y:0,frameName:'GreenBoxRight0007',visible:true}]}];
+  const projector=installHtml5Spectator(f.game,{devices:f.devices});
+  const result=projector.initialize(f.snapshot);
+  assert.equal(result.liquids,1);
+  assert.equal(liquid.liquidGraphics.children[1].frameName,'GreenBox0007');
+  assert.equal(liquid.frozen,false);
+  projector.uninstall();
+});
+test('an authority mechanism with no local object degrades instead of freezing the viewer',()=>{
+  const f=fixture();
+  f.snapshot.mechanisms.push({...f.snapshot.mechanisms[0],id:'ghost',kind:'wind',
+    sourcePaths:['level.objects[9]'],position:{x:1,y:1},display:null});
+  const bridge=installHtml5Spectator(f.game,{devices:f.devices});
+  const result=bridge.initialize(f.snapshot);
+  assert.equal(result.accepted,true);
+  const inspect=bridge.inspect();
+  assert.equal(inspect.unmappedCount,1);
+  assert.equal(inspect.unmapped[0].kind,'wind');
+  assert.deepEqual(inspect.unmapped[0].paths,['level.objects[9]']);
+  assert.equal(f.level.pers1.sprite.x,10);
+  bridge.uninstall();
+});
+test('slider dot in the overChars layer follows the authority position',()=>{
+  const f=fixture();
+  const nativeBody={};
+  const dot={...sprite(0,0),body:{data:nativeBody}};
+  f.game.layers.overChars={children:[dot]};
+  const slider={options:{type:'slider'},joint:{GetBodyA(){return nativeBody;}}};
+  f.level.objects.push(slider);
+  f.snapshot.mechanisms.push({...f.snapshot.mechanisms[0],id:'slide',kind:'slider',
+    sourcePaths:['level.objects[1]'],position:{x:0,y:0},
+    display:{x:300,y:872,visible:true,frameName:'SliderDot0000',scale:{x:1,y:1}}});
+  const projector=installHtml5Spectator(f.game,{devices:f.devices});
+  const result=projector.initialize(f.snapshot);
+  assert.equal(result.sliders,1);
+  assert.equal(dot.x,300);
+  assert.equal(dot.y,872);
+  assert.equal(dot.frameName,'SliderDot0000');
+  projector.apply({...f.snapshot,snapshotSeq:2,mechanisms:[
+    f.snapshot.mechanisms[0],
+    {...f.snapshot.mechanisms[1],display:{...f.snapshot.mechanisms[1].display,x:380}}
+  ]});
+  assert.equal(dot.x,380);
+  projector.uninstall();
+});

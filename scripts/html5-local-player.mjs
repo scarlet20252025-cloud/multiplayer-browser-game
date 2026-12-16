@@ -60,10 +60,22 @@ async function until(predicate,limit=45000){
     if(predicate())return true;
     await delay(45);
   }
-  throw Error('Native game menu/level did not initialize');
+  const loaded=typeof window.__game==='object'&&window.__game!==null;
+  const phaser=typeof window.Phaser!=='undefined';
+  throw Error('Native game menu/level did not initialize（'+Math.round(limit/1000)+'s，'+
+    (loaded?'game 已创建但场景未就绪':phaser?'Phaser 已加载但 game 未创建':'游戏脚本未加载'));
 }
-let player=null,voteKind=null,dismissedKey=null,ownVoteKey=null,lastLifecycleKey=null;
+function escapeHtml(value){
+  return String(value).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+let player=null,touchControls=null,voteKind=null,dismissedKey=null,ownVoteKey=null,lastLifecycleKey=null;
 let returnMode=null,navigating=false;
+const gameCenter=document.getElementById('game-center');
+if(gameCenter&&matchMedia('(any-pointer: coarse)').matches){
+  void import('/__research__/touch.mjs').then(({mountTouchControls})=>{
+    touchControls=mountTouchControls(gameCenter,'temple',keys=>player?.setTouchInput(keys));
+  }).catch(()=>{});
+}
 // 席位标签是平台概念：P1/P2/P3/P4；游戏内角色名由游戏自己决定。
 const seatLabel=seat=>Number.isInteger(seat)?'P'+(seat+1):'未分配';
 // 大厅通过 ?names= 传入各席位昵称（按席位序号，空位留空），用于投票提示。
@@ -114,11 +126,13 @@ function isDeath(status){
   const reason=status.lifecycle?.reason??status.room?.suspendedReason;
   return reason==='CHARACTER_DEAD'||reason==='CHARACTER_DYING';
 }
+// 服务端把发起人存成 memberId；界面只认席位号，统一在这里取。
+const seatOf=(room,key)=>{const seat=room?.[key];return Number.isInteger(seat)?seat:null;};
 function showVote(kind,status){
   voteKind=kind;
   vote.hidden=false;vote.style.display='flex';
   const reason=status.lifecycle?.reason??status.room?.suspendedReason;
-  const restartBy=status.room?.restartRequestedBy;
+  const restartBy=seatOf(status.room,'restartRequestedSeat');
   if(kind==='advance'){
     voteTitle.textContent='通关！';
     voteText.textContent='所有玩家确认后进入下一关；取消则留在当前关卡。';
@@ -161,7 +175,7 @@ const seatCount=status=>{
 const voteFraction=(status,votes)=>votes+'/'+seatCount(status);
 function renderReturnVote(status){
   if(status.returning||status.room?.returnApproved===true){goToLobby();return;}
-  const requestedBy=status.room?.returnRequestedBy;
+  const requestedBy=seatOf(status.room,'returnRequestedSeat');
   if(requestedBy===null||requestedBy===undefined){
     if(returnMode!==null)closeReturnVote();
     return;
@@ -185,7 +199,7 @@ function updateVote(status){
   if(!voteKind)return;
   const votes=status.room?.restartVotes??0;
   const pending=status.room?.restartPending===true;
-  const restartBy=status.room?.restartRequestedBy;
+  const restartBy=seatOf(status.room,'restartRequestedSeat');
   if(voteKind==='restart'&&restartBy!==null&&restartBy!==undefined&&!pending)
     voteTitle.textContent=restartBy===status.seat?'等待其他玩家确认重开':playerName(restartBy)+' 请求重开';
   if(pending){
@@ -203,6 +217,10 @@ function updateVote(status){
   }
 }
 function renderStatus(status){
+  if(!status.room?.bothReady||status.room.effectivePaused||status.readyState!==WebSocket.OPEN||
+     status.lifecycle||status.resetting||status.returning){
+    touchControls?.clear();
+  }
   const phaseRoom=status.room;
   let phase='连接房间中';
   if(status.lastError)phase='错误：'+status.lastError;
@@ -266,7 +284,7 @@ advance.addEventListener('click',()=>{
 returnStart.addEventListener('click',()=>{
   if(!player)return;
   const status=player.status();
-  const requestedBy=status.room?.returnRequestedBy;
+  const requestedBy=seatOf(status.room,'returnRequestedSeat');
   if(requestedBy!==null&&requestedBy!==undefined){renderReturnVote(status);return;}
   const sent=player.requestReturn();
   if(!sent){output.textContent='无法发起返回投票，请确认大厅连接仍然正常。';return;}
@@ -286,34 +304,64 @@ returnCancel.addEventListener('click',()=>{
   }
 });
 try{
-  await until(()=>window.__game?.state?.current==='menu',60000);
+  // 关卡载入遮罩：拿到真实阶段就报真实阶段，没有字节就按阶段推进。
+  const boot=document.getElementById('game-boot');
+  const bootMounted=document.getElementById('game-boot-loader');
+  const bootLoader=bootMounted?await import('/loader/carnival-loader.mjs')
+    .then(module=>module.createCarnivalLoader(bootMounted,{layout:'inline'}))
+    .catch(()=>null):null;
+  const bootShow=(title,detail,percent,stage='initialize')=>
+    bootLoader?.show({phase:'running',stage,title,detail,percent});
+  bootShow('正在载入关卡','正在等待游戏脚本就绪。',8,'download');
+  await until(()=>window.__game?.state?.current==='menu',120000);
   const game=window.__game;
   const temple=game.progress?.get('temples')?.find(x=>x.id===templeId);
   if(!temple)throw Error('Original temple menu unavailable: '+templeId);
+  bootShow('正在载入关卡','正在进入关卡选择。',34);
   game.state.states[game.state.current].startTemple(temple);
   await until(()=>game.state.current==='levelMenu'&&!game.state.fading&&
-    game.state.states.levelMenu.buttons);
+    game.state.states.levelMenu.buttons,90000);
   const menu=game.state.states.levelMenu;
   const target=menu.templeData.levels.find(x=>Number(x.id)===levelId);
   if(!target||!(target.state>0))throw Error('Requested official level is locked or absent');
+  bootShow('正在载入关卡','正在启动第 '+levelId+' 关。',58);
   menu.startLevel({data:target});
   await until(()=>game.state.current==='level'&&game.level?.levelStarted&&
     game.level.pers1?.body&&game.level.pers2?.body&&
-    !game.paused&&!game.physics.box2d.paused&&!game.state.fading);
+    !game.paused&&!game.physics.box2d.paused&&!game.state.fading,90000);
+  bootShow('正在载入关卡','关卡已就绪，正在连接房间。',92);
   const {connectHtml5Spectator}=await import('/adapters/fireboy-html5/spectator-client.mjs');
   const wsTarget=new URL(wsUrl);
   if(token)wsTarget.searchParams.set('token',token);
   if(expectedSeat!==null)wsTarget.searchParams.set('seat',String(expectedSeat));
+  // 席位续租票：服务端保留 20 秒，刷新后带回去坐回原席位。
+  const resumeKey='fb-resume:'+location.pathname+location.search;
+  let resumeTicket=null;
+  try{resumeTicket=sessionStorage.getItem(resumeKey);}catch{}
+  if(resumeTicket)wsTarget.searchParams.set('resume',resumeTicket);
   player=connectHtml5Spectator({game,wsUrl:wsTarget.href,devices:window.Devices,
-    smooth:config.smooth!==false,smoothingMs:55,
+    smooth:config.smooth!==false,smoothingMs:30,resumeKey,
     expectedSeat,expectedServedSha256:config.servedSha256??null,expectedLevelId:levelId});
   window.__localHtml5Player=player;
   const unsubscribe=player.onStatus(renderStatus);
   renderStatus(player.status());
   window.addEventListener('pagehide',()=>{unsubscribe();player.close();},{once:true});
+  // 房间链路建立后再撤掉载入遮罩，避免露出还没同步的画面。
+  bootShow('正在载入关卡','已进入房间，准备开始。',100);
+  if(boot)setTimeout(()=>{boot.hidden=true;},260);
 }catch(error){
-  output.textContent='本地联机启动失败：'+error.message;
   restart.disabled=true;
   advance.disabled=true;
+  const message=String(error?.message??error);
+  const networkish=/ERR_PROXY|ERR_CONNECTION|ERR_INTERNET|Failed to fetch|Load failed|NetworkError/i.test(message)||
+    /游戏脚本未加载/.test(message);
+  output.innerHTML='本地联机启动失败：'+escapeHtml(message)+
+    '<div style="margin-top:4px">'+(networkish
+      ?'网络请求失败：如果开着代理/加速器，请把 39.108.93.52 设为直连，再点重试。'
+      :'可以点重试重新载入本关；反复失败请返回大厅重进。')+'</div>'+
+    '<button id="research-player-retry" type="button" style="margin-top:6px;min-height:32px;background:#eee5ff;border:1px solid #dacaf8;color:#5b21b6;border-radius:8px;padding:4px 10px;font:700 12px system-ui;cursor:pointer">重试载入</button>';
+  const retryButton=document.getElementById('research-player-retry');
+  retryButton?.addEventListener('click',()=>{retryButton.disabled=true;location.reload();});
+  bootLoader?.show({phase:'error',stage:'initialize',title:'关卡载入失败',detail:message});
   console.error('HTML5_LOCAL_PLAYER_FAILED',error);
 }

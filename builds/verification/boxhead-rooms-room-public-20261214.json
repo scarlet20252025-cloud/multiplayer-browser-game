@@ -1,0 +1,50 @@
+{
+  "passed": true,
+  "game": "boxhead-rooms",
+  "level": 0,
+  "room": "NP-d-room-mxn6vkuo",
+  "origin": "http://39.108.93.52:10011",
+  "mixed": true,
+  "liveTimings": [
+    {
+      "step": {
+        "samples": 323,
+        "meanMs": 8.454179566711096,
+        "p95Ms": 13,
+        "maxMs": 25.099999994039536
+      },
+      "checkpoint": {
+        "samples": 12,
+        "meanMs": 8.183333333581686,
+        "p95Ms": 56.29999999701977,
+        "maxMs": 56.29999999701977
+      }
+    },
+    {
+      "step": {
+        "samples": 322,
+        "meanMs": 33.08695652173913,
+        "p95Ms": 44,
+        "maxMs": 87
+      },
+      "checkpoint": {
+        "samples": 12,
+        "meanMs": 5.5,
+        "p95Ms": 8,
+        "maxMs": 8
+      }
+    }
+  ],
+  "checks": [
+    "room create/join",
+    "level vote",
+    "320 frames",
+    "input",
+    "visibility",
+    "short tap",
+    "freeze/recovery",
+    "refresh replay",
+    "desync",
+    "return to room"
+  ]
+}

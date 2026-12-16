@@ -1,0 +1,29 @@
+{
+  "origin": "http://39.108.93.52:10011",
+  "samples": [
+    {
+      "frame": 87,
+      "lit": 0.8,
+      "width": 1004,
+      "height": 752
+    },
+    {
+      "frame": 165,
+      "lit": 0.801875,
+      "width": 1004,
+      "height": 752
+    },
+    {
+      "frame": 225,
+      "lit": 0.805625,
+      "width": 764,
+      "height": 574
+    },
+    {
+      "frame": 295,
+      "lit": 0.800625,
+      "width": 764,
+      "height": 574
+    }
+  ]
+}

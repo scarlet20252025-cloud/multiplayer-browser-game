@@ -126,6 +126,10 @@ await edit('public/net-engine.js', source => {
     'player.ruffle().volume=message.enabled?1:0;'),
   'player.ruffle().volume=1;window.bvnLiveCapture?.setSound(false);', 'player.ruffle().volume=0;');
 });
+// Keep the existing mute toggle and autoplay policy. Enabling sound uses 40%
+// of the game's original volume, including in an already prepared sidecar.
+await edit('public/net-engine.js', source => source.includes('player.ruffle().volume=message.enabled?0.4:0;') ? source :
+  replace(source, 'player.ruffle().volume=message.enabled?1:0;', 'player.ruffle().volume=message.enabled?0.4:0;'));
 
 await edit('public/net-client.js', source => {
   if (source.includes("fragment.get('seat')")) return source;

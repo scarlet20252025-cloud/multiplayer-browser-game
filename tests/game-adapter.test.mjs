@@ -47,6 +47,27 @@ test('valid html5 manifest normalizes and maps to a catalog definition', () => {
   assert.equal(definition.runtime, 'html5-phaser');
 });
 
+test('lockstep manifests allow a two-to-four player range', () => {
+  const manifest = html5Manifest({
+    runtime: 'browser-lockstep', adapter: 'frame-lockstep', seats: 4, minSeats: 2,
+    capabilities: {lockstep: true, levelVote: true},
+    package: {...html5Manifest().package, bridge: 'netplay.mjs'},
+  });
+  const definition = manifestToCatalogDefinition(validateGameManifest(manifest));
+  assert.equal(definition.seats, 4);
+  assert.equal(definition.minSeats, 2);
+  assert.equal(definition.maxFrameLead, 10);
+  assert.equal(manifestToCatalogDefinition(validateGameManifest({...manifest,
+    package:{...manifest.package,maxFrameLead:3}})).maxFrameLead,3);
+  for(const value of [0,11,2.5])assert.throws(()=>validateGameManifest({...manifest,
+    package:{...manifest.package,maxFrameLead:value}}),/maxFrameLead/);
+  const defaultGame = validateGameManifest({...manifest, seats: undefined, minSeats: undefined});
+  assert.equal(defaultGame.seats, 2);
+  assert.equal(defaultGame.minSeats, 2);
+  assert.throws(() => validateGameManifest({...manifest, seats: 5}), /requires two to four players/);
+  assert.throws(() => validateGameManifest({...manifest, minSeats: 1}), /requires two to four players/);
+});
+
 const flashManifest = (overrides = {}) => ({
   schemaVersion: 1,
   id: 'shanyi',

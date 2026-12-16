@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Dino Quake H5 · authority host</title>
+<style>
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;}
+  iframe{display:block;border:0;width:100%;height:100%;}
+</style>
+</head>
+<body>
+<iframe id="game" src="/g/dino-quake-h5/index.html"></iframe>
+<script>
+(function () {
+  var frame = document.getElementById('game');
+  var lastState = '';
+  var readySent = false;
+
+  function getLevel() {
+    try {
+      var w = frame.contentWindow;
+      var hx = w && w.__retroHx;
+      if (!hx) return null;
+      var S = hx['starling.core.Starling'];
+      var cur = S && (S.sCurrent || (S.get_current && S.get_current()));
+      var st = cur && cur.__root && cur.__root.levelState;
+      return (st && st.level) || null;
+    } catch (e) { return null; }
+  }
+
+  // 统一对象状态：x,y.vis（兼容 xPos/yPos 与 x/y 两种字段名）。
+  function fmtObj(o) {
+    if (!o) return '-';
+    var x = Number(o.xPos !== undefined ? o.xPos : o.x);
+    var y = Number(o.yPos !== undefined ? o.yPos : o.y);
+    if (!isFinite(x) || !isFinite(y)) return '-';
+    var vis = o.visible === false ? 0 : 1;
+    return (Math.round(x * 10) / 10) + ',' + (Math.round(y * 10) / 10) + '.' + vis;
+  }
+
+  function fmtHero(h) { return fmtObj(h); }
+
+  function fmtList(prefix, arr) {
+    var out = '';
+    if (!arr) return out;
+    for (var i = 0; i < arr.length && i < 24; i++) {
+      out += (i > 0 ? ';' : '') + prefix + i + '@' + fmtObj(arr[i]);
+    }
+    return out;
+  }
+
+  function tick() {
+    var lvl = getLevel();
+    if (!lvl) return;
+    var em = lvl.enemiesManager, im = lvl.itemsManager, pm = lvl.platformsManager;
+    var enemies = em && em.enemies, items = im && im.items, platforms = pm && pm.platforms;
+    var line = 'RETRO_STATE game:dino/p1:' + fmtHero(lvl.hero1) + '|p2:' + fmtHero(lvl.hero2);
+    line += '|e:' + fmtList('e', enemies) + '|i:' + fmtList('i', items) + '|pl:' + fmtList('pl', platforms);
+    line += '|w:en=' + (enemies ? enemies.length : -1) + ',it=' + (items ? items.length : -1) + ',pl=' + (platforms ? platforms.length : -1);
+    if (line !== lastState) {
+      lastState = line;
+      console.log(line);
+    }
+    if (!readySent) {
+      readySent = true;
+      console.log('AUTHORITY_READY dino-h5');
+    }
+  }
+
+  setInterval(tick, 200);
+
+  // headless 里让 iframe 文档拿到焦点，CDP 键盘才会进到游戏里。
+  function grabFocus() {
+    try {
+      frame.contentWindow.focus();
+      var doc = frame.contentDocument;
+      if (doc && doc.body) doc.body.focus();
+    } catch (e) {}
+  }
+  setInterval(grabFocus, 1500);
+  frame.addEventListener('load', function () {
+    console.log('RETRO_H5_FRAME_LOADED');
+    setTimeout(grabFocus, 300);
+    setTimeout(grabFocus, 2000);
+  });
+})();
+</script>
+</body>
+</html>

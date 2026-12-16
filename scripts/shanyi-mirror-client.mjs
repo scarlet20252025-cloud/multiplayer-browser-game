@@ -25,6 +25,10 @@ const configWs=typeof config.wsUrl==='string'?reachableWs(config.wsUrl,null):nul
 const wsUrl=reachableWs(query.get('ws'),configWs)||configWs||'';
 const token=query.get('token')??null;
 const roomName=query.get('room')??config.roomName??'';
+// 席位续租票：刷新/断线后带回来坐回原席位，服务端保留 20 秒。
+const resumeKey='shanyi-resume:'+location.pathname+location.search;
+let resumeToken=(()=>{try{return sessionStorage.getItem(resumeKey);}catch{return null;}})();
+let resumeDeadline=0,resumeAttempt=0;
 const seatParam=query.get('seat');
 // Seat index is a platform concept (P1..P4); the game itself still has two heroes.
 const parsedSeat=seatParam!==null&&/^\d{1,2}$/.test(seatParam)?Number(seatParam):null;
@@ -42,14 +46,54 @@ const peerEl=document.getElementById('shanyi-peer');
 const backButton=document.getElementById('shanyi-back');
 const gate=document.getElementById('shanyi-gate');
 const gateText=document.getElementById('shanyi-gate-text');
+// 加载条换成缤纷嘉年华星星组件；实例就绪前先把状态记下来。
+const gateMount=document.getElementById('shanyi-gate-loader');
+let gateLoader=null,gateView=null;
+import('/loader/carnival-loader.mjs')
+  .then(module=>module.createCarnivalLoader(gateMount,{layout:'inline',compact:true}))
+  .then(instance=>{gateLoader=instance;if(gateView)instance.show(gateView);})
+  .catch(()=>{});
+function gateShow(title,detail,percent){
+  gateView={phase:'running',stage:'initialize',title,detail,percent};
+  gateLoader?.show(gateView);
+}
+// 原版 SWF 没有可读的加载进度：按阶段推进，数字只向前，等真正就绪再补满。
+let gateShown=8,gateTarget=8;
+gateShow('正在加载游戏', '正在等待 Ruffle 运行时。', gateShown);
+function gateProgressTo(percent){
+  gateTarget=Math.max(gateTarget,percent);
+  gateShown=Math.max(gateShown,gateTarget);
+  gateShow('正在加载游戏','正在等待 Ruffle 运行时。',gateShown);
+}
+const gateCreep=setInterval(()=>{
+  if(localBooted||closed){clearInterval(gateCreep);return;}
+  gateTarget=Math.min(90,gateTarget+1.4);
+  gateShow('正在加载游戏', '正在等待 Ruffle 运行时。', gateTarget);
+},520);
 const FIRE_KEYS=new Set([87,83,65,68]);
 const ICE_KEYS=new Set([38,40,37,39]);
 const CONTROL_KEYS=new Set([...FIRE_KEYS,...ICE_KEYS]);
+const TOUCH_KEYS={KeyW:[87,38],KeyS:[83,40],KeyA:[65,37],KeyD:[68,39]};
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 let seat=expectedSeat,player=null,call=null,canvas=null,ws=null;
 let peerConnected=false,peerPage='',localPage='',closed=false;
 let heroStateBusy=false,bothReady=false,localBooted=false,readySent=false;
 const pressed=new Set();
+const keyboardPressed=new Set(),touchPressed=new Set(),peerPressed=new Set();
+let touchControls=null;
+const gameCenter=document.getElementById('game-center');
+if(gameCenter&&matchMedia('(any-pointer: coarse)').matches){
+  void import('/__research__/touch.mjs').then(({mountTouchControls})=>{
+    touchControls=mountTouchControls(gameCenter,'shanyi',codes=>{
+      touchPressed.clear();
+      if(bothReady)for(const code of codes){
+        const mapped=TOUCH_KEYS[code]?.[seat];
+        if(mapped!==undefined)touchPressed.add(mapped);
+      }
+      syncControls();
+    });
+  }).catch(()=>{});
+}
 
 if(roomEl)roomEl.textContent=roomName?('房间：'+roomName):'';
 if(backButton)backButton.addEventListener('click',()=>{
@@ -59,7 +103,7 @@ if(backButton)backButton.addEventListener('click',()=>{
     if(statusEl)statusEl.textContent='已请求返回大厅，等待其他玩家确认…';
   }
 });
-window.addEventListener('beforeunload',()=>{closed=true;try{ws?.close();}catch{}});
+window.addEventListener('beforeunload',()=>{clearControls();closed=true;try{ws?.close();}catch{}});
 
 // 席位标签用 P1/P2；"火男/水女"是闪翼双星自己的角色名，只在括号里说明操作键。
 const seatLabel=value=>Number.isInteger(value)?'P'+(value+1):'未分配';
@@ -87,6 +131,11 @@ function renderGate(){
   gate.hidden=bothReady;
   if(gateText)
     gateText.textContent=bothReady?'':(localBooted?'等待其他玩家进入游戏…':'正在加载游戏与对手状态…');
+  if(!bothReady) gateShow(
+    localBooted?'等待玩家就位':'正在加载游戏',
+    localBooted?'本机游戏已就绪，正在等其他玩家进入。':'正在等待 Ruffle 运行时与对手状态。',
+    localBooted?100:Math.max(8,gateTarget),
+  );
 }
 function sendReady(){
   if(!localBooted||readySent||ws?.readyState!==WebSocket.OPEN)return;
@@ -124,6 +173,60 @@ function publishHeroState(){
 function injectKey(code,down){
   inject('shanyiKey',code,down);
 }
+// 输入按 16ms 一帧成批应用：两端都只在帧边界吃边沿，同一帧内的按键顺序固定
+// （P1 先、P2 后），避免「一边已按下、一边还在上一帧」的错位造成机关/跳跃分叉。
+let pendingLocalEdges=[];
+let pendingPeerEdges=[];
+function syncControls(){
+  const active=new Set([...keyboardPressed,...touchPressed]);
+  for(const code of pressed){
+    if(active.has(code))continue;
+    pressed.delete(code);pendingLocalEdges.push({code,down:false});
+  }
+  for(const code of active){
+    if(pressed.has(code))continue;
+    pressed.add(code);pendingLocalEdges.push({code,down:true});
+  }
+}
+function applyEdge(edge,fromPeer){
+  if(fromPeer){
+    if(edge.down)peerPressed.add(edge.code);
+    else peerPressed.delete(edge.code);
+  }
+  injectKey(edge.code,edge.down);
+}
+function flushInputTick(){
+  if(!bothReady){
+    pendingLocalEdges.length=0;pendingPeerEdges.length=0;
+    return;
+  }
+  if(!pendingLocalEdges.length&&!pendingPeerEdges.length)return;
+  const own=pendingLocalEdges;pendingLocalEdges=[];
+  const peer=pendingPeerEdges;pendingPeerEdges=[];
+  if((seat??expectedSeat)===0){
+    for(const edge of own)applyEdge(edge,false);
+    for(const edge of peer)applyEdge(edge,true);
+  }else{
+    for(const edge of peer)applyEdge(edge,true);
+    for(const edge of own)applyEdge(edge,false);
+  }
+  if(own.length)relay({type:'input-batch',edges:own});
+}
+setInterval(flushInputTick,16);
+function clearControls(){
+  keyboardPressed.clear();touchPressed.clear();touchControls?.clear();
+  syncControls();
+}
+function setBothReady(ready){
+  const wasReady=bothReady;
+  bothReady=ready;
+  if(!ready||!wasReady)clearControls();
+  if(!ready){
+    for(const code of peerPressed)injectKey(code,false);
+    peerPressed.clear();
+  }
+  renderGate();
+}
 function injectClick(x,y){
   inject('shanyiClickAt',x,y);
 }
@@ -149,6 +252,7 @@ function attachCanvas(){
 async function bootRuffle(){
   const ruffle=window.RufflePlayer?.newest?.();
   if(!ruffle)throw Error('Ruffle 运行时未加载');
+  gateProgressTo(46);
   player=ruffle.createPlayer();
   player.style.width='100%';
   player.style.height='100%';
@@ -165,6 +269,7 @@ async function bootRuffle(){
   call=(name,...args)=>instance.callExternalInterface(name,...args);
   window.__shanyi={player,instance,call,queryPage:()=>queryPage()};
   localBooted=true;
+  gateProgressTo(100);
   sendReady();
   renderGate();
   for(let attempt=0;attempt<120;attempt++){
@@ -188,6 +293,7 @@ function connect(){
   const target=new URL(wsUrl);
   if(token)target.searchParams.set('token',token);
   if(seat!==null&&seat!==undefined)target.searchParams.set('seat',String(seat));
+  if(resumeToken)target.searchParams.set('resume',resumeToken);
   ws=new WebSocket(target.href);
   ws.onopen=()=>{readySent=false;renderStatus();sendReady();};
   ws.onmessage=event=>{
@@ -195,23 +301,38 @@ function connect(){
     try{message=JSON.parse(event.data);}catch{return;}
     if(message.type==='welcome'){
       if(seat===null||seat===undefined)seat=message.seat;
+      if(typeof message.resumeToken==='string'){
+        resumeToken=message.resumeToken;
+        resumeDeadline=0;resumeAttempt=0;
+        try{sessionStorage.setItem(resumeKey,resumeToken);}catch{}
+      }
       peerConnected=message.peerConnected===true;
-      bothReady=message.bothReady===true;
-      renderStatus();renderGate();return;
+      setBothReady(message.bothReady===true);
+      renderStatus();
+      if(message.resumed&&statusEl)
+        statusEl.textContent='已恢复原席位 '+seatLabel(seat)+'，等待其他玩家…';
+      return;
     }
     if(message.type==='ready-state'){
-      bothReady=message.bothReady===true;
-      renderGate();return;
+      setBothReady(message.bothReady===true);return;
     }
     if(message.type==='peer-connection'){
       peerConnected=message.connected===true;
-      if(!peerConnected)bothReady=false;
-      renderStatus();renderGate();return;
+      if(!peerConnected)setBothReady(false);
+      renderStatus();return;
     }
     if(message.type==='peer-input'){
-      if(!bothReady)return;
-      if(Number.isInteger(message.code)&&typeof message.down==='boolean')
-        injectKey(message.code,message.down);
+      const {code,down}=message;
+      if(!bothReady||!CONTROL_KEYS.has(code)||typeof down!=='boolean')return;
+      pendingPeerEdges.push({code,down});
+      return;
+    }
+    if(message.type==='peer-input-batch'){
+      if(!bothReady||!Array.isArray(message.edges))return;
+      for(const edge of message.edges.slice(0,16)){
+        if(!edge||!CONTROL_KEYS.has(edge.code)||typeof edge.down!=='boolean')continue;
+        pendingPeerEdges.push({code:edge.code,down:edge.down});
+      }
       return;
     }
     if(message.type==='peer-click'){
@@ -263,9 +384,19 @@ function connect(){
       statusEl.textContent='房间提示：'+(message.message||message.code);
   };
   ws.onclose=()=>{
-    peerConnected=false;bothReady=false;readySent=false;
-    renderStatus();renderGate();
-    if(!closed)setTimeout(connect,1500);
+    peerConnected=false;setBothReady(false);readySent=false;
+    renderStatus();
+    if(closed)return;
+    // 服务端保留席位 20 秒：在这之内带票重连就能坐回原位，超时才提示返回大厅。
+    if(!resumeDeadline)resumeDeadline=Date.now()+20_000;
+    if(Date.now()>=resumeDeadline){
+      if(statusEl)statusEl.textContent='与房间的连接已断开，席位已释放，请返回大厅重新进入。';
+      return;
+    }
+    resumeAttempt++;
+    const wait=Math.min(3000,600*resumeAttempt);
+    if(statusEl)statusEl.textContent='连接中断，正在恢复原席位…（'+Math.ceil((resumeDeadline-Date.now())/1000)+' 秒）';
+    setTimeout(connect,wait);
   };
   ws.onerror=()=>{};
 }
@@ -274,27 +405,19 @@ window.addEventListener('keydown',event=>{
   if(!CONTROL_KEYS.has(event.keyCode))return;
   event.preventDefault();
   event.stopPropagation();
-  if(!bothReady||!myKeys().has(event.keyCode)||pressed.has(event.keyCode))return;
-  pressed.add(event.keyCode);
-  injectKey(event.keyCode,true);
-  relay({type:'input',code:event.keyCode,down:true});
+  if(!bothReady||!myKeys().has(event.keyCode)||keyboardPressed.has(event.keyCode))return;
+  keyboardPressed.add(event.keyCode);
+  syncControls();
 },true);
 window.addEventListener('keyup',event=>{
   if(!CONTROL_KEYS.has(event.keyCode))return;
   event.preventDefault();
   event.stopPropagation();
-  if(!pressed.has(event.keyCode))return;
-  pressed.delete(event.keyCode);
-  injectKey(event.keyCode,false);
-  relay({type:'input',code:event.keyCode,down:false});
+  if(keyboardPressed.delete(event.keyCode))syncControls();
 },true);
-window.addEventListener('blur',()=>{
-  for(const code of [...pressed]){
-    pressed.delete(code);
-    injectKey(code,false);
-    relay({type:'input',code,down:false});
-  }
-});
+window.addEventListener('blur',clearControls);
+window.addEventListener('pagehide',clearControls);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearControls();});
 
 (async()=>{
   connect();
@@ -303,6 +426,8 @@ window.addEventListener('blur',()=>{
   }catch(error){
     if(statusEl)statusEl.textContent='闪翼双星启动失败：'+String(error.message??error);
     if(gateText)gateText.textContent='游戏加载失败：'+String(error.message??error);
+    clearInterval(gateCreep);
+    gateLoader?.show({phase:'error',stage:'initialize',title:'游戏加载失败',detail:String(error.message??error)});
     return;
   }
   setInterval(async()=>{

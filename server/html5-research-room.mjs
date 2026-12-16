@@ -5,6 +5,7 @@ import {chromium} from 'playwright';
 import {WebSocket,WebSocketServer} from 'ws';
 import {startHtml5ResearchHost} from '../scripts/html5-research-host.mjs';
 import {Html5RoomCore} from './html5-room-core.mjs';
+import {DEFAULT_RESUME_GRACE_MS,SeatPresence} from './seat-presence.mjs';
 import {Html5SceneGuard} from './html5-scene-guard.mjs';
 import {inspectNativeWin,nextForestLevel,nextTempleLevel} from './html5-level-progression.mjs';
 const id=()=>randomBytes(16).toString('hex');
@@ -13,7 +14,7 @@ const isLocalOrPrivateHost=name=>name==='127.0.0.1'||name==='localhost'||
   /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(name)||
   /^192\.168\.\d{1,3}\.\d{1,3}$/.test(name)||
   /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(name);
-export async function startHtml5ResearchRoom({root,script,requireScript,entryPath,levelId=1,port=0,publicPort=null,allowedViewerOrigins=[],templeId='forest',storagePrefix='fb-forest',gameId='forest',wsToken=null,bindHost='127.0.0.1',publicHost=null,seats=2}={}){
+export async function startHtml5ResearchRoom({root,script,requireScript,entryPath,levelId=1,port=0,publicPort=null,allowedViewerOrigins=[],templeId='forest',storagePrefix='fb-forest',gameId='forest',wsToken=null,bindHost='127.0.0.1',publicHost=null,seats=2,resumeGraceMs=DEFAULT_RESUME_GRACE_MS}={}){
   if(!Number.isInteger(port)||port<0||port>65535)throw new RangeError('Invalid research port');
   if(publicPort!==null&&(!Number.isInteger(publicPort)||publicPort<1||publicPort>65535))
     throw new RangeError('Invalid public research port');
@@ -38,12 +39,29 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
   let displayPort=publicPort;
   const allowedHostNames=new Set([advertiseHost,'127.0.0.1','localhost']);
   let host,browser,page;
+  const startupDiagnostics={console:[],pageErrors:[],failedRequests:[],badResponses:[]};
   try{
     host=await startHtml5ResearchHost({root,script,requireScript,entryPath});
     const launch={timeout:20000};
     if(process.env.CHROMIUM_PATH)launch.executablePath=process.env.CHROMIUM_PATH;
     browser=await chromium.launch(launch);
     page=await browser.newPage({viewport:{width:1280,height:960}});
+    page.on('console',message=>{
+      if(['error','warning'].includes(message.type())&&startupDiagnostics.console.length<20)
+        startupDiagnostics.console.push({type:message.type(),text:message.text().slice(0,400)});
+    });
+    page.on('pageerror',error=>{
+      if(startupDiagnostics.pageErrors.length<20)
+        startupDiagnostics.pageErrors.push(String(error?.message??error).slice(0,400));
+    });
+    page.on('requestfailed',request=>{
+      if(startupDiagnostics.failedRequests.length<20)
+        startupDiagnostics.failedRequests.push({url:request.url().slice(-240),reason:request.failure()?.errorText??'unknown'});
+    });
+    page.on('response',response=>{
+      if(response.status()>=400&&startupDiagnostics.badResponses.length<20)
+        startupDiagnostics.badResponses.push({url:response.url().slice(-240),status:response.status()});
+    });
     await page.route('**/*',route=>{
       try{return new URL(route.request().url()).origin===host.url?route.continue():route.abort();}
       catch{return route.abort();}
@@ -53,7 +71,19 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
       localStorage.removeItem(prefix+':invulnerable');
     },storagePrefix);
     await page.goto(host.entryUrl,{waitUntil:'domcontentloaded'});
-    await page.waitForFunction(()=>window.__game?.state?.current==='menu',null,{timeout:60000});
+    try{
+      await page.waitForFunction(()=>window.__game?.state?.current==='menu',null,{timeout:60000});
+    }catch(error){
+      const state=await page.evaluate(()=>({
+        readyState:document.readyState,title:document.title,body:document.body?.innerText?.slice(0,500),
+        gameType:typeof window.__game,current:window.__game?.state?.current??null,
+        requireType:typeof window.require,phaserType:typeof window.Phaser,
+        canvasCount:document.querySelectorAll('canvas').length,
+        scripts:[...document.scripts].map(script=>script.src).filter(Boolean),
+      })).catch(e=>({evaluateError:String(e)}));
+      const details=`Startup diagnostics: ${JSON.stringify({state,...startupDiagnostics})}`;
+      throw new Error(`${error.message}\n${details}`,{cause:error});
+    }
     await page.evaluate(templeId=>{
       const temple=__game.progress.get('temples').find(x=>x.id===templeId);
       if(!temple)throw Error('Temple missing: '+templeId);
@@ -102,7 +132,12 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
       if(!__game.paused)throw Error('Waiting room did not pause');
     });
     const room=new Html5RoomCore({roomEpoch,seats}),peers=new Map();
-    let closed=false,failed=null,serial=Promise.resolve(),pendingTick=false,broadcastSeq=0;
+    let closed=false,failed=null,lastError=null,serial=Promise.resolve(),pendingTick=false,broadcastSeq=0;
+    /** 断线席位保留：刷新/短暂掉线后带票回到原席位，不用重新选关。
+     *  容量用 room.capacity（core 会把 seats 归一化到 1..4），不是原始入参。 */
+    const presence=new SeatPresence({capacity:room.capacity,graceMs:resumeGraceMs,onExpire:()=>{
+      if(!closed)notify();
+    }});
     let lastWinSnapshot=null;
     const send=(ws,obj)=>{if(ws?.readyState===WebSocket.OPEN)ws.send(JSON.stringify(obj));};
     const broadcast=obj=>{
@@ -130,6 +165,12 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
       if(!__game?.level?.togglePause)throw Error('Native pause handler missing');
       if(__game.paused!==value)__game.level.togglePause();
       if(__game.paused!==value)throw Error('Native pause handler failed');
+      // Level.togglePause does not always release Box2D's own paused flag after a
+      // native scene rebuild; the authority input bridge refuses to consume input
+      // while physics.paused is true, so a restarted round would look frozen even
+      // though the room is running.
+      if(__game.physics?.box2d && __game.physics.box2d.paused!==value)
+        __game.physics.box2d.paused=value;
     },paused);
     const syncPause=async()=>{await enginePause(room.effectivePaused);notify();};
     const inspectMechanisms=()=>page.evaluate(()=>{
@@ -328,8 +369,10 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
     const server=http.createServer((req,res)=>{
       const okay=req.url==='/health'&&['GET','HEAD'].includes(req.method);
       const body=JSON.stringify({researchOnly:true,gameAssetsHosted:false,noVideo:true,
-        room:room.publicState(),gameId,templeId,gameSha256:host.sourceSha256,
-        servedSha256:host.servedSha256,failed:!!failed});
+        room:room.publicState(),reserved:presence.reservedSlots(),resumeGraceMs,
+        gameId,templeId,gameSha256:host.sourceSha256,
+        servedSha256:host.servedSha256,failed:!!failed,lastError,
+        ticks:serverTicks,pendingTick});
       res.writeHead(okay?200:404,{'content-type':'application/json; charset=utf-8',
         'cache-control':'no-store','content-length':Buffer.byteLength(body)});
       res.end(req.method==='HEAD'?undefined:body);
@@ -341,7 +384,7 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
       const valid=allowedHostNames.has(hostName)&&
         (String(h??'').endsWith(':'+server.address()?.port)||
          String(h??'').endsWith(':'+(displayPort??server.address()?.port)));
-      let requestUrl=null,requestedSeat=null;
+      let requestUrl=null,requestedSeat=null,resumeToken=null;
       try{requestUrl=new URL(req.url,'http://'+h);}catch{}
       const seatRaw=requestUrl?.searchParams.get('seat')??null;
       // Seat index is validated against the room's real capacity, not a
@@ -350,6 +393,7 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
         const parsed=Number(seatRaw);
         if(parsed>=0&&parsed<room.capacity)requestedSeat=parsed;
       }
+      resumeToken=requestUrl?.searchParams.get('resume')??null;
       const tokenOkay=wsToken===null||requestUrl?.searchParams.get('token')===wsToken;
       if(!requestUrl||requestUrl.pathname!=='/ws'||!valid||!tokenOkay||
         (seatRaw!==null&&requestedSeat===null)||
@@ -357,19 +401,42 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
         closed||failed){
         socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');return;
       }
-      wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,requestedSeat));
+      wss.handleUpgrade(req,socket,head,ws=>wss.emit('connection',ws,{requestedSeat,resumeToken}));
     });
-    wss.on('connection',(ws,requestedSeat)=>{
-      const memberId=id();let slot;
-      try{slot=room.attach(memberId,requestedSeat);}catch{send(ws,{type:'error',code:'ROOM_FULL'});ws.close();return;}
+    wss.on('connection',(ws,{requestedSeat,resumeToken})=>{
+      const memberId=id();let slot=null,resumed=false;
+      const claimed=presence.claim(resumeToken);
+      if(claimed!==null){
+        try{slot=room.attach(memberId,claimed);resumed=true;}
+        catch{slot=null;}
+      }
+      if(slot===null){
+        // 自动分配跳过「保留中」的席位，别抢断线玩家的 20 秒租约。
+        const target=requestedSeat!==null?requestedSeat:
+          [...Array(room.capacity).keys()].find(index=>!room.members[index]&&!presence.isReserved(index));
+        if(target===undefined||target<0){
+          send(ws,{type:'error',code:'ROOM_FULL'});ws.close();return;
+        }
+        try{slot=room.attach(memberId,target);}
+        catch{send(ws,{type:'error',code:'ROOM_FULL'});ws.close();return;}
+      }
+      presence.release(slot);
+      const seatToken=presence.issue(slot);
       peers.set(ws,{memberId,slot});
-      send(ws,{type:'welcome',slot,room:room.publicState(),level,
+      send(ws,{type:'welcome',slot,resumed,resumeToken:seatToken,resumeGraceMs,
+        room:room.publicState(),level,
         gameId,templeId,gameSha256:host.sourceSha256,servedSha256:host.servedSha256,
         originalPackageBaseline:false});
       notify();ws.on('error',()=>{});
       ws.on('close',()=>{
         const owner=peers.get(ws);if(!owner)return;
-        peers.delete(ws);room.detach(memberId);
+        peers.delete(ws);
+        room.detach(memberId);
+        // 主动离开立刻放人，意外断开保留 20 秒。
+        if(!closed){
+          if(ws.leaving)presence.release(owner.slot);
+          else presence.hold(owner.slot);
+        }
         void enqueue(async()=>{
           await page.evaluate(seat=>{
             window.__html5RoomInput.resetSlot(seat,{newEpoch:true});
@@ -424,7 +491,7 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
             notify();
           });
         }else if(msg.type==='ping')send(ws,{type:'pong',id:msg.id});
-        else if(msg.type==='leave')ws.close();
+        else if(msg.type==='leave'){ws.leaving=true;ws.close();}
         else reject('UNKNOWN_MESSAGE');
       });
     });
@@ -450,6 +517,15 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
       return true;
     };
     let autoRestartTimer=null;
+    // Death restart used to wait a flat 5s. That window existed for the two-seat
+    // manual vote, but a unanimous vote already executes immediately in the
+    // message handler, so the timer only holds players after a solo death.
+    // 3s keeps a short reaction window and still lets a spectator's R vote win.
+    const autoRestartDelayMs=(()=>{
+      const raw=Number(process.env.HTML5_AUTO_RESTART_MS);
+      if(Number.isFinite(raw)&&raw>=500&&raw<=30000)return Math.floor(raw);
+      return 3000;
+    })();
     const scheduleAutoRestart=()=>{
       if(closed||failed||autoRestartTimer)return;
       autoRestartTimer=setTimeout(()=>{
@@ -457,25 +533,32 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
         if(closed||failed||!room.suspendedReason)return;
         try{
           room.prepareAutoRestart('restart');
-          void restartNativeRound({auto:true}).catch(error=>{
+          // Run through the serial queue like manual restarts: a concurrent tick
+          // or socket close must not interleave page.evaluate with the reload.
+          void enqueue(()=>restartNativeRound({auto:true})).catch(error=>{
             failed=true;lastError=error.message;notify();
           });
         }catch(error){failed=true;lastError=error.message;notify();}
-      },700);
+      },autoRestartDelayMs);
       autoRestartTimer.unref?.();
     };
-    const TICK_MS=32;
+    const TICK_MS=25;
     let timer=null;
+    let serverTicks=0;
+    // Windows 的定时器粒度约 15.6 ms：setTimeout(32) 实际会落到 ~47 ms。
+    // 用绝对截止时间累加，让周期稳定在 TICK_MS 的整数倍附近，而不是被每次取整放大。
+    let nextDeadline=performance.now();
     const scheduleTick=()=>{
       if(closed)return;
-      timer=setTimeout(runTick,TICK_MS);
+      const now=performance.now();
+      nextDeadline=Math.max(nextDeadline+TICK_MS,now);
+      timer=setTimeout(runTick,Math.max(0,nextDeadline-now));
       timer.unref?.();
     };
     const runTick=()=>{
       timer=null;
       if(closed||failed||!room.running||pendingTick)return scheduleTick();
       pendingTick=true;
-      const startedAt=performance.now();
       void enqueue(async()=>{
         const t0=performance.now();
         const sampled=room.sample(Date.now());
@@ -484,38 +567,67 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
         // by the real update loop, then snapshot in the same evaluate.
         const result=await page.evaluate(async ({inputs,resets})=>{
           const appliedAt=performance.now();
-          for(const seat of resets)window.__html5RoomInput.resetSlot(seat);
-          inputs.forEach((input,slot)=>{if(input.seq>=0)window.__html5RoomInput.accept(slot,input);});
+          const attachBridge=async()=>{
+            const {installHtml5AuthorityInput}=await import(
+              '/adapters/fireboy-html5/authority-input.mjs');
+            window.__html5RoomInput=installHtml5AuthorityInput(window.__game);
+          };
+          const applyOnce=()=>{
+            for(const seat of resets)window.__html5RoomInput.resetSlot(seat);
+            inputs.forEach((input,slot)=>{if(input.seq>=0)window.__html5RoomInput.accept(slot,input);});
+          };
+          let inputStale=null;
+          try{applyOnce();}
+          catch(error){
+            // A native retry can replace the level once more after the bridge was
+            // installed, so the bridge stays latched to the previous scene and
+            // every input is refused as stale. Rebind it once, then retry.
+            try{await attachBridge();applyOnce();}
+            catch(error2){inputStale={stale:true,reason:'rebind:'+error2.message,slots:[]};}
+          }
           if(typeof requestAnimationFrame==='function')
             await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
-          let input;
-          try{input=window.__html5RoomInput.inspect();}
-          catch(error){
-            // The existing input bridge is bound to the PREVIOUS level. Surface
-            // its staleness so the server can halt before applying any old inputs.
-            input={stale:true,reason:String(error.message),slots:[]};
+          let input=inputStale;
+          if(!input){
+            try{input=window.__html5RoomInput.inspect();}
+            catch(error){
+              // The existing input bridge is bound to the PREVIOUS level. Surface
+              // its staleness so the server can halt before applying any old inputs.
+              input={stale:true,reason:String(error.message),slots:[]};
+            }
           }
           const snapshot=window.__html5RoomSnapshot.capture();
           return {applyMs:performance.now()-appliedAt,
             state:{snapshot,input,gamePaused:window.__game.paused,
               physicsPaused:window.__game.physics.box2d.paused}};
         },sampled);
+        if(process.env.HTML5_ROOM_DEBUG){
+          try{
+            const {appendFileSync}=await import('node:fs');
+            appendFileSync(process.env.HTML5_ROOM_DEBUG_FILE||'local/tmp/tickdbg.log',
+              JSON.stringify({t:Date.now(),
+                sampled:{inputs:sampled.inputs.map(x=>({seat:x.seat,seq:x.seq,moveX:x.moveX,buttons:x.buttons})),
+                  resets:sampled.resets},
+                slots:result.state.input?.slots,
+                gamePaused:result.state.gamePaused,physicsPaused:result.state.physicsPaused,
+                roomReady:room.publicState().ready,round:room.roundNumber})+'\n');
+          }catch{}
+        }
         const t2=performance.now();
         // One post-input snapshot per tick is the room's clock. If the native
         // scene turned terminal during this tick, latch it now and stop; the
         // next round still requires a fresh baseline and both ready votes.
         if(await evaluateBoundary(result.state))return;
-        broadcast({type:'state',roomEpoch,broadcastSeq:++broadcastSeq,
-          ...result.state,ack:result.state.input.slots.map(x=>x.ackSeq)});
+        broadcast({type:'state',roomEpoch,broadcastSeq:++broadcastSeq,serverTick:++serverTicks,
+          room:room.publicState(),...result.state,ack:result.state.input.slots.map(x=>x.ackSeq)});
         if(process.env.HTML5_ROOM_PROFILE)console.error('TICK '+JSON.stringify({
           applyInputs:+result.applyMs.toFixed(1),capture:+(t2-t0).toFixed(1),
           total:+(performance.now()-t0).toFixed(1)}));
       }).finally(()=>{
         pendingTick=false;
-        const elapsed=performance.now()-startedAt;
         if(closed)return;
-        timer=setTimeout(runTick,Math.max(0,TICK_MS-elapsed));
-        timer.unref?.();
+        // 绝对截止时间：一次慢帧不会把后续节奏整体推后，也不会被定时器取整放大。
+        scheduleTick();
       });
     };
     scheduleTick();
@@ -523,13 +635,14 @@ export async function startHtml5ResearchRoom({root,script,requireScript,entryPat
     return {
       url:'http://'+advertiseHost+':'+displayPort,
       localUrl:`http://${bindAddress==='0.0.0.0'||bindAddress==='::'?'127.0.0.1':bindAddress}:${server.address().port}`,
-      room,level,
+      room,level,page,
       sourceSha256:host.sourceSha256,servedSha256:host.servedSha256,
       readAuthority:capture,inspectMechanisms,inspectLifecycle,
       invokeNativeRetryForResearch,invokeNativeDeathForResearch,observeNativeSceneForResearch,
       close(){
         closing??=(async()=>{
           closed=true;if(timer)clearTimeout(timer);
+          presence.dispose();
           for(const ws of peers.keys())ws.terminate();
           await serial.catch(()=>{});
           await new Promise(resolve=>wss.close(resolve));

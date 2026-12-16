@@ -1,10 +1,10 @@
 {
   "schema": 1,
   "status": "passed",
-  "recordedAt": "2026-11-17T06:48:23.756Z",
+  "recordedAt": "2026-11-30T19:34:06.154Z",
   "scope": "Authored AS3 probe and local synthetic delays only; original games and real Internet networks are not validated",
   "environment": {
-    "node": "v24.22.2",
+    "node": "v24.21.0",
     "network": "loopback and application-level fixed delay relay"
   },
   "checks": [
@@ -12,7 +12,7 @@
       "name": "real WebSocket inputs reach a real AS3 authority",
       "status": "passed",
       "detail": {
-        "room": "6757D4",
+        "room": "D22ABB",
         "initialTick": 2
       }
     },
@@ -49,21 +49,21 @@
       "detail": {
         "count": 12,
         "samplesMs": [
-          39.231,
-          41.183,
-          38.863,
-          39.598,
-          41.247,
-          39.8,
-          39.521,
-          40.264,
-          40.577,
-          39.306,
-          40.067,
-          40.113
+          46.018,
+          46.613,
+          47.723,
+          46.967,
+          49.525,
+          43.622,
+          46.092,
+          44.372,
+          47.137,
+          45.561,
+          45.745,
+          46.19
         ],
-        "p50Ms": 39.8,
-        "p95Ms": 41.247
+        "p50Ms": 46.092,
+        "p95Ms": 49.525
       }
     },
     {
@@ -71,7 +71,7 @@
       "status": "passed",
       "detail": {
         "slot": 0,
-        "room": "6757D4"
+        "room": "D22ABB"
       }
     },
     {
@@ -82,21 +82,21 @@
         "simulatedBaseRoundTripMs": 80,
         "count": 12,
         "samplesMs": [
-          120.833,
-          119.265,
-          120.604,
-          118.364,
-          122.007,
-          120.284,
-          123.421,
-          117.425,
-          122.962,
-          122.885,
-          118.375,
-          121.083
+          138.017,
+          139.918,
+          139.364,
+          141.203,
+          140.215,
+          138.474,
+          138.881,
+          141.005,
+          138.775,
+          140.105,
+          136.151,
+          139.471
         ],
-        "p50Ms": 120.604,
-        "p95Ms": 123.421,
+        "p50Ms": 139.364,
+        "p95Ms": 141.203,
         "meaning": "Input send to acknowledged authoritative snapshot arrival; excludes browser render/paint; no packet loss or jitter model"
       }
     }
@@ -106,14 +106,14 @@
     "rejectedMessages": 5,
     "staleInputs": 1,
     "droppedSnapshots": 0,
-    "statePayloadBytes": 51408,
-    "stateMessages": 158,
-    "missedTickSlots": 5,
+    "statePayloadBytes": 49480,
+    "stateMessages": 152,
+    "missedTickSlots": 0,
     "inputMessages": 28,
-    "stepSamples": 79,
-    "stepP50Ms": 2.344,
-    "stepP95Ms": 7.716,
+    "stepSamples": 76,
+    "stepP50Ms": 3.851,
+    "stepP95Ms": 6.197,
     "activeRooms": 1,
-    "nodeRssBytes": 169168896
+    "nodeRssBytes": 151003136
   }
 }

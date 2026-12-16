@@ -1,0 +1,50 @@
+{
+  "passed": true,
+  "game": "boxhead-more",
+  "level": 7,
+  "room": "NP-d-more-mxn4rs1u",
+  "origin": "http://39.108.93.52:10011",
+  "mixed": true,
+  "liveTimings": [
+    {
+      "step": {
+        "samples": 325,
+        "meanMs": 7.007384615632204,
+        "p95Ms": 15.700000002980232,
+        "maxMs": 67.6000000089407
+      },
+      "checkpoint": {
+        "samples": 12,
+        "meanMs": 12.091666664928198,
+        "p95Ms": 93,
+        "maxMs": 93
+      }
+    },
+    {
+      "step": {
+        "samples": 325,
+        "meanMs": 25.932307692307692,
+        "p95Ms": 60,
+        "maxMs": 146
+      },
+      "checkpoint": {
+        "samples": 12,
+        "meanMs": 5.25,
+        "p95Ms": 9,
+        "maxMs": 9
+      }
+    }
+  ],
+  "checks": [
+    "room create/join",
+    "level vote",
+    "320 frames",
+    "input",
+    "visibility",
+    "short tap",
+    "freeze/recovery",
+    "refresh replay",
+    "desync",
+    "return to room"
+  ]
+}

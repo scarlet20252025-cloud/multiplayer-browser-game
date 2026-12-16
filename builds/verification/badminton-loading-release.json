@@ -1,0 +1,62 @@
+{
+  "http://10.13.24.1:8787": {
+    "build.mjs": {
+      "digest": "b5a31f1c07ae999dbc8d9fc4abab79b984a43ebd6c5020377c49c818dfe1a941",
+      "cache": "no-store"
+    },
+    "runtime.mjs": {
+      "digest": "873d1c40cde28ff8a3131ad7c2c5b2ce62fc51ff7b98d026b6554c661bf3be60",
+      "cache": "no-store"
+    },
+    "netplay.mjs": {
+      "digest": "cf02c18fc252d0b713729059f0b16105374fb4debe0c69f62f69c1c92e0ac0d0",
+      "cache": "no-store"
+    },
+    "client.mjs": {
+      "digest": "c0849ebb456df6b63f07019115d655024291bb7bf91c2314aa8f6640c995db7c",
+      "cache": "no-store"
+    },
+    "runtime/edd6933e6e08b57a0921.wasm": {
+      "status": 200,
+      "length": "4998909",
+      "cache": "public, max-age=31536000, immutable",
+      "encoding": "gzip"
+    },
+    "original-daa78ecf26d1d16ee2c6.swf": {
+      "status": 200,
+      "length": "3416930",
+      "cache": "public, max-age=31536000, immutable",
+      "encoding": null
+    }
+  },
+  "http://39.108.93.52:10011": {
+    "build.mjs": {
+      "digest": "b5a31f1c07ae999dbc8d9fc4abab79b984a43ebd6c5020377c49c818dfe1a941",
+      "cache": "no-store"
+    },
+    "runtime.mjs": {
+      "digest": "873d1c40cde28ff8a3131ad7c2c5b2ce62fc51ff7b98d026b6554c661bf3be60",
+      "cache": "no-store"
+    },
+    "netplay.mjs": {
+      "digest": "cf02c18fc252d0b713729059f0b16105374fb4debe0c69f62f69c1c92e0ac0d0",
+      "cache": "no-store"
+    },
+    "client.mjs": {
+      "digest": "c0849ebb456df6b63f07019115d655024291bb7bf91c2314aa8f6640c995db7c",
+      "cache": "no-store"
+    },
+    "runtime/edd6933e6e08b57a0921.wasm": {
+      "status": 200,
+      "length": "4998909",
+      "cache": "public, max-age=31536000, immutable",
+      "encoding": "gzip"
+    },
+    "original-daa78ecf26d1d16ee2c6.swf": {
+      "status": 200,
+      "length": "3416930",
+      "cache": "public, max-age=31536000, immutable",
+      "encoding": null
+    }
+  }
+}

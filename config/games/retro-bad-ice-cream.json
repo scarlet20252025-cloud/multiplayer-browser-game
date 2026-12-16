@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "retro-bad-ice-cream",
+  "title": "坏蛋冰淇淋",
+  "subtitle": "Bad Ice Cream · 双人合作",
+  "runtime": "browser-lockstep",
+  "adapter": "frame-lockstep",
+  "order": 22,
+  "seats": 2,
+  "online": true,
+  "capabilities": {
+    "lockstep": true,
+    "levelVote": true
+  },
+  "package": {
+    "dir": "bad-ice-cream",
+    "entry": "index.html",
+    "levels": "levels.json",
+    "templeId": "retro",
+    "storagePrefix": "bad-ice-cream-lockstep",
+    "bridge": "netplay.mjs",
+    "tickRate": 30,
+    "maxFrameLead": 3
+  },
+  "notes": "原作AS3完整本地运行，30Hz输入锁步。房间确认关卡后同时进入双人合作模式，统一键位制造/破坏冰墙。"
+}

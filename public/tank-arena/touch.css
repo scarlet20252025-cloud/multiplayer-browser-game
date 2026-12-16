@@ -1,79 +1,88 @@
+/* The host inserts this panel only for a touch-first player. */
+.match-touch,.match-touch * { box-sizing:border-box }
 .match-touch {
-  --touch-size: clamp(44px, 12vw, 56px);
-  --touch-gap: clamp(4px, 1.3vw, 7px);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px max(8px, env(safe-area-inset-right)) 10px max(8px, env(safe-area-inset-left));
-  color: #333064;
-  background: #f6f3ff;
-  border: 1px solid #cbc1ee;
-  border-radius: 15px;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
+  --key:clamp(44px,12vw,58px);
+  --gap:clamp(4px,1.3vw,8px);
+  display:flex; align-items:center; justify-content:space-between; min-width:0;
+  padding:12px max(6px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+  border-radius:22px; background:linear-gradient(130deg,#ffffffde,#ece6ffed);
+  box-shadow:inset 0 0 0 2px white,0 4px 12px #42297918;
+  user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
 }
-.match-touch[hidden] { display: none; }
+.match-touch[hidden], #match-view:not([data-playing])+.match-touch,
+.glorton-stage:not([data-mode="battle"])+.match-touch { display:none!important }
+.match-touch-directions,.match-touch-actions {
+  display:grid; gap:var(--gap); flex:none; touch-action:none; pointer-events:auto;
+  grid-template-columns:repeat(3,var(--key)); grid-auto-rows:var(--key);
+}
 .match-touch-directions {
-  display: grid;
-  flex: none;
-  gap: var(--touch-gap);
-  grid-template-areas: '. up .' 'left . right' '. down .';
-  grid-template-rows: repeat(3, var(--touch-size));
-  grid-template-columns: repeat(3, var(--touch-size));
+  grid-template-areas:'. up .' 'left . right' '. down .';
+  background:radial-gradient(circle,#ab98e6 4%,#e4dcfb 5% 24%,transparent 25%);
 }
-.match-touch-actions {
-  display: grid;
-  flex: none;
-  gap: var(--touch-gap);
-  grid-template-columns: repeat(3, var(--touch-size));
+.two-way .match-touch-directions { grid-template-areas:'left right'; grid-template-columns:repeat(2,var(--key)); background:none }
+.match-touch[data-actions="1"] .match-touch-actions { grid-template-columns:calc(var(--key) * 1.55); grid-auto-rows:calc(var(--key) * 1.25) }
+.match-touch:is([data-actions="2"],[data-actions="3"]) .match-touch-actions { grid-template-columns:repeat(2,var(--key)) }
+.match-touch[data-actions="3"] .match-touch-actions button:last-child { grid-column:1/-1 }
+.match-touch--fighter .match-touch-actions button:last-child { grid-column:3 }
+.match-touch .match-touch-directions button,.match-touch .match-touch-actions button {
+  display:grid; place-items:center; width:100%; height:100%; min-height:0; min-width:0; margin:0; padding:0;
+  border:2px solid white; border-radius:34%; background:linear-gradient(#fff,#f0edff);
+  color:#43258c; box-shadow:0 3px 0 #b6a4ed,0 5px 8px #39217123;
+  font:800 clamp(13px,2.4vw,16px)/1 system-ui,sans-serif;
+  touch-action:none; -webkit-tap-highlight-color:transparent; transition:transform 55ms;
 }
-.match-touch--tank .match-touch-actions { grid-template-columns: clamp(68px, 20vw, 105px); }
-.match-touch--fighter button[data-touch-code='Escape'] { grid-column: 3; }
-.match-touch:is(.match-touch--temple,.match-touch--shanyi,.match-touch--brawl) .match-touch-directions {
-  grid-template-areas: 'left right';
-  grid-template-rows: var(--touch-size);
-  grid-template-columns: repeat(2,var(--touch-size));
+.match-touch .match-touch-directions button { font-size:21px }
+.match-touch .match-touch-actions button.touch-primary {
+  border-color:#956aff; background:linear-gradient(#8851fc,#6326d7); color:white;
+  box-shadow:0 3px 0 #452196,0 6px 10px #5532b63d; border-radius:24px;
 }
-.match-touch--temple .match-touch-actions { grid-template-columns: minmax(68px, 1fr); }
-.match-touch--shanyi .match-touch-actions { grid-template-columns: repeat(2,minmax(var(--touch-size), 1fr)); }
-.match-touch button {
-  min-width: 0;
-  min-height: var(--touch-size);
-  margin: 0;
-  padding: 0;
-  background: #fff;
-  color: #333064;
-  border: 1px solid #a99cdb;
-  border-radius: 11px;
-  font: 750 clamp(12px, 3.8vw, 16px) system-ui, sans-serif;
-  line-height: 1.2;
-  box-shadow: 0 2px 0 #ddd4f5;
-  cursor: pointer;
-  touch-action: none;
-  -webkit-tap-highlight-color: transparent;
+.match-touch :is(.match-touch-directions,.match-touch-actions) button[data-held] {
+  transform:translateY(3px) scale(.96); background:#ffdc51; color:#542d11; border-color:#fff6b4;
+  box-shadow:inset 0 2px 3px #ae5d1c42;
 }
-.match-touch-directions button { font-size: 19px; }
-.match-touch-actions button:is([data-touch-code='Space'],[data-touch-code='KeyJ'],[data-touch-code='KeyW']) {
-  background: #6438c6;
-  border-color: #4d2f98;
-  color: #fff;
-  box-shadow: 0 2px 0 #452597;
+.match-touch button:focus-visible { outline:3px solid #5627b3; outline-offset:2px }
+@media(max-width:355px){
+  .match-touch--fighter .match-touch-actions { grid-template-columns:repeat(2,var(--key)) }
+  .match-touch--fighter .match-touch-actions button:last-child { grid-column:2 }
 }
-.match-touch button[data-held] {
-  background: #ddcfff;
-  border-color: #6540bc;
-  color: #392174;
-  box-shadow: inset 0 0 0 2px #7751cb;
+main:has(.match-layout>.match-touch:not([hidden])) { padding:8px }
+.match-layout:has(>.match-touch:not([hidden])) {
+  margin-top:8px; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;
 }
-.match-touch button:focus-visible { outline: 3px solid #5530af; outline-offset: 2px; }
-
-@media (max-height: 480px) and (orientation: landscape) {
-  .match-touch { --touch-size: 44px; --touch-gap: 4px; padding-block: 5px 7px; }
+.match-layout:has(>.match-touch:not([hidden])) #match-view { grid-area:1/1/2/-1 }
+.match-layout>.match-touch { grid-area:2/1/3/-1 }
+.match-layout:has(>.match-touch:not([hidden])) .match-panel { grid-column:1/-1 }
+.match-layout:has(>.match-touch:not([hidden])) :is(#match-keys-heading,footer,[aria-labelledby="match-keys-heading"]:not(:has(.render-settings))) { display:none }
+.glorton-local-hud:has(.match-touch:not([hidden])) { grid-template-areas:"head head" "stage stage" "pad pad" "room roster"; grid-template-columns:repeat(2,minmax(0,1fr)) }
+.glorton-local-hud>.match-touch { grid-area:pad }
+@media(max-width:510px){
+  .glorton-local-hud:has(.match-touch:not([hidden])) {grid-template-areas:"head" "stage" "pad" "room" "roster";grid-template-columns:minmax(0,1fr)}
 }
-@media (max-width: 670px) and (orientation: landscape) {
-  .match-touch--fighter { --touch-gap: 3px; gap: 4px; padding-inline: 6px; }
-  .match-touch--fighter .match-touch-actions { grid-template-columns: repeat(2, var(--touch-size)); }
-  .match-touch--fighter button[data-touch-code='Escape'] { grid-column: 2; }
+.battle-center:has(>.match-touch:not([hidden])) { display:grid; grid-template-columns:minmax(0,1fr); gap:10px }
+.battle-center:has(>.match-touch:not([hidden]))>.battle-field { display:contents }
+.battle-center:has(>.match-touch:not([hidden])) .stats-panel { grid-row:3 }
+.battle-layout:has(.match-touch:not([hidden])) .keys-panel { display:none }
+@media(orientation:landscape) and (min-width:540px){
+  /* Put the two groups in the same grid row as the game. Only the keys intercept taps. */
+  :where(.match-layout,.battle-center,.glorton-local-hud,#arena,body.game-has-sidebars):has(>.match-touch:not([hidden])) {
+    --key:clamp(44px,5.6vw,56px); --gap:5px;
+    --rail:calc(3 * var(--key) + 20px + max(env(safe-area-inset-left),env(safe-area-inset-right)));
+    --stage-width:calc(100% - 2 * var(--rail));
+  }
+  :is(.match-layout,body.game-has-sidebars):has(>.two-way:not([hidden])) { --rail:calc(2 * var(--key) + 16px + max(env(safe-area-inset-left),env(safe-area-inset-right))) }
+  body.game-has-sidebars:has(>.match-touch:not([hidden])),.battle-center:has(>.match-touch:not([hidden])) { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  body.game-has-sidebars:has(>.match-touch:not([hidden])) #game-center { grid-area:1/1/2/-1; max-width:var(--stage-width) }
+  .match-layout:has(>.match-touch:not([hidden])) #match-view {max-width:var(--stage-width);justify-self:center}
+  .battle-center:has(>.match-touch:not([hidden])) .board {grid-area:1/1/2/-1;justify-self:center;width:min(var(--stage-width),calc((100dvh - 86px) * var(--board-ratio,1.6)))}
+  .battle-center:has(>.match-touch:not([hidden])) .stats-panel {grid-area:2/1/3/-1}
+  #arena.bvn-touch:has(>.match-touch:not([hidden])) #game { grid-area:2/1/3/-1; max-width:var(--stage-width); justify-self:center }
+  .glorton-local-hud:has(.match-touch:not([hidden])) .glorton-stage[data-mode=battle] {width:var(--stage-width);justify-self:center}
+  :is(.match-layout,.battle-center,.glorton-local-hud,#arena,body.game-has-sidebars)>.match-touch:not([hidden]) {
+    --key:inherit;--gap:inherit; grid-area:1/1/2/-1; align-self:center; width:100%; max-width:none; flex-direction:row;
+    position:relative; z-index:2; background:none; box-shadow:none; pointer-events:none; padding-block:4px;
+  }
+  #arena.bvn-touch>.match-touch:not([hidden]),.glorton-local-hud>.match-touch:not([hidden]) {grid-row:2}
+  main:has(.match-layout>.match-touch) header {padding:3px 8px}
+  main:has(.match-layout>.match-touch) h1 {font-size:17px}
 }
+@media(prefers-reduced-motion:reduce){.match-touch button{transition:none}}

@@ -7,14 +7,14 @@
 import {installHtml5Spectator} from './spectator-projection.mjs';
 
 export function connectHtml5Spectator({game,wsUrl,devices=globalThis.Devices,smooth=false,smoothingMs=45,
-  expectedSeat=null,expectedServedSha256=null,expectedLevelId=null}={}){
+  expectedSeat=null,expectedServedSha256=null,expectedLevelId=null,resumeKey=null}={}){
   if(!game?.level||typeof wsUrl!=='string'||!/^wss?:\/\//.test(wsUrl))
     throw new TypeError('Loaded game and WebSocket URL required');
   if(typeof smooth!=='boolean')throw new TypeError('smooth must be boolean');
   if(!Number.isFinite(smoothingMs)||smoothingMs<5||smoothingMs>500)
     throw new RangeError('smoothingMs must be between 5 and 500');
-  if(expectedSeat!==null&&expectedSeat!==0&&expectedSeat!==1)
-    throw new RangeError('expectedSeat must be 0 or 1');
+  if(expectedSeat!==null&&(!Number.isInteger(expectedSeat)||expectedSeat<0||expectedSeat>3))
+    throw new RangeError('expectedSeat must be 0..3');
   if(expectedServedSha256!==null&&!/^[a-f0-9]{64}$/.test(expectedServedSha256))
     throw new TypeError('expectedServedSha256 must be a SHA-256');
   if(expectedLevelId!==null&&!Number.isInteger(expectedLevelId))
@@ -22,10 +22,12 @@ export function connectHtml5Spectator({game,wsUrl,devices=globalThis.Devices,smo
   let projection=installHtml5Spectator(game,{devices,smooth,smoothingMs,localSeat:expectedSeat});
   const ws=new WebSocket(wsUrl);
   const keys=new Set();
+  let touchKeys=new Set();
   let seq=0,commandSeq=0,closed=false,seat=null,room=null,roomEpoch=null,
     initial=false,latestState=null,lastApply=null,lastError=null,frames=0,
     lifecycle=null,roundNumber=0,resetting=false,returning=false;
   let jumpHeld=false,edgePressed=0,edgeReleased=0,latestBuildSha256=null,sessionTempleId='forest';
+  let lastSentPacket=null;
   let roundResets=0,recoveryScheduled=false;
   const scheduleCleanReload=delay=>{
     if(recoveryScheduled||typeof location==='undefined')return;
@@ -50,24 +52,27 @@ export function connectHtml5Spectator({game,wsUrl,devices=globalThis.Devices,smo
     ws.send(JSON.stringify(value));return true;
   };
   const allowedKeys=new Set(['ArrowLeft','ArrowRight','ArrowUp','KeyA','KeyD','KeyW','Space','KeyP','KeyR','KeyN']);
+  const keyHeld=code=>keys.has(code)||touchKeys.has(code);
   function moveDirection(){
-    const left=keys.has('ArrowLeft')||keys.has('KeyA');
-    const right=keys.has('ArrowRight')||keys.has('KeyD');
+    const left=keyHeld('ArrowLeft')||keyHeld('KeyA');
+    const right=keyHeld('ArrowRight')||keyHeld('KeyD');
     return Number(right)-Number(left);
   }
-  const jumpDown=()=>keys.has('ArrowUp')||keys.has('KeyW')||keys.has('Space');
+  const jumpDown=()=>keyHeld('ArrowUp')||keyHeld('KeyW')||keyHeld('Space');
   function reconcileEdges(){
     const down=jumpDown();
     if(down&&!jumpHeld)edgePressed|=1;
     if(!down&&jumpHeld)edgeReleased|=1;
     jumpHeld=down;
   }
+  const acceptsInput=()=>!closed&&!resetting&&!lifecycle&&seat!==null&&room?.bothReady&&!room.effectivePaused;
   function sendInput(){
-    if(closed||resetting||lifecycle||seat===null||!room?.bothReady||room.effectivePaused)return false;
+    if(!acceptsInput())return false;
     reconcileEdges();
     const packet={type:'input',seq:seq++,moveX:moveDirection(),moveY:0,
       buttons:jumpHeld?1:0,pressed:edgePressed,released:edgeReleased};
     if(!send(packet))return false;
+    lastSentPacket={seq:packet.seq,moveX:packet.moveX,buttons:packet.buttons};
     edgePressed=0;edgeReleased=0;
     return true;
   }
@@ -99,9 +104,11 @@ export function connectHtml5Spectator({game,wsUrl,devices=globalThis.Devices,smo
   function confirmReturn(){return returnCommand('return.confirm');}
   function cancelReturn(){return returnCommand('return.cancel');}
   function syncLocalInput(){
-    const moveX=(keys.has('KeyA')||keys.has('ArrowLeft')?-1:0)+
-      (keys.has('KeyD')||keys.has('ArrowRight')?1:0);
-    projection?.setLocalInput?.({moveX});
+    projection?.setLocalInput?.({moveX:moveDirection()});
+  }
+  function setTouchInput(next){
+    if(closed||(next.size&&!acceptsInput()))return;
+    touchKeys=new Set(next);reconcileEdges();syncLocalInput();sendInput();
   }
   function keyDown(event){
     if(!allowedKeys.has(event.code))return;
@@ -114,7 +121,7 @@ export function connectHtml5Spectator({game,wsUrl,devices=globalThis.Devices,smo
       return;
     }
     if(event.code==='KeyR'){
-      if(!event.repeat && !['CHARACTER_DEAD','CHARACTER_DYING'].includes(lifecycle?.reason))requestRestart();
+      if(!event.repeat)requestRestart();
       return;
     }
     if(event.code==='KeyP'){
@@ -130,12 +137,16 @@ export function connectHtml5Spectator({game,wsUrl,devices=globalThis.Devices,smo
     keys.delete(event.code);reconcileEdges();syncLocalInput();sendInput();
   }
   function blur(){
-    keys.clear();reconcileEdges();syncLocalInput();sendInput();
+    keys.clear();touchKeys.clear();reconcileEdges();syncLocalInput();sendInput();
   }
   function status(){
     return {seat,room,initial,frames,lastError,lifecycle,roundNumber,resetting,returning,
       latestSeq:latestState?.snapshot?.snapshotSeq??null,
-      lastApply,readyState:ws.readyState,viewerGamePaused:game.paused};
+      lastApply,readyState:ws.readyState,viewerGamePaused:game.paused,
+      // Diagnostics only: lets a regression test see whether a key actually
+      // reached the viewer and what the last emitted input packet carried.
+      heldKeys:[...keys],inputSeq:seq,lastSent:lastSentPacket,
+      acceptsInput:acceptsInput(),serverTick:latestState?.serverTick??null};
   }
   async function applyRoundReset(message){
     if(message.roomEpoch!==roomEpoch ||
@@ -152,7 +163,24 @@ export function connectHtml5Spectator({game,wsUrl,devices=globalThis.Devices,smo
     if(!['restart','advance'].includes(message.action))
       throw Error('Unrecognized native scene action');
     resetting=true;
-    keys.clear();jumpHeld=false;edgePressed=0;edgeReleased=0;
+    keys.clear();touchKeys.clear();jumpHeld=false;edgePressed=0;edgeReleased=0;
+    // Same-map restart keeps the frozen native scene and both WebGL buffers and
+    // only re-maps the presentation to the new authority snapshot. Rebuilding the
+    // Phaser scene is what produced a 100% black canvas on the second death and
+    // what forced a page reload (which in turn lost the seat).
+    if(message.action==='restart'){
+      try{
+        lastApply=projection.rebind(message.snapshot);
+        initial=true;latestState={snapshot:message.snapshot};
+        frames++;roundNumber=message.roundNumber;seq=0;
+        resetting=false;roundResets++;lifecycle=null;room=message.room;lastError=null;
+        if(!send({type:'ready',roundNumber}))
+          throw Error('Could not acknowledge restarted viewer round');
+        notify();return;
+      }catch(error){
+        lastError='REBIND_FALLBACK: '+error.message;
+      }
+    }
     const oldLevel=game.level;
     const oldRoot=oldLevel?.root,oldFire=oldLevel?.pers1,oldWater=oldLevel?.pers2;
     try{
@@ -207,8 +235,8 @@ export function connectHtml5Spectator({game,wsUrl,devices=globalThis.Devices,smo
         nextUrl.searchParams.set('level',String(message.level.id));
         history.replaceState(null,'',nextUrl);
       }
-      // Phaser/WebGL can survive a few scene rebuilds but eventually loses its
-      // drawable after repeated rapid deaths. Reconnect before that happens.
+      // Same-map restarts are handled by projection.rebind() without rebuilding the
+      // scene; this is only the last-resort path for multi-level advancement.
       if(roundResets>=4)scheduleCleanReload(1200);
       lifecycle=null;
       room=message.room;
@@ -247,7 +275,15 @@ export function connectHtml5Spectator({game,wsUrl,devices=globalThis.Devices,smo
       }
       if(typeof message.templeId==='string'&&/^[a-z][a-z-]{1,31}$/.test(message.templeId))
         sessionTempleId=message.templeId;
-      if(seat!==0&&seat!==1){lastError='INVALID_SEAT';notify();return;}
+      const seatCapacity=Number.isInteger(message.room?.capacity)?message.room.capacity:2;
+      if(!Number.isInteger(seat)||seat<0||seat>=Math.min(4,seatCapacity))
+        {lastError='INVALID_SEAT';notify();return;}
+      // 席位续租票：刷新或短暂掉线后带回去坐回原位。
+      if(resumeKey&&typeof message.resumeToken==='string'){
+        try{sessionStorage.setItem(resumeKey,message.resumeToken);}catch{}
+      }
+      if(message.resumed&&typeof console!=='undefined')
+        console.info('HTML5 spectator resumed seat '+seat);
       if(expectedSeat===null)projection.setLocalSeat?.(seat);
       room=message.room;roundNumber=room.roundNumber??0;
       send({type:'ready',roundNumber});notify();return;
@@ -264,7 +300,7 @@ export function connectHtml5Spectator({game,wsUrl,devices=globalThis.Devices,smo
       if(message.roomEpoch!==roomEpoch||!Number.isSafeInteger(message.roundNumber)){
         lastError='BAD_RETURN_EVENT';notify();return;
       }
-      returning=true;keys.clear();jumpHeld=false;edgePressed=0;edgeReleased=0;
+      returning=true;keys.clear();touchKeys.clear();jumpHeld=false;edgePressed=0;edgeReleased=0;
       notify();return;
     }
     if(message.type==='return-vote-receipt'){notify();return;}
@@ -277,10 +313,14 @@ export function connectHtml5Spectator({game,wsUrl,devices=globalThis.Devices,smo
       // its level. A future re-arm handshake must reinstall this projection.
       lifecycle={reason:message.reason,levelEpoch:message.levelEpoch??null,
         snapshotSeq:message.snapshotSeq??null,restartSupported:false};
-      keys.clear();jumpHeld=false;edgePressed=0;edgeReleased=0;
+      keys.clear();touchKeys.clear();jumpHeld=false;edgePressed=0;edgeReleased=0;
       notify();return;
     }
     if(message.type==='state'){
+      // Keep the local room mirror current: the round-reset message carries the
+      // PRE-ready room, so without this a viewer would consider bothReady false
+      // forever and silently stop sending input after a restart.
+      if(message.room)room=message.room;
       try{
         if(!initial){lastApply=projection.initialize(message.snapshot);initial=true;}
         else lastApply=projection.apply(message.snapshot);
@@ -323,13 +363,13 @@ export function connectHtml5Spectator({game,wsUrl,devices=globalThis.Devices,smo
     if(closed)return;
     // Send the explicit leave before setting closed: send() rejects closed clients.
     if(ws.readyState===WebSocket.OPEN)send({type:'leave'});
-    closed=true;clearInterval(heartbeat);keys.clear();
+    closed=true;clearInterval(heartbeat);keys.clear();touchKeys.clear();
     document.removeEventListener('keydown',keyDown,true);
     document.removeEventListener('keyup',keyUp,true);
     window.removeEventListener('blur',blur);
     ws.close();projection.uninstall();notify();
   }
-  return Object.freeze({status,onStatus,close,sendInput,requestRestart,requestAdvance,
+  return Object.freeze({status,onStatus,close,sendInput,setTouchInput,requestRestart,requestAdvance,
     requestReturn,confirmReturn,cancelReturn,
     get projection(){return projection;},lastSnapshot:()=>latestState?.snapshot??null});
 }

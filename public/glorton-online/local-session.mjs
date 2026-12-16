@@ -23,25 +23,27 @@ function lobbyLink(name){
 
 export function captureGlortonKeyboard(view,isPlaying,onClear){
   const pressed=new Set(),queue=[];
+  let touch=new Set();
   const editing=target=>target?.closest?.('input,select,textarea,[contenteditable]:not([contenteditable="false"])');
   let reset=false;
   function clear(notify=false){
+    touch.clear();
     pressed.clear();
     queue.length=0;
     reset=true;
     if(notify)onClear();
   }
-  function key(event,down){
+  function key(event,down,source=event.code){
     const action=gameKeys.get(event.code);
     if(!action)return;
     if(down){
       if(!isPlaying()||view.document.hidden||editing(event.target)||event.ctrlKey||event.metaKey||event.altKey||event.isComposing)return;
       event.preventDefault();
-      if(event.repeat||pressed.has(event.code))return;
-    }else if(!pressed.has(event.code))return;
-    const shared=[...pressed].some(code=>code!==event.code&&gameKeys.get(code)===action);
-    if(down)pressed.add(event.code);
-    else pressed.delete(event.code);
+      if(event.repeat||pressed.has(source))return;
+    }else if(!pressed.has(source))return;
+    const shared=[...pressed].some(code=>code!==source&&gameKeys.get(code.replace(/^touch:/,""))===action);
+    if(down)pressed.add(source);
+    else pressed.delete(source);
     if(shared)return;
     if(queue.length>=maxInputEvents){clear(true);return;}
     queue.push([action,down]);
@@ -54,6 +56,13 @@ export function captureGlortonKeyboard(view,isPlaying,onClear){
   view.document.addEventListener('focusin',event=>{if(editing(event.target))clear(true);});
   return {
     clear,
+    setTouch(next){
+      for(const code of new Set([...touch,...next])){
+        if(next.has(code)!==touch.has(code))
+          key({code,preventDefault(){}},next.has(code),'touch:'+code);
+      }
+      touch=new Set(next);
+    },
     read(){
       if(!reset&&!queue.length)return '';
       const events=[],seen=new Set();
@@ -329,6 +338,10 @@ if(typeof window!=='undefined'){
     },onDisconnect:()=>{if(!leaving)hud.disconnect();},
     onMetrics:metrics=>hud.transportMetrics?.(metrics)});
     const hud=mountGlortonHud({room,roomName:roomName||room,send:packet=>transport.sendControl(packet),leave});
+    if(window.matchMedia?.('(pointer: coarse) and (hover: none)').matches)
+      import('/__research__/touch.mjs').then(({mountTouchControls})=>{
+        mountTouchControls(document.querySelector('.glorton-stage'),'glorton',keyboard.setTouch);
+      }).catch(error=>console.warn('Touch controls unavailable',error));
     Object.defineProperty(window,'GlortonLocalSession',{value:transport});
   }
 }

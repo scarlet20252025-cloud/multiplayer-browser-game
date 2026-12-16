@@ -1,0 +1,86 @@
+{
+  "release": "local/external-release-L5Ulsa",
+  "checkedAt": "2026-12-14T11:18:49.573Z",
+  "origins": {
+    "http://10.13.24.1:8787": {
+      "boxhead-rooms": {
+        "title": "僵尸危机 · 密室",
+        "levels": 5,
+        "files": {
+          "boxhead-rooms/4588c667f9ac67f6a047643e05d79c0a71582b35746f8781744c6d3b24a55035.swf": "4588c667f9ac67f6a047643e05d79c0a71582b35746f8781744c6d3b24a55035",
+          "boxhead-rooms/build.mjs": "15915d8c977436b7678100de4d468212cf1ca65a34b03bf8dfceb950944c3ef3",
+          "boxhead-rooms/clock.mjs": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69",
+          "boxhead-rooms/input.mjs": "cc669b805e36ae5450d6586be5b4b68c1c0078862550b57f556c18f91c4218a9",
+          "boxhead-rooms/levels.json": "ef6b29a2d84d9c61eed7a46b162249f6109ba9cf1c6da448163755a6e1537d88",
+          "boxhead-rooms/movie.html": "9fa7d4b75fa232158fe410225830235b7d79a06a766d1a882219bc7b24d40a4d",
+          "boxhead-rooms/netplay.mjs": "14694b6f63e54360b59875e727b24a2a0ae4d817143dcf2276f0c8776aacc344",
+          "boxhead-rooms/runtime.mjs": "c668ac46d552ca0ffd72ef0a67deb7ec43c89a60d136d7de6128f6fca8fe781d",
+          "boxhead-rooms/runtime/172de42e6619eac8f371.wasm": "1ed33b9b71a6b01b9aafafed660be343ffeb2d246c5d79e6425a32bf93e38207",
+          "boxhead-rooms/runtime/878d548199cddef07035.wasm": "af9b6a13a8f5e8d305bc3ce28a4edf3f6242df1183e8576ad4ca086e9f21eaea",
+          "boxhead-rooms/runtime/core.ruffle.16d61072ac7fdc4d5013.js": "d27c6bdce2a34afb32e8dfa40970bc7e86cbcb912f92db7eb3e1ac70e943bd82",
+          "boxhead-rooms/runtime/core.ruffle.994eeef0a471a88cd0e3.js": "d89e507ee60d550629e9229aa1e4dd4f9e75ec7db271e0135cbc87dab042ea51",
+          "boxhead-rooms/runtime/ruffle.js": "26036a94567088dfb3de88a759e8ed10a4cea07b29500af36f345eef42420098"
+        }
+      },
+      "boxhead-halloween": {
+        "title": "僵尸危机 · 万圣节",
+        "levels": 1,
+        "files": {
+          "boxhead-halloween/build.mjs": "2821bd609ebb2cff5f4a9e4eaf83bb0911d5e4528f6612178e0f8a100f545609",
+          "boxhead-halloween/clock.mjs": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69",
+          "boxhead-halloween/ff730cee79726925632b6484b9b94739d3c8f16b4da4eb6c8f0f09bc3799bace.swf": "ff730cee79726925632b6484b9b94739d3c8f16b4da4eb6c8f0f09bc3799bace",
+          "boxhead-halloween/input.mjs": "cc669b805e36ae5450d6586be5b4b68c1c0078862550b57f556c18f91c4218a9",
+          "boxhead-halloween/levels.json": "8478da1f324f9e3ac97884b03ca698d5f837b7c014a2fbdf27a3bd609a42eea9",
+          "boxhead-halloween/movie.html": "9fa7d4b75fa232158fe410225830235b7d79a06a766d1a882219bc7b24d40a4d",
+          "boxhead-halloween/netplay.mjs": "14694b6f63e54360b59875e727b24a2a0ae4d817143dcf2276f0c8776aacc344",
+          "boxhead-halloween/runtime.mjs": "c668ac46d552ca0ffd72ef0a67deb7ec43c89a60d136d7de6128f6fca8fe781d",
+          "boxhead-halloween/runtime/172de42e6619eac8f371.wasm": "1ed33b9b71a6b01b9aafafed660be343ffeb2d246c5d79e6425a32bf93e38207",
+          "boxhead-halloween/runtime/878d548199cddef07035.wasm": "af9b6a13a8f5e8d305bc3ce28a4edf3f6242df1183e8576ad4ca086e9f21eaea",
+          "boxhead-halloween/runtime/core.ruffle.16d61072ac7fdc4d5013.js": "d27c6bdce2a34afb32e8dfa40970bc7e86cbcb912f92db7eb3e1ac70e943bd82",
+          "boxhead-halloween/runtime/core.ruffle.994eeef0a471a88cd0e3.js": "d89e507ee60d550629e9229aa1e4dd4f9e75ec7db271e0135cbc87dab042ea51",
+          "boxhead-halloween/runtime/ruffle.js": "26036a94567088dfb3de88a759e8ed10a4cea07b29500af36f345eef42420098"
+        }
+      }
+    },
+    "http://39.108.93.52:10011": {
+      "boxhead-rooms": {
+        "title": "僵尸危机 · 密室",
+        "levels": 5,
+        "files": {
+          "boxhead-rooms/4588c667f9ac67f6a047643e05d79c0a71582b35746f8781744c6d3b24a55035.swf": "4588c667f9ac67f6a047643e05d79c0a71582b35746f8781744c6d3b24a55035",
+          "boxhead-rooms/build.mjs": "15915d8c977436b7678100de4d468212cf1ca65a34b03bf8dfceb950944c3ef3",
+          "boxhead-rooms/clock.mjs": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69",
+          "boxhead-rooms/input.mjs": "cc669b805e36ae5450d6586be5b4b68c1c0078862550b57f556c18f91c4218a9",
+          "boxhead-rooms/levels.json": "ef6b29a2d84d9c61eed7a46b162249f6109ba9cf1c6da448163755a6e1537d88",
+          "boxhead-rooms/movie.html": "9fa7d4b75fa232158fe410225830235b7d79a06a766d1a882219bc7b24d40a4d",
+          "boxhead-rooms/netplay.mjs": "14694b6f63e54360b59875e727b24a2a0ae4d817143dcf2276f0c8776aacc344",
+          "boxhead-rooms/runtime.mjs": "c668ac46d552ca0ffd72ef0a67deb7ec43c89a60d136d7de6128f6fca8fe781d",
+          "boxhead-rooms/runtime/172de42e6619eac8f371.wasm": "1ed33b9b71a6b01b9aafafed660be343ffeb2d246c5d79e6425a32bf93e38207",
+          "boxhead-rooms/runtime/878d548199cddef07035.wasm": "af9b6a13a8f5e8d305bc3ce28a4edf3f6242df1183e8576ad4ca086e9f21eaea",
+          "boxhead-rooms/runtime/core.ruffle.16d61072ac7fdc4d5013.js": "d27c6bdce2a34afb32e8dfa40970bc7e86cbcb912f92db7eb3e1ac70e943bd82",
+          "boxhead-rooms/runtime/core.ruffle.994eeef0a471a88cd0e3.js": "d89e507ee60d550629e9229aa1e4dd4f9e75ec7db271e0135cbc87dab042ea51",
+          "boxhead-rooms/runtime/ruffle.js": "26036a94567088dfb3de88a759e8ed10a4cea07b29500af36f345eef42420098"
+        }
+      },
+      "boxhead-halloween": {
+        "title": "僵尸危机 · 万圣节",
+        "levels": 1,
+        "files": {
+          "boxhead-halloween/build.mjs": "2821bd609ebb2cff5f4a9e4eaf83bb0911d5e4528f6612178e0f8a100f545609",
+          "boxhead-halloween/clock.mjs": "fbdb75bb3feb798798b91de37a9161b6a9fd651c7197b8f9a74cab81b7752f69",
+          "boxhead-halloween/ff730cee79726925632b6484b9b94739d3c8f16b4da4eb6c8f0f09bc3799bace.swf": "ff730cee79726925632b6484b9b94739d3c8f16b4da4eb6c8f0f09bc3799bace",
+          "boxhead-halloween/input.mjs": "cc669b805e36ae5450d6586be5b4b68c1c0078862550b57f556c18f91c4218a9",
+          "boxhead-halloween/levels.json": "8478da1f324f9e3ac97884b03ca698d5f837b7c014a2fbdf27a3bd609a42eea9",
+          "boxhead-halloween/movie.html": "9fa7d4b75fa232158fe410225830235b7d79a06a766d1a882219bc7b24d40a4d",
+          "boxhead-halloween/netplay.mjs": "14694b6f63e54360b59875e727b24a2a0ae4d817143dcf2276f0c8776aacc344",
+          "boxhead-halloween/runtime.mjs": "c668ac46d552ca0ffd72ef0a67deb7ec43c89a60d136d7de6128f6fca8fe781d",
+          "boxhead-halloween/runtime/172de42e6619eac8f371.wasm": "1ed33b9b71a6b01b9aafafed660be343ffeb2d246c5d79e6425a32bf93e38207",
+          "boxhead-halloween/runtime/878d548199cddef07035.wasm": "af9b6a13a8f5e8d305bc3ce28a4edf3f6242df1183e8576ad4ca086e9f21eaea",
+          "boxhead-halloween/runtime/core.ruffle.16d61072ac7fdc4d5013.js": "d27c6bdce2a34afb32e8dfa40970bc7e86cbcb912f92db7eb3e1ac70e943bd82",
+          "boxhead-halloween/runtime/core.ruffle.994eeef0a471a88cd0e3.js": "d89e507ee60d550629e9229aa1e4dd4f9e75ec7db271e0135cbc87dab042ea51",
+          "boxhead-halloween/runtime/ruffle.js": "26036a94567088dfb3de88a759e8ed10a4cea07b29500af36f345eef42420098"
+        }
+      }
+    }
+  }
+}

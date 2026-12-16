@@ -1,0 +1,265 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261210-retro-campaign-v6",
+  "sourceCommit": "f98ab69821e1bca1c19f70d8500660b928a73c05",
+  "deployed": {
+    "lan": true,
+    "wan": true,
+    "publicOrigin": "http://39.108.93.52:10011",
+    "previousRelease": "20261210-retro-responsive-v5",
+    "runtimeArchiveSha256": "61967153c9df267cf8aa3c2ec6edad43c305cfcc81d59424b536f262286187bd",
+    "allPackageFilesVerified": true,
+    "finalAcceptancePassed": true
+  },
+  "regression": {
+    "tests": 340,
+    "passed": 340
+  },
+  "layout": {
+    "passed": true,
+    "origin": "http://39.108.93.52:10011",
+    "results": [
+      {
+        "viewport": {
+          "width": 1920,
+          "height": 1080
+        },
+        "x": 491,
+        "y": 110,
+        "right": 1429,
+        "bottom": 1048,
+        "width": 932,
+        "height": 932,
+        "scrollWidth": 1920,
+        "scrollHeight": 1080
+      },
+      {
+        "viewport": {
+          "width": 1366,
+          "height": 768
+        },
+        "x": 370,
+        "y": 110,
+        "right": 996,
+        "bottom": 736,
+        "width": 620,
+        "height": 620,
+        "scrollWidth": 1366,
+        "scrollHeight": 768
+      },
+      {
+        "viewport": {
+          "width": 1280,
+          "height": 600
+        },
+        "x": 411,
+        "y": 110,
+        "right": 869,
+        "bottom": 568,
+        "width": 452,
+        "height": 452,
+        "scrollWidth": 1280,
+        "scrollHeight": 600
+      },
+      {
+        "viewport": {
+          "width": 1067,
+          "height": 600
+        },
+        "x": 299.171875,
+        "y": 104.671875,
+        "right": 767.8125,
+        "bottom": 573.3125,
+        "width": 462.640625,
+        "height": 462.640625,
+        "scrollWidth": 1067,
+        "scrollHeight": 600
+      },
+      {
+        "viewport": {
+          "width": 390,
+          "height": 844
+        },
+        "x": 12,
+        "y": 90,
+        "right": 378,
+        "bottom": 456,
+        "width": 360,
+        "height": 360,
+        "scrollWidth": 390,
+        "scrollHeight": 844
+      },
+      {
+        "viewport": {
+          "width": 844,
+          "height": 390
+        },
+        "x": 287.09375,
+        "y": 99.09375,
+        "right": 556.890625,
+        "bottom": 368.890625,
+        "width": 263.796875,
+        "height": 263.796875,
+        "scrollWidth": 844,
+        "scrollHeight": 390
+      }
+    ]
+  },
+  "renderAB": {
+    "fullStateExact": true,
+    "checkpoints": 26,
+    "levels": [
+      2,
+      24
+    ],
+    "framesPerLevel": 360,
+    "pngExact": 24,
+    "tolerance": 1,
+    "differences": [
+      {
+        "level": 24,
+        "frame": 30,
+        "maxChannelDifference": 1,
+        "maxAlphaDifference": 0,
+        "changedPixels": 346,
+        "bbox": [
+          241,
+          297,
+          309,
+          335
+        ]
+      },
+      {
+        "level": 24,
+        "frame": 300,
+        "maxChannelDifference": 1,
+        "maxAlphaDifference": 0,
+        "changedPixels": 1231,
+        "bbox": [
+          205,
+          117,
+          345,
+          437
+        ]
+      }
+    ]
+  },
+  "nativeLevelBoots": {
+    "passed": true,
+    "levels": 40,
+    "framesEach": 35,
+    "allNativeFramesAdvanced": true
+  },
+  "firefoxPerformance": {
+    "scope": "Same machine, serial headed Firefox153, level1, 550px stage,120frames, additional ambient user browser load; relative result only",
+    "baseline": {
+      "count": 120,
+      "mean": 142.14166666666668,
+      "p50": 135,
+      "p95": 209,
+      "max": 231
+    },
+    "candidate": {
+      "count": 120,
+      "mean": 77.05833333333334,
+      "p50": 72,
+      "p95": 133,
+      "max": 167
+    },
+    "baselineGPU": {
+      "gl2.texSubImage2D": {
+        "count": 1234,
+        "totalMs": 419,
+        "maxMs": 8
+      },
+      "gl2.readPixels": {
+        "count": 1104,
+        "totalMs": 18,
+        "maxMs": 1
+      },
+      "gl2.getBufferSubData": {
+        "count": 1104,
+        "totalMs": 5051,
+        "maxMs": 31
+      }
+    },
+    "candidateGPU": {
+      "gl2.texSubImage2D": {
+        "count": 381,
+        "totalMs": 157,
+        "maxMs": 3
+      },
+      "gl2.readPixels": {
+        "count": 251,
+        "totalMs": 3,
+        "maxMs": 1
+      },
+      "gl2.getBufferSubData": {
+        "count": 251,
+        "totalMs": 1129,
+        "maxMs": 17
+      }
+    },
+    "remaining": "Full semantic checkpoint still around400ms; not a30FPS pass; no claim all40levels sustain30FPS"
+  },
+  "publicCampaign": {
+    "passed": true,
+    "origin": "http://39.108.93.52:10011",
+    "mixed": true,
+    "checks": [
+      "native input-only victory",
+      "next-level offer",
+      "split vote stays completed",
+      "vote switch consensus",
+      "native next level both ends",
+      "refresh next level",
+      "next-level checkpoint equality 0/30/60",
+      "return room"
+    ],
+    "ending": {
+      "frame": 1656,
+      "outcome": "success",
+      "levelId": 0,
+      "nextLevelId": 1
+    },
+    "nativeEnding": {
+      "frame": 1656,
+      "outcome": "success",
+      "label": "合作通关",
+      "ended": true,
+      "collectibleNumber": 10,
+      "popup": "1p_win"
+    },
+    "layout": {
+      "viewport": [
+        1366,
+        768
+      ],
+      "top": 110,
+      "bottom": 758,
+      "width": 648,
+      "height": 648,
+      "horizontalOverflow": false
+    },
+    "errors": [],
+    "selectedOriginalSha256": "022e0f7c899708c3ddaf72e0f7bef2451fb8b2c0dcd79b4b580043d74227c975",
+    "note": "Functional public test with replay and read-only planner instrumentation; not a performance benchmark; final viewport-only padding follow-up rechecked against public generated shell in6sizes with no horizontal overflow or desktop vertical overflow",
+    "packageIdentity": {
+      "host": {
+        "name": "host-bcaf634579e9b760175a.swf",
+        "bytes": 3121,
+        "sha256": "bcaf634579e9b760175a538290fb9b97869d1284de0a9b7ab8e0d673e777f145"
+      },
+      "original": {
+        "name": "original-022e0f7c899708c3ddaf.swf",
+        "bytes": 1699651,
+        "sha256": "022e0f7c899708c3ddaf72e0f7bef2451fb8b2c0dcd79b4b580043d74227c975"
+      }
+    }
+  },
+  "limitations": [
+    "Natural full-campaign completion is not certified;40boot tests are startup/play checks",
+    "Two raster checkpoints have RGB rounding differences at most1/255; not PNG-byte exact",
+    "SquareMeal andDoubleEdged retain original game SWFs; next-level protocol applies but their natural full campaigns are not newly certified"
+  ]
+}

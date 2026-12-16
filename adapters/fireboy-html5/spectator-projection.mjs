@@ -4,7 +4,11 @@
  * Never advances local gameplay. Does not provide a complete render-state sync.
  */
 const CATEGORIES=['characters','diamonds','doors','mechanisms'];
-const mechanismTypes=new Set(['lever','pusher','platform','box']);
+// Must stay in sync with SUPPORTED_MECHANISMS in state-snapshot.mjs; the four
+// temples share this engine and drop nothing that the snapshot can observe.
+const mechanismTypes=new Set(['lever','pusher','platform','box','hanging','pulley','roman',
+  'beamer','rotmirror','infinitemirror','boxmirror','boxheavy','ball','slider',
+  'timedpusher','lightpusher','wind','portal']);
 const valueAtPath=(root,path)=>{
   if(typeof path!=='string')return undefined;
   // Authoritative observations use only these explicit known container paths.
@@ -16,6 +20,8 @@ const valueAtPath=(root,path)=>{
   if(m)return root.level.objects?.[Number(m[1])];
   m=path.match(/^game\.layers\.underGround\.children\[(\d+)\]$/);
   if(m)return root.layers?.underGround?.children?.[Number(m[1])];
+  m=path.match(/^game\.MechManager\.deviceGroups\["(.+)"\]\[(\d+)\]$/);
+  if(m)return root.MechManager?.deviceGroups?.[m[1]]?.[Number(m[2])];
   return undefined;
 };
 const isNumber=value=>typeof value==='number'&&Number.isFinite(value);
@@ -44,7 +50,11 @@ function applySprite(sprite,display,{applyPosition=true,applyRotation=true,smoot
     if(!isNumber(display[key]))continue;
     if(!applyRotation&&key==='rotation')continue;
     if(smooth&&isNumber(sprite[key])&&key==='rotation'){
-      sprite[key]+=(display[key]-sprite[key])*smooth.factor;
+      // Shortest-path angle blend. Raw linear interpolation across the ±π wrap
+      // (or a 0↔2π target) spins the sprite the long way round, which shows up
+      // as an unexplained backflip during jumps.
+      const delta=Math.atan2(Math.sin(display[key]-sprite[key]),Math.cos(display[key]-sprite[key]));
+      sprite[key]+=delta*smooth.factor;
     }else sprite[key]=display[key];
   }
   if(typeof display.visible==='boolean')sprite.visible=display.visible;
@@ -67,12 +77,60 @@ function spriteOf(kind,obj){
   if(kind==='door')return obj.sprite;
   if(kind==='diamond')return obj.sprite;
   if(kind==='pusher')return obj.button;
-  if(kind==='lever')return obj.body?.sprite;
-  if(kind==='platform'||kind==='box')return obj.sprite;
-  return null;
+  if(kind==='lever')return obj.body?.sprite??obj.sprite;
+  if(kind==='slider')return obj.sprite??null;
+  // Generic device shape: the BoxedDevice family keeps the movable display on
+  // .sprite, while chain devices (hanging/pulley/roman) keep it on .platform.
+  return obj.sprite??obj.platform?.sprite??obj.platform??obj.button??obj.body?.sprite??null;
+}
+// Beamers paint their ray into a Graphics object outside the sprite tree, so a
+// sprite snapshot alone shows a stale beam. Rebuild the same three-pass stroke
+// from the exported Box2D-meters polyline; no physics or timers are advanced.
+function repaintBeam(obj,entity){
+  const graphics=obj?.graphics;
+  if(!graphics||typeof graphics.clear!=='function')return;
+  const points=Array.isArray(entity.beam)?entity.beam:null;
+  const active=entity.state===1&&points&&points.length>1;
+  const key=active?JSON.stringify(points)+'|'+(entity.graphicsColor??''):'off';
+  if(graphics.__spectatorBeamKey===key)return;
+  graphics.__spectatorBeamKey=key;
+  const toPixels=value=>{
+    if(!isNumber(value))return NaN;
+    return typeof obj.mpx==='function'?obj.mpx(value):value;
+  };
+  graphics.clear();
+  if(!active)return;
+  const color=Number.isInteger(entity.graphicsColor)?entity.graphicsColor:0xffff88;
+  if(typeof PIXI!=='undefined'&&PIXI.blendModes)graphics.blendMode=PIXI.blendModes.LIGHTEN;
+  const opacity=[0.05,0.3,1];
+  const widths=[30,10,2];
+  for(let pass=0;pass<3;pass++){
+    graphics.lineStyle(widths[pass],color,opacity[pass]);
+    for(let i=0;i<points.length;i++){
+      const point=points[i];
+      const x=toPixels(point.x),y=toPixels(point.y);
+      if(!Number.isFinite(x)||!Number.isFinite(y))continue;
+      if(i===0||point.type==='move')graphics.moveTo(x,y);
+      else if(point.type==='line'||point.type===null){graphics.lineTo(x,y);graphics.moveTo(x,y);}
+    }
+  }
 }
 function applyEntity(entity,obj,options){
   if(!entity||!obj)return;
+  // Liquid surfaces keep animating only in the authority. Re-point each strip
+  // cell at the frame the authority is showing; the frozen local animation
+  // clock is never started, so no timers or gameplay advance.
+  if(entity.kind==='liquid'){
+    if(typeof entity.frozen==='boolean')obj.frozen=entity.frozen;
+    if(typeof entity.visible==='boolean')obj.visible=entity.visible;
+    if(typeof entity.iceVisible==='boolean'&&obj.iceGraphics)obj.iceGraphics.visible=entity.iceVisible;
+    const cells=obj.liquidGraphics?.children;
+    if(Array.isArray(cells)&&Array.isArray(entity.frames)){
+      for(let i=0;i<entity.frames.length&&i<cells.length;i++)
+        applySprite(cells[i],entity.frames[i],options);
+    }
+    return;
+  }
   if(entity.kind==='diamond'){
     applySprite(obj,entity.rootDisplay,options);
     applySprite(obj.sprite,entity.display,options);
@@ -88,6 +146,14 @@ function applyEntity(entity,obj,options){
     const lights=obj.lights??[];
     if(Array.isArray(entity.lights)){
       for(let i=0;i<entity.lights.length;i++)applySprite(lights[i],entity.lights[i],options);
+    }
+    // Beams are drawn straight into the lights layer, not through a sprite.
+    if(entity.kind==='beamer')repaintBeam(obj,entity);
+    // Wind gusts are a separate animated sprite added to overChars.
+    if(entity.kind==='wind'&&entity.windEffect)applySprite(obj.windEffect,entity.windEffect,options);
+    if(entity.kind==='portal'){
+      applySprite(obj.glowLeft,entity.glowLeft,options);
+      applySprite(obj.glowRight,entity.glowRight,options);
     }
   }
 }
@@ -138,8 +204,56 @@ export function installHtml5Spectator(game,{devices=globalThis.Devices,smooth=fa
   const originalActors=[level.pers1,level.pers2];
   const signal=level.pauseKey?.onDown;
   const oldToggle=level.togglePause;
-  let active=true,initialized=false,lastSeq=0,epoch=null,entities=new Map(),blockedUnpauses=0,blockedWorldSteps=0,presentedSnapshot=null,presentationReplays=0,lastPresentedAt=0,cameraTarget=null;
-  let localInputX=0,localPredictedX=0,lastPredictionAt=0;
+  let active=true,initialized=false,lastSeq=0,epoch=null,entities=new Map(),blockedUnpauses=0,blockedWorldSteps=0,presentedSnapshot=null,presentationReplays=0,lastPresentedAt=0,cameraTarget=null,lastUnmapped=[];
+  // Liquids live in their own layer (shared with portal sprites) and are not
+  // reachable through level.objects paths, so they are matched by stable
+  // construction order inside that layer.
+  function liquidLocals(){
+    const children=game.layers?.liquids?.children;
+    if(!Array.isArray(children))return [];
+    const proto=devices?.Liquid?.prototype;
+    if(!proto)return [];
+    return children.filter(child=>child&&Object.prototype.isPrototypeOf.call(proto,child));
+  }
+  function applyLiquids(snapshot,options){
+    const rows=Array.isArray(snapshot?.liquids)?snapshot.liquids:[];
+    if(!rows.length)return 0;
+    const locals=liquidLocals();
+    let applied=0;
+    for(let i=0;i<rows.length&&i<locals.length;i++){
+      applyEntity({kind:'liquid',...rows[i]},locals[i],options);
+      applied++;
+    }
+    return applied;
+  }
+  // Slider dots are local sprites in game.layers.overChars with no reference on
+  // the device. Match them by the native b2Body held by the prismatic joint.
+  function sliderSpriteOf(object){
+    let jointBody=null;
+    try{jointBody=object?.joint?.GetBodyA?.()??null;}catch{return null;}
+    const children=game.layers?.overChars?.children;
+    if(!jointBody||!Array.isArray(children))return null;
+    for(const child of children){
+      try{if(child?.body?.data===jointBody)return child;}catch{}
+    }
+    return null;
+  }
+  function applySliders(snapshot,options){
+    const rows=Array.isArray(snapshot?.mechanisms)
+      ? snapshot.mechanisms.filter(row=>row.kind==='slider'):[];
+    if(!rows.length)return 0;
+    let applied=0;
+    for(const entity of rows){
+      const mapped=entities.get(entity.id);
+      if(!mapped)continue;
+      const sprite=sliderSpriteOf(mapped.object);
+      if(!sprite)continue;
+      applySprite(sprite,entity.display,options);
+      applied++;
+    }
+    return applied;
+  }
+  // 只记录席位；本地角色不再做任何位移预测（见 repaintNativeFrame 的说明）。
   let localCharacter=localSeat===0?level.pers1:localSeat===1?level.pers2:null;
   if(signal&&typeof signal.remove==='function')signal.remove(oldToggle,null);
   function repaintNativeFrame(){
@@ -167,17 +281,12 @@ export function installHtml5Spectator(game,{devices=globalThis.Devices,smooth=fa
     for(const [id,mapped] of entities){
       if(mapped.category==='diamonds'&&!present.has(id))mapped.object.visible=false;
     }
-    // Presentation-only local prediction: the authority still owns collision
-    // and the final position. Integrate the small visual lead in real time,
-    // clamp it to a few pixels and let it decay after the player stops.
-    if(localCharacter?.sprite){
-      const predictionDt=lastPredictionAt?Math.min(80,Math.max(0,now-lastPredictionAt)):0;
-      localPredictedX += localInputX*140*(predictionDt/1000);
-      localPredictedX *= Math.exp(-predictionDt/90);
-      localPredictedX = Math.max(-8,Math.min(8,localPredictedX));
-      localCharacter.sprite.x += localPredictedX;
-    }
-    lastPredictionAt=now;
+    applyLiquids(presentedSnapshot,presentOptions);
+    applySliders(presentedSnapshot,presentOptions);
+    // 这里曾经给自己角色加过一段「最多 ±8px、随时间衰减」的预测位移。
+    // 衰减意味着这段位移最后要被收回去，表现出来就是自己看自己一直被往回拉；
+    // 队友的角色没有这段偏移，所以只有本人觉得卡。权威已经 30Hz 以上在发快照，
+    // 本地角色和队友角色走同一条投影路径，手感才一致。
     if(cameraTarget&&game.camera){
       const factor=smooth?(presentOptions?.smooth?.factor??1):1;
       for(const key of ['x','y']){
@@ -238,13 +347,16 @@ export function installHtml5Spectator(game,{devices=globalThis.Devices,smooth=fa
     if(!active||game.level!==level)throw Error('Spectator scene changed or is closed');
     if(!game.paused)throw Error('Spectator gameplay resumed locally; refusing projection');
   }
-  function initialize(snapshot){
-    assertLive();verifyInitial(snapshot);
-    if(initialized)throw Error('Spectator already initialized');
+  function mapScene(snapshot){
     if(snapshot.characters.length!==2||snapshot.doors.length!==2)
       throw Error('Expected two characters and two doors');
     const mapping=new Map();
     const used=new Set();
+    // Devices that exist in the authority containers but have no local object
+    // at any recorded path. That can legitimately happen when a level builds
+    // objects dynamically (or after a restart), and one missing device must not
+    // freeze the entire viewer. Characters/diamonds/doors still fail closed.
+    const unmapped=[];
     const roster=Array.isArray(snapshot.diamondRoster)?snapshot.diamondRoster:null;
     if(roster){
       const proto=devices?.Diamond?.prototype;
@@ -284,6 +396,11 @@ export function installHtml5Spectator(game,{devices=globalThis.Devices,smooth=fa
           if(local)break;
         }
         if(!local){
+          if(category==='mechanisms'){
+            unmapped.push({category,id:entry.id,kind:entry.kind??null,
+              paths:(entry.sourcePaths??[]).slice(0,4)});
+            continue;
+          }
           // Do not invent object identities for a different map or a late join.
           throw Error('Unmapped initial authority entity: '+category+' '+entry.id);
         }
@@ -298,7 +415,25 @@ export function installHtml5Spectator(game,{devices=globalThis.Devices,smooth=fa
         mapping.set(entry.id,{category,object:local});
       }
     }
-    initialized=true;entities=mapping;epoch={session:snapshot.sessionEpoch,level:snapshot.levelEpoch};
+    return {mapping,unmapped};
+  }
+  function initialize(snapshot){
+    assertLive();verifyInitial(snapshot);
+    if(initialized)throw Error('Spectator already initialized');
+    const mapped=mapScene(snapshot);
+    entities=mapped.mapping;lastUnmapped=mapped.unmapped;
+    initialized=true;epoch={session:snapshot.sessionEpoch,level:snapshot.levelEpoch};
+    return apply(snapshot,{snap:true});
+  }
+  // Rebind the already-frozen local scene to a NEW authority round of the SAME
+  // map: no native rebuild, no new WebGL drawable, only presentation re-mapping.
+  function rebind(snapshot){
+    assertLive();verifyInitial(snapshot);
+    if(!initialized)throw Error('Spectator not initialized');
+    if(!epoch||snapshot.sessionEpoch!==epoch.session)throw Error('Session epoch changed');
+    const mapped=mapScene(snapshot);
+    entities=mapped.mapping;lastUnmapped=mapped.unmapped;
+    epoch={session:snapshot.sessionEpoch,level:snapshot.levelEpoch};
     return apply(snapshot,{snap:true});
   }
   function cameraTargetFor(observed){
@@ -362,8 +497,9 @@ export function installHtml5Spectator(game,{devices=globalThis.Devices,smooth=fa
     for(const [id,mapped] of entities){
       if(mapped.category==='diamonds'&&!found.has(id)){mapped.object.visible=false;hidden++;}
     }
+    const appliedLiquids=applyLiquids(snapshot,options);
+    const appliedSliders=applySliders(snapshot,options);
     lastSeq=snapshot.snapshotSeq;
-    localPredictedX=0;
     presentedSnapshot=snapshot;
     applyCamera(snapshot.camera,{snap});
     if(snap)lastPresentedAt=0;
@@ -374,28 +510,32 @@ export function installHtml5Spectator(game,{devices=globalThis.Devices,smooth=fa
     else if(!smooth&&game.stage&&typeof game.stage.updateTransform==='function')
       game.stage.updateTransform();
     return {accepted:true,snapshotSeq:lastSeq,applied,hiddenDiamonds:hidden,unknownEntities:unknown,
-      completeGameState:false};
+      liquids:appliedLiquids,sliders:appliedSliders,completeGameState:false};
   }
   function inspect(){
     assertLive();
     return {initialized,lastSeq,entityCount:entities.size,presentationReplays,
       actorRefsMatch:originalActors[0]===level.pers1&&originalActors[1]===level.pers2,
       blockedUnpauses,blockedWorldSteps,gamePaused:game.paused,
-      physicsPaused:game.physics?.box2d?.paused??null};
+      physicsPaused:game.physics?.box2d?.paused??null,
+      unmapped:lastUnmapped.slice(0,12),unmappedCount:lastUnmapped.length};
   }
   function setLocalSeat(value){
     if(value!==null&&value!==0&&value!==1)
       throw new RangeError('local seat must be null, 0 or 1');
     localSeat=value;
     localCharacter=value===0?level.pers1:value===1?level.pers2:null;
-    localPredictedX=0;
     return localSeat;
   }
+  /**
+   * 保留接口给客户端上报本地按键，但不再据此移动精灵。
+   * 之前用它做「预测位移」，衰减时会把角色往回拉；现在本地角色与队友角色
+   * 完全走同一条权威投影路径。
+   */
   function setLocalInput({moveX=0}={}){
     if(moveX!==-1&&moveX!==0&&moveX!==1)
       throw new RangeError('moveX must be -1, 0 or 1');
-    localInputX=moveX;
-    return localInputX;
+    return moveX;
   }
   function uninstall(){
     if(!active)return false;
@@ -414,7 +554,7 @@ export function installHtml5Spectator(game,{devices=globalThis.Devices,smooth=fa
       if(ownRenderDescriptor)Object.defineProperty(renderer,'render',ownRenderDescriptor);
       else delete renderer.render;
     }
-    presentedSnapshot=null;cameraTarget=null;localInputX=0;localPredictedX=0;lastPredictionAt=0;
+    presentedSnapshot=null;cameraTarget=null;
     for(const {owner,key,value} of inputManagers)owner[key]=value;
     if(originalGamePauseDescriptor)
       Object.defineProperty(game,'paused',originalGamePauseDescriptor);
@@ -424,5 +564,5 @@ export function installHtml5Spectator(game,{devices=globalThis.Devices,smooth=fa
     entities.clear();
     return true;
   }
-  return Object.freeze({initialize,apply,inspect,setLocalInput,setLocalSeat,uninstall});
+  return Object.freeze({initialize,rebind,apply,inspect,setLocalInput,setLocalSeat,uninstall});
 }

@@ -4,6 +4,8 @@ import {readFile, stat} from 'node:fs/promises';
 import {DEFAULT_SEATS,loadGameManifests,manifestToCatalogDefinition} from './game-adapter.mjs';
 import {LOCKSTEP_RUNTIME} from '../public/lockstep/protocol.mjs';
 import {ARENA_RUNTIME} from '../public/tank-arena/rules.mjs';
+import {BRAWL_RUNTIME} from '../public/platform-brawl/rules.mjs';
+import {TYPING_RUNTIME} from '../adapters/great-race/protocol.mjs';
 
 const DEFINITIONS = Object.freeze([
   {id:'forest', dir:'1-forest-temple', title:'森林神庙', subtitle:'Forest Temple',
@@ -73,10 +75,12 @@ export async function loadGameCatalog({root, manifests=null, manifestsDir=null, 
     :DEFINITIONS;
   const games=[];
   for(const definition of definitions){
-    const isFlash=definition.runtime==='flash-ruffle';
+    const isFlash=definition.runtime==='flash-ruffle'||definition.runtime==='flash-stream'||definition.runtime==='flash-authority';
     const isExternal=definition.runtime==='html5-external';
     const isLockstep=definition.runtime===LOCKSTEP_RUNTIME;
-    const isStaticGame=isFlash||isExternal||isLockstep||definition.runtime===ARENA_RUNTIME;
+    const isTyping=definition.runtime===TYPING_RUNTIME;
+    const isStaticGame=isFlash||isExternal||isLockstep||isTyping||
+      [ARENA_RUNTIME,BRAWL_RUNTIME,'shanyi-native'].includes(definition.runtime);
     const serveRoot=isStaticGame&&extraRoots[definition.id]
       ?path.resolve(extraRoots[definition.id])
       :path.resolve(root);
@@ -85,8 +89,8 @@ export async function loadGameCatalog({root, manifests=null, manifestsDir=null, 
     catch{continue;}
     if(isStaticGame){
       const levelsPath=path.join(dir,...definition.levelsPath.split('/'));
-      if(isLockstep){
-        const files=[levelsPath,path.join(dir,definition.bridgeFile)];
+      if(isLockstep||isTyping){
+        const files=[levelsPath,path.join(dir,isTyping?definition.entryFile:definition.bridgeFile)];
         const info=await Promise.all(files.map(file=>stat(file).catch(error=>{
           if(error.code==='ENOENT'||error.code==='ENOTDIR')return null;
           throw error;
@@ -100,9 +104,9 @@ export async function loadGameCatalog({root, manifests=null, manifestsDir=null, 
         dir:definition.dir,script:null,requireScript:null,
         entryPath:'/'+definition.dir+'/'+(definition.entryFile??'index.html'),
         wrapperFile:definition.wrapperFile??null,gameFile:definition.gameFile??null,
-        ...(isLockstep?{bridgeFile:definition.bridgeFile}:{}),
+        ...(isLockstep?{bridgeFile:definition.bridgeFile,tickRate:definition.tickRate,maxFrameLead:definition.maxFrameLead}:{}),
         templeId:definition.templeId,storagePrefix:definition.storagePrefix,
-        runtime:definition.runtime,adapter:definition.adapter,
+        runtime:definition.runtime,adapter:definition.adapter,listed:definition.listed!==false,
         capabilities:definition.capabilities??null,seats:definition.seats??DEFAULT_SEATS,
         minSeats:definition.minSeats??definition.seats??DEFAULT_SEATS,
         levels,
@@ -139,6 +143,7 @@ export async function loadGameCatalog({root, manifests=null, manifestsDir=null, 
       storagePrefix:definition.storagePrefix,
       runtime:definition.runtime??'html5-phaser',
       adapter:definition.adapter??'fireboy-html5',
+      listed:definition.listed!==false,
       capabilities:definition.capabilities??null,
       seats:definition.seats??DEFAULT_SEATS,
       minSeats:definition.minSeats??definition.seats??DEFAULT_SEATS,
@@ -166,6 +171,7 @@ export function publicCatalog(catalog, saves={}){
   return catalog.map(game=>({
     id:game.id,title:game.title,subtitle:game.subtitle,runtime:game.runtime,
     adapter:game.adapter,experimental:game.experimental===true,
+    ...(game.listed===false?{listed:false}:{}),
     seats:game.seats??DEFAULT_SEATS,
     minSeats:game.minSeats??game.seats??DEFAULT_SEATS,
     levels:game.levels.map(level=>({...level})),

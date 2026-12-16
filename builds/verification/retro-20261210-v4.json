@@ -1,0 +1,474 @@
+{
+  "schemaVersion": 1,
+  "release": "20261210-retro-original-lockstep-v4",
+  "sourceCommit": "a9fa76e",
+  "confirmedBaseline": {
+    "tag": "verified/square-meal/20261210-v3",
+    "unchangedFiles": 66,
+    "publicRegression": {
+      "passed": true,
+      "origin": "http://39.108.93.52:10011",
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 321,
+            "meanMs": 3.1585669779331886,
+            "p95Ms": 4.5999999940395355,
+            "maxMs": 8.099999994039536
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 4.79166666418314,
+            "p95Ms": 7.199999988079071,
+            "maxMs": 7.199999988079071
+          }
+        },
+        {
+          "step": {
+            "samples": 321,
+            "meanMs": 15.869158878504672,
+            "p95Ms": 21,
+            "maxMs": 33
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 36.75,
+            "p95Ms": 51,
+            "maxMs": 51
+          }
+        }
+      ]
+    }
+  },
+  "architecture": "Complete original client-local simulation, ordered WebSocket inputs, original native rates, semantic checkpoints, replay recovery; no video or coordinate projection",
+  "localAndCandidateMixedRooms": [
+    {
+      "game": "retro-double-edged",
+      "passed": true,
+      "origin": "http://127.0.0.1:19401",
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 322,
+            "meanMs": 3.9077639751923012,
+            "p95Ms": 5.800000011920929,
+            "maxMs": 15.200000002980232
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 15.23333333308498,
+            "p95Ms": 22.600000008940697,
+            "maxMs": 22.600000008940697
+          }
+        },
+        {
+          "step": {
+            "samples": 322,
+            "meanMs": 15.0527950310559,
+            "p95Ms": 24,
+            "maxMs": 55
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 168.08333333333334,
+            "p95Ms": 203,
+            "maxMs": 203
+          }
+        }
+      ]
+    },
+    {
+      "game": "retro-bad-ice-cream",
+      "passed": true,
+      "origin": "http://127.0.0.1:19401",
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 343,
+            "meanMs": 35.17725947577474,
+            "p95Ms": 45.20000000298023,
+            "maxMs": 67
+          },
+          "checkpoint": {
+            "samples": 13,
+            "meanMs": 24.369230769001522,
+            "p95Ms": 37.29999999701977,
+            "maxMs": 37.29999999701977
+          }
+        },
+        {
+          "step": {
+            "samples": 343,
+            "meanMs": 89.6064139941691,
+            "p95Ms": 139,
+            "maxMs": 184
+          },
+          "checkpoint": {
+            "samples": 13,
+            "meanMs": 230.3846153846154,
+            "p95Ms": 347,
+            "maxMs": 347
+          }
+        }
+      ]
+    },
+    {
+      "game": "retro-chaos-faction",
+      "passed": true,
+      "origin": "http://127.0.0.1:19401",
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 322,
+            "meanMs": 3.9388198756745885,
+            "p95Ms": 6,
+            "maxMs": 13.599999994039536
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 3.3666666659216085,
+            "p95Ms": 4.9000000059604645,
+            "maxMs": 4.9000000059604645
+          }
+        },
+        {
+          "step": {
+            "samples": 322,
+            "meanMs": 18.487577639751553,
+            "p95Ms": 26,
+            "maxMs": 36
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 28,
+            "p95Ms": 51,
+            "maxMs": 51
+          }
+        }
+      ]
+    },
+    {
+      "game": "retro-rotate-racer",
+      "passed": true,
+      "origin": "http://127.0.0.1:19616/",
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 348,
+            "meanMs": 29.29109195350059,
+            "p95Ms": 46.400000005960464,
+            "maxMs": 80.5
+          },
+          "checkpoint": {
+            "samples": 13,
+            "meanMs": 67.79230769207844,
+            "p95Ms": 113.30000001192093,
+            "maxMs": 113.30000001192093
+          }
+        },
+        {
+          "step": {
+            "samples": 348,
+            "meanMs": 72.0316091954023,
+            "p95Ms": 113,
+            "maxMs": 195
+          },
+          "checkpoint": {
+            "samples": 13,
+            "meanMs": 561.3846153846154,
+            "p95Ms": 723,
+            "maxMs": 723
+          }
+        }
+      ]
+    }
+  ],
+  "publicHttp": {
+    "passed": true,
+    "origin": "http://39.108.93.52:10011",
+    "checks": [
+      "five listed original lockstep catalog entries",
+      "wrong Dino version excluded",
+      "all selected SWF files available with immutable content-addressed caching",
+      "legacy player entry redirects to unified room"
+    ]
+  },
+  "publicMixedRooms": [
+    {
+      "game": "retro-chaos-faction",
+      "passed": true,
+      "origin": "http://39.108.93.52:10011",
+      "room": "NP-chaos--mxh098zg",
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 323,
+            "meanMs": 4.008359132905493,
+            "p95Ms": 5.9000000059604645,
+            "maxMs": 10.599999994039536
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 3.54166666790843,
+            "p95Ms": 5.199999988079071,
+            "maxMs": 5.199999988079071
+          }
+        },
+        {
+          "step": {
+            "samples": 323,
+            "meanMs": 18.065015479876163,
+            "p95Ms": 28,
+            "maxMs": 41
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 27.75,
+            "p95Ms": 42,
+            "maxMs": 42
+          }
+        }
+      ]
+    },
+    {
+      "game": "retro-double-edged",
+      "passed": true,
+      "origin": "http://39.108.93.52:10011",
+      "room": "NP-double-mxh0a3vd",
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 322,
+            "meanMs": 4.010248447149436,
+            "p95Ms": 6,
+            "maxMs": 15
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 13.716666671137014,
+            "p95Ms": 18.400000005960464,
+            "maxMs": 18.400000005960464
+          }
+        },
+        {
+          "step": {
+            "samples": 322,
+            "meanMs": 13.65527950310559,
+            "p95Ms": 23,
+            "maxMs": 53
+          },
+          "checkpoint": {
+            "samples": 12,
+            "meanMs": 156.08333333333334,
+            "p95Ms": 199,
+            "maxMs": 199
+          }
+        }
+      ]
+    },
+    {
+      "game": "retro-bad-ice-cream",
+      "passed": true,
+      "origin": "http://39.108.93.52:10011",
+      "room": "NP-bad-ic-mxh0axig",
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 341,
+            "meanMs": 33.53196481114958,
+            "p95Ms": 42.900000005960464,
+            "maxMs": 66
+          },
+          "checkpoint": {
+            "samples": 13,
+            "meanMs": 22.438461535252056,
+            "p95Ms": 32.69999998807907,
+            "maxMs": 32.69999998807907
+          }
+        },
+        {
+          "step": {
+            "samples": 341,
+            "meanMs": 80.841642228739,
+            "p95Ms": 94,
+            "maxMs": 153
+          },
+          "checkpoint": {
+            "samples": 13,
+            "meanMs": 244.84615384615384,
+            "p95Ms": 354,
+            "maxMs": 354
+          }
+        }
+      ]
+    },
+    {
+      "game": "retro-rotate-racer",
+      "passed": true,
+      "origin": "http://39.108.93.52:10011",
+      "room": "NP-rotate-mxh0cxhd",
+      "checks": [
+        "room create/join",
+        "level vote",
+        "320 frames",
+        "input",
+        "visibility",
+        "short tap",
+        "freeze/recovery",
+        "refresh replay",
+        "desync",
+        "return to room"
+      ],
+      "liveTimings": [
+        {
+          "step": {
+            "samples": 339,
+            "meanMs": 30.464011799357284,
+            "p95Ms": 48.900000005960464,
+            "maxMs": 93.40000000596046
+          },
+          "checkpoint": {
+            "samples": 13,
+            "meanMs": 69.84615384386136,
+            "p95Ms": 110.19999998807907,
+            "maxMs": 110.19999998807907
+          }
+        },
+        {
+          "step": {
+            "samples": 339,
+            "meanMs": 75.25958702064896,
+            "p95Ms": 125,
+            "maxMs": 209
+          },
+          "checkpoint": {
+            "samples": 13,
+            "meanMs": 529.8461538461538,
+            "p95Ms": 705,
+            "maxMs": 705
+          }
+        }
+      ]
+    }
+  ],
+  "nodeTests": {
+    "baselinePassed": 326,
+    "additionalAssetCompatibilityPassed": 2
+  },
+  "pending": [
+    "Square Meal natural win and direct next-level flow",
+    "Double Edged cooperative victory and all 12 levels",
+    "Bad Ice Cream native win/individual winner UI and all 40 completions",
+    "Flipside live-room terminal/rematch, all 15 tracks and next-level flow",
+    "Firefox real-time performance for Bad Ice Cream and Flipside",
+    "long-session load and complete mobile input"
+  ],
+  "flipsideNaturalFirstTrack": {
+    "passed": true,
+    "scope": "One local complete original simulation; ordinary key masks; intermediate paint skipped with previously checked replay hint; not a live room ending/rematch proof",
+    "terminalFrame": 2778,
+    "winner": 0,
+    "trace": "flipside-track1-natural-inputs.json",
+    "observations": {
+      "nativeErrors": 0,
+      "probeHttp404": 2,
+      "probeHttp404Urls": "Not retained in this run; preserve as an unclassified HTTP-only observation"
+    }
+  }
+}

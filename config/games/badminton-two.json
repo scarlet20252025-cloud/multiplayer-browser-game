@@ -1,25 +1,25 @@
 {
   "schemaVersion": 1,
-  "id": "bomb-it-7",
-  "title": "Q版泡泡堂7",
-  "subtitle": "原版大乱斗联机",
+  "id": "badminton-two",
+  "title": "火柴人打羽毛球2",
+  "subtitle": "双人比赛",
   "runtime": "browser-lockstep",
   "adapter": "frame-lockstep",
+  "order": 51,
+  "seats": 2,
   "online": true,
-  "seats": 4,
-  "minSeats": 2,
   "capabilities": {
     "lockstep": true,
     "levelVote": true
   },
   "package": {
-    "dir": "bomb-it-7",
+    "dir": "badminton-two",
     "entry": "index.html",
     "levels": "levels.json",
-    "templeId": "bomb-it-7",
-    "storagePrefix": "bomb-it-7",
+    "templeId": "retro",
+    "storagePrefix": "badminton-two-lockstep",
     "bridge": "netplay.mjs",
-    "tickRate": 40
-  },
-  "evidence": ["docs/BOMB_IT_NETPLAY.md"]
+    "tickRate": 60,
+    "maxFrameLead": 5
+  }
 }

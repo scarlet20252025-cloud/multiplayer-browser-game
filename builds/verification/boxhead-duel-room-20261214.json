@@ -1,0 +1,50 @@
+{
+  "passed": true,
+  "game": "boxhead-two",
+  "level": 1,
+  "room": "NP-d-two-mxmu70q7",
+  "origin": "http://127.0.0.1:19610/",
+  "mixed": true,
+  "liveTimings": [
+    {
+      "step": {
+        "samples": 327,
+        "meanMs": 8.507033638861202,
+        "p95Ms": 19.299999997019768,
+        "maxMs": 24.5
+      },
+      "checkpoint": {
+        "samples": 12,
+        "meanMs": 7.274999999751647,
+        "p95Ms": 30.899999991059303,
+        "maxMs": 30.899999991059303
+      }
+    },
+    {
+      "step": {
+        "samples": 327,
+        "meanMs": 29.134556574923547,
+        "p95Ms": 66,
+        "maxMs": 78
+      },
+      "checkpoint": {
+        "samples": 12,
+        "meanMs": 5.916666666666667,
+        "p95Ms": 12,
+        "maxMs": 12
+      }
+    }
+  ],
+  "checks": [
+    "room create/join",
+    "level vote",
+    "320 frames",
+    "input",
+    "visibility",
+    "short tap",
+    "freeze/recovery",
+    "refresh replay",
+    "desync",
+    "return to room"
+  ]
+}

@@ -1,7 +1,20 @@
 // Inject into an isolated movie page before loading the pinned Ruffle runtime.
-export function installRuffleClock({epochMs, tickMs, constantDate = false}) {
-  if (!Number.isSafeInteger(epochMs) || !Number.isFinite(tickMs) || tickMs <= 0)
+export function installRuffleClock({epochMs, tickMs, constantDate = false, randomSeed}) {
+  if (!Number.isSafeInteger(epochMs) || !Number.isFinite(tickMs) || tickMs <= 0 ||
+      (randomSeed !== undefined && !Number.isSafeInteger(randomSeed)))
     throw new RangeError('Invalid movie clock');
+
+  if (randomSeed !== undefined) {
+    let state = randomSeed >>> 0;
+    const seededRandom = () => {
+      state = (state + 0x6D2B79F5) >>> 0;
+      let value = state;
+      value = Math.imul(value ^ (value >>> 15), value | 1);
+      value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+      return ((value ^ (value >>> 14)) >>> 0) / 0x1_0000_0000;
+    };
+    Object.defineProperty(Math, 'random', {configurable: true, writable: true, value: seededRandom});
+  }
 
   let frame = 0;
   let nextCallbackId = 0;

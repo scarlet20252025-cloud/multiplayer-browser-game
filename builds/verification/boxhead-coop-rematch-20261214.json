@@ -1,0 +1,20 @@
+{
+  "settled": [
+    {
+      "frame": 2350,
+      "hash": "b8aba1d1",
+      "label": true
+    },
+    {
+      "frame": 2350,
+      "hash": "b8aba1d1",
+      "label": true
+    }
+  ],
+  "replay": [
+    "5ce86834",
+    "5ce86834"
+  ],
+  "probe": "node scripts/verify-retro-lockstep-room.mjs --game boxhead-two --private-root local/external-stage --settlement",
+  "scope": "Local Edge + Firefox, cooperative idle loss, two retry votes, new match at frame 60, return to room"
+}
