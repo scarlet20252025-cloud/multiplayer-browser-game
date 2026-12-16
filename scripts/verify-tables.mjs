@@ -41,13 +41,25 @@ try{
     await q.waitForSelector('.atelier');
   }
   await Promise.all(group.map(q=>q.click('[data-op=ready]')));
-  await p.waitForSelector('.atelier [data-op=resign]');
+  await p.waitForSelector('.atelier [data-action=ask-resign]');
   if(process.argv.includes('--shots'))for(const [i,q] of group.slice(0,2).entries())await q.screenshot({path:'local/'+id+i+'.png'});
   if(id==='gomoku'){
+    const q=group[1];
+    await p.click('[data-action=ask-resign]');
+    await p.click('[data-action=keep-playing]');
+    await p.click('.point[data-index="112"]');
+    await p.click('[data-op=undo]');
+    await q.waitForSelector('[data-op=accept]');
+    if(process.argv.includes('--shots'))await q.screenshot({path:'local/undo.png',animations:'disabled'});
+    await q.click('[data-op=accept]');
+    await p.waitForSelector('.point[data-index="112"]');
     for(const i of [0,15,1,16,2,17,3,18,4])await group[i>=15?1:0].click('.point[data-index="'+i+'"]');
     await p.waitForSelector('.table-turn:has-text("获胜")');
     await Promise.all(group.map(q=>q.click('[data-op=ready]')));
     await group[1].waitForSelector('.point');
+    await p.click('[data-action=ask-resign]');
+    await p.click('[data-op=resign]');
+    await q.waitForSelector('.table-turn:has-text("获胜")');
   }else if(id==='reversi'){
     assert.equal(await p.locator('.point').count(),4);
     await p.locator('.point').first().click();

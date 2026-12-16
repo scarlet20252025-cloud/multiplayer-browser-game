@@ -1,4 +1,4 @@
-import {boardPanel,boardCover} from './table-art.mjs';
+import {boardPanel,boardCover} from './table-art.mjs?v=2';
 import {DECOR,FLOAT_PIECES} from './decor.mjs';
 const cfg=window.__LOBBY_CONFIG__;
 if(typeof window.__LOBBY_BOOT_ATTEMPT__==='string'&&
@@ -1427,6 +1427,7 @@ async function copyInvite(){
   else toast('请复制已选中的邀请链接。');
 }
 app.addEventListener('keydown',event=>{
+  if(event.key==='Escape')$('.chess-prompt:not([hidden]) [data-action=keep-playing]')?.click();
   if((event.key==='Enter'||event.key===' ')&&event.target.matches('.play-surface [data-op]')){
     event.preventDefault();
     event.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));
@@ -1437,10 +1438,17 @@ app.addEventListener('click',event=>{
   if(link&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();navigateCatalog(link.dataset.section);return;}
   const target=event.target.closest('[data-action]');if(!target||target.disabled)return;
   const action=target.dataset.action;
+  if(action==='ask-resign'||action==='keep-playing'){
+    const bar=target.closest('.table-tools');
+    const prompt=bar.querySelector('.chess-prompt');
+    prompt.hidden=action==='keep-playing';
+    bar.querySelector(prompt.hidden?'[data-action=ask-resign]':'[data-action=keep-playing]').focus({preventScroll:true});
+    return;
+  }
   if(action==='table'){
     if(view!=='room'||!room?.table||ws?.readyState!==WebSocket.OPEN)return;
     const {op,index,rev}=target.dataset;
-    if(op==='resign'&&!confirm('确定退出本局竞赛？'))return;
+
     ws.send(JSON.stringify({type:'table',op,ready:!room.table.ready.includes(seat),index:Number(index),rev:Number(rev)}));return;
   }
   if(action==='open-glorton'||action==='glorton-host'){openGlorton('host');return;}

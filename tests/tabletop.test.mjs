@@ -33,12 +33,12 @@ test('flight launch, jump, capture, bounce, finish',()=>{
  const {b,play}=setup('aeroplane',4);
  play('roll',0,6);play('move',0);
  assert.equal(b.planes[0][0],0);
- b.planes[1][1]=47;
- play('roll',0,4);play('move',0);
- assert.equal(b.planes[0][0],8);assert.equal(b.planes[1][1],-1);
- b.planes[1]=[57,57,57,56];
+ b.planes[1][1]=45;
+ play('roll',0,2);play('move',0);
+ assert.equal(b.planes[0][0],6);assert.equal(b.planes[1][1],-1);
+ b.planes[1]=[56,56,56,55];
  play('roll',0,3);play('move',3);
- assert.equal(b.planes[1][3],55);
+ assert.equal(b.planes[1][3],54);
  for(let i=0;i<3;i++){play('roll',0,1);if(b.die)play('move',0);}
  play('roll',0,2);play('move',3);
  assert.equal(b.winner,1);
@@ -47,4 +47,30 @@ test('lost seats do not transfer a game',()=>{
  const {room}=setup('aeroplane',3);
  room.members[0]=null;
  assert.ok(tableState(room).aborted);
+});
+import {expireUndo} from '../server/tabletop.mjs';
+test('only opponent can grant undo, requesting player can withdraw, pending moves blocked',()=>{
+ const {b,room,play}=setup('gomoku');
+ const cmd=(seat,op)=>play(op,0,0,seat);
+ play('move',112);cmd(0,'undo');
+ assert.throws(()=>cmd(0,'accept'));
+ assert.throws(()=>cmd(1,'withdraw'));
+ assert.throws(()=>play('move',111));
+ cmd(1,'decline');assert.equal(b.cells[112],1);
+ assert.throws(()=>cmd(0,'undo'));
+ play('move',113);cmd(0,'undo');cmd(1,'accept');
+ assert.equal(b.turn,0);assert.equal(b.moves.length,0);assert.equal(b.cells.filter(Boolean).length,0);
+ play('move',10);cmd(0,'undo');cmd(0,'withdraw');
+ play('move',11);cmd(1,'undo');b.undo.until=1;
+ assert.ok(expireUndo(room));assert.throws(()=>cmd(0,'accept'));
+ play('move',12);cmd(0,'undo');cmd(1,'accept');
+ assert.equal(b.last,11);assert.equal(b.turn,0);assert.equal(b.cells[12],0);
+});
+test('launch is separate, bridge crosses opponent home lane, direct and chained jumps differ',()=>{
+ for(const [start,end] of [[17,34],[13,30]]){
+  const {b,play}=setup('aeroplane',4);
+  b.planes[0][0]=start;b.planes[2][0]=54;
+  play('roll',0,1);play('move',0);
+  assert.equal(b.planes[0][0],end);assert.equal(b.planes[2][0],-1);
+ }
 });

@@ -2,7 +2,7 @@
  * Loopback room matching service. Persistent room names live in a JSON registry;
  * each room owns its own game session and connection lifecycle.
  */
-import {isTable,tableAction,tableState} from './tabletop.mjs';
+import {expireUndo,isTable,tableAction,tableState} from './tabletop.mjs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
@@ -654,6 +654,7 @@ export async function startRoomLobby({
 
   const monitor=setInterval(()=>{
     for(const ticket of sessions.values())void checkSession(ticket).catch(error=>{lastError=error.message;});
+    for(const room of lobby.rooms.values())if(expireUndo(room))broadcastState(room);
     for(const room of lobby.sweep()){
       broadcastState(room);
       tryStartBombIt(room);

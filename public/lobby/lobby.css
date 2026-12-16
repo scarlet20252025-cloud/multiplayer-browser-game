@@ -971,3 +971,15 @@ body.tab-hidden .float-piece { animation-play-state: paused !important }
 .atelier footer p { color:inherit; line-height:1.8 }
 @media(max-width:480px){.table-players { font-size:11px }.table-head { font-size:17px }.table-turn { font-size:14px }}
 .atelier small {color:var(--ink)} .atelier .table-head small {opacity:.85} .play-surface [role=button]:focus-visible {outline:3px solid #fff}
+.atelier footer { position:relative; align-items:center; min-height:42px; flex-wrap:wrap; gap:8px }
+.atelier footer details[open] { flex-basis:100% }
+.table-tools { display:flex; gap:7px; margin-left:auto }
+.atelier footer button { display:inline-flex; align-items:center; justify-content:center; gap:5px; padding:8px 12px; min-height:40px; font:700 14px system-ui; border:1px solid #ffe9c360; background:#fff1ce15; color:#fff2d9; border-radius:11px }
+.atelier footer button svg { width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.atelier footer [data-action=ask-resign],.atelier footer [data-op=resign] { background:#963f32; border-color:#ffb399; color:#fff7e9 }
+.atelier footer [data-op=undo],.atelier footer [data-op=accept] { background:#ffdda2; color:#4a2b18 }
+.atelier footer button:hover:not(:disabled) { filter:brightness(1.13) }
+.chess-prompt:not([hidden]) { position:absolute; inset:auto 0 0; display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:7px; padding:8px; background:#251e21; color:#fff5d9; border:1px solid #dfb279; border-radius:14px; box-shadow:0 6px 20px #0005; font:14px system-ui; z-index:3 }
+.chess-prompt b { margin:0 auto 0 5px }
+@media(max-width:460px){.atelier footer button { padding:7px 9px;font-size:13px }.chess-prompt b{font-size:12px}}
+@media(prefers-reduced-motion:no-preference){.chess-prompt:not([hidden]){animation:table-prompt .16s ease-out}@keyframes table-prompt{from{opacity:0;transform:translateY(7px)}}}

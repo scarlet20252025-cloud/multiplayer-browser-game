@@ -48,39 +48,73 @@ function place(b,i){
     else b.turn=1-turn;
   }
 }
-const ring=(s,d)=>(s*13+d)%52;
+const ring=(s,d)=>(s*13+d+2)%52;
 function fly(b,op,i,dice){
   const s=b.turn,planes=b.planes[s];
   if(op==='roll'){
     insist(!b.die);
     b.die=dice();b.lastRoll=b.die;
-    b.legal=planes.flatMap((d,j)=>d<57&&(d>=0||b.die===6)?[j]:[]);
+    b.legal=planes.flatMap((d,j)=>d<56&&(d>=0||b.die===6)?[j]:[]);
     b.note='P'+(s+1)+' 掷出 '+b.die;
     if(b.legal.length)return;
     b.note+=' · 无法起飞';
   }else{
     insist(op==='move'&&b.die&&b.legal.includes(i));
     let d=planes[i]<0?0:planes[i]+b.die;
-    if(d>57)d=114-d;
+    if(d>56)d=112-d;
     let hits=0;
     function land(){
-      if(d>=52)return;
+      if(d<1||d>50)return;
       for(const t of b.players)if(t!==s)b.planes[t].forEach((v,k)=>{
-        if(v>=0&&v<52&&ring(t,v)===ring(s,d)){b.planes[t][k]=-1;hits++;}
+        if(v>0&&v<=50&&ring(t,v)===ring(s,d)){b.planes[t][k]=-1;hits++;}
       });
     }
     land();
     b.note='P'+(s+1)+' · '+(planes[i]<0?'起飞':'前进 '+b.die+' 格');
-    if(d>0&&d<=44&&d%4===0){d+=4;land();b.note+=' · 同色跳跃';}
+    // 0 is the launch pad, 1..50 the public route and 51..56 the home lane.
+    const jump=()=>{d+=4;land();b.note+=' · 同色跳跃';};
+    const shortcut=()=>{
+      const opposite=(s+2)%4;
+      b.planes[opposite].forEach((v,k)=>{
+        if(v===54){b.planes[opposite][k]=-1;hits++;}
+      });
+      d=30;land();b.note+=' · 飞越航线';
+    };
+    if(d===18){shortcut();jump();}
+    else if(d<=46&&d%4===2){jump();if(d===18)shortcut();}
     if(hits)b.note+=' · 送回 '+hits+' 架';
-    if(d===57)b.note+=' · 抵达';
+    if(d===56)b.note+=' · 抵达';
     planes[i]=d;b.last=s*4+i;
-    if(planes.every(v=>v===57))finish(b,s);
+    if(planes.every(v=>v===56))finish(b,s);
   }
   if(b.die!==6)b.turn=b.players[(b.players.indexOf(s)+1)%b.players.length];
   b.die=0;b.legal=[];
 }
+export function expireUndo(room){
+  const b=room.table;
+  if(!b?.undo||b.undo.until>Date.now())return false;
+  delete b.undo;b.rev++;b.info='申请超时，继续对局';return true;
+}
+function undo(b,seat,op){
+  insist(b.id==='gomoku');
+  if(op==='undo'){
+    insist(!b.undo&&b.moves.some(m=>m.seat===seat)&&b.asked!==b.moves.length,'本手无法再次申请');
+    b.asked=b.moves.length;
+    b.undo={by:seat,count:b.turn===seat?2:1,until:Date.now()+30000};
+    b.info='';return;
+  }
+  insist(b.undo&&((op==='withdraw')===(b.undo.by===seat)));
+  if(op==='accept'){
+    const {by,count}=b.undo;
+    for(const m of b.moves.splice(-count))b.cells[m.index]=0;
+    delete b.asked;
+    b.turn=by;b.last=b.moves.at(-1)?.index;
+    b.info='已同意悔棋，撤回 '+count+' 手';
+  }else b.info=op==='withdraw'?'申请已撤回':'悔棋申请未通过，继续对局';
+  delete b.undo;
+}
 export function tableState(room){
+  expireUndo(room);
   const b=room.table??={id:room.gameId,status:'idle',legal:[],ready:[],rev:0,round:0};
   const online=room.members.flatMap((m,i)=>m?.connected?[i]:[]);
   if(b.status==='live'){
@@ -88,6 +122,7 @@ export function tableState(room){
       finish(b,-1);b.aborted=true;b.rev++;
     }
     b.paused=b.players.some(i=>!online.includes(i));
+    if(b.paused&&b.undo){delete b.undo;b.rev++;b.info="申请已取消";}
   }
   b.ready=b.ready.filter(i=>online.includes(i)&&room.tableMembers?.[i]===room.members[i]?.token);
   return b;
@@ -110,18 +145,26 @@ export function tableAction(room,seat,msg,dice=()=>randomInt(1,7)){
     else if(b.id==='reversi'){
       b.cells=Array(64).fill(0);b.cells[27]=b.cells[36]=2;b.cells[28]=b.cells[35]=1;
       b.legal=moves(b.cells,turn+1);
-    }else b.cells=Array(225).fill(0);
+    }else {b.cells=Array(225).fill(0);b.moves=[];}
     return;
   }
   insist(b.status==='live'&&!b.paused&&b.players.includes(seat));
+  if(['undo','accept','decline','withdraw'].includes(msg.op)){
+    undo(b,seat,msg.op);b.rev++;return;
+  }
   if(msg.op==='resign'){
+    delete b.undo;
     if(b.players.length===2)finish(b,b.players.find(i=>i!==seat));
     else {b.players=b.players.filter(i=>i!==seat);b.planes[seat].fill(-1);
       if(b.turn===seat){b.turn=b.players.find(i=>i>seat)??b.players[0];b.die=0;b.legal=[];}}
   }else{
+    insist(!b.undo,'请先处理悔棋申请');
     insist(b.turn===seat,'请等待其他玩家');
     if(b.id==='aeroplane')fly(b,msg.op,msg.index,dice);
-    else {insist(msg.op==='move');place(b,msg.index);}
+    else {
+      insist(msg.op==='move');place(b,msg.index);
+      if(b.moves){b.moves.push({seat,index:msg.index});b.info='';}
+    }
   }
   b.rev++;
 }
