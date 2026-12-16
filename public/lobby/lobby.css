@@ -943,3 +943,31 @@ body.tab-hidden .float-piece { animation-play-state: paused !important }
   #friend-form button { padding:8px 10px }
 }
 @media(max-width:480px){.top-nav .icon { display:none }}
+
+/* Table surfaces */
+.room-banner.table-banner { min-height:0; padding:12px 18px; margin-bottom:12px }
+.table-banner .room-title-block h1 { font-size:24px; margin:0 }
+.table-banner .eyebrow,.table-banner .room-banner-art { display:none }
+.atelier { --ink:#ffebc2; --edge:#b57a44; background:linear-gradient(125deg,#5d301e,#301a16 70%,#472016); color:var(--ink); padding:clamp(10px,1vw,18px); border-radius:20px; box-shadow:inset 0 0 0 3px #ffffff28,0 10px 22px #33212b38; font:15px/1.5 Georgia,"Songti SC",SimSun,serif; min-width:0 }
+.atelier.reversi { background:linear-gradient(135deg,#11484b,#051e25); --edge:#a3864b }
+.atelier.aeroplane { background:linear-gradient(135deg,#224f72,#102b4a); --edge:#95babc }
+.table-head,.table-turn,.atelier footer,.table-players { display:flex; align-items:center; justify-content:space-between; gap:5px }
+.table-head { font-size:21px; font-weight:bold; letter-spacing:2px; border-bottom:1px solid var(--edge); padding-bottom:6px }
+.table-head small,.table-players { font:13px system-ui }
+.table-players { justify-content:space-evenly; padding:6px 0 }
+.table-players span { display:flex; align-items:center; gap:4px; color:#fff; opacity:.75 }
+.table-players .moving { opacity:1; text-decoration:underline #ffcf70 2px; text-underline-offset:4px }
+.table-players i { border-radius:50%; width:15px; height:15px; border:1px solid #ffffff88; box-shadow:inset 0 2px 4px #ffffff55 }
+.table-turn { min-height:38px; font-size:17px }
+.table-turn b { overflow-wrap:anywhere }
+.atelier button { font:bold 15px system-ui; background:#ffe1a2; color:#42210d; padding:7px 16px; border:0; border-radius:8px; white-space:nowrap }
+.atelier button:disabled { opacity:.65 }
+.play-surface { display:block; width:min(100%,max(350px,calc(100dvh - 330px))); margin:9px auto; border-radius:9px; box-shadow:0 1px 0 var(--edge),0 3px 10px #0006; touch-action:manipulation }
+.point,.takeoff,.atelier summary { cursor:pointer }
+.point:hover,.point:focus-visible { fill:#fff7be88 }
+.takeoff:hover circle { fill:white }
+.atelier footer { align-items:flex-start; font-size:14px }
+.atelier footer button { font-size:13px; background:transparent; padding:2px 6px; color:inherit }
+.atelier footer p { color:inherit; line-height:1.8 }
+@media(max-width:480px){.table-players { font-size:11px }.table-head { font-size:17px }.table-turn { font-size:14px }}
+.atelier small {color:var(--ink)} .atelier .table-head small {opacity:.85} .play-surface [role=button]:focus-visible {outline:3px solid #fff}

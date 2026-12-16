@@ -1,3 +1,4 @@
+import {boardPanel,boardCover} from './table-art.mjs';
 import {DECOR,FLOAT_PIECES} from './decor.mjs';
 const cfg=window.__LOBBY_CONFIG__;
 if(typeof window.__LOBBY_BOOT_ATTEMPT__==='string'&&
@@ -41,7 +42,7 @@ const seatEntries=()=>{
 const readyToPlay=()=>room?.canStart??room?.bothConnected;
 const typeName=type=>type==='speed'?'限时':type==='puzzle'?'解谜':'普通';
 const levelName=id=>id===0?'教学关':'第 '+id+' 关';
-const versusRuntimes=new Set(['browser-lockstep','bvn33-online','tank-arena','platform-brawl','typing-race']);
+const versusRuntimes=new Set(['tabletop','browser-lockstep','bvn33-online','tank-arena','platform-brawl','typing-race']);
 const cooperativeRetroGames=new Set(['retro-magic-monster','retro-double-edged','retro-bad-ice-cream']);
 const isVersusGame=game=>!cooperativeRetroGames.has(game?.id)&&versusRuntimes.has(game?.runtime);
 const cooperativeLevelName=(game,id)=>cooperativeRetroGames.has(game?.id)?'第 '+(Number(id)+1)+' 关':levelName(id);
@@ -82,6 +83,7 @@ if(params.has('watchEnded')){
 const AVATARS=['🐟','🔥','💧','🐱','🐶','🦊','🐼','🐸','🦄','👾','🤖','🐯'];
 const AVATAR_COLORS=['#2ecc71','#3498db','#e67e22','#9b59b6','#e74c3c','#f1c40f','#1abc9c','#34495e'];
 const GAME_STYLE={
+  gomoku:{emoji:'⚫',color:'#833c26'},reversi:{emoji:'◐',color:'#11504b'},aeroplane:{emoji:'✈',color:'#20578d'},
   forest:{emoji:'🔥',color:'#167249',cover:'forest'},
   light:{emoji:'☀️',color:'#a65b0a',cover:'light'},
   ice:{emoji:'❄️',color:'#15588f',cover:'ice'},
@@ -108,6 +110,8 @@ const art='/__lobby__/art/';
 const availableCovers=Array.isArray(cfg.availableCovers)?new Set(cfg.availableCovers):null;
 const icon=(name,cls='')=>`<svg class="icon ${cls}" aria-hidden="true" focusable="false"><use href="${art}sprite.svg#${name}"/></svg>`;
 const coverImage=(id,cls='')=>{
+  const print=boardCover(id);
+  if(print)return `<img class="${cls}" src="${print}" alt="">`;
   const {cover}=styleFor(id);
   return cover&&(!availableCovers||availableCovers.has(cover))
     ?`<img class="${cls}" src="${art}covers/${cover}.webp" alt="" loading="lazy" decoding="async">`:'';
@@ -320,7 +324,7 @@ function filteredRooms(){
 
 const sections={mine:'最近房间',join:'加入好友',games:'游戏列表',rooms:'房间列表',flash:'经典 Flash'};
 const section=()=>Object.hasOwn(sections,location.hash.slice(1))?location.hash.slice(1):'home';
-const categories=['全部','合作','对战','多人','动作','益智','运动竞速','经典 Flash'];
+const categories=['全部','桌游','合作','对战','多人','动作','益智','运动竞速','经典 Flash'];
 let category='全部',gameQuery='',order='推荐顺序',roomScope=section()==='rooms'?'等人开局':'全部';
 const glortonCard={...glortonGame,minSeats:2,seats:4};
 const genres={'great-race':'运动竞速','retro-rotate-racer':'运动竞速','badminton-two':'运动竞速','retro-magic-monster':'益智','retro-bad-ice-cream':'益智'};
@@ -336,7 +340,7 @@ function matchingGames(){
   const result=[...listedGames(),glortonCard].filter(g=>{
     if((section()==='flash'||category==='经典 Flash')&&!['flash-ruffle','browser-lockstep','bvn33-online'].includes(g.runtime)&&g!==glortonCard)return false;
     const versus=g===glortonCard||isVersusGame(g);
-    const tags=[versus?'对战':'合作',g.id==='boxhead-two'?'合作':'',gameSeats(g)>2?'多人':'',isTemple(g.id)?'益智':genres[g.id]||'动作'];
+    const tags=[g.runtime==='tabletop'?'桌游':'',versus?'对战':'合作',g.id==='boxhead-two'?'合作':'',gameSeats(g)>2?'多人':'',g.runtime==='tabletop'||isTemple(g.id)?'益智':genres[g.id]||'动作'];
     const aliases=isTemple(g.id)?temples().map(t=>t.title):[];
     return (category==='全部'||category==='经典 Flash'||tags.includes(category))&&[g.title,g.id,...aliases,...tags].some(t=>normalizeSearch(t).includes(normalizeSearch(gameQuery)));
   });
@@ -954,7 +958,7 @@ function renderRoom(){
     ? versusModeName(game,levels.find(level=>level.id===proposal?.levelId))
     : cooperativeLevelName(game,proposal?.levelId);
   const saves=room?.saves??{};
-  const phaseText=playing?'游戏进行中':starting?'正在启动':'等候开局';
+  const phaseText=room.table?.status==='live'?'棋局进行中':room.table?.status==='done'?'本局结束':playing?'游戏进行中':starting?'正在启动':'等候开局';
   const seats=seatEntries();
   const outfit=game?.id==='bomb-it-7'?seats.find(item=>item.seat===seat)?.outfit:null;
   const outfitLocked=Boolean(starting||playing||proposal);
@@ -986,7 +990,7 @@ function renderRoom(){
   const lastLog=$('#chat-log');
   const previousScroll=lastLog&&lastLog.scrollHeight-lastLog.scrollTop-lastLog.clientHeight>16?lastLog.scrollTop:null;
   app.innerHTML=shell(`
-    <header class="room-banner" style="--game-color:${styleFor(game?.id).color}">
+    <header class="room-banner ${room.table?'table-banner':''}" style="--game-color:${styleFor(game?.id).color}">
       ${coverImage(game?.id,'room-banner-art')}
       <div class="room-title-block"><span class="eyebrow">${icon('room')} ${phaseText}</span><h1>${esc(room?.name??'')}</h1>
         <p>${esc(series?seriesTitle+(picking?'':' · '+game.title):game?.title??'等待选择游戏')} · ${onlineStatus}</p></div>
@@ -1002,7 +1006,7 @@ function renderRoom(){
             const name=isMe?(profile?.name??'游客'):(item.name||item.label);
             const typingMember=typingSettings?typingPlayer(typingSettings,item.seat):null;
             const readyStatus=(typingMember?.ready??item.ready)?'已准备':'未准备';
-            const note=typingMember&&item.occupied
+            const note=room.table&&item.connected?(room.table.status==='live'?(room.table.turn===item.seat?'行动中':'等待回合'):room.table.ready.includes(item.seat)?'已准备':'未准备'):typingMember&&item.occupied
               ? `${typingRoleName(typingMember.role)} · ${typingVehicleName(typingMember.vehicle)} · ${item.connected?readyStatus:'重连中'}`
               : bombItSettings&&!bombItLocked&&item.occupied
               ? `${item.connected?'':'重连中 · '}${readyStatus}`
@@ -1019,7 +1023,7 @@ function renderRoom(){
         ${bombItSettings?bombItReadyPanel(seats,bombItSettings,bombItLocked)+bombItWardrobe(outfit,seats,bombItLocked)+bombItRules(bombItSettings,bombItLocked):''}
         ${typingSettings?typingRoomPreparation(typingSettings,seats,typingLocked):typingGame?'<section class="content-card"><p role="status">正在同步追逐准备选项…</p></section>':''}
         ${outfit&&!bombItSettings?bombItOutfitPanel(outfit,outfitLocked):''}
-        ${picking?templePicker(saves):game&&!bombItSettings&&!typingGame?`<section class="content-card room-play"><div class="card-head"><div><h2>${icon('play')}${versus?'开始对战':series?esc(game.title)+' · 选择关卡':'选择关卡'}</h2><p>${arena?'在线玩家确认后开局，模式在对局内投票。':'发起提议，在线玩家确认后开始。'}</p></div>${series?`<button type="button" data-action="temple" ${proposal||starting||playing?'disabled':''}>返回系列</button>`:Object.keys(saves).length?`<span class="save-state">${esc(saveSummary(saves))}</span>`:''}</div>
+        ${room.table?boardPanel(room.table,seat,seats,esc):picking?templePicker(saves):game&&!bombItSettings&&!typingGame?`<section class="content-card room-play"><div class="card-head"><div><h2>${icon('play')}${versus?'开始对战':series?esc(game.title)+' · 选择关卡':'选择关卡'}</h2><p>${arena?'在线玩家确认后开局，模式在对局内投票。':'发起提议，在线玩家确认后开始。'}</p></div>${series?`<button type="button" data-action="temple" ${proposal||starting||playing?'disabled':''}>返回系列</button>`:Object.keys(saves).length?`<span class="save-state">${esc(saveSummary(saves))}</span>`:''}</div>
           <div class="level-grid">${levels.map(level=>{
             const save=saves?.[game.id];
             const flash=game.runtime==='flash-ruffle'||game.runtime==='flash-stream';
@@ -1422,11 +1426,23 @@ async function copyInvite(){
   if(field&&document.execCommand('copy'))toast('邀请链接已复制');
   else toast('请复制已选中的邀请链接。');
 }
+app.addEventListener('keydown',event=>{
+  if((event.key==='Enter'||event.key===' ')&&event.target.matches('.play-surface [data-op]')){
+    event.preventDefault();
+    event.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  }
+});
 app.addEventListener('click',event=>{
   const link=event.target.closest('.top-nav a[data-section]');
   if(link&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();navigateCatalog(link.dataset.section);return;}
   const target=event.target.closest('[data-action]');if(!target||target.disabled)return;
   const action=target.dataset.action;
+  if(action==='table'){
+    if(view!=='room'||!room?.table||ws?.readyState!==WebSocket.OPEN)return;
+    const {op,index,rev}=target.dataset;
+    if(op==='resign'&&!confirm('确定退出本局竞赛？'))return;
+    ws.send(JSON.stringify({type:'table',op,ready:!room.table.ready.includes(seat),index:Number(index),rev:Number(rev)}));return;
+  }
   if(action==='open-glorton'||action==='glorton-host'){openGlorton('host');return;}
   if(action==='glorton-join'){openGlorton('join');return;}
   if(action==='join-glorton-room'){

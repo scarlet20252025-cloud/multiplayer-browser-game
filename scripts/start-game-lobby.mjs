@@ -3,6 +3,7 @@
 import path from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
+import {tables} from '../server/tabletop.mjs';
 import {loadGameCatalog} from '../server/game-catalog.mjs';
 import {loadGameManifests} from '../server/game-adapter.mjs';
 import {LOCKSTEP_RUNTIME} from '../public/lockstep/protocol.mjs';
@@ -93,7 +94,7 @@ export async function startGameLobby({
   const arenaOnViewer=publicViewerPort!==null;
   try{
     lobby=await startRoomLobby({port:lobbyPort,host,publicHost:displayHost,publicPort:publicLobbyPort,
-      gamesRoot:root,catalog,viewerOrigin,
+      gamesRoot:root,catalog:[...catalog,...tables],viewerOrigin,
       authorityPort,authorityPublicPort,mirrorPort,mirrorPublicPort,
       bvn33Service,arenaOnViewer,listAdditionalRooms:glortonBrowser?.listRooms,
       hasAdditionalRoomName:glortonBrowser?.hasRoomName,

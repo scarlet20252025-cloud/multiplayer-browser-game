@@ -2,6 +2,7 @@
  * Loopback room matching service. Persistent room names live in a JSON registry;
  * each room owns its own game session and connection lifecycle.
  */
+import {isTable,tableAction,tableState} from './tabletop.mjs';
 import http from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
@@ -140,7 +141,7 @@ export async function startRoomLobby({
     seats:DEFAULT_SEATS,
     seatsFor:gameId=>gameFor(catalog,gameId)?.seats??DEFAULT_SEATS,
     minSeatsFor:gameId=>gameFor(catalog,gameId)?.minSeats,
-    seatGraceMsFor:gameId=>gameId===BOMB_IT_GAME?BOMB_IT_SEAT_GRACE_MS:undefined});
+    seatGraceMsFor:gameId=>isTable(gameId)?20000:gameId===BOMB_IT_GAME?BOMB_IT_SEAT_GRACE_MS:undefined});
   const clients=new Set();
   const sessions=new Map();
   const typingContents=new Map();
@@ -175,6 +176,7 @@ export async function startRoomLobby({
 
   const roomPayload=(room,viewerSeat=null)=>{
     const state=lobby.publicState(room,{saves:registry.saves(room.key),viewerSeat});
+    if(isTable(room.gameId))state.table=tableState(room);
     if(room.gameId===BOMB_IT_GAME){
       state.bombItSettings={...(room.bombItSettings??DEFAULT_BOMB_IT_SETTINGS),
         hostSeat:bombItHost(room)?.seat??null,availableMaps:BOMB_IT_MAPS,availableModes:BOMB_IT_MODES};
@@ -786,14 +788,15 @@ function proxyRetroUpgrade(req,socket,head){
           const occupied=members.filter(Boolean).length;
           const connected=members.filter(member=>member?.connected===true).length;
           const midMatch=live?.phase==='playing'&&isArenaTicket(ticket);
-          const available=midMatch
+          const inGame=live?.table?.status==="live";
+          const available=inGame?false:midMatch
             ?ticket.match.canAdmitPlayer()&&lobby.nextMemberSeat(live,canReplaceArenaMember(ticket))>=0
             :!live||live.phase==='select'&&lobby.nextMemberSeat(live)>=0;
           const participants=ticket?.matchPlayers?.filter(Boolean).length??ticket?.participantCount??0;
           const spectatable=Boolean(canRequestSpectator(ticket)&&ticket.watchableUntil>performance.now());
           return {...info,gameId,...(unlistedGames.has(gameId)?{listed:false}:{}),
             occupied,connected,capacity,participants,available,midMatch,
-            spectatable,phase:live?.phase??null};
+            spectatable,phase:inGame?"playing":live?.phase??null};
         });
         return json(res,200,{rooms:[...rooms,...listAdditionalRooms()]},cors);
       }
@@ -842,6 +845,7 @@ function proxyRetroUpgrade(req,socket,head){
           :await registry.authenticate({name:body.name,password:body.password});
         if(!roomInfo){return json(res,404,{error:'ROOM_NOT_FOUND'},cors);}
         const room=lobby.ensureRoom(roomInfo.key,{name:roomInfo.name,boundGameId:roomInfo.gameId});
+        if(room.table?.status==="live")throw Error("本局已开始，请等待下一局");
         if(requestedGame)lobby.requireGame(room,requestedGame.id);
         await initializeTypingRoom(room);
         const ticket=sessions.get(room.key);
@@ -972,6 +976,11 @@ function proxyRetroUpgrade(req,socket,head){
       catch{return send(ws,{type:'lobby-error',code:'BAD_JSON'});}
       if(!msg||typeof msg!=='object'||Array.isArray(msg))return send(ws,{type:'lobby-error',code:'BAD_MESSAGE'});
       try{
+        if(msg.type==='table'){
+          if(chatOnly||!isTable(room.gameId)||room.members[member.seat]!==member)throw Error('请重新进入棋室');
+          tableAction(room,member.seat,msg);
+          broadcastState(room);return;
+        }
         if(msg.type==='select-temple'){
           if(chatOnly||msg.gameId===undefined||!gameAvailableInRoom(msg.gameId??room.boundGameId,room))throw unavailableGame();
           broadcastState(lobby.selectTemple(token,msg.gameId,msg.revision));return;
