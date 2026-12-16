@@ -6,6 +6,7 @@ import {LOCKSTEP_RUNTIME} from '../public/lockstep/protocol.mjs';
 import {ARENA_RUNTIME} from '../public/tank-arena/rules.mjs';
 import {BRAWL_RUNTIME} from '../public/platform-brawl/rules.mjs';
 import {TYPING_RUNTIME} from '../adapters/great-race/protocol.mjs';
+import {PVZ_RUNTIME} from '../adapters/pvz-coop/protocol.mjs';
 
 const DEFINITIONS = Object.freeze([
   {id:'forest', dir:'1-forest-temple', title:'森林神庙', subtitle:'Forest Temple',
@@ -79,7 +80,8 @@ export async function loadGameCatalog({root, manifests=null, manifestsDir=null, 
     const isExternal=definition.runtime==='html5-external';
     const isLockstep=definition.runtime===LOCKSTEP_RUNTIME;
     const isTyping=definition.runtime===TYPING_RUNTIME;
-    const isStaticGame=isFlash||isExternal||isLockstep||isTyping||
+    const isPvz=definition.runtime===PVZ_RUNTIME;
+    const isStaticGame=isFlash||isExternal||isLockstep||isTyping||isPvz||
       [ARENA_RUNTIME,BRAWL_RUNTIME,'shanyi-native'].includes(definition.runtime);
     const serveRoot=isStaticGame&&extraRoots[definition.id]
       ?path.resolve(extraRoots[definition.id])

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "pvz-coop",
+  "title": "植物大战僵尸(网页合作)",
+  "subtitle": "双人合作·共享阳光·互通光标",
+  "runtime": "pvz-coop",
+  "adapter": "pvz-coop",
+  "online": true,
+  "listed": true,
+  "order": 12,
+  "seats": 2,
+  "minSeats": 2,
+  "capabilities": {
+    "authority": true,
+    "levelVote": true,
+    "restartVote": true,
+    "returnVote": true
+  },
+  "package": {
+    "dir": "pvz-coop",
+    "entry": "index.html",
+    "levels": "levels.json",
+    "templeId": "pvz-coop",
+    "storagePrefix": "pvz-coop"
+  },
+  "notes": "基于开源纯 JS 网页重制版（江南游戏/studyzy 分支，非商业许可，素材不入库）的双人合作：主机浏览器运行原版游戏作为权威模拟，队友页渲染结构化快照并回传操作意图；非视频串流、非确定性输入锁步，仅适合同乐合作。"
+}

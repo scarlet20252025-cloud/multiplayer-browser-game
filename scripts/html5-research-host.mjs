@@ -18,6 +18,7 @@ import {LOCKSTEP_RUNTIME} from '../public/lockstep/protocol.mjs';
 import {ARENA_RUNTIME, ARENA_SOCKET} from '../public/tank-arena/rules.mjs';
 import {BRAWL_RUNTIME, BRAWL_SOCKET} from '../public/platform-brawl/rules.mjs';
 import {TYPING_RUNTIME,TYPING_SOCKET} from '../adapters/great-race/protocol.mjs';
+import {PVZ_RUNTIME,PVZ_SOCKET} from '../adapters/pvz-coop/protocol.mjs';
 import {GLORTON_HEALTH_PATH, GLORTON_SOCKET_PATH} from '../server/glorton-viewer-proxy.mjs';
 import {GLORTON_BROWSER_HEALTH_PATH, GLORTON_BROWSER_SOCKET_PATH} from '../server/glorton-browser-rooms.mjs';
 import {ORIGINAL_SWF_BYTES, ORIGINAL_SWF_PATH, ORIGINAL_SWF_SHA256} from '../experiments/bomb-it-netplay/original-file.mjs';
@@ -53,7 +54,7 @@ const VIEWPORT_WIDTH_INSTRUMENTED = '(window.__gameViewportSize ? window.__gameV
 const VIEWPORT_HEIGHT_INSTRUMENTED = '(window.__gameViewportSize ? window.__gameViewportSize().height : (window.innerHeight || $(window).height()))';
 const REQUIRE_SCRIPT = 'bower_components/requirejs/require.js';
 const TYPES = {
-  '.js':'text/javascript; charset=utf-8', '.json':'application/json; charset=utf-8',
+  '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.json':'application/json; charset=utf-8',
   '.css':'text/css; charset=utf-8', '.wasm':'application/wasm',
   '.swf':'application/x-shockwave-flash',
   '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif',
@@ -647,7 +648,7 @@ export async function startHtml5ResearchHost({root, script, port = 0, publicPort
     for (const game of games) {
       const info = game.runtime === 'flash-ruffle' ? await ensureFlashGame(game)
         : game.runtime === 'flash-stream' || game.runtime === 'flash-authority' ? await ensureStreamGame(game)
-        : ['html5-external', LOCKSTEP_RUNTIME, ARENA_RUNTIME, BRAWL_RUNTIME, TYPING_RUNTIME].includes(game.runtime) ? await ensureExternalGame(game)
+        : ['html5-external', LOCKSTEP_RUNTIME, ARENA_RUNTIME, BRAWL_RUNTIME, TYPING_RUNTIME, PVZ_RUNTIME].includes(game.runtime) ? await ensureExternalGame(game)
         : await ensureGame(game);
       if (game.runtime === 'flash-stream' || game.runtime === 'flash-authority') streamGames.set(game.id, info);
       primary ??= info;
@@ -900,7 +901,7 @@ function proxyRetroUpgrade(req,socket,head){
         const rest = pathname.slice(prefix.length);
         const file = rest ? relativePath(rest) : 'index.html';
         const ext = path.extname(file).toLowerCase();
-        const esModule = ext === '.mjs' && [LOCKSTEP_RUNTIME, ARENA_RUNTIME, BRAWL_RUNTIME, TYPING_RUNTIME].includes(externalInfo.runtime);
+        const esModule = ext === '.mjs' && [LOCKSTEP_RUNTIME, ARENA_RUNTIME, BRAWL_RUNTIME, TYPING_RUNTIME, PVZ_RUNTIME].includes(externalInfo.runtime);
         const moviePage = externalInfo.runtime === LOCKSTEP_RUNTIME && file === 'movie.html';
         const type = moviePage ? 'text/html; charset=utf-8' : esModule ? TYPES['.js'] : TYPES[ext];
         if (!type) return reply(404, 'text/plain; charset=utf-8', 'Not Found');
@@ -1003,7 +1004,7 @@ function proxyRetroUpgrade(req,socket,head){
     if (pathname!==undefined && pathname.startsWith('/retro-mirror/signal')) return proxyRetroUpgrade(req,socket,head);
     if (pathname===GLORTON_BROWSER_SOCKET_PATH && glortonBrowser) return glortonBrowser.handleUpgrade(req,socket,head);
     if (pathname===GLORTON_SOCKET_PATH && glortonProxy) return glortonProxy.handleUpgrade(req,socket,head);
-    if (arenaViewerUpgrade && [ARENA_SOCKET,BRAWL_SOCKET,TYPING_SOCKET,'/lobby','/lockstep'].includes(pathname)){
+    if (arenaViewerUpgrade && [ARENA_SOCKET,BRAWL_SOCKET,TYPING_SOCKET,PVZ_SOCKET,'/lobby','/lockstep'].includes(pathname)){
       viewerSockets.add(socket);
       socket.once('close',()=>viewerSockets.delete(socket));
       return arenaViewerUpgrade(req,socket,head);

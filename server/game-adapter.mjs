@@ -12,6 +12,7 @@ import {FRAME_RATE, MAX_FRAME_LEAD, LOCKSTEP_RUNTIME, isFrameRate, isLockstepPla
 import {ARENA_RUNTIME} from '../public/tank-arena/rules.mjs';
 import {BRAWL_RUNTIME} from '../public/platform-brawl/rules.mjs';
 import {TYPING_RUNTIME} from '../adapters/great-race/protocol.mjs';
+import {PVZ_RUNTIME} from '../adapters/pvz-coop/protocol.mjs';
 
 export const MANIFEST_SCHEMA_VERSION = 1;
 export const DEFAULT_ADAPTER = 'fireboy-html5';
@@ -24,7 +25,7 @@ export const SHANYI_NATIVE_RUNTIME = 'shanyi-native';
 export const SHANYI_NATIVE_ADAPTER = 'shanyi-native';
 export const SUPPORTED_ADAPTERS = Object.freeze([
   DEFAULT_ADAPTER, FLASH_MIRROR_ADAPTER, FLASH_STREAM_ADAPTER, 'flash-authority', TANK_COLYSEUS_ADAPTER, LOCKSTEP_ADAPTER, ARENA_RUNTIME, BRAWL_RUNTIME,
-  SHANYI_NATIVE_ADAPTER, TYPING_RUNTIME,
+  SHANYI_NATIVE_ADAPTER, TYPING_RUNTIME, PVZ_RUNTIME,
 ]);
 
 const arenaPolicy = Object.freeze({
@@ -63,6 +64,13 @@ export const RUNTIME_POLICY = Object.freeze({
   [TYPING_RUNTIME]: Object.freeze({
     label: '生死时速 / 网页移植', online: true,
     requiredCapabilities: Object.freeze(['authority','levelVote','restartVote']),
+  }),
+  // 主机浏览器跑原版 JS 游戏作为权威模拟，网页队友收结构化快照并回传操作意图。
+  // 不是视频串流，也不是确定性输入锁步；适合合作，不适合竞技排名。
+  [PVZ_RUNTIME]: Object.freeze({
+    label: '植物大战僵尸 / 网页合作', online: true,
+    requiredCapabilities: Object.freeze(['authority','levelVote']),
+    optionalCapabilities: Object.freeze(['restartVote','returnVote']),
   }),
   // Ruffle can run the original Flash package in the browser; the online tier
   // is input mirroring only (both clients simulate locally, no state authority).
@@ -268,6 +276,10 @@ export function validateGameManifest(manifest, {file = 'manifest'} = {}) {
     fail(file, 'typing-race runtime and adapter must be used together');
   if (runtime === TYPING_RUNTIME && (seats !== 2 || minSeats !== 2))
     fail(file, 'typing-race requires exactly two players');
+  if ((runtime === PVZ_RUNTIME) !== (manifest.adapter === PVZ_RUNTIME))
+    fail(file, 'pvz-coop runtime and adapter must be used together');
+  if (runtime === PVZ_RUNTIME && (seats !== 2 || minSeats !== 2))
+    fail(file, 'pvz-coop requires exactly two players');
   if ((runtime === LOCKSTEP_RUNTIME) !== (manifest.adapter === LOCKSTEP_ADAPTER))
     fail(file, 'browser-lockstep and frame-lockstep must be used together');
   if (runtime === LOCKSTEP_RUNTIME && (!isLockstepPlayerCount(seats) || !isLockstepPlayerCount(minSeats)))
