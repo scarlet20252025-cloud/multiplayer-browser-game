@@ -358,7 +358,7 @@ function glortonPanel(){
     <form id="glorton-form" class="create-grid" novalidate>
       ${host?`<div class="field"><label for="glorton-room-name">房间名（选填）</label><input class="input" id="glorton-room-name" type="text" maxlength="24" autocomplete="off" value="${esc(glortonRoomName)}" placeholder="例如 2333，留空时自动命名" ${glortonBusy?'disabled':''}></div>`
         :`<div class="field"><label for="glorton-room-query">房间名或房间码</label><input class="input" id="glorton-room-query" type="text" maxlength="24" autocomplete="off" spellcheck="false" value="${esc(glortonRoomQuery)}" placeholder="输入房主创建的房间名" ${glortonBusy?'disabled':''}></div>`}
-      <div class="field"><label for="glorton-password">房间密码</label><input class="input" id="glorton-password" type="password" maxlength="64" autocomplete="${host?'new-password':'off'}" value="${esc(glortonPassword)}" placeholder="${host?'至少 4 位':'输入房主提供的密码'}" ${glortonBusy?'disabled':''}></div>
+      <div class="field"><label for="glorton-password">房间密码（可选）</label><input class="input" id="glorton-password" type="password" maxlength="64" autocomplete="${host?'new-password':'off'}" value="${esc(glortonPassword)}" placeholder="${host?'留空免密，设置时至少 4 位':'无密码可直接进入'}" ${glortonBusy?'disabled':''}></div>
       ${host?'<p class="glorton-step">用房间名或邀请链接邀请好友。2–4 位玩家在线并准备后自动开局。</p>':''}
       <p id="glorton-error" class="notice error" role="alert" ${glortonError?'':'hidden'}>${esc(glortonError)}</p>
       <div class="dialog-actions"><button type="submit" class="primary" data-action="enter-glorton" ${glortonHealth&&!glortonBusy?'':'disabled'}>${glortonBusy?'<span class="spinner"></span> ':''}${host?'创建并进入':'进入对局'}</button></div>
@@ -419,7 +419,7 @@ async function submitGlorton(){
   if(!host&&(Array.from(reference).length<2||Array.from(reference).length>24)){
     glortonProblem('请输入房间名或房间码。');$('#glorton-room-query')?.focus();return;
   }
-  if(glortonPassword.trim().length<4||glortonPassword.length>64){
+  if((glortonPassword!==''&&glortonPassword.length<4)||glortonPassword.length>64){
     glortonProblem('请输入 4–64 位房间密码。');$('#glorton-password')?.focus();return;
   }
   ensureProfile();
@@ -479,8 +479,8 @@ function joinModal(){
   return `<div class="modal-mask"><div class="dialog join-dialog" role="dialog" aria-modal="true" aria-labelledby="join-title">
     <div class="dialog-head"><span class="dialog-icon">${icon('lock')}</span><div><h3 id="join-title">${esc(joinTarget.name)}</h3>${game?`<p>${esc(game.title)}${watching?' · 观战':''}</p>`:''}</div></div>
     ${profile?'':`<button type="button" class="join-guest" data-action="save-profile">${icon('user')} 使用游客昵称</button>`}
-    <label class="field-label" for="join-password">房间密码</label>
-    <input id="join-password" class="input" type="password" maxlength="64" autocomplete="current-password" value="${esc(joinForm.password)}" placeholder="至少 4 位">
+    <label class="field-label" for="join-password">房间密码（可选）</label>
+    <input id="join-password" class="input" type="password" maxlength="64" autocomplete="current-password" value="${esc(joinForm.password)}" placeholder="无密码可直接进入">
     <div id="join-status" class="notice error" role="status" ${joinError?'':'hidden'}>${esc(joinError)}</div>
     <div class="dialog-actions"><button type="button" data-action="cancel-pick" ${busy?'disabled':''}>取消</button>
       ${!watching&&joinError&&readToken(joinTarget.name)?.token?'<button type="button" data-action="retry-room-connection">重试连接</button>':''}
@@ -579,7 +579,7 @@ function renderAuth(){
       <form id="create-form" class="create-grid">
         <div class="field"><label for="create-game">游戏</label><select id="create-game" ${busy?'disabled':''}>${choices.map(game=>`<option value="${esc(game.id)}" ${game.id===createGame.id?'selected':''}>${esc(game.title)}</option>`).join('')}</select></div>
         <div class="field"><label for="create-name">房间名</label><input id="create-name" class="input" maxlength="24" autocomplete="off" value="${esc(createForm.name)}" placeholder="2–24 个字符"></div>
-        <div class="field"><label for="create-password">房间密码</label><input id="create-password" class="input" type="password" maxlength="64" autocomplete="new-password" value="${esc(createForm.password)}" placeholder="至少 4 位"></div>
+        <div class="field"><label for="create-password">房间密码（可选）</label><input id="create-password" class="input" type="password" maxlength="64" autocomplete="new-password" value="${esc(createForm.password)}" placeholder="留空免密，设置时至少 4 位"></div>
         <div class="dialog-actions"><button type="button" data-action="cancel-create" ${busy?'disabled':''}>取消</button><button type="submit" class="primary" data-action="create-room" ${busy?'disabled':''}>${busy==='create'?'<span class="spinner"></span>':''}创建并进入</button></div>
       </form>
     </section></div>`:''}
@@ -1027,7 +1027,7 @@ async function submitCreate(){
   if(busy||!createGameId)return;
   const name=(createForm.name||'').trim(),password=createForm.password||'';
   if(name.length<2){toast('请输入 2-24 个字符的房间名');return;}
-  if(password.length<4){toast('密码至少 4 个字符');return;}
+  if(password!==''&&Array.from(password).length<4){toast('密码至少 4 个字符');return;}
   ensureProfile();
   busy='create';lastError='';renderAuth();
   try{const result=await fetchJson(apiBase+'/api/rooms',{method:'POST',signal:AbortSignal.timeout(7500),body:JSON.stringify({name,password,gameId:createGameId})});enterRoom(result);}
@@ -1038,7 +1038,7 @@ async function submitJoin(){
   const {name,spectate,spectatable}=joinTarget;
   if(spectate&&!spectatable)return;
   const password=joinForm.password||'';
-  if(password.length<4){toast('密码至少 4 个字符');return;}
+  if(password!==''&&Array.from(password).length<4){toast('密码至少 4 个字符');return;}
   ensureProfile();
   busy='join';joinError='';lastError='';renderAuth();
   try{
@@ -1100,7 +1100,7 @@ function connect(name,token,{attempt=0,joinActive=false,target=0}={}){
   ws=socket;
   let welcomed=false;
   const current=()=>ws===socket&&!navigating;
-  const rejectToken=()=>recoverRoom(name,'房间凭证已失效，请输入密码重新加入。',{discardToken:true});
+  const rejectToken=()=>recoverRoom(name,'房间凭证已失效，请重新加入。',{discardToken:true});
   const hasAlternate=lobbySockets.length>1;
   function retryConnection(timedOut=false){
     if(!current())return;
@@ -1147,7 +1147,7 @@ function connect(name,token,{attempt=0,joinActive=false,target=0}={}){
     clearTimeout(connectionTimer);connectionTimer=null;
     if(event.code===4003){rejectToken();return;}
     if(event.code===4001){
-      recoverRoom(name,'该席位已在其他标签页使用，请输入密码重新加入。',{discardToken:true});
+      recoverRoom(name,'该席位已在其他标签页使用，请重新加入。',{discardToken:true});
       return;
     }
     retryConnection();

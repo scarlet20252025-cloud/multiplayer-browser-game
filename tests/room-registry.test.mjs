@@ -92,3 +92,15 @@ test('an unreadable registry fails closed instead of silently starting empty',as
   await writeFile(file,'not json');
   await assert.rejects(new RoomRegistry({file}).load(),{code:'ROOM_REGISTRY_INVALID'});
 });
+
+test('optional passwords survive reload without opening protected rooms',async t=>{
+  const {registry,file}=await fixture(t);
+  await registry.create({name:'open'});
+  await registry.create({name:'locked',password:'secret'});
+  const saved=await new RoomRegistry({file}).load();
+  await saved.authenticate({name:'open',password:''});
+  await saved.authenticate({name:'open'});
+  await assert.rejects(saved.authenticate({name:'locked'}),{code:'ROOM_PASSWORD_WRONG'});
+  await assert.rejects(saved.authenticate({name:'locked',password:''}),{code:'ROOM_PASSWORD_WRONG'});
+  await saved.authenticate({name:'locked',password:'secret'});
+});

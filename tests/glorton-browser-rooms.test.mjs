@@ -157,6 +157,7 @@ test('Glorton joins by name or legacy code, preserves a refresh, and reclaims fa
   const create={roomName:'2333',name:'房主',password,capacity:2};
   await post(GLORTON_BROWSER_CREATE_PATH,{...create,roomName:' EXISTING '},409,'ROOM_NAME_TAKEN');
   const hostTicket=await post(GLORTON_BROWSER_CREATE_PATH,create,201);
+  await post(GLORTON_BROWSER_JOIN_PATH,{room:'2333',name:'guest',password:''},403,'WRONG_PASSWORD');
   await post(GLORTON_BROWSER_CREATE_PATH,create,409,'ROOM_NAME_TAKEN');
   const host=await browserSocket(endpoint,hostTicket);
   await host.waitFor(packet=>packet.op==='welcome');
@@ -221,7 +222,7 @@ test('Glorton automatic rooms reserve a refresh, start with current seats, and b
     await Promise.all([close(viewer),close(native.http)]);
   });
   const endpoint=origin.replace(/^http/,'ws')+GLORTON_BROWSER_SOCKET_PATH;
-  const details={roomName:'弹性乱斗',room:'弹性乱斗',password:'test-room'};
+  const details={roomName:'弹性乱斗',room:'弹性乱斗',password:''};
   async function post(route,body,status){
     const response=await fetch(origin+route,{method:'POST',headers:{'content-type':'application/json'},
       body:JSON.stringify({...details,...body}),signal:AbortSignal.timeout(3500)});

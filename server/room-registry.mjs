@@ -22,7 +22,8 @@ export function normalizeRoomName(value){
   };
 }
 
-export function validateRoomPassword(value){
+export function validateRoomPassword(value=''){
+  if(value==='')return value;
   if(typeof value!=='string')throw coded('PASSWORD_REQUIRED','请输入密码');
   const length=Array.from(value).length;
   if(length<PASSWORD_MIN||length>PASSWORD_MAX)
@@ -91,7 +92,7 @@ export class RoomRegistry {
     return Object.hasOwn(this.data.rooms,key)?this.data.rooms[key]:null;
   }
   /** Create a globally unique persistent room name. */
-  async create({name,password,gameId,now=new Date().toISOString()}){
+  async create({name,password='',gameId,now=new Date().toISOString()}){
     const {display,key}=normalizeRoomName(name);
     validateRoomPassword(password);
     if(gameId!==undefined&&(typeof gameId!=='string'||!GAME_ID_PATTERN.test(gameId)))
@@ -105,7 +106,7 @@ export class RoomRegistry {
     await this.persist();
     return this.publicRoom(key);
   }
-  async authenticate({name,password}){
+  async authenticate({name,password=''}){
     const {key}=normalizeRoomName(name);
     validateRoomPassword(password);
     const record=this.record(key);

@@ -318,7 +318,8 @@ export function createGlortonBrowserRooms({localWebRoot,viewerOrigins=[],isRoomN
 
   async function admit(req,create,features){
     const body=await readJson(req);
-    if(typeof body.password!=='string'||body.password.length<4||body.password.length>64){
+    if(body.password===undefined)body.password='';
+    if(typeof body.password!=='string'||(body.password!==''&&body.password.length<4)||body.password.length>64){
       throw problem(400,'INVALID_PASSWORD','房间密码需要 4–64 个字符。');
     }
     if(create){
