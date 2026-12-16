@@ -13,6 +13,9 @@
 - **同步**：会话开始（sessionId/seed/游戏模式/玩家档案）、关卡与随机状态、确定性时钟、周期棋盘哈希查分叉；每个玩家
   有独立的选卡/拿取状态和放置预览、彩色远端光标——对应融合版联机 mod 的合作语义。
 - **规则**：默认 `original`（原版数值）；`Ruleset.cpp` 中 `gActiveRuleset` 已从 `PVZ95` 改为 `ORIGINAL`。
+- **网站游客名**：shell 从大厅 URL 的 `names=A|B` 中按 `seat` 取本席位昵称，经 `pvzNetConfigure(url, role, name)` 传入游戏；
+  `LawnApp::Init()` 在加载存档后把它设为当前 `PlayerInfo`（已有同名档案则复用、旧名不同则改名、没有档案则自动创建，
+  最多 12 个字符），因此不再弹 NEW USER 输入框，LAN 内的玩家名/光标标签与大厅游客名一致。
 - **浏览器传输**：`socket`/UDP 发现不可用。`src/Multiplayer/SocketEmscripten.cpp` 用一条 WebSocket 替代
   `TcpSocket/TcpListener`（`emscripten/websocket.h`）；`server/pvz-match.mjs` 是两席之间的二进制帧中继，并发送
   `peer-joined` / `peer-left` / `session-closed` 文本控制帧；`LanCoordinator` 在 `__EMSCRIPTEN__` 下跳过 UDP discovery，
@@ -40,20 +43,22 @@ assets/manifest.json  levels.json  build-manifest.json  LICENSE-NOTE.txt
 ```
 
 `index.html` 的自动加载器在 `?assets=upload` 时退回原上传 UI（本地调试用）；生产 URL 不带该参数，资源从同源
-`/pvz-coop/assets/` 拉取。游戏存档走浏览器 IndexedDB（shell 原有逻辑）。
+`/pvz-coop/assets/` 拉取。游戏存档走浏览器 IndexedDB（shell 原有逻辑）。画面右上角保留「返回大厅」按钮：先同步存档再回到
+`/?room=<房间名>`（大厅会按已保存的 token 重新进入房间）。
 
 ## 已验收（2026-12-17 本机）
 
 `node scripts/verify-pvz-coop-room.mjs`：大厅建房 → 加入 → 选「原版冒险」→ 确认 → 两端加载 51 MB 私有包并握手
-（host accepted player 1 / client connected player 1）→ 房主 START ADVENTURE → 广播 `SESSION_START`（mode 0，
-startId 相同）→ 客端应用同一会话 → 双方进入关卡 1-1 且 debug 状态一致（scene 3、mode 0、level 1、sun 150、
-waves 4、host LAN=HOSTING、guest LAN=CONNECTED、2 players）。
+（host accepted player 1 / client connected player 1）→ **游戏内档案名自动等于大厅游客名（无 NEW USER 弹窗）** →
+房主 START ADVENTURE → 广播 `SESSION_START`（mode 0，startId 相同）→ 客端应用同一会话 → 双方进入关卡 1-1 且 debug
+状态一致（scene 3、mode 0、level 1、sun 150、waves 4、host LAN=HOSTING、guest LAN=CONNECTED、2 players）→
+移动双方鼠标后互相收到对方远端光标（`pvzDebugCursor`：visible=1）→ 点击「返回大厅」回到 `/?room=<房间名>`。
 
 ## 已知缺项
 
 - 未编译 libopenmpt：PvZ 的音乐（MO3）可能不播放；音效数据正常。构建 `wasm/README.md` 的 `--deps` 路线可补。
 - GOTY 素材（`main.pak` + `properties/`）有版权；用户已确认随站点私有包分发，不能进 Git 仓库。
-- 首次进入游戏会在游戏内询问用户名（原版 NEW USER 对话框），名字与大厅昵称未自动关联。
+- 游戏内档案名以大厅昵称自动生成（最多 12 字符）；大厅昵称超过 12 字符会截断显示。原版「重命名用户」功能仍在游戏内菜单里。
 - 关卡由房主在游戏内菜单选择（大厅只提供一个入口）；尚未实现“下一关/重开/返回大厅”的游戏内投票 UI。
 - 首局满帧率/弱网/断线重连/4 人尚未做压力验证；当前按 2 人席位配置。
 - 浏览器没有系统光标变更（`SexyAppBase::EnforceCursor` 在 Emscripten 下直接返回，避开 SDL2 WASM 的

@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 034bc6a..094dbb3 100644
+index 034bc6a..9912e93 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -54,6 +54,15 @@ file(GLOB SOURCES CONFIGURE_DEPENDS
@@ -47,7 +47,7 @@ index 034bc6a..094dbb3 100644
  		"SHELL:-sFORCE_FILESYSTEM=1"
 -		"SHELL:-sEXPORTED_RUNTIME_METHODS=[\"FS\",\"callMain\"]"
 +		"SHELL:-sEXPORTED_RUNTIME_METHODS=[\"FS\",\"callMain\",\"ccall\"]"
-+		"SHELL:-sEXPORTED_FUNCTIONS=[\"_main\",\"_pvzNetConfigure\",\"_pvzNetDebugState\",\"_pvzDebugGameState\"]"
++		"SHELL:-sEXPORTED_FUNCTIONS=[\"_main\",\"_pvzNetConfigure\",\"_pvzNetGetPlayerName\",\"_pvzNetDebugState\",\"_pvzDebugGameState\",\"_pvzDebugProfileName\",\"_pvzDebugCursor\"]"
 +		"SHELL:-lwebsocket.js"
  		"SHELL:-sINVOKE_RUN=0"
  		"SHELL:-lidbfs.js"
@@ -84,7 +84,7 @@ index e83feea..1837cba 100644
  			if (mApp->mPlayerInfo->mNeedsMagicTacoReward && mLevel == 35)
  			{
 diff --git a/src/LawnApp.cpp b/src/LawnApp.cpp
-index a51ce3f..c8c667f 100644
+index a51ce3f..135d0a5 100644
 --- a/src/LawnApp.cpp
 +++ b/src/LawnApp.cpp
 @@ -79,6 +79,9 @@
@@ -97,7 +97,117 @@ index a51ce3f..c8c667f 100644
  #include <ctime>
  #include <filesystem>
  #include <iterator>
-@@ -515,6 +518,9 @@ void LawnApp::PreNewGame(GameMode theGameMode, bool theLookForSavedGame)
+@@ -94,6 +97,9 @@ bool gSlowMo = false;
+ bool gFastMo = false;
+ LawnApp* gLawnApp = nullptr;
+ int gSlowMoCounter = 0;
++#ifdef __EMSCRIPTEN__
++extern "C" const char* pvzNetGetPlayerName();
++#endif
+ 
+ static bool HasUnshownAchievements(PlayerInfo* thePlayerInfo)
+ {
+@@ -125,6 +131,99 @@ namespace
+ 	constexpr std::size_t LAN_TRACE_FILE_BYTES = 4U * 1024U * 1024U;
+ 	constexpr std::size_t LAN_TRACE_BACKUP_COUNT = 3;
+ 
++#ifdef __EMSCRIPTEN__
++	// Website guest names are shown in-game. The original New User dialog limits
++	// profile names to 12 characters; trim/validate the lobby name accordingly.
++	std::string SanitizeWebPlayerName(const char* theRawName)
++	{
++		if (theRawName == nullptr)
++			return {};
++		std::string aTrimmed;
++		for (const unsigned char* anIt = reinterpret_cast<const unsigned char*>(theRawName); *anIt; ++anIt)
++		{
++			if (*anIt >= 0x20 && *anIt != 0x7F)
++				aTrimmed.push_back(static_cast<char>(*anIt));
++		}
++		size_t aStart = 0;
++		while (aStart < aTrimmed.size() && aTrimmed[aStart] == ' ')
++			++aStart;
++		size_t aEnd = aTrimmed.size();
++		while (aEnd > aStart && aTrimmed[aEnd - 1] == ' ')
++			--aEnd;
++		std::string aResult;
++		size_t anIndex = aStart;
++		int aCharacters = 0;
++		while (anIndex < aEnd && aCharacters < 12)
++		{
++			unsigned char aLead = static_cast<unsigned char>(aTrimmed[anIndex]);
++			size_t aLength = 1;
++			if ((aLead & 0xE0) == 0xC0)
++				aLength = 2;
++			else if ((aLead & 0xF0) == 0xE0)
++				aLength = 3;
++			else if ((aLead & 0xF8) == 0xF0)
++				aLength = 4;
++			if (anIndex + aLength > aEnd)
++				break;
++			bool aValid = true;
++			for (size_t aByte = 1; aByte < aLength; ++aByte)
++			{
++				if ((static_cast<unsigned char>(aTrimmed[anIndex + aByte]) & 0xC0) != 0x80)
++				{
++					aValid = false;
++					break;
++				}
++			}
++			if (!aValid)
++			{
++				++anIndex;
++				continue;
++			}
++			aResult.append(aTrimmed, anIndex, aLength);
++			anIndex += aLength;
++			++aCharacters;
++		}
++		return aResult;
++	}
++
++	void ApplyWebPlayerName(LawnApp* theApp)
++	{
++		if (theApp == nullptr || theApp->mProfileMgr == nullptr)
++			return;
++		std::string aWebName = SanitizeWebPlayerName(pvzNetGetPlayerName());
++		if (aWebName.empty())
++			return;
++		ProfileMgr* aProfiles = theApp->mProfileMgr;
++		if (theApp->mPlayerInfo != nullptr)
++		{
++			if (theApp->mPlayerInfo->mName == aWebName)
++				return;
++			PlayerInfo* aExisting = aProfiles->GetProfile(aWebName);
++			if (aExisting != nullptr)
++			{
++				theApp->mPlayerInfo = aExisting;
++				return;
++			}
++			if (aProfiles->RenameProfile(theApp->mPlayerInfo->mName, aWebName))
++			{
++				PlayerInfo* aRenamed = aProfiles->GetProfile(aWebName);
++				if (aRenamed != nullptr)
++					theApp->mPlayerInfo = aRenamed;
++				aProfiles->Save();
++			}
++			return;
++		}
++		PlayerInfo* aProfile = aProfiles->GetProfile(aWebName);
++		if (aProfile == nullptr)
++			aProfile = aProfiles->AddProfile(aWebName);
++		if (aProfile != nullptr)
++		{
++			theApp->mPlayerInfo = aProfile;
++			aProfiles->Save();
++		}
++	}
++#endif
++
+ 	std::string LanTraceTimestamp()
+ 	{
+ 		using namespace std::chrono;
+@@ -515,6 +614,9 @@ void LawnApp::PreNewGame(GameMode theGameMode, bool theLookForSavedGame)
  
  	if (mApplyingLanSessionStart)
  	{
@@ -107,7 +217,17 @@ index a51ce3f..c8c667f 100644
  		mGameMode = theGameMode;
  		NewGame();
  		return;
-@@ -2978,6 +2984,9 @@ bool LawnApp::AdvanceLanIntroToAdventure()
+@@ -1422,6 +1524,9 @@ void LawnApp::Init()
+ 	{
+ 		mPlayerInfo = mProfileMgr->GetAnyProfile();
+ 	}
++#ifdef __EMSCRIPTEN__
++	ApplyWebPlayerName(this);
++#endif
+ 
+ 	mMaxExecutions = GetInteger("MaxExecutions", 0);
+ 	mMaxPlays = GetInteger("MaxPlays", 0);
+@@ -2978,6 +3083,9 @@ bool LawnApp::AdvanceLanIntroToAdventure()
  {
  	if (!mLanSessionStart || !mLanSessionBegun || mGameMode != GameMode::GAMEMODE_INTRO)
  		return false;
@@ -117,7 +237,7 @@ index a51ce3f..c8c667f 100644
  
  	// The intro is itself a deterministic LAN simulation.  Starting a second
  	// network session here lets a faster host enter a Ready barrier while a
-@@ -3049,6 +3058,11 @@ bool LawnApp::BeginLanGame(GameMode theGameMode)
+@@ -3049,6 +3157,11 @@ bool LawnApp::BeginLanGame(GameMode theGameMode)
  	LanTrace("host session start requested start=%llu seed=%u mode=%u players=%zu plants=%zu app=%u\n",
  		static_cast<unsigned long long>(aStartId), aSimulationSeed, static_cast<unsigned>(theGameMode),
  		aPlayerCount, aStart.mProfile.mPottedPlants.size(), mAppCounter);
@@ -129,7 +249,7 @@ index a51ce3f..c8c667f 100644
  	// Stage the new barrier separately.  The current session must remain intact
  	// until SESSION_START has actually been queued for every connected peer.
  	SessionBarrier aPendingBarrier;
-@@ -3094,6 +3108,12 @@ bool LawnApp::ApplyLanSessionStart(const PvzMultiplayer::SessionStart& theStart,
+@@ -3094,6 +3207,12 @@ bool LawnApp::ApplyLanSessionStart(const PvzMultiplayer::SessionStart& theStart,
  		ResetLanGameState();
  	}
  
@@ -142,7 +262,7 @@ index a51ce3f..c8c667f 100644
  	mLanSessionStart = theStart;
  	mLanActionTimeline.Reset();
  	mLanSimulationTick = 0;
-@@ -4443,6 +4463,11 @@ bool LawnApp::UpdateApp()
+@@ -4443,6 +4562,11 @@ bool LawnApp::UpdateApp()
  
  void LawnApp::CloseRequestAsync()
  {
@@ -154,12 +274,38 @@ index a51ce3f..c8c667f 100644
  	mExitToTop = true;
  	mCloseRequest = true;
  }
-@@ -5493,3 +5518,41 @@ void LawnApp::UpdateRegisterInfo()
+@@ -5493,3 +5617,67 @@ void LawnApp::UpdateRegisterInfo()
  {
  
  }
 +
 +#ifdef __EMSCRIPTEN__
++extern "C" EMSCRIPTEN_KEEPALIVE int pvzDebugCursor(int thePlayerId, int theSelector)
++{
++	if (gLawnApp == nullptr || thePlayerId < 0 || thePlayerId >= PvzMultiplayer::MAX_PLAYERS)
++		return -1;
++	const auto& aCursors = gLawnApp->mSharedInputState.GetCursors();
++	if (static_cast<size_t>(thePlayerId) >= aCursors.size() || !aCursors[thePlayerId])
++		return -1;
++	const PvzMultiplayer::CursorUpdate& aCursor = aCursors[thePlayerId]->mUpdate;
++	switch (theSelector)
++	{
++	case 0: return 1;
++	case 1: return aCursor.mVisible ? 1 : 0;
++	case 2: return aCursor.mNormalizedX;
++	case 3: return aCursor.mNormalizedY;
++	case 4: return static_cast<int>(aCursor.mPlayerId);
++	default: return -1;
++	}
++}
++
++extern "C" EMSCRIPTEN_KEEPALIVE const char* pvzDebugProfileName()
++{
++	if (gLawnApp == nullptr || gLawnApp->mPlayerInfo == nullptr)
++		return "";
++	return gLawnApp->mPlayerInfo->mName.c_str();
++}
++
 +extern "C" EMSCRIPTEN_KEEPALIVE int pvzDebugGameState(int theWhat)
 +{
 +	LawnApp* anApp = gLawnApp;
@@ -364,10 +510,10 @@ index b1d9fe4..8cab99d 100644
  
 diff --git a/src/Multiplayer/SocketEmscripten.cpp b/src/Multiplayer/SocketEmscripten.cpp
 new file mode 100644
-index 0000000..7da9665
+index 0000000..4760e30
 --- /dev/null
 +++ b/src/Multiplayer/SocketEmscripten.cpp
-@@ -0,0 +1,581 @@
+@@ -0,0 +1,590 @@
 +/*
 + * Browser WebSocket transport for the Emscripten build.
 + *
@@ -406,6 +552,7 @@ index 0000000..7da9665
 +		{
 +			std::string mUrl;
 +			std::string mRole;
++			std::string mPlayerName;
 +			EMSCRIPTEN_WEBSOCKET_T mSocket{};
 +			bool mStarted{false};
 +			bool mOpened{false};
@@ -926,12 +1073,20 @@ index 0000000..7da9665
 +	}
 +
 +	extern "C" {
-+	EMSCRIPTEN_KEEPALIVE void pvzNetConfigure(const char* theUrl, const char* theRole)
++	EMSCRIPTEN_KEEPALIVE void pvzNetConfigure(const char* theUrl, const char* theRole, const char* thePlayerName)
 +	{
 +		// Close any previous bridge before changing the target URL.
 +		CloseBridgeSocket();
 +		gBridge.mUrl = theUrl ? theUrl : "";
 +		gBridge.mRole = theRole ? theRole : "";
++		gBridge.mPlayerName = thePlayerName ? thePlayerName : "";
++	}
++
++	// Website guest name for this seat (from the lobby URL's names=... query).
++	// Returned pointer is valid for the lifetime of the page/bridge state.
++	EMSCRIPTEN_KEEPALIVE const char* pvzNetGetPlayerName()
++	{
++		return gBridge.mPlayerName.c_str();
 +	}
 +
 +	EMSCRIPTEN_KEEPALIVE int pvzNetDebugState()
@@ -1000,7 +1155,7 @@ index 77c88bd..7bf6604 100644
  						break;
  
 diff --git a/wasm/shell.html b/wasm/shell.html
-index 5146e8d..ce25fdd 100644
+index 5146e8d..602ee70 100644
 --- a/wasm/shell.html
 +++ b/wasm/shell.html
 @@ -3,7 +3,7 @@
@@ -1012,7 +1167,15 @@ index 5146e8d..ce25fdd 100644
  <script src="https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js"></script>
  <style>
  * { box-sizing: border-box; margin: 0; padding: 0; }
-@@ -546,7 +546,19 @@ async function startGame() {
+@@ -207,6 +207,7 @@ canvas#canvas {
+ 
+ <div id="canvas-container">
+     <div id="save-toolbar">
++        <button id="return-lobby-btn" title="Save and return to the 肥鱼乐园 lobby">🏠 返回大厅</button>
+         <button id="save-export-btn" title="Export saves as ZIP">💾 Export Saves</button>
+     </div>
+     <canvas id="canvas" width="800" height="600" tabindex="0"></canvas>
+@@ -546,7 +547,21 @@ async function startGame() {
          gameStarted = true;
          lastSaveSyncAt = Date.now();
          startSaveAutosync();
@@ -1026,14 +1189,32 @@ index 5146e8d..ce25fdd 100644
 +        const netWs = netParams.get('ws')
 +            || ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host
 +                + '/pvz-coop?token=' + encodeURIComponent(netToken));
++        const netNames = (netParams.get('names') || '').split('|');
++        const netName = (netNames[netSeat] || (netRole === 'guest' ? 'Guest' : 'Host')).slice(0, 24);
 +        if (typeof Module.ccall === 'function') {
-+            Module.ccall('pvzNetConfigure', null, ['string', 'string'], [netWs, netRole]);
++            Module.ccall('pvzNetConfigure', null, ['string', 'string', 'string'], [netWs, netRole, netName]);
 +        }
 +        Module.callMain(['-lan-' + (netRole === 'guest' ? 'join' : 'host')]);
      } catch (e) {
          console.error('Failed to start game:', e);
          loadStatus.textContent = 'Error: ' + (e.message || e);
-@@ -752,7 +764,53 @@ window.addEventListener('beforeunload', e => {
+@@ -734,6 +749,15 @@ uploadSaveClearBtn.addEventListener('click', () => {
+     void clearSaves(uploadSaveClearBtn);
+ });
+ 
++document.getElementById('return-lobby-btn').addEventListener('click', async () => {
++    const roomName = new URLSearchParams(location.search).get('room') || '';
++    const target = roomName ? '/?room=' + encodeURIComponent(roomName) : '/';
++    try {
++        await Promise.race([syncSaves(), new Promise(r => setTimeout(r, 1200))]);
++    } catch (e) {}
++    location.href = target;
++});
++
+ document.addEventListener('visibilitychange', () => {
+     if (document.visibilityState === 'hidden') void syncSaves();
+ });
+@@ -752,7 +776,53 @@ window.addEventListener('beforeunload', e => {
      }
  });
  

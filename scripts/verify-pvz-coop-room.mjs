@@ -28,6 +28,36 @@ const browsers = {};
 const pages = {};
 const logs = {host: [], guest: []};
 const errors = [];
+const expectedGameName = role => {
+  try {
+    const u = new URL(pages[role].url());
+    const names = (u.searchParams.get('names') || '').split('|');
+    const seat = Number(u.searchParams.get('seat') || '0');
+    return [...(names[seat] || '')].slice(0, 12).join('');
+  } catch { return ''; }
+};
+async function cursorInfo(role, playerId) {
+  return await pages[role].evaluate(pid => {
+    try {
+      const read = sel => Module.ccall('pvzDebugCursor', 'number', ['number', 'number'], [pid, sel]);
+      return {has: read(0), visible: read(1), x: read(2), y: read(3), player: read(4)};
+    } catch (e) { return {error: String(e)}; }
+  }, playerId).catch(e => ({error: String(e)}));
+}
+async function waitCursor(role, playerId, timeout = 6000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const info = await cursorInfo(role, playerId);
+    if (info && info.has === 1 && info.visible === 1) return info;
+    await sleep(200);
+  }
+  return null;
+}
+async function readProfileName(role) {
+  return await pages[role].evaluate(() => {
+    try { return Module.ccall('pvzDebugProfileName', 'string', [], []); } catch (e) { return 'ERR:' + String(e); }
+  }).catch(e => 'EVALERR:' + String(e));
+}
 const click = async (page, sel) => { await page.locator(sel).first().evaluate(el => el.click()); };
 async function dismiss(page) {
   const save = page.locator('[data-action="save-profile"]');
@@ -81,6 +111,7 @@ try {
       if (m.type() === 'error' && !/404/.test(text)) console.log(`[${role} console.error]`, text.slice(0, 200));
     });
     page.on('pageerror', e => { errors.push(role + ': ' + String(e).slice(0, 200)); console.log(`[${role} pageerror]`, String(e).slice(0, 200)); });
+    page.on('dialog', dialog => { dialog.accept().catch(() => {}); });
     page.setDefaultTimeout(30000);
   }
   const host = pages.host, guest = pages.guest;
@@ -143,15 +174,15 @@ try {
   assert.ok(await waitLog('guest', 'client connected player id=1', 30000), 'guest did not complete the handshake');
   console.log('5. relay handshake complete: host accepted player 1, guest connected as player 1');
 
-  // ---- first-run profile name prompt on both ----
-  await sleep(700);
-  for (const role of ['host', 'guest']) {
-    const box = await pages[role].locator('canvas').boundingBox();
-    await pages[role].mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.52);
-    await pages[role].keyboard.type(role === 'host' ? 'HostPlayer' : 'GuestPlayer');
-    await pages[role].keyboard.press('Enter');
-    await sleep(800);
-  }
+  // ---- website guest names are applied automatically; no NEW USER prompt ----
+  await sleep(800);
+  const hostGameName = await readProfileName('host');
+  const guestGameName = await readProfileName('guest');
+  assert.ok(hostGameName && !hostGameName.startsWith('ERR'), 'host profile name should be readable: ' + hostGameName);
+  assert.ok(guestGameName && !guestGameName.startsWith('ERR'), 'guest profile name should be readable: ' + guestGameName);
+  assert.equal(hostGameName, expectedGameName('host'), 'host in-game profile name should equal the lobby guest name');
+  assert.equal(guestGameName, expectedGameName('guest'), 'guest in-game profile name should equal the lobby guest name');
+  console.log('6. in-game profile names filled from lobby:', JSON.stringify({host: hostGameName, guest: guestGameName}));
 
   // ---- host clicks START ADVENTURE (skips intro in web build); guest follows SESSION_START ----
   await sleep(1500);
@@ -163,7 +194,7 @@ try {
   }
   assert.ok(hostStarted, 'host did not request a LAN session start (START ADVENTURE clicks failed)');
   assert.ok(await waitLog('guest', 'apply session start host=0', 20000), 'guest did not apply the host SESSION_START');
-  console.log('6. host START ADVENTURE broadcast SESSION_START; guest applied the same start');
+  console.log('7. host START ADVENTURE broadcast SESSION_START; guest applied the same start');
 
   // ---- advance the seed chooser to SCENE_PLAYING on both clients ----
   let inGame = false;
@@ -177,7 +208,7 @@ try {
   assert.ok(inGame, 'both clients did not reach SCENE_PLAYING');
   await sleep(1500);
   const [hs, gs] = [await readState('host'), await readState('guest')];
-  console.log('7. both in gameplay:', 'host', JSON.stringify(hs), 'guest', JSON.stringify(gs));
+  console.log('8. both in gameplay:', 'host', JSON.stringify(hs), 'guest', JSON.stringify(gs));
   assert.equal(hs[1], 0, 'host game mode should be adventure');
   assert.equal(gs[1], 0, 'guest game mode should be adventure');
   assert.equal(hs[2], 1, 'host board level should be 1');
@@ -191,8 +222,26 @@ try {
   await host.screenshot({path: path.join(evidenceDir, 'pvz1-lobby-host.png')});
   await guest.screenshot({path: path.join(evidenceDir, 'pvz1-lobby-guest.png')});
 
+  // ---- shared cursors: host cursor appears on guest, guest cursor appears on host ----
+  await canvasClick('host', 0.35, 0.5);
+  const hostCursorOnGuest = await waitCursor('guest', 0);
+  await canvasClick('guest', 0.6, 0.6);
+  const guestCursorOnHost = await waitCursor('host', 1);
+  assert.ok(hostCursorOnGuest, 'guest did not receive the host cursor');
+  assert.ok(guestCursorOnHost, 'host did not receive the guest cursor');
+  console.log('8. shared cursors synced:', JSON.stringify({hostCursorOnGuest, guestCursorOnHost}));
+
+  // ---- return-to-lobby button ----
+  assert.ok(await host.locator('#return-lobby-btn').isVisible(), 'return-to-lobby button should be visible');
+  await host.locator('#return-lobby-btn').click();
+  await host.waitForURL(u => !u.pathname.includes('/pvz-coop/'), {timeout: 20000});
+  const returned = new URL(host.url());
+  assert.equal(returned.pathname, '/', 'return button should land on the lobby root');
+  assert.equal(returned.searchParams.get('room'), roomName, 'return button should keep the room name');
+  console.log('9. return-to-lobby button navigated back to', returned.pathname + returned.search);
+
   assert.deepEqual(errors, [], 'unexpected browser exceptions');
-  console.log('PASS: lobby room -> pvz-coop WASM handshake -> SESSION_START -> both clients in level 1-1 gameplay; host/guest state matched');
+  console.log('PASS: lobby room -> pvz-coop WASM handshake -> SESSION_START -> both clients in level 1-1 gameplay; names, state, cursors and return-to-lobby verified');
   if (externalOrigin) {
     await mkdir(evidenceDir, {recursive: true});
     await writeFile(path.join(evidenceDir, 'pvz1-origin-result.json'), JSON.stringify({
