@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261217-pvz1-a",
+  "sourceCommit": "9d2f44bf74855008b0801801a1f9588084ba8ecf",
+  "verifiedAt": "2026-12-16T17:11:00Z",
+  "game": "pvz-coop",
+  "method": {
+    "engine": "PvZ-Portable (C++20 community reimplementation of Plants vs. Zombies GOTY) + PvZ 95 Co-op host-authoritative netcode",
+    "baseRepo": "https://github.com/LangQi99/pvz95-coop",
+    "baseCommit": "a9c92b5b33b05433fc1ce24893cf4998c57c3490",
+    "sourcePatch": "adapters/pvz-coop/wasm/pvz1-wasm.patch",
+    "sourcePatchSha256": "3b287ce865a63718d3f46275f63df935ba6d4c5377ae66b1088a2fd128708187",
+    "ruleset": "ORIGINAL (default changed from PVZ95 to original)",
+    "clientModel": "Both players run the full game in WebAssembly; host authority validates and orders semantic actions; guest submits intents; deterministic clock, RNG seed, state hashes and per-player cursor/placement previews",
+    "transport": "Emscripten WebSocket transport (single WS per seat) bridged by server/pvz-match.mjs binary relay with peer-joined/peer-left/session-closed text control frames",
+    "streaming": false,
+    "originalPvzjsUsed": false
+  },
+  "assets": {
+    "source": "PvZ GOTY 1.2.0.1073 data (main.pak 45,453,180 bytes + properties/default.xml, Layout.xml, partner.xml, partner_logo.jpg)",
+    "distribution": "site private package (local/private-games/pvz-coop -> D:/GameLobby/assets/private-games/pvz-coop); user confirmed authorization; not committed",
+    "privatePackage": {
+      "fileCount": 11,
+      "bytes": 51101923,
+      "buildManifestSha256": "e5ecba697defdbb14f99e40e1f451713a63c1306fec21a5dba678c8d46044f50",
+      "wasmBytes": 5424876,
+      "shellHtmlBytes": 24438
+    }
+  },
+  "deployed": {
+    "release": "20261217-pvz1-a",
+    "previousRelease": "20261216-party-a",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "lanOrigin": "http://10.13.24.1:8787/",
+    "tasksAfterSwitch": ["GameLobby-Lan:Running", "GameLobby-Public:Running"],
+    "workerLogStartedRelease": true,
+    "publicCatalog": "植物大战僵尸(原版网页联机) listed (19 games)"
+  },
+  "regression": {
+    "commands": [
+      "node --test tests/game-adapter.test.mjs tests/game-catalog-manifests.test.mjs tests/room-lobby.test.mjs",
+      "node --check server/pvz-match.mjs scripts/provision-pvz-coop.mjs scripts/verify-pvz-coop-room.mjs public/lobby/lobby.mjs scripts/html5-research-host.mjs"
+    ],
+    "tests": 31,
+    "passed": 31,
+    "failed": 0
+  },
+  "verification": {
+    "script": "scripts/verify-pvz-coop-room.mjs",
+    "browsers": "Two separate Playwright Edge instances (separate browser processes), 1100x820 viewport",
+    "steps": [
+      "unified lobby UI creates room, second player joins with same name/password",
+      "host proposes the single 原版冒险 level (0), guest confirms; both navigate to /pvz-coop/index.html with seat 0/1 and fragment token",
+      "both clients auto-load server-hosted WASM build and GOTY assets (assets/manifest.json -> main.pak + properties/) and start the game",
+      "title screen clicked; both WebSockets connect and relay pairs the seats; host accepted player 1, guest connected as player 1",
+      "first-run NEW USER dialog: both enter a local name",
+      "host clicks START ADVENTURE; host logs host start requested mode=0 players=2; guest applies the same startId with apply session start host=0",
+      "advance seed chooser to gameplay (SCENE_PLAYING = 3) on both clients",
+      "host/guest debug state match: mode=0, level=1, sun=150, waves=4, host LAN mode=1 (HOSTING), guest LAN mode=4 (CONNECTED), host lobby players=2, guest client session=3 (CONNECTED), board counters advance in lockstep-delta"
+    ],
+    "runs": [
+      {"target": "local lobby (127.0.0.1:19623) with local/private-games/pvz-coop", "result": "PASS"},
+      {"target": "server candidate release 20261217-pvz1-a via SSH tunnel 127.0.0.1:19787", "result": "PASS"},
+      {"target": "public origin http://39.108.93.52:10011/ (release 20261217-pvz1-a)", "result": "PASS", "finalHostState": [3,0,1,1,2,0,0,150,4,1026,0,1,-1,1,0,0], "finalGuestState": [3,0,1,4,-1,0,0,150,4,1020,0,1,3,0,0,0]}
+    ],
+    "debugStateIndex": ["gameScene", "gameMode", "boardLevel", "lanMode", "hostPlayerCount", "zombies", "plants", "sun", "waves", "boardUpdateCounter", "seedChooserOpen", "boardExists", "clientSessionState", "hostSessionRunning", "projectiles", "coins"],
+    "screenshots": ["local/pvz-research/pvz1-lobby-host.png", "local/pvz-research/pvz1-lobby-guest.png"],
+    "unexpectedPageErrors": 0,
+    "notes": [
+      "Two browser pages in one Chromium window caused the background page to be throttled; acceptance uses two separate browser processes.",
+      "No active players were present on the public or LAN lobby immediately before switching (public connected=0; lan rooms=0).",
+      "Rollback: set current-release.txt to 20261216-party-a (backup current-release.pre-pvz1-a.bak) and restart GameLobby-Lan and GameLobby-Public; keep D:/GameLobby/assets/private-games/pvz-coop.before-wasm for the old package."
+    ]
+  },
+  "wasmPatchSummary": [
+    "SocketEmscripten.cpp replaces TCP/UDP with a single relay WebSocket (Emscripten websocket API); LanCoordinator skips discovery on Emscripten",
+    "CMake exports pvzNetConfigure/pvzNetDebugState/pvzDebugGameState/ccall and links -lwebsocket.js; OpenMPT disabled for initial bring-up",
+    "Shell auto-loads assets/manifest.json + main.pak/properties from same-origin assets/, configures WS from #token, calls main with -lan-host/-lan-join",
+    "Ruleset default changed to ORIGINAL; first-run GAMEMODE_INTRO skipped in browser builds (native intro caused shutdown/reload in WASM)",
+    "EnforceCursor skipped on Emscripten (SDL2 Emscripten_ShowCursor memory fault); rolling LAN file log disabled on Emscripten",
+    "pvzDebugGameState() exposes scene/mode/level/LAN state/counts for acceptance"
+  ],
+  "scopeLimits": [
+    "OpenMPT/libopenmpt is not built: MO3 background music may be silent; sound effects work.",
+    "Host browser is authority; guest cannot independently validate; not an anti-cheat/competitive design.",
+    "First-run intro (GAMEMODE_INTRO) is skipped on web; the game starts level 1-1 directly after START ADVENTURE.",
+    "Player names in-game come from the local NEW USER profile prompt, not lobby nicknames.",
+    "Levels are chosen by the host inside the game after the lobby confirm; no in-game next-level/rematch/return voting UI yet.",
+    "Only 2 players configured; reconnect/stress/weak-network cases not tested.",
+    "Full gameplay actions (planting, sun collect, shovel, state-hash over long rounds) were validated at the session/state level in the automated acceptance; first-level interactive automation beyond seed chooser is not covered by this run.",
+    "Prerelease docs/experiments/pvz-coop (pvzjs prototype) remain as historical records and are not used by this release."
+  ]
+}

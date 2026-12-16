@@ -1,7 +1,7 @@
-diff --git a/_patch_a/CMakeLists.txt b/_patch_b/CMakeLists.txt
+diff --git a/CMakeLists.txt b/CMakeLists.txt
 index 034bc6a..094dbb3 100644
---- a/_patch_a/CMakeLists.txt
-+++ b/_patch_b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
 @@ -54,6 +54,15 @@ file(GLOB SOURCES CONFIGURE_DEPENDS
  )
  
@@ -52,10 +52,10 @@ index 034bc6a..094dbb3 100644
  		"SHELL:-sINVOKE_RUN=0"
  		"SHELL:-lidbfs.js"
  		"SHELL:--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/wasm/shell.html"
-diff --git a/_patch_a/src/GameRules/Ruleset.cpp b/_patch_b/src/GameRules/Ruleset.cpp
+diff --git a/src/GameRules/Ruleset.cpp b/src/GameRules/Ruleset.cpp
 index f36c11d..1484535 100644
---- a/_patch_a/src/GameRules/Ruleset.cpp
-+++ b/_patch_b/src/GameRules/Ruleset.cpp
+--- a/src/GameRules/Ruleset.cpp
++++ b/src/GameRules/Ruleset.cpp
 @@ -14,7 +14,8 @@ namespace PvzRules
  {
  	namespace
@@ -66,10 +66,10 @@ index f36c11d..1484535 100644
  
  		const std::array<PlantTuning, static_cast<size_t>(SeedType::NUM_SEED_TYPES)> gPvZ95PlantTuning = []
  		{
-diff --git a/_patch_a/src/Lawn/Widget/GameSelector.cpp b/_patch_b/src/Lawn/Widget/GameSelector.cpp
+diff --git a/src/Lawn/Widget/GameSelector.cpp b/src/Lawn/Widget/GameSelector.cpp
 index e83feea..1837cba 100644
---- a/_patch_a/src/Lawn/Widget/GameSelector.cpp
-+++ b/_patch_b/src/Lawn/Widget/GameSelector.cpp
+--- a/src/Lawn/Widget/GameSelector.cpp
++++ b/src/Lawn/Widget/GameSelector.cpp
 @@ -821,8 +821,12 @@ void GameSelector::Update()
  			}
  			if (mApp->IsFirstTimeAdventureMode() && mLevel == 1 && !mApp->SaveFileExists())
@@ -83,10 +83,10 @@ index e83feea..1837cba 100644
  			}
  			if (mApp->mPlayerInfo->mNeedsMagicTacoReward && mLevel == 35)
  			{
-diff --git a/_patch_a/src/LawnApp.cpp b/_patch_b/src/LawnApp.cpp
+diff --git a/src/LawnApp.cpp b/src/LawnApp.cpp
 index a51ce3f..c8c667f 100644
---- a/_patch_a/src/LawnApp.cpp
-+++ b/_patch_b/src/LawnApp.cpp
+--- a/src/LawnApp.cpp
++++ b/src/LawnApp.cpp
 @@ -79,6 +79,9 @@
  #include <chrono>
  #include <cstdarg>
@@ -196,10 +196,10 @@ index a51ce3f..c8c667f 100644
 +	}
 +}
 +#endif
-diff --git a/_patch_a/src/Multiplayer/ClientSession.cpp b/_patch_b/src/Multiplayer/ClientSession.cpp
+diff --git a/src/Multiplayer/ClientSession.cpp b/src/Multiplayer/ClientSession.cpp
 index 0282387..5a05df2 100644
---- a/_patch_a/src/Multiplayer/ClientSession.cpp
-+++ b/_patch_b/src/Multiplayer/ClientSession.cpp
+--- a/src/Multiplayer/ClientSession.cpp
++++ b/src/Multiplayer/ClientSession.cpp
 @@ -7,6 +7,7 @@
  #include "ClientSession.h"
  #include "SharedInputState.h"
@@ -219,10 +219,10 @@ index 0282387..5a05df2 100644
  					continue;
  				}
  				if (const auto* aReject = std::get_if<Reject>(&aMessage))
-diff --git a/_patch_a/src/Multiplayer/HostSession.cpp b/_patch_b/src/Multiplayer/HostSession.cpp
+diff --git a/src/Multiplayer/HostSession.cpp b/src/Multiplayer/HostSession.cpp
 index d6e0705..9dc44c3 100644
---- a/_patch_a/src/Multiplayer/HostSession.cpp
-+++ b/_patch_b/src/Multiplayer/HostSession.cpp
+--- a/src/Multiplayer/HostSession.cpp
++++ b/src/Multiplayer/HostSession.cpp
 @@ -8,6 +8,7 @@
  #include "SharedInputState.h"
  
@@ -242,10 +242,10 @@ index d6e0705..9dc44c3 100644
  	}
  
  	void HostSession::RejectPeer(Peer& thePeer, RejectReason theReason, std::string theMessage)
-diff --git a/_patch_a/src/Multiplayer/LanCoordinator.cpp b/_patch_b/src/Multiplayer/LanCoordinator.cpp
+diff --git a/src/Multiplayer/LanCoordinator.cpp b/src/Multiplayer/LanCoordinator.cpp
 index 7dce9eb..47c95f4 100644
---- a/_patch_a/src/Multiplayer/LanCoordinator.cpp
-+++ b/_patch_b/src/Multiplayer/LanCoordinator.cpp
+--- a/src/Multiplayer/LanCoordinator.cpp
++++ b/src/Multiplayer/LanCoordinator.cpp
 @@ -8,6 +8,7 @@
  #include "../GameRules/RulesetCatalog.h"
  
@@ -344,10 +344,10 @@ index 7dce9eb..47c95f4 100644
  		mHostSession.Stop();
  		mClientSession.Stop();
  		mDirectJoinDeadline.reset();
-diff --git a/_patch_a/src/Multiplayer/RollingLog.cpp b/_patch_b/src/Multiplayer/RollingLog.cpp
+diff --git a/src/Multiplayer/RollingLog.cpp b/src/Multiplayer/RollingLog.cpp
 index b1d9fe4..8cab99d 100644
---- a/_patch_a/src/Multiplayer/RollingLog.cpp
-+++ b/_patch_b/src/Multiplayer/RollingLog.cpp
+--- a/src/Multiplayer/RollingLog.cpp
++++ b/src/Multiplayer/RollingLog.cpp
 @@ -64,6 +64,13 @@ namespace PvzMultiplayer
  	bool AppendRollingLog(const std::filesystem::path& thePath,
  		std::string_view theRecord, RollingLogConfig theConfig)
@@ -362,11 +362,11 @@ index b1d9fe4..8cab99d 100644
  		if (thePath.empty() || theRecord.empty() || theConfig.mMaxFileBytes == 0)
  			return false;
  
-diff --git a/_patch_b/src/Multiplayer/SocketEmscripten.cpp b/_patch_b/src/Multiplayer/SocketEmscripten.cpp
+diff --git a/src/Multiplayer/SocketEmscripten.cpp b/src/Multiplayer/SocketEmscripten.cpp
 new file mode 100644
 index 0000000..7da9665
 --- /dev/null
-+++ b/_patch_b/src/Multiplayer/SocketEmscripten.cpp
++++ b/src/Multiplayer/SocketEmscripten.cpp
 @@ -0,0 +1,581 @@
 +/*
 + * Browser WebSocket transport for the Emscripten build.
@@ -949,10 +949,10 @@ index 0000000..7da9665
 +}
 +
 +#endif // __EMSCRIPTEN__
-diff --git a/_patch_a/src/SexyAppFramework/SexyAppBase.cpp b/_patch_b/src/SexyAppFramework/SexyAppBase.cpp
+diff --git a/src/SexyAppFramework/SexyAppBase.cpp b/src/SexyAppFramework/SexyAppBase.cpp
 index 818fe3b..7cdae28 100644
---- a/_patch_a/src/SexyAppFramework/SexyAppBase.cpp
-+++ b/_patch_b/src/SexyAppFramework/SexyAppBase.cpp
+--- a/src/SexyAppFramework/SexyAppBase.cpp
++++ b/src/SexyAppFramework/SexyAppBase.cpp
 @@ -2524,6 +2524,11 @@ void SexyAppBase::ResetCustomCursorCache()
  
  void SexyAppBase::EnforceCursor()
@@ -965,10 +965,10 @@ index 818fe3b..7cdae28 100644
  	// Desktop cursor state is shared beyond this app's inactive window. Do not
  	// let a background Host/Client overwrite the focused peer's cursor using a
  	// stale mouse position.
-diff --git a/_patch_a/src/SexyAppFramework/platform/default/Input.cpp b/_patch_b/src/SexyAppFramework/platform/default/Input.cpp
+diff --git a/src/SexyAppFramework/platform/default/Input.cpp b/src/SexyAppFramework/platform/default/Input.cpp
 index 77c88bd..7bf6604 100644
---- a/_patch_a/src/SexyAppFramework/platform/default/Input.cpp
-+++ b/_patch_b/src/SexyAppFramework/platform/default/Input.cpp
+--- a/src/SexyAppFramework/platform/default/Input.cpp
++++ b/src/SexyAppFramework/platform/default/Input.cpp
 @@ -23,6 +23,9 @@
   */
  
@@ -999,10 +999,10 @@ index 77c88bd..7bf6604 100644
  						CloseRequestAsync();
  						break;
  
-diff --git a/_patch_a/wasm/shell.html b/_patch_b/wasm/shell.html
+diff --git a/wasm/shell.html b/wasm/shell.html
 index 5146e8d..ce25fdd 100644
---- a/_patch_a/wasm/shell.html
-+++ b/_patch_b/wasm/shell.html
+--- a/wasm/shell.html
++++ b/wasm/shell.html
 @@ -3,7 +3,7 @@
  <head>
  <meta charset="utf-8">

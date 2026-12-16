@@ -110,8 +110,14 @@ try {
   }, null, {timeout: 15000});
   console.log('2. guest joined; level card enabled');
 
-  await click(host, '[data-action="level"][data-game="pvz-coop"][data-level="0"]');
-  await guest.locator('[data-action="confirm-level"]').waitFor({timeout: 15000});
+  await sleep(800);
+  let confirmVisible = false;
+  for (let attempt = 0; attempt < 5 && !confirmVisible; attempt++) {
+    await click(host, '[data-action="level"][data-game="pvz-coop"][data-level="0"]');
+    await sleep(1000);
+    confirmVisible = await guest.locator('[data-action="confirm-level"]').first().isVisible().catch(() => false);
+  }
+  assert.ok(confirmVisible, 'guest did not see the level confirmation dialog after proposing');
   await click(guest, '[data-action="confirm-level"]');
   await Promise.all([
     host.waitForURL(u => u.pathname === '/pvz-coop/index.html' && u.searchParams.get('seat') === '0', {timeout: 30000}),
