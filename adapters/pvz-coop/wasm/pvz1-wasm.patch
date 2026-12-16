@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 034bc6a..9912e93 100644
+index 034bc6a..59fba51 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -54,6 +54,15 @@ file(GLOB SOURCES CONFIGURE_DEPENDS
@@ -18,36 +18,31 @@ index 034bc6a..9912e93 100644
  if(NINTENDO_SWITCH)
  	set(VORBIS_LIB vorbisfile vorbis)
  	list(APPEND SOURCES
-@@ -64,10 +73,10 @@ if(NINTENDO_SWITCH)
+@@ -64,10 +73,14 @@ if(NINTENDO_SWITCH)
  		${CMAKE_CURRENT_SOURCE_DIR}/src/SexyAppFramework/platform/switch
  	)
  elseif(EMSCRIPTEN)
 -	# libopenmpt has no Emscripten port; must be pre-built with emmake.
 -	find_library(OPENMPT_LIBRARY NAMES openmpt libopenmpt REQUIRED)
--	set(OPENMPT_LIB ${OPENMPT_LIBRARY})
++	# MO3 music (sounds/mainmusic.mo3) needs libopenmpt. Provide a prebuilt
++	# Emscripten static library via -DOpenMPT_LIBRARY=... and
++	# -DOpenMPT_INCLUDE_DIR=<dir containing libopenmpt/libopenmpt.h>.
++	set(USE_OPENMPT ON CACHE BOOL "Use OpenMPT for MO3 music")
++	if(NOT OPENMPT_LIBRARY)
++		find_library(OPENMPT_LIBRARY NAMES openmpt REQUIRED)
++	endif()
+ 	set(OPENMPT_LIB ${OPENMPT_LIBRARY})
 -
-+	# libopenmpt has no Emscripten port. First WASM bring-up skips MO3 music;
-+	# real MO3 support needs a prebuilt libopenmpt and USE_OPENMPT=ON.
-+	set(USE_OPENMPT OFF CACHE BOOL "Disable OpenMPT for initial Emscripten bring-up" FORCE)
-+	set(OPENMPT_LIB "")
  	list(APPEND SOURCES
  		${CMAKE_CURRENT_SOURCE_DIR}/src/SexyAppFramework/platform/emscripten/Window.cpp
  		${CMAKE_CURRENT_SOURCE_DIR}/src/SexyAppFramework/platform/default/Input.cpp
-@@ -526,7 +535,6 @@ if(EMSCRIPTEN)
- 	)
- 	target_link_libraries(pvz-portable PRIVATE
- 		SDL2_mixer_ext_Static
--		${OPENMPT_LIB}
- 	)
- 	target_link_options(pvz-portable PRIVATE
- 		"SHELL:-sUSE_SDL=2"
-@@ -542,7 +550,9 @@ if(EMSCRIPTEN)
+@@ -542,7 +555,9 @@ if(EMSCRIPTEN)
  		"SHELL:-sMAXIMUM_MEMORY=1073741824"
  		"SHELL:-sGROWABLE_ARRAYBUFFERS=0"
  		"SHELL:-sFORCE_FILESYSTEM=1"
 -		"SHELL:-sEXPORTED_RUNTIME_METHODS=[\"FS\",\"callMain\"]"
 +		"SHELL:-sEXPORTED_RUNTIME_METHODS=[\"FS\",\"callMain\",\"ccall\"]"
-+		"SHELL:-sEXPORTED_FUNCTIONS=[\"_main\",\"_pvzNetConfigure\",\"_pvzNetGetPlayerName\",\"_pvzNetDebugState\",\"_pvzDebugGameState\",\"_pvzDebugProfileName\",\"_pvzDebugCursor\"]"
++		"SHELL:-sEXPORTED_FUNCTIONS=[\"_main\",\"_pvzNetConfigure\",\"_pvzNetGetPlayerName\",\"_pvzNetDebugState\",\"_pvzDebugGameState\",\"_pvzDebugProfileName\",\"_pvzDebugCursor\",\"_pvzDebugMusicState\"]"
 +		"SHELL:-lwebsocket.js"
  		"SHELL:-sINVOKE_RUN=0"
  		"SHELL:-lidbfs.js"
@@ -84,7 +79,7 @@ index e83feea..1837cba 100644
  			if (mApp->mPlayerInfo->mNeedsMagicTacoReward && mLevel == 35)
  			{
 diff --git a/src/LawnApp.cpp b/src/LawnApp.cpp
-index a51ce3f..135d0a5 100644
+index a51ce3f..df9489a 100644
 --- a/src/LawnApp.cpp
 +++ b/src/LawnApp.cpp
 @@ -79,6 +79,9 @@
@@ -274,12 +269,25 @@ index a51ce3f..135d0a5 100644
  	mExitToTop = true;
  	mCloseRequest = true;
  }
-@@ -5493,3 +5617,67 @@ void LawnApp::UpdateRegisterInfo()
+@@ -5493,3 +5617,80 @@ void LawnApp::UpdateRegisterInfo()
  {
  
  }
 +
 +#ifdef __EMSCRIPTEN__
++extern "C" EMSCRIPTEN_KEEPALIVE int pvzDebugMusicState(int theWhat)
++{
++	if (gLawnApp == nullptr || gLawnApp->mMusic == nullptr)
++		return -1;
++	switch (theWhat)
++	{
++	case 0: return static_cast<int>(gLawnApp->mMusic->mCurMusicTune);
++	case 1: return gLawnApp->mMusic->mMusicDisabled ? 1 : 0;
++	case 2: return gLawnApp->mMusic->mPaused ? 1 : 0;
++	default: return -1;
++	}
++}
++
 +extern "C" EMSCRIPTEN_KEEPALIVE int pvzDebugCursor(int thePlayerId, int theSelector)
 +{
 +	if (gLawnApp == nullptr || thePlayerId < 0 || thePlayerId >= PvzMultiplayer::MAX_PLAYERS)

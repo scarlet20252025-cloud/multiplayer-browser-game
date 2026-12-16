@@ -16,6 +16,7 @@
 - **网站游客名**：shell 从大厅 URL 的 `names=A|B` 中按 `seat` 取本席位昵称，经 `pvzNetConfigure(url, role, name)` 传入游戏；
   `LawnApp::Init()` 在加载存档后把它设为当前 `PlayerInfo`（已有同名档案则复用、旧名不同则改名、没有档案则自动创建，
   最多 12 个字符），因此不再弹 NEW USER 输入框，LAN 内的玩家名/光标标签与大厅游客名一致。
+- **音频**：WASM 构建链接了 libopenmpt 静态库（Emscripten），背景音乐 `sounds/mainmusic.mo3` 可正常播放；音效由 SDL-Mixer-X 提供。
 - **浏览器传输**：`socket`/UDP 发现不可用。`src/Multiplayer/SocketEmscripten.cpp` 用一条 WebSocket 替代
   `TcpSocket/TcpListener`（`emscripten/websocket.h`）；`server/pvz-match.mjs` 是两席之间的二进制帧中继，并发送
   `peer-joined` / `peer-left` / `session-closed` 文本控制帧；`LanCoordinator` 在 `__EMSCRIPTEN__` 下跳过 UDP discovery，
@@ -52,11 +53,12 @@ assets/manifest.json  levels.json  build-manifest.json  LICENSE-NOTE.txt
 （host accepted player 1 / client connected player 1）→ **游戏内档案名自动等于大厅游客名（无 NEW USER 弹窗）** →
 房主 START ADVENTURE → 广播 `SESSION_START`（mode 0，startId 相同）→ 客端应用同一会话 → 双方进入关卡 1-1 且 debug
 状态一致（scene 3、mode 0、level 1、sun 150、waves 4、host LAN=HOSTING、guest LAN=CONNECTED、2 players）→
+**房主点种子包并在草坪种下 Peashooter：两端 plants 1、sun 150→50 一致** → 背景音乐状态 `tune=1, disabled=0`（libopenmpt 已链接）→
 移动双方鼠标后互相收到对方远端光标（`pvzDebugCursor`：visible=1）→ 点击「返回大厅」回到 `/?room=<房间名>`。
 
 ## 已知缺项
 
-- 未编译 libopenmpt：PvZ 的音乐（MO3）可能不播放；音效数据正常。构建 `wasm/README.md` 的 `--deps` 路线可补。
+- 除原版流程中游戏内菜单的“退出”外，返回大厅按钮当前只做最多 1.2 秒的存档同步等待；弱网下建议先手动等待同步再离开。
 - GOTY 素材（`main.pak` + `properties/`）有版权；用户已确认随站点私有包分发，不能进 Git 仓库。
 - 游戏内档案名以大厅昵称自动生成（最多 12 字符）；大厅昵称超过 12 字符会截断显示。原版「重命名用户」功能仍在游戏内菜单里。
 - 关卡由房主在游戏内菜单选择（大厅只提供一个入口）；尚未实现“下一关/重开/返回大厅”的游戏内投票 UI。

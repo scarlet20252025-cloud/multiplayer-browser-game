@@ -14,7 +14,9 @@ git apply /path/to/adapters/pvz-coop/wasm/pvz1-wasm.patch
 
 补丁内容：
 - `CMakeLists.txt`：Emscripten 下移除 `Socket.cpp` / `LanDiscovery.cpp`，加入 `SocketEmscripten.cpp`；导出
-  `pvzNetConfigure` / `pvzNetDebugState` / `pvzDebugGameState`、`ccall`；链接 `-lwebsocket.js`；初始构建关闭 OpenMPT。
+  `pvzNetConfigure` / `pvzNetGetPlayerName` / `pvzNetDebugState` / `pvzDebugGameState` / `pvzDebugProfileName` /
+  `pvzDebugCursor` / `pvzDebugMusicState` 与 `ccall`；链接 `-lwebsocket.js`；MO3 音乐通过 `OpenMPT_LIBRARY` /
+  `OPENMPT_LIBRARY` 静态库链接（见下文）。
 - `src/Multiplayer/SocketEmscripten.cpp`（新文件）：以单条 WebSocket 实现 `TcpSocket`/`TcpListener`（主机/客机共用），
   relay 文本控制帧 `peer-joined` / `peer-left` / `session-closed`。
 - `src/Multiplayer/LanCoordinator.cpp`：`__EMSCRIPTEN__` 下跳过 UDP discovery；`StartJoining` 改走 `StartDirectJoining`。
@@ -25,12 +27,26 @@ git apply /path/to/adapters/pvz-coop/wasm/pvz1-wasm.patch
 - `src/Multiplayer/RollingLog.cpp`：Emscripten 下不写滚动日志文件（避免每帧 ofstream 触发 WASM 堆异常）。
 - `src/LawnApp.cpp`、`HostSession.cpp`、`ClientSession.cpp`、`Input.cpp`：`[pvznet]` printf 调试日志与
   `pvzDebugGameState()` 测试用状态导出。
-- `wasm/shell.html`：`#token` → `/pvz-coop?token=` WS 地址；`pvzNetConfigure()`；`callMain(['-lan-host'|'-lan-join'])`；
-  默认从同源 `assets/manifest.json` 拉取 GOTY 资源（`?assets=upload` 使用旧上传界面）；中文标题。
+- `src/LawnApp.cpp` 等：`pvzNetGetPlayerName()` 把大厅游客名写入/改名为当前 `PlayerInfo`（无档案则自动创建，最多 12 个
+  字符），跳过 NEW USER 弹窗，LAN 玩家名与光标标签自动一致；`ApplyWebPlayerName()` 在 `LawnApp::Init()` 中调用。
+- `wasm/shell.html`：`#token` → `/pvz-coop?token=` WS 地址；`pvzNetConfigure(url, role, name)`；
+  `callMain(['-lan-host'|'-lan-join'])`；默认从同源 `assets/manifest.json` 拉取 GOTY 资源（`?assets=upload` 使用旧上传
+  界面）；中文标题；右上角「返回大厅」按钮（先 `syncSaves()` 再回 `/?room=<房间名>`）。
 
 ## 2. 构建
 
-需要 Emscripten（验证版本 7.0.5；本机在 `E:/emsdk`）。Git Bash 下：
+需要 Emscripten（验证版本 7.0.5；本机在 `E:/emsdk`）。Git Bash 下先构建 libopenmpt 静态库（MO3 音乐）：
+
+```bash
+git clone --depth 1 --branch libopenmpt-0.8.10 https://github.com/OpenMPT/openmpt.git /e/libopenmpt-src
+cd /e/libopenmpt-src
+emmake make CONFIG=emscripten STATIC_LIB=1 SHARED_LIB=0 EXAMPLES=0 OPENMPT123=0 TEST=0 \
+  NO_ZLIB=1 NO_MPG123=1 NO_OGG=1 NO_VORBIS=1 NO_VORBISFILE=1 NO_PORTAUDIO=1 NO_PORTAUDIOCPP=1 \
+  NO_PULSEAUDIO=1 NO_SDL2=1 NO_FLAC=1 NO_SNDFILE=1 -j8
+# 产物为 bin/libopenmpt.a（本机为 17 MB），无需安装；头文件位于 libopenmpt/libopenmpt.h
+```
+
+然后构建 PvZ WASM（注意同时给两个库变量名，SDL-Mixer-X 用 `OpenMPT_LIBRARY`，本层用 `OPENMPT_LIBRARY`）：
 
 ```bash
 export EMSDK='E:/emsdk'
@@ -38,21 +54,25 @@ export EMSDK_NODE="$EMSDK/node/24.19.0_64bit/node.exe"
 export EMSDK_PYTHON="$EMSDK/python/3.13.3_64bit/python.exe"
 export PATH="/e/emsdk/python/3.13.3_64bit:/e/emsdk/node/24.19.0_64bit:/e/emsdk:/e/emsdk/upstream/emscripten:$PATH"
 cd pvz1-wasm-src
-emcmake cmake -S . -B build-wasm -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build-wasm -j 8
+emcmake cmake -S . -B build-wasm-music -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DOpenMPT_INCLUDE_DIR=E:/libopenmpt-src \
+  -DOpenMPT_LIBRARY=E:/libopenmpt-src/bin/libopenmpt.a \
+  -DOPENMPT_LIBRARY=E:/libopenmpt-src/bin/libopenmpt.a
+cmake --build build-wasm-music -j 8
 ```
 
-产出 `build-wasm/pvz95-coop.html/.js/.wasm`（Release）与可选的 `build-debug`（`-DCMAKE_BUILD_TYPE=RelWithDebInfo`，
-用于带符号栈调试）。源码目录请使用纯 ASCII 路径，避免 Windows 下 CMake/Ninja 重生成时中文路径编码问题。
-
-> 若开启 OpenMPT（音乐）：在 Emscripten 下先构建 libopenmpt 并把 `OPENMPT_LIBRARY` 指向其 `.a`，再将 CMake 中
-> `USE_OPENMPT` 改回 ON、恢复链接项。本机当前构建未包含它。
+产出 `build-wasm-music/pvz95-coop.html/.js/.wasm`（Release；本机约 7.0 MB wasm）。不带 OpenMPT 的构建（约 5.2 MB
+wasm、无背景音乐）可用 `build-wasm` 目录。`build-debug`（`-DCMAKE_BUILD_TYPE=RelWithDebInfo`）用于带符号栈调试。
+源码目录请使用纯 ASCII 路径，避免 Windows 下 CMake/Ninja 重生成时中文路径编码问题。打包时把 `--build` 指向所选
+构建目录（`scripts/provision-pvz-coop.mjs --build <dir>`）。
 
 ## 3. 测试
 
 - 组件级：`local/pvz-research/pvz1-two-client-test.mjs`（在仓库根运行；自带静态服务器 + WS relay + 双浏览器自动加载）。
 - 大厅级：`node scripts/verify-pvz-coop-room.mjs`（或 `--origin http://39.108.93.52:10011/`）。
-- 源码调试时可用 `PVZ_BUILD_ROOT=E:/pvz1-wasm-src/build-debug` 指向带符号的构建；`PVZ_NO_STEP_CLICKS=1` 可不点中心。
+- 源码调试时可用 `PVZ_BUILD_ROOT=E:/pvz1-wasm-src/build-debug` 指向带符号的构建。
+- 验收脚本会检查：游戏内档案名等于大厅游客名、房主种下 Peashooter 后两端 `plants=1/sun=50`、背景音乐 `tune=1/disabled=0`、
+  双向光标 `visible=1`、返回大厅后 URL 为 `/?room=<房间名>`。
 
 ## 4. 资源
 

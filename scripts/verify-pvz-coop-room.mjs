@@ -222,6 +222,38 @@ try {
   await host.screenshot({path: path.join(evidenceDir, 'pvz1-lobby-host.png')});
   await guest.screenshot({path: path.join(evidenceDir, 'pvz1-lobby-guest.png')});
 
+  // ---- gameplay action: host picks the seed packet and plants a Peashooter; both sides sync ----
+  let planted = false;
+  for (let attempt = 0; attempt < 4 && !planted; attempt++) {
+    await canvasClick('host', 0.155, 0.07);
+    await sleep(600);
+    await canvasClick('host', 0.29, 0.55);
+    await sleep(1100);
+    const nowHost = await readState('host');
+    planted = nowHost[6] >= 1 && nowHost[7] <= 50;
+  }
+  assert.ok(planted, 'host did not pick and plant a seed packet');
+  await sleep(600);
+  const plantHost = await readState('host');
+  const plantGuest = await readState('guest');
+  assert.equal(plantHost[6], 1, 'host should have exactly one planted Peashooter');
+  assert.equal(plantHost[7], 50, 'host sun should drop from 150 to 50 after planting');
+  assert.equal(plantGuest[6], plantHost[6], 'guest should see the host-planted Peashooter');
+  assert.equal(plantGuest[7], plantHost[7], 'guest shared sun should match after host planting');
+  await host.screenshot({path: path.join(evidenceDir, 'pvz1-gameplay-host.png')});
+  await guest.screenshot({path: path.join(evidenceDir, 'pvz1-gameplay-guest.png')});
+  console.log('9. host planting synced to guest:', JSON.stringify({plants: plantHost[6], sun: plantHost[7]}));
+
+  // ---- background music (libopenmpt build): a tune should be selected and not disabled ----
+  const music = await host.evaluate(() => {
+    try {
+      const read = selector => Module.ccall('pvzDebugMusicState', 'number', ['number'], [selector]);
+      return {tune: read(0), disabled: read(1), paused: read(2)};
+    } catch (e) { return {error: String(e)}; }
+  });
+  assert.ok(!music.error && music.tune > 0 && music.disabled === 0, 'background music should be active in gameplay: ' + JSON.stringify(music));
+  console.log('10. background music state:', JSON.stringify(music));
+
   // ---- shared cursors: host cursor appears on guest, guest cursor appears on host ----
   await canvasClick('host', 0.35, 0.5);
   const hostCursorOnGuest = await waitCursor('guest', 0);
@@ -229,7 +261,7 @@ try {
   const guestCursorOnHost = await waitCursor('host', 1);
   assert.ok(hostCursorOnGuest, 'guest did not receive the host cursor');
   assert.ok(guestCursorOnHost, 'host did not receive the guest cursor');
-  console.log('8. shared cursors synced:', JSON.stringify({hostCursorOnGuest, guestCursorOnHost}));
+  console.log('11. shared cursors synced:', JSON.stringify({hostCursorOnGuest, guestCursorOnHost}));
 
   // ---- return-to-lobby button ----
   assert.ok(await host.locator('#return-lobby-btn').isVisible(), 'return-to-lobby button should be visible');
@@ -238,10 +270,10 @@ try {
   const returned = new URL(host.url());
   assert.equal(returned.pathname, '/', 'return button should land on the lobby root');
   assert.equal(returned.searchParams.get('room'), roomName, 'return button should keep the room name');
-  console.log('9. return-to-lobby button navigated back to', returned.pathname + returned.search);
+  console.log('12. return-to-lobby button navigated back to', returned.pathname + returned.search);
 
   assert.deepEqual(errors, [], 'unexpected browser exceptions');
-  console.log('PASS: lobby room -> pvz-coop WASM handshake -> SESSION_START -> both clients in level 1-1 gameplay; names, state, cursors and return-to-lobby verified');
+  console.log('PASS: lobby room -> pvz-coop WASM handshake -> SESSION_START -> level 1-1 gameplay with synced planting -> names, music, cursors and return-to-lobby verified');
   if (externalOrigin) {
     await mkdir(evidenceDir, {recursive: true});
     await writeFile(path.join(evidenceDir, 'pvz1-origin-result.json'), JSON.stringify({
