@@ -1,8 +1,13 @@
 #!/usr/bin/env node
-// Build the private pvz-coop web package from the local game copy and the
-// adapter's self-written pages/scripts. Game art/audio stay under local/ and
-// are never committed; this script only copies them into the private root.
-// Usage: node scripts/provision-pvz-coop.mjs [--source local/pvz-coop/game] [--output local/private-games/pvz-coop]
+// Assemble the private pvz-coop package: the PvZ-Portable (PvZ 95 Co-op) WASM
+// build, its shell page, the GOTY main.pak + properties assets and levels.json.
+// Game assets are copyrighted and never committed; the WASM build is produced
+// from adapters/pvz-coop/wasm source patches (see README).
+// Usage:
+//   node scripts/provision-pvz-coop.mjs \
+//     --build E:/pvz1-wasm-src/build-wasm \
+//     --assets local/pvz-research/pvz1-assets/goty/Plants Vs Zombies \
+//     --output local/private-games/pvz-coop
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
@@ -11,48 +16,51 @@ import {createHash} from 'node:crypto';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const {values} = parseArgs({options: {
-  source: {type: 'string'}, output: {type: 'string'},
+  build: {type: 'string'}, assets: {type: 'string'}, output: {type: 'string'},
 }});
-const source = path.resolve(REPO_ROOT, values.source ?? 'local/pvz-coop/game');
+const build = path.resolve(REPO_ROOT, values.build ?? process.env.PVZ_WASM_BUILD ?? 'local/pvz1-wasm-build');
+const assets = path.resolve(REPO_ROOT, values.assets ?? 'local/pvz-research/pvz1-assets/goty/Plants Vs Zombies');
 const output = path.resolve(REPO_ROOT, values.output ?? 'local/private-games/pvz-coop');
-const web = path.join(REPO_ROOT, 'adapters/pvz-coop/web');
-const GAME_ENTRIES = ['UI.css', 'favicon.ico', 'js', 'level', 'images', 'audio', 'assets',
-  'LICENSE-CHINESE.md', 'LICENSE-ENGLISH.md', 'README.md'];
+const levelsJson = path.join(REPO_ROOT, 'adapters/pvz-coop/web/levels.json');
+const PROPERTY_FILES = ['default.xml', 'Layout.xml', 'partner.xml', 'partner_logo.jpg'];
 const fail = message => { throw Error('PVZ_PROVISION_FAILED: ' + message); };
 const exists = async file => stat(file).then(() => true, () => false);
 
-if (!(await exists(path.join(source, 'index.html'))) || !(await exists(path.join(source, 'js/Cfunction.js'))))
-  fail('source must be an extracted pvzjs game directory (index.html + js/Cfunction.js): ' + source);
-for (const name of ['index.html', 'guest.html', 'levels.json', 'netplay/host.js', 'netplay/guest.js', 'netplay/guest.css'])
-  if (!(await exists(path.join(web, name)))) fail('adapter web file missing: ' + name);
-if (output === source || source.startsWith(output + path.sep) || output.startsWith(source + path.sep))
-  fail('output must not overlap the source directory');
+for (const name of ['pvz95-coop.html', 'pvz95-coop.js', 'pvz95-coop.wasm'])
+  if (!(await exists(path.join(build, name)))) fail('WASM build output missing: ' + path.join(build, name));
+if (!(await exists(path.join(assets, 'main.pak')))) fail('GOTY main.pak missing in ' + assets);
+for (const name of PROPERTY_FILES)
+  if (!(await exists(path.join(assets, 'properties', name)))) fail('GOTY properties/' + name + ' missing in ' + assets);
+if (!(await exists(levelsJson))) fail('levels.json missing: ' + levelsJson);
+if (output === build || output === assets || build.startsWith(output + path.sep) || assets.startsWith(output + path.sep))
+  fail('output must not overlap the build or asset directories');
 
 const tmp = output + '.tmp-' + process.pid;
 await rm(tmp, {recursive: true, force: true});
 await mkdir(tmp, {recursive: true});
 try {
-  for (const name of GAME_ENTRIES) {
-    const from = path.join(source, name);
-    if (await exists(from)) await cp(from, path.join(tmp, name), {recursive: true});
+  await cp(path.join(build, 'pvz95-coop.html'), path.join(tmp, 'index.html'));
+  await cp(path.join(build, 'pvz95-coop.js'), path.join(tmp, 'pvz95-coop.js'));
+  await cp(path.join(build, 'pvz95-coop.wasm'), path.join(tmp, 'pvz95-coop.wasm'));
+  await cp(levelsJson, path.join(tmp, 'levels.json'));
+  await mkdir(path.join(tmp, 'assets/properties'), {recursive: true});
+  await cp(path.join(assets, 'main.pak'), path.join(tmp, 'assets/main.pak'));
+  const manifestFiles = ['main.pak'];
+  for (const name of PROPERTY_FILES) {
+    await cp(path.join(assets, 'properties', name), path.join(tmp, 'assets/properties', name));
+    manifestFiles.push('properties/' + name);
   }
-  // Host page: game index with the anchor early in the body (LoadLvl reads
-  // aLvlLink.href during InitGame) and the bridge injected before </body>.
-  let html = await readFile(path.join(source, 'index.html'), 'utf8');
-  html = html.replace(/<a id="aLvlLink"[^>]*><\/a>\s*\r?\n?/g, '');
-  const headEnd = html.indexOf('</head>');
-  const bodyMatch = headEnd >= 0 ? /<body[^>]*>/i.exec(html.slice(headEnd)) : null;
-  if (!bodyMatch) fail('index.html has no <body> after </head>');
-  const at = headEnd + bodyMatch.index + bodyMatch[0].length;
-  html = html.slice(0, at) + '\n<a id="aLvlLink" style="display:none" href="#"></a>\n' + html.slice(at);
-  if (html.includes('netplay/host.js')) fail('source already injects netplay/host.js');
-  if (!/<\/body>/i.test(html)) fail('index.html has no </body>');
-  html = html.replace(/<\/body>/i, '<script src="netplay/host.js"></script>\n</body>');
-  await writeFile(path.join(tmp, 'host.html'), html, 'utf8');
-
-  for (const name of ['index.html', 'guest.html', 'levels.json'])
-    await cp(path.join(web, name), path.join(tmp, name));
-  await cp(path.join(web, 'netplay'), path.join(tmp, 'netplay'), {recursive: true});
+  await writeFile(path.join(tmp, 'assets/manifest.json'), JSON.stringify({files: manifestFiles}, null, 2) + '\n');
+  await writeFile(path.join(tmp, 'LICENSE-NOTE.txt'), [
+    'Plants vs. Zombies: Game of the Year Edition assets (main.pak, properties/) are',
+    'copyright PopCap Games / Electronic Arts. They are included here only because the',
+    'project owner confirmed authorization for this private mini-game site deployment.',
+    '',
+    'The WebAssembly runtime is built from PvZ-Portable (LGPL-3.0-or-later) plus the',
+    'PvZ 95 Co-op host-authoritative multiplayer layer. Source modifications and build',
+    'notes are published in adapters/pvz-coop/ of the project repository.',
+    '',
+  ].join('\n'));
 
   async function walk(dir, base) {
     const out = [];
@@ -71,8 +79,9 @@ try {
     files[rel] = {sha256: createHash('sha256').update(data).digest('hex'), bytes: data.length};
     bytes += data.length;
   }
-  const manifest = {schemaVersion: 1, game: 'pvz-coop', builtAt: new Date().toISOString(),
-    note: 'Private package. Game art/audio are not covered by the repository license; do not publish without rights.',
+  const manifest = {schemaVersion: 1, game: 'pvz-coop', packageKind: 'wasm-pvz-portable-pvz95-coop',
+    ruleset: 'original', builtAt: new Date().toISOString(),
+    wasmBuild: {html: 'pvz95-coop.html', js: 'pvz95-coop.js', wasm: 'pvz95-coop.wasm'},
     fileCount: Object.keys(files).length, bytes, files};
   await writeFile(path.join(tmp, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
 

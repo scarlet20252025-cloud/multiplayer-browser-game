@@ -45,7 +45,7 @@ const levelName=id=>id===0?'教学关':'第 '+id+' 关';
 const versusRuntimes=new Set(['partner-party','tabletop','browser-lockstep','bvn33-online','tank-arena','platform-brawl','typing-race']);
 const cooperativeRetroGames=new Set(['retro-magic-monster','retro-double-edged','retro-bad-ice-cream']);
 const isVersusGame=game=>!cooperativeRetroGames.has(game?.id)&&versusRuntimes.has(game?.runtime);
-const pvzLevelNames={3:'1-3',8:'1-8',9:'1-9',12:'2-2',13:'2-3',14:'2-4',16:'2-6',18:'2-8'};
+const pvzLevelNames={0:'原版冒险'};
 const pvzLevelLabel=id=>pvzLevelNames[id]??String(id);
 const cooperativeLevelName=(game,id)=>game?.id==='pvz-coop'?pvzLevelLabel(id):cooperativeRetroGames.has(game?.id)?'第 '+(Number(id)+1)+' 关':levelName(id);
 function versusModeName(game,level){

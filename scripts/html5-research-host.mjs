@@ -55,6 +55,7 @@ const VIEWPORT_HEIGHT_INSTRUMENTED = '(window.__gameViewportSize ? window.__game
 const REQUIRE_SCRIPT = 'bower_components/requirejs/require.js';
 const TYPES = {
   '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.json':'application/json; charset=utf-8',
+  '.pak':'application/octet-stream', '.sig':'application/octet-stream',
   '.css':'text/css; charset=utf-8', '.wasm':'application/wasm',
   '.swf':'application/x-shockwave-flash',
   '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif',

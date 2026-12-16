@@ -1,0 +1,1089 @@
+diff --git a/_patch_a/CMakeLists.txt b/_patch_b/CMakeLists.txt
+index 034bc6a..094dbb3 100644
+--- a/_patch_a/CMakeLists.txt
++++ b/_patch_b/CMakeLists.txt
+@@ -54,6 +54,15 @@ file(GLOB SOURCES CONFIGURE_DEPENDS
+ )
+ 
+ set(LOW_MEMORY OFF CACHE BOOL "Enable low memory mode")
++if(EMSCRIPTEN)
++	# Browser cannot use POSIX sockets or UDP LAN discovery; replace the
++	# transport with the WebSocket bridge to the lobby relay.
++	list(REMOVE_ITEM SOURCES
++		${CMAKE_CURRENT_SOURCE_DIR}/src/Multiplayer/Socket.cpp
++		${CMAKE_CURRENT_SOURCE_DIR}/src/Multiplayer/LanDiscovery.cpp
++	)
++	list(APPEND SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/Multiplayer/SocketEmscripten.cpp)
++endif()
+ if(NINTENDO_SWITCH)
+ 	set(VORBIS_LIB vorbisfile vorbis)
+ 	list(APPEND SOURCES
+@@ -64,10 +73,10 @@ if(NINTENDO_SWITCH)
+ 		${CMAKE_CURRENT_SOURCE_DIR}/src/SexyAppFramework/platform/switch
+ 	)
+ elseif(EMSCRIPTEN)
+-	# libopenmpt has no Emscripten port; must be pre-built with emmake.
+-	find_library(OPENMPT_LIBRARY NAMES openmpt libopenmpt REQUIRED)
+-	set(OPENMPT_LIB ${OPENMPT_LIBRARY})
+-
++	# libopenmpt has no Emscripten port. First WASM bring-up skips MO3 music;
++	# real MO3 support needs a prebuilt libopenmpt and USE_OPENMPT=ON.
++	set(USE_OPENMPT OFF CACHE BOOL "Disable OpenMPT for initial Emscripten bring-up" FORCE)
++	set(OPENMPT_LIB "")
+ 	list(APPEND SOURCES
+ 		${CMAKE_CURRENT_SOURCE_DIR}/src/SexyAppFramework/platform/emscripten/Window.cpp
+ 		${CMAKE_CURRENT_SOURCE_DIR}/src/SexyAppFramework/platform/default/Input.cpp
+@@ -526,7 +535,6 @@ if(EMSCRIPTEN)
+ 	)
+ 	target_link_libraries(pvz-portable PRIVATE
+ 		SDL2_mixer_ext_Static
+-		${OPENMPT_LIB}
+ 	)
+ 	target_link_options(pvz-portable PRIVATE
+ 		"SHELL:-sUSE_SDL=2"
+@@ -542,7 +550,9 @@ if(EMSCRIPTEN)
+ 		"SHELL:-sMAXIMUM_MEMORY=1073741824"
+ 		"SHELL:-sGROWABLE_ARRAYBUFFERS=0"
+ 		"SHELL:-sFORCE_FILESYSTEM=1"
+-		"SHELL:-sEXPORTED_RUNTIME_METHODS=[\"FS\",\"callMain\"]"
++		"SHELL:-sEXPORTED_RUNTIME_METHODS=[\"FS\",\"callMain\",\"ccall\"]"
++		"SHELL:-sEXPORTED_FUNCTIONS=[\"_main\",\"_pvzNetConfigure\",\"_pvzNetDebugState\",\"_pvzDebugGameState\"]"
++		"SHELL:-lwebsocket.js"
+ 		"SHELL:-sINVOKE_RUN=0"
+ 		"SHELL:-lidbfs.js"
+ 		"SHELL:--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/wasm/shell.html"
+diff --git a/_patch_a/src/GameRules/Ruleset.cpp b/_patch_b/src/GameRules/Ruleset.cpp
+index f36c11d..1484535 100644
+--- a/_patch_a/src/GameRules/Ruleset.cpp
++++ b/_patch_b/src/GameRules/Ruleset.cpp
+@@ -14,7 +14,8 @@ namespace PvzRules
+ {
+ 	namespace
+ 	{
+-		RulesetId gActiveRuleset = RulesetId::PVZ95;
++		// Original PvZ1 rules by default; -ruleset pvz95 remains available for tests.
++		RulesetId gActiveRuleset = RulesetId::ORIGINAL;
+ 
+ 		const std::array<PlantTuning, static_cast<size_t>(SeedType::NUM_SEED_TYPES)> gPvZ95PlantTuning = []
+ 		{
+diff --git a/_patch_a/src/Lawn/Widget/GameSelector.cpp b/_patch_b/src/Lawn/Widget/GameSelector.cpp
+index e83feea..1837cba 100644
+--- a/_patch_a/src/Lawn/Widget/GameSelector.cpp
++++ b/_patch_b/src/Lawn/Widget/GameSelector.cpp
+@@ -821,8 +821,12 @@ void GameSelector::Update()
+ 			}
+ 			if (mApp->IsFirstTimeAdventureMode() && mLevel == 1 && !mApp->SaveFileExists())
+ 			{
++#ifndef __EMSCRIPTEN__
++				// The native intro (GAMEMODE_INTRO) crashes/shuts down in the
++				// browser WASM build; the web co-op build starts adventure directly.
+ 				mApp->PreNewGame(GameMode::GAMEMODE_INTRO, false);
+ 				return;
++#endif
+ 			}
+ 			if (mApp->mPlayerInfo->mNeedsMagicTacoReward && mLevel == 35)
+ 			{
+diff --git a/_patch_a/src/LawnApp.cpp b/_patch_b/src/LawnApp.cpp
+index a51ce3f..c8c667f 100644
+--- a/_patch_a/src/LawnApp.cpp
++++ b/_patch_b/src/LawnApp.cpp
+@@ -79,6 +79,9 @@
+ #include <chrono>
+ #include <cstdarg>
+ #include <cstdio>
++#ifdef __EMSCRIPTEN__
++#include <emscripten.h>
++#endif
+ #include <ctime>
+ #include <filesystem>
+ #include <iterator>
+@@ -515,6 +518,9 @@ void LawnApp::PreNewGame(GameMode theGameMode, bool theLookForSavedGame)
+ 
+ 	if (mApplyingLanSessionStart)
+ 	{
++#ifdef __EMSCRIPTEN__
++		std::printf("[pvznet] PreNewGame applying mode=%u\n", static_cast<unsigned>(theGameMode)); std::fflush(stdout);
++#endif
+ 		mGameMode = theGameMode;
+ 		NewGame();
+ 		return;
+@@ -2978,6 +2984,9 @@ bool LawnApp::AdvanceLanIntroToAdventure()
+ {
+ 	if (!mLanSessionStart || !mLanSessionBegun || mGameMode != GameMode::GAMEMODE_INTRO)
+ 		return false;
++#ifdef __EMSCRIPTEN__
++	std::printf("[pvznet] advance intro to adventure app=%u\n", mAppCounter); std::fflush(stdout);
++#endif
+ 
+ 	// The intro is itself a deterministic LAN simulation.  Starting a second
+ 	// network session here lets a faster host enter a Ready barrier while a
+@@ -3049,6 +3058,11 @@ bool LawnApp::BeginLanGame(GameMode theGameMode)
+ 	LanTrace("host session start requested start=%llu seed=%u mode=%u players=%zu plants=%zu app=%u\n",
+ 		static_cast<unsigned long long>(aStartId), aSimulationSeed, static_cast<unsigned>(theGameMode),
+ 		aPlayerCount, aStart.mProfile.mPottedPlants.size(), mAppCounter);
++#ifdef __EMSCRIPTEN__
++	std::printf("[pvznet] host start requested start=%llu mode=%u players=%zu\n",
++		static_cast<unsigned long long>(aStartId), static_cast<unsigned>(theGameMode), aPlayerCount);
++	std::fflush(stdout);
++#endif
+ 	// Stage the new barrier separately.  The current session must remain intact
+ 	// until SESSION_START has actually been queued for every connected peer.
+ 	SessionBarrier aPendingBarrier;
+@@ -3094,6 +3108,12 @@ bool LawnApp::ApplyLanSessionStart(const PvzMultiplayer::SessionStart& theStart,
+ 		ResetLanGameState();
+ 	}
+ 
++#ifdef __EMSCRIPTEN__
++	std::printf("[pvznet] apply session start host=%d start=%llu mode=%u local=%u\n",
++		theHost ? 1 : 0, static_cast<unsigned long long>(theStart.mStartId),
++		static_cast<unsigned>(theStart.mGameMode), static_cast<unsigned>(aLocalPlayerId));
++	std::fflush(stdout);
++#endif
+ 	mLanSessionStart = theStart;
+ 	mLanActionTimeline.Reset();
+ 	mLanSimulationTick = 0;
+@@ -4443,6 +4463,11 @@ bool LawnApp::UpdateApp()
+ 
+ void LawnApp::CloseRequestAsync()
+ {
++#ifdef __EMSCRIPTEN__
++	std::printf("[pvznet] close request app=%u scene=%d mode=%u\n", mAppCounter,
++		static_cast<int>(mGameScene), static_cast<unsigned>(mGameMode));
++	std::fflush(stdout);
++#endif
+ 	mExitToTop = true;
+ 	mCloseRequest = true;
+ }
+@@ -5493,3 +5518,41 @@ void LawnApp::UpdateRegisterInfo()
+ {
+ 
+ }
++
++#ifdef __EMSCRIPTEN__
++extern "C" EMSCRIPTEN_KEEPALIVE int pvzDebugGameState(int theWhat)
++{
++	LawnApp* anApp = gLawnApp;
++	if (anApp == nullptr)
++		return -1;
++	switch (theWhat)
++	{
++	case 0: return static_cast<int>(anApp->mGameScene);
++	case 1: return static_cast<int>(anApp->mGameMode);
++	case 2: return anApp->mBoard ? anApp->mBoard->mLevel : -1;
++	case 3: return anApp->mLanCoordinator ? static_cast<int>(anApp->mLanCoordinator->GetMode()) : -1;
++	case 4:
++		if (anApp->mLanCoordinator && anApp->mLanCoordinator->GetMode() == PvzMultiplayer::LanMode::HOSTING)
++			return static_cast<int>(anApp->mLanCoordinator->GetHostSession().GetLobby().GetPlayerCount());
++		return -1;
++	case 5: return anApp->mBoard ? static_cast<int>(anApp->mBoard->mZombies.mSize) : -1;
++	case 6: return anApp->mBoard ? static_cast<int>(anApp->mBoard->mPlants.mSize) : -1;
++	case 7: return anApp->mBoard ? anApp->mBoard->mSunMoney : -1;
++	case 8: return anApp->mBoard ? anApp->mBoard->mNumWaves : -1;
++	case 9: return anApp->mBoard ? static_cast<int>(anApp->mBoard->mBoardUpdateCounter) : -1;
++	case 10: return anApp->mSeedChooserScreen ? 1 : 0;
++	case 11: return anApp->mBoard ? 1 : 0;
++	case 12:
++		if (anApp->mLanCoordinator && anApp->mLanCoordinator->GetMode() == PvzMultiplayer::LanMode::CONNECTED)
++			return static_cast<int>(anApp->mLanCoordinator->GetClientSession().GetState());
++		return -1;
++	case 13:
++		if (anApp->mLanCoordinator)
++			return anApp->mLanCoordinator->GetHostSession().IsRunning() ? 1 : 0;
++		return -1;
++	case 14: return anApp->mBoard ? static_cast<int>(anApp->mBoard->mProjectiles.mSize) : -1;
++	case 15: return anApp->mBoard ? static_cast<int>(anApp->mBoard->mCoins.mSize) : -1;
++	default: return -2;
++	}
++}
++#endif
+diff --git a/_patch_a/src/Multiplayer/ClientSession.cpp b/_patch_b/src/Multiplayer/ClientSession.cpp
+index 0282387..5a05df2 100644
+--- a/_patch_a/src/Multiplayer/ClientSession.cpp
++++ b/_patch_b/src/Multiplayer/ClientSession.cpp
+@@ -7,6 +7,7 @@
+ #include "ClientSession.h"
+ #include "SharedInputState.h"
+ 
++#include <cstdio>
+ #include <utility>
+ 
+ namespace PvzMultiplayer
+@@ -86,6 +87,10 @@ namespace PvzMultiplayer
+ 					}
+ 					mWelcome = *aWelcome;
+ 					mState = ClientSessionState::CONNECTED;
++#ifdef __EMSCRIPTEN__
++					std::printf("[pvznet] client connected player id=%u\n", static_cast<unsigned int>(mWelcome->mPlayerId));
++					std::fflush(stdout);
++#endif
+ 					continue;
+ 				}
+ 				if (const auto* aReject = std::get_if<Reject>(&aMessage))
+diff --git a/_patch_a/src/Multiplayer/HostSession.cpp b/_patch_b/src/Multiplayer/HostSession.cpp
+index d6e0705..9dc44c3 100644
+--- a/_patch_a/src/Multiplayer/HostSession.cpp
++++ b/_patch_b/src/Multiplayer/HostSession.cpp
+@@ -8,6 +8,7 @@
+ #include "SharedInputState.h"
+ 
+ #include <algorithm>
++#include <cstdio>
+ #include <utility>
+ 
+ namespace PvzMultiplayer
+@@ -227,6 +228,10 @@ namespace PvzMultiplayer
+ 		const auto& aPlayer = mLobby.GetPlayers()[aWelcome.mPlayerId];
+ 		if (aPlayer)
+ 			mEvents.emplace_back(PlayerJoined{*aPlayer});
++#ifdef __EMSCRIPTEN__
++		std::printf("[pvznet] host accepted player id=%u\n", static_cast<unsigned int>(aWelcome.mPlayerId));
++		std::fflush(stdout);
++#endif
+ 	}
+ 
+ 	void HostSession::RejectPeer(Peer& thePeer, RejectReason theReason, std::string theMessage)
+diff --git a/_patch_a/src/Multiplayer/LanCoordinator.cpp b/_patch_b/src/Multiplayer/LanCoordinator.cpp
+index 7dce9eb..47c95f4 100644
+--- a/_patch_a/src/Multiplayer/LanCoordinator.cpp
++++ b/_patch_b/src/Multiplayer/LanCoordinator.cpp
+@@ -8,6 +8,7 @@
+ #include "../GameRules/RulesetCatalog.h"
+ 
+ #include <atomic>
++#include <cstdio>
+ #include <iterator>
+ #include <utility>
+ 
+@@ -48,6 +49,9 @@ namespace PvzMultiplayer
+ 	bool LanCoordinator::StartHosting(std::string theSessionName, std::string theHostName, uint32_t theRulesetId,
+ 		uint16_t theGamePort)
+ 	{
++#ifdef __EMSCRIPTEN__
++		std::printf("[pvznet] coordinator start hosting\n"); std::fflush(stdout);
++#endif
+ 		Stop();
+ 		HostLobbyConfig aConfig{
+ 			GenerateId(),
+@@ -63,6 +67,7 @@ namespace PvzMultiplayer
+ 			return false;
+ 		}
+ 
++#ifndef __EMSCRIPTEN__
+ 		auto anOffer = mHostSession.GetLobby().MakeDiscoveryOffer(mHostSession.GetLocalPort());
+ 		if (!anOffer || !mDiscoveryHost.Start(*anOffer))
+ 		{
+@@ -71,6 +76,7 @@ namespace PvzMultiplayer
+ 			SetError(anError.empty() ? "LAN discovery port is unavailable" : std::move(anError));
+ 			return false;
+ 		}
++#endif
+ 
+ 		mMode = LanMode::HOSTING;
+ 		mRulesetId = theRulesetId;
+@@ -109,6 +115,12 @@ namespace PvzMultiplayer
+ 	bool LanCoordinator::StartJoining(std::string thePlayerName, uint32_t theRulesetId,
+ 		std::optional<Ipv4Endpoint> theDiscoveryEndpoint)
+ 	{
++#ifdef __EMSCRIPTEN__
++		// Browser: the lobby relay replaces UDP LAN discovery. The WebSocket URL
++		// and token are configured from the page before the game starts.
++		(void)theDiscoveryEndpoint;
++		return StartDirectJoining(std::move(thePlayerName), theRulesetId, Ipv4Endpoint::Loopback(43095));
++#endif
+ 		Stop();
+ 		mClientNonce = GenerateId();
+ 		mDiscoveryEndpoint = theDiscoveryEndpoint;
+@@ -132,8 +144,13 @@ namespace PvzMultiplayer
+ 
+ 	void LanCoordinator::Stop()
+ 	{
++#ifdef __EMSCRIPTEN__
++		std::printf("[pvznet] coordinator stop (mode=%u)\n", static_cast<unsigned>(mMode)); std::fflush(stdout);
++#endif
++#ifndef __EMSCRIPTEN__
+ 		mDiscoveryHost.Stop();
+ 		mDiscoveryClient.Stop();
++#endif
+ 		mHostSession.Stop();
+ 		mClientSession.Stop();
+ 		mHostEvents.clear();
+@@ -155,14 +172,17 @@ namespace PvzMultiplayer
+ 			auto anEvents = mHostSession.TakeEvents();
+ 			mHostEvents.insert(mHostEvents.end(),
+ 				std::make_move_iterator(anEvents.begin()), std::make_move_iterator(anEvents.end()));
++#ifndef __EMSCRIPTEN__
+ 			auto anOffer = mHostSession.GetLobby().MakeDiscoveryOffer(mHostSession.GetLocalPort());
+ 			if (anOffer)
+ 				mDiscoveryHost.SetOffer(*anOffer);
+ 			mDiscoveryHost.Poll();
++#endif
+ 			UpdateHostStatus();
+ 			return;
+ 		}
+ 
++#ifndef __EMSCRIPTEN__
+ 		if (mMode == LanMode::SEARCHING)
+ 		{
+ 			for (const auto& aSession : mDiscoveryClient.Poll())
+@@ -213,6 +233,7 @@ namespace PvzMultiplayer
+ 				mLastDiscoveryQuery = std::chrono::steady_clock::now();
+ 			}
+ 		}
++#endif
+ 
+ 		if (mMode == LanMode::JOINING || mMode == LanMode::CONNECTED)
+ 		{
+@@ -328,8 +349,10 @@ namespace PvzMultiplayer
+ 
+ 	void LanCoordinator::SetError(std::string theError)
+ 	{
++#ifndef __EMSCRIPTEN__
+ 		mDiscoveryHost.Stop();
+ 		mDiscoveryClient.Stop();
++#endif
+ 		mHostSession.Stop();
+ 		mClientSession.Stop();
+ 		mDirectJoinDeadline.reset();
+diff --git a/_patch_a/src/Multiplayer/RollingLog.cpp b/_patch_b/src/Multiplayer/RollingLog.cpp
+index b1d9fe4..8cab99d 100644
+--- a/_patch_a/src/Multiplayer/RollingLog.cpp
++++ b/_patch_b/src/Multiplayer/RollingLog.cpp
+@@ -64,6 +64,13 @@ namespace PvzMultiplayer
+ 	bool AppendRollingLog(const std::filesystem::path& thePath,
+ 		std::string_view theRecord, RollingLogConfig theConfig)
+ 	{
++#ifdef __EMSCRIPTEN__
++		// The browser build has no persistent native log directory and opening a
++		// rolling ofstream on every LAN trace entry is both wasteful and crashed
++		// inside Emscripten's fopen/malloc. Diagnostics go through printf instead.
++		(void)thePath; (void)theRecord; (void)theConfig;
++		return false;
++#endif
+ 		if (thePath.empty() || theRecord.empty() || theConfig.mMaxFileBytes == 0)
+ 			return false;
+ 
+diff --git a/_patch_b/src/Multiplayer/SocketEmscripten.cpp b/_patch_b/src/Multiplayer/SocketEmscripten.cpp
+new file mode 100644
+index 0000000..7da9665
+--- /dev/null
++++ b/_patch_b/src/Multiplayer/SocketEmscripten.cpp
+@@ -0,0 +1,581 @@
++/*
++ * Browser WebSocket transport for the Emscripten build.
++ *
++ * SPDX-License-Identifier: LGPL-3.0-or-later
++ *
++ * The native build uses TcpSocket/TcpListener/UdpSocket. Browsers cannot
++ * listen on TCP, so this file provides the same TcpSocket/TcpListener
++ * interfaces over a single WebSocket to the lobby relay:
++ *   - host: one WebSocket to the relay; the relay sends a text control frame
++ *     {"type":"peer-joined"} when a guest pairs and {"type":"peer-left"}
++ *     when it disconnects. Binary frames are the game protocol stream.
++ *   - guest: one WebSocket to the relay; binary frames are the game protocol.
++ * Only one guest per host is supported in this first browser transport.
++ */
++#include "TcpSocket.h"
++#include "UdpSocket.h"
++
++#ifdef __EMSCRIPTEN__
++
++#include <emscripten.h>
++#include <emscripten/websocket.h>
++
++#include <algorithm>
++#include <cstdio>
++#include <cstring>
++#include <deque>
++#include <optional>
++#include <string>
++#include <utility>
++
++namespace PvzMultiplayer
++{
++	namespace
++	{
++		struct BridgeState
++		{
++			std::string mUrl;
++			std::string mRole;
++			EMSCRIPTEN_WEBSOCKET_T mSocket{};
++			bool mStarted{false};
++			bool mOpened{false};
++			bool mClosed{false};
++			bool mFailed{false};
++			bool mPeerConnected{false};
++			int mPeerSeq{};
++			int mLastAcceptedSeq{};
++			std::string mLastError;
++			std::deque<uint8_t> mReceive;
++		};
++
++		BridgeState gBridge;
++		constexpr intptr_t HOST_SOCKET_BASE = 1000;
++		constexpr uint16_t DUMMY_PORT = 43096;
++
++		void CloseBridgeSocket()
++		{
++			if (gBridge.mSocket > 0)
++			{
++				if (gBridge.mStarted)
++				{
++					emscripten_websocket_close(gBridge.mSocket, 1000, nullptr);
++				}
++				emscripten_websocket_delete(gBridge.mSocket);
++				gBridge.mSocket = 0;
++			}
++			gBridge.mStarted = false;
++			gBridge.mOpened = false;
++			gBridge.mClosed = false;
++			gBridge.mFailed = false;
++			gBridge.mPeerConnected = false;
++			gBridge.mPeerSeq = 0;
++			gBridge.mLastAcceptedSeq = 0;
++			gBridge.mReceive.clear();
++		}
++
++		EM_BOOL OnWebSocketOpen(int, const EmscriptenWebSocketOpenEvent*, void*)
++		{
++			gBridge.mOpened = true;
++			std::printf("[pvznet] ws open role=%s\n", gBridge.mRole.c_str());
++			std::fflush(stdout);
++			return EM_TRUE;
++		}
++
++		EM_BOOL OnWebSocketClose(int, const EmscriptenWebSocketCloseEvent*, void*)
++		{
++			gBridge.mOpened = false;
++			gBridge.mClosed = true;
++			gBridge.mPeerConnected = false;
++			std::printf("[pvznet] ws close role=%s\n", gBridge.mRole.c_str());
++			std::fflush(stdout);
++			return EM_TRUE;
++		}
++
++		EM_BOOL OnWebSocketError(int, const EmscriptenWebSocketErrorEvent*, void*)
++		{
++			gBridge.mFailed = true;
++			gBridge.mOpened = false;
++			gBridge.mLastError = "room WebSocket error";
++			return EM_TRUE;
++		}
++
++		EM_BOOL OnWebSocketMessage(int, const EmscriptenWebSocketMessageEvent* theEvent, void*)
++		{
++			if (!theEvent || !theEvent->data)
++				return EM_TRUE;
++			if (theEvent->isText)
++			{
++				std::string aText(reinterpret_cast<const char*>(theEvent->data), theEvent->numBytes);
++				if (aText.find("peer-joined") != std::string::npos)
++				{
++					gBridge.mPeerConnected = true;
++					++gBridge.mPeerSeq;
++					gBridge.mReceive.clear();
++					std::printf("[pvznet] peer-joined seq=%d\n", gBridge.mPeerSeq);
++					std::fflush(stdout);
++				}
++				else if (aText.find("peer-left") != std::string::npos)
++				{
++					gBridge.mPeerConnected = false;
++				}
++				else if (aText.find("session-closed") != std::string::npos)
++				{
++					gBridge.mPeerConnected = false;
++					gBridge.mClosed = true;
++				}
++				return EM_TRUE;
++			}
++			const auto* aData = static_cast<const uint8_t*>(theEvent->data);
++			gBridge.mReceive.insert(gBridge.mReceive.end(), aData, aData + theEvent->numBytes);
++			return EM_TRUE;
++		}
++
++		bool OpenBridgeSocket(bool theHost)
++		{
++			CloseBridgeSocket();
++			gBridge.mLastError.clear();
++			if (gBridge.mUrl.empty())
++			{
++				gBridge.mFailed = true;
++				gBridge.mLastError = "PvZ web network is not configured";
++				return false;
++			}
++			if (!emscripten_websocket_is_supported())
++			{
++				gBridge.mFailed = true;
++				gBridge.mLastError = "WebSockets are not supported in this browser";
++				return false;
++			}
++			EmscriptenWebSocketCreateAttributes aAttributes;
++			emscripten_websocket_init_create_attributes(&aAttributes);
++			aAttributes.url = gBridge.mUrl.c_str();
++			aAttributes.createOnMainThread = true;
++			EMSCRIPTEN_WEBSOCKET_T aSocket = emscripten_websocket_new(&aAttributes);
++			if (aSocket <= 0)
++			{
++				gBridge.mFailed = true;
++				gBridge.mLastError = "Could not open the room WebSocket";
++				return false;
++			}
++			gBridge.mSocket = aSocket;
++			gBridge.mStarted = true;
++			emscripten_websocket_set_onopen_callback(aSocket, nullptr, OnWebSocketOpen);
++			emscripten_websocket_set_onclose_callback(aSocket, nullptr, OnWebSocketClose);
++			emscripten_websocket_set_onerror_callback(aSocket, nullptr, OnWebSocketError);
++			emscripten_websocket_set_onmessage_callback(aSocket, nullptr, OnWebSocketMessage);
++			(void)theHost;
++			return true;
++		}
++	}
++
++	Ipv4Endpoint Ipv4Endpoint::Any(uint16_t thePort)
++	{
++		return {{{0, 0, 0, 0}}, thePort};
++	}
++
++	Ipv4Endpoint Ipv4Endpoint::Loopback(uint16_t thePort)
++	{
++		return {{{127, 0, 0, 1}}, thePort};
++	}
++
++	Ipv4Endpoint Ipv4Endpoint::Broadcast(uint16_t thePort)
++	{
++		return {{{255, 255, 255, 255}}, thePort};
++	}
++
++	std::optional<Ipv4Endpoint> Ipv4Endpoint::Parse(std::string_view theAddress, uint16_t thePort)
++	{
++		if (theAddress.empty())
++			return std::nullopt;
++		Ipv4Endpoint anEndpoint;
++		anEndpoint.mPort = thePort;
++		size_t aStart = 0;
++		for (size_t anIndex = 0; anIndex < 4; ++anIndex)
++		{
++			size_t aDot = theAddress.find('.', aStart);
++			if (anIndex == 3 ? aDot != std::string_view::npos : aDot == std::string_view::npos)
++				return std::nullopt;
++			std::string aPart(theAddress.substr(aStart, (aDot == std::string_view::npos ? theAddress.size() : aDot) - aStart));
++			if (aPart.empty() || aPart.size() > 3)
++				return std::nullopt;
++			int aValue = 0;
++			for (char aChar : aPart)
++			{
++				if (aChar < '0' || aChar > '9')
++					return std::nullopt;
++				aValue = aValue * 10 + (aChar - '0');
++			}
++			if (aValue > 255)
++				return std::nullopt;
++			anEndpoint.mAddress[anIndex] = static_cast<uint8_t>(aValue);
++			aStart = (aDot == std::string_view::npos ? theAddress.size() : aDot) + 1;
++		}
++		return anEndpoint;
++	}
++
++	std::optional<Ipv4Endpoint> Ipv4Endpoint::Resolve(std::string_view theHost, uint16_t thePort)
++	{
++		return Parse(theHost, thePort);
++	}
++
++	std::string Ipv4Endpoint::AddressString() const
++	{
++		return std::to_string(mAddress[0]) + "." + std::to_string(mAddress[1]) + "." +
++			std::to_string(mAddress[2]) + "." + std::to_string(mAddress[3]);
++	}
++
++	// ---- UDP discovery stubs (not used by the browser transport) ----
++	UdpSocket::~UdpSocket() = default;
++	UdpSocket::UdpSocket(UdpSocket&& theOther) noexcept
++	{
++		*this = std::move(theOther);
++	}
++	UdpSocket& UdpSocket::operator=(UdpSocket&& theOther) noexcept
++	{
++		if (this != &theOther)
++		{
++			mHandle = theOther.mHandle;
++			mLocalPort = theOther.mLocalPort;
++			mRuntimeAcquired = theOther.mRuntimeAcquired;
++			mLastError = std::move(theOther.mLastError);
++			theOther.mHandle = -1;
++			theOther.mLocalPort = 0;
++			theOther.mRuntimeAcquired = false;
++		}
++		return *this;
++	}
++	bool UdpSocket::Open()
++	{
++		mLastError = "UDP is not available in the browser transport";
++		return false;
++	}
++	bool UdpSocket::Bind(uint16_t thePort)
++	{
++		(void)thePort;
++		mLastError = "UDP is not available in the browser transport";
++		return false;
++	}
++	bool UdpSocket::SetBroadcastEnabled(bool theEnabled)
++	{
++		(void)theEnabled;
++		return false;
++	}
++	bool UdpSocket::SendTo(const Ipv4Endpoint& theEndpoint, std::span<const uint8_t> thePayload)
++	{
++		(void)theEndpoint;
++		(void)thePayload;
++		return false;
++	}
++	std::optional<UdpDatagram> UdpSocket::Receive()
++	{
++		return std::nullopt;
++	}
++	void UdpSocket::Close()
++	{
++		mHandle = -1;
++		mLocalPort = 0;
++	}
++	bool UdpSocket::IsOpen() const
++	{
++		return false;
++	}
++	uint16_t UdpSocket::GetLocalPort() const
++	{
++		return 0;
++	}
++	const std::string& UdpSocket::GetLastError() const
++	{
++		return mLastError;
++	}
++	void UdpSocket::SetError(std::string theOperation)
++	{
++		mLastError = std::move(theOperation);
++	}
++
++	// ---- TcpSocket over the single relay WebSocket ----
++	TcpSocket::~TcpSocket()
++	{
++		Close();
++	}
++
++	TcpSocket::TcpSocket(TcpSocket&& theOther) noexcept
++	{
++		*this = std::move(theOther);
++	}
++
++	TcpSocket& TcpSocket::operator=(TcpSocket&& theOther) noexcept
++	{
++		if (this != &theOther)
++		{
++			mHandle = theOther.mHandle;
++			mRuntimeAcquired = theOther.mRuntimeAcquired;
++			mState = theOther.mState;
++			mPeerEndpoint = theOther.mPeerEndpoint;
++			mLastError = std::move(theOther.mLastError);
++			theOther.mHandle = -1;
++			theOther.mRuntimeAcquired = false;
++			theOther.mState = ConnectionState::DISCONNECTED;
++		}
++		return *this;
++	}
++
++	bool TcpSocket::Adopt(intptr_t theHandle, const Ipv4Endpoint& thePeerEndpoint)
++	{
++		mHandle = theHandle;
++		mPeerEndpoint = thePeerEndpoint;
++		mState = ConnectionState::CONNECTED;
++		return true;
++	}
++
++	void TcpSocket::SetError(std::string theOperation)
++	{
++		mLastError = std::move(theOperation);
++	}
++
++	bool TcpSocket::StartConnect(const Ipv4Endpoint& theEndpoint)
++	{
++		mPeerEndpoint = theEndpoint;
++		mLastError.clear();
++		if (!OpenBridgeSocket(false))
++		{
++			mLastError = gBridge.mLastError;
++			mState = ConnectionState::FAILED;
++			return false;
++		}
++		mHandle = 1;
++		mState = ConnectionState::CONNECTING;
++		return true;
++	}
++
++	ConnectionState TcpSocket::PollConnect()
++	{
++		if (mState == ConnectionState::CONNECTED || mState == ConnectionState::FAILED ||
++			mState == ConnectionState::DISCONNECTED)
++		{
++			return mState;
++		}
++		if (mHandle >= HOST_SOCKET_BASE)
++		{
++			mState = ConnectionState::CONNECTED;
++			return mState;
++		}
++		if (gBridge.mOpened)
++			mState = ConnectionState::CONNECTED;
++		else if (gBridge.mFailed || gBridge.mClosed)
++		{
++			mState = ConnectionState::FAILED;
++			mLastError = gBridge.mLastError.empty() ? "WebSocket closed before it opened" : gBridge.mLastError;
++		}
++		return mState;
++	}
++
++	SocketIoResult TcpSocket::Send(std::span<const uint8_t> theBytes)
++	{
++		if (mHandle < 0)
++			return {SocketIoStatus::CLOSED, 0};
++		if (mHandle >= HOST_SOCKET_BASE)
++		{
++			const int aSeq = static_cast<int>(mHandle - HOST_SOCKET_BASE);
++			if (!gBridge.mPeerConnected || aSeq != gBridge.mPeerSeq)
++				return {SocketIoStatus::CLOSED, 0};
++		}
++		else if (!gBridge.mOpened)
++		{
++			return {gBridge.mClosed || gBridge.mFailed ? SocketIoStatus::CLOSED : SocketIoStatus::WOULD_BLOCK, 0};
++		}
++		if (gBridge.mSocket <= 0)
++			return {SocketIoStatus::CLOSED, 0};
++		if (!theBytes.empty())
++		{
++			EMSCRIPTEN_RESULT aResult = emscripten_websocket_send_binary(gBridge.mSocket,
++				const_cast<uint8_t*>(theBytes.data()), static_cast<uint32_t>(theBytes.size()));
++			if (aResult != EMSCRIPTEN_RESULT_SUCCESS)
++			{
++				mLastError = "WebSocket send failed";
++				return {SocketIoStatus::FAILED, 0};
++			}
++		}
++		return {SocketIoStatus::COMPLETED, theBytes.size()};
++	}
++
++	SocketIoResult TcpSocket::Receive(std::span<uint8_t> theBuffer)
++	{
++		if (!gBridge.mReceive.empty() && !theBuffer.empty())
++		{
++			size_t aCount = std::min(theBuffer.size(), gBridge.mReceive.size());
++			for (size_t anIndex = 0; anIndex < aCount; ++anIndex)
++			{
++				theBuffer[anIndex] = gBridge.mReceive.front();
++				gBridge.mReceive.pop_front();
++			}
++			return {SocketIoStatus::COMPLETED, aCount};
++		}
++		if (mHandle >= HOST_SOCKET_BASE)
++		{
++			const int aSeq = static_cast<int>(mHandle - HOST_SOCKET_BASE);
++			if (gBridge.mFailed)
++				return {SocketIoStatus::FAILED, 0};
++			if (!gBridge.mPeerConnected || aSeq != gBridge.mPeerSeq)
++				return {SocketIoStatus::CLOSED, 0};
++			return {SocketIoStatus::WOULD_BLOCK, 0};
++		}
++		if (gBridge.mFailed && !gBridge.mOpened)
++			return {SocketIoStatus::FAILED, 0};
++		if (gBridge.mClosed)
++			return {SocketIoStatus::CLOSED, 0};
++		return {SocketIoStatus::WOULD_BLOCK, 0};
++	}
++
++	void TcpSocket::Close()
++	{
++		if (mHandle >= HOST_SOCKET_BASE)
++		{
++			// Host peers share the listener WebSocket; do not close it here.
++			std::printf("[pvznet] host socket close seq=%d\n", static_cast<int>(mHandle - HOST_SOCKET_BASE));
++			std::fflush(stdout);
++			mHandle = -1;
++			mState = ConnectionState::DISCONNECTED;
++			return;
++		}
++		if (mHandle > 0 && gBridge.mSocket > 0 && (gBridge.mOpened || gBridge.mStarted))
++		{
++			if (gBridge.mStarted)
++			{
++				emscripten_websocket_close(gBridge.mSocket, 1000, nullptr);
++				emscripten_websocket_delete(gBridge.mSocket);
++			}
++			gBridge.mSocket = 0;
++			gBridge.mStarted = false;
++			gBridge.mOpened = false;
++			gBridge.mClosed = false;
++		}
++		mHandle = -1;
++		mState = ConnectionState::DISCONNECTED;
++	}
++
++	ConnectionState TcpSocket::GetState() const
++	{
++		return mState;
++	}
++
++	const Ipv4Endpoint& TcpSocket::GetPeerEndpoint() const
++	{
++		return mPeerEndpoint;
++	}
++
++	const std::string& TcpSocket::GetLastError() const
++	{
++		return mLastError.empty() ? gBridge.mLastError : mLastError;
++	}
++
++	// ---- TcpListener ----
++	TcpListener::~TcpListener()
++	{
++		Close();
++	}
++
++	TcpListener::TcpListener(TcpListener&& theOther) noexcept
++	{
++		*this = std::move(theOther);
++	}
++
++	TcpListener& TcpListener::operator=(TcpListener&& theOther) noexcept
++	{
++		if (this != &theOther)
++		{
++			mHandle = theOther.mHandle;
++			mLocalPort = theOther.mLocalPort;
++			mRuntimeAcquired = theOther.mRuntimeAcquired;
++			mLastError = std::move(theOther.mLastError);
++			theOther.mHandle = -1;
++			theOther.mLocalPort = 0;
++			theOther.mRuntimeAcquired = false;
++		}
++		return *this;
++	}
++
++	void TcpListener::SetError(std::string theOperation)
++	{
++		mLastError = std::move(theOperation);
++	}
++
++	bool TcpListener::Listen(uint16_t thePort, int theBacklog)
++	{
++		(void)theBacklog;
++		std::printf("[pvznet] listener listen role=%s\n", gBridge.mRole.c_str());
++		std::fflush(stdout);
++		Close();
++		if (!OpenBridgeSocket(true))
++		{
++			mLastError = gBridge.mLastError;
++			return false;
++		}
++		mHandle = 1;
++		mLocalPort = thePort ? thePort : DUMMY_PORT;
++		return true;
++	}
++
++	std::optional<TcpSocket> TcpListener::Accept()
++	{
++		if (mHandle < 0 || !gBridge.mPeerConnected || gBridge.mPeerSeq <= gBridge.mLastAcceptedSeq)
++			return std::nullopt;
++		gBridge.mLastAcceptedSeq = gBridge.mPeerSeq;
++		TcpSocket aSocket;
++		aSocket.mHandle = HOST_SOCKET_BASE + gBridge.mPeerSeq;
++		aSocket.mState = ConnectionState::CONNECTED;
++		aSocket.mPeerEndpoint = Ipv4Endpoint::Loopback(DUMMY_PORT);
++		return aSocket;
++	}
++
++	void TcpListener::Close()
++	{
++		if (mHandle >= 0)
++		{
++			std::printf("[pvznet] listener close role=%s\n", gBridge.mRole.c_str());
++			std::fflush(stdout);
++			CloseBridgeSocket();
++			gBridge.mLastError.clear();
++		}
++		mHandle = -1;
++		mLocalPort = 0;
++	}
++
++	bool TcpListener::IsListening() const
++	{
++		return mHandle >= 0;
++	}
++
++	uint16_t TcpListener::GetLocalPort() const
++	{
++		return mLocalPort;
++	}
++
++	const std::string& TcpListener::GetLastError() const
++	{
++		return mLastError;
++	}
++
++	extern "C" {
++	EMSCRIPTEN_KEEPALIVE void pvzNetConfigure(const char* theUrl, const char* theRole)
++	{
++		// Close any previous bridge before changing the target URL.
++		CloseBridgeSocket();
++		gBridge.mUrl = theUrl ? theUrl : "";
++		gBridge.mRole = theRole ? theRole : "";
++	}
++
++	EMSCRIPTEN_KEEPALIVE int pvzNetDebugState()
++	{
++		int aState = 0;
++		if (gBridge.mOpened) aState |= 1;
++		if (gBridge.mClosed) aState |= 2;
++		if (gBridge.mFailed) aState |= 4;
++		if (gBridge.mPeerConnected) aState |= 8;
++		aState |= (gBridge.mPeerSeq & 0xFFFF) << 8;
++		aState |= (gBridge.mLastAcceptedSeq & 0xFF) << 24;
++		return aState;
++	}
++	}
++}
++
++#endif // __EMSCRIPTEN__
+diff --git a/_patch_a/src/SexyAppFramework/SexyAppBase.cpp b/_patch_b/src/SexyAppFramework/SexyAppBase.cpp
+index 818fe3b..7cdae28 100644
+--- a/_patch_a/src/SexyAppFramework/SexyAppBase.cpp
++++ b/_patch_b/src/SexyAppFramework/SexyAppBase.cpp
+@@ -2524,6 +2524,11 @@ void SexyAppBase::ResetCustomCursorCache()
+ 
+ void SexyAppBase::EnforceCursor()
+ {
++#ifdef __EMSCRIPTEN__
++	// SDL2's Emscripten Emscripten_ShowCursor() crashes on a custom/system
++	// cursor update in this WASM build. Keep the browser's native pointer.
++	return;
++#endif
+ 	// Desktop cursor state is shared beyond this app's inactive window. Do not
+ 	// let a background Host/Client overwrite the focused peer's cursor using a
+ 	// stale mouse position.
+diff --git a/_patch_a/src/SexyAppFramework/platform/default/Input.cpp b/_patch_b/src/SexyAppFramework/platform/default/Input.cpp
+index 77c88bd..7bf6604 100644
+--- a/_patch_a/src/SexyAppFramework/platform/default/Input.cpp
++++ b/_patch_b/src/SexyAppFramework/platform/default/Input.cpp
+@@ -23,6 +23,9 @@
+  */
+ 
+ #include <SDL.h>
++#ifdef __EMSCRIPTEN__
++#include <cstdio>
++#endif
+ 
+ #include <algorithm>
+ 
+@@ -608,6 +611,9 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+ 		switch(event.type)
+ 		{
+ 			case SDL_QUIT:
++#ifdef __EMSCRIPTEN__
++				std::printf("[pvznet] SDL_QUIT event\n"); std::fflush(stdout);
++#endif
+ 				CloseRequestAsync();
+ 				break;
+ 
+@@ -626,6 +632,9 @@ bool SexyAppBase::ProcessDeferredMessages(bool singleMessage)
+ 				switch(event.window.event)
+ 				{
+ 					case SDL_WINDOWEVENT_CLOSE:
++#ifdef __EMSCRIPTEN__
++						std::printf("[pvznet] SDL_WINDOWEVENT_CLOSE\n"); std::fflush(stdout);
++#endif
+ 						CloseRequestAsync();
+ 						break;
+ 
+diff --git a/_patch_a/wasm/shell.html b/_patch_b/wasm/shell.html
+index 5146e8d..ce25fdd 100644
+--- a/_patch_a/wasm/shell.html
++++ b/_patch_b/wasm/shell.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+-<title>PvZ Portable — Web</title>
++<title>植物大战僵尸 · 原版网页联机</title>
+ <script src="https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js"></script>
+ <style>
+ * { box-sizing: border-box; margin: 0; padding: 0; }
+@@ -546,7 +546,19 @@ async function startGame() {
+         gameStarted = true;
+         lastSaveSyncAt = Date.now();
+         startSaveAutosync();
+-        Module.callMain([]);
++        // Browser relay configuration: role from the lobby seat, or explicit
++        // role/ws query parameters for local tests. Token stays in the fragment.
++        const netParams = new URLSearchParams(location.search);
++        const netSeat = Number(netParams.get('seat') || 0);
++        const netRole = netParams.get('role') || (netSeat === 1 ? 'guest' : 'host');
++        const netToken = new URLSearchParams(location.hash.slice(1)).get('token') || '';
++        const netWs = netParams.get('ws')
++            || ((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host
++                + '/pvz-coop?token=' + encodeURIComponent(netToken));
++        if (typeof Module.ccall === 'function') {
++            Module.ccall('pvzNetConfigure', null, ['string', 'string'], [netWs, netRole]);
++        }
++        Module.callMain(['-lan-' + (netRole === 'guest' ? 'join' : 'host')]);
+     } catch (e) {
+         console.error('Failed to start game:', e);
+         loadStatus.textContent = 'Error: ' + (e.message || e);
+@@ -752,7 +764,53 @@ window.addEventListener('beforeunload', e => {
+     }
+ });
+ 
++
++// ---- Server-hosted GOTY assets (private package) auto-loader ----------------
++// Production page: reads assets/manifest.json and fetches main.pak + properties/
++// before starting. Local transport tests can pass ?assets=upload to use the
++// original file-picker flow.
++(async function pvzAutoLoadAssets() {
++    const params = new URLSearchParams(location.search);
++    if (params.get('assets') === 'upload') return;
++    try {
++        loadStatus.style.display = 'block';
++        loadStatus.classList.remove('has-error');
++        loadStatus.textContent = 'Downloading game data…';
++        const manifestResponse = await fetch('assets/manifest.json', {cache: 'force-cache'});
++        if (!manifestResponse.ok) throw new Error('assets/manifest.json HTTP ' + manifestResponse.status);
++        const manifest = await manifestResponse.json();
++        const list = Array.isArray(manifest.files) ? manifest.files : [];
++        if (!list.includes('main.pak') || !list.some(f => f.startsWith('properties/'))) {
++            throw new Error('assets/manifest.json does not list main.pak and properties/');
++        }
++        let loaded = 0;
++        for (const rel of list) {
++            if (typeof rel !== 'string' || rel.includes('..') || rel.startsWith('/') || rel.includes('\\')) {
++                throw new Error('invalid asset path');
++            }
++            loadStatus.textContent = 'Downloading game data… ' + rel;
++            const response = await fetch('assets/' + rel, {cache: 'force-cache'});
++            if (!response.ok) throw new Error(rel + ' HTTP ' + response.status);
++            const blob = await response.blob();
++            collectedFiles.set(rel, new File([blob], rel.split('/').pop()));
++            loaded += 1;
++            loadStatus.textContent = 'Downloading game data… ' + loaded + '/' + list.length + ' (' + rel + ')';
++        }
++        refreshUI();
++        loadStatus.style.display = 'none';
++        await startGame();
++    } catch (error) {
++        console.error('Auto-load assets failed:', error);
++        loadStatus.style.display = 'block';
++        loadStatus.classList.add('has-error');
++        loadStatus.textContent = 'Error loading game data: ' + (error && error.message ? error.message : error);
++        document.getElementById('upload-screen').style.display = '';
++        document.body.classList.remove('game-mode');
++        document.body.classList.add('upload-mode');
++    }
++})();
+ window.onGameExit = function() {
++    console.log('[nav] onGameExit');
+     gameStarted = false;
+     if (saveSyncIntervalId !== null) {
+         clearInterval(saveSyncIntervalId);

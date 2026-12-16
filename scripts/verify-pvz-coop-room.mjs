@@ -1,9 +1,12 @@
 #!/usr/bin/env node
-// Real two-browser acceptance for pvz-coop through the unified lobby UI.
-// Usage: node scripts/verify-pvz-coop-room.mjs [--port 19622] [--headed]
+// Acceptance for pvz-coop through the unified lobby (WASM PvZ-Portable + pvz95-coop netcode).
+// Usage:
+//   node scripts/verify-pvz-coop-room.mjs                 # start a local lobby
+//   node scripts/verify-pvz-coop-room.mjs --origin http://39.108.93.52:10011/   # test a deployed origin
+// Options: --port 19623 (local viewer port; lobby = port+1), --headed
 import path from 'node:path';
 import os from 'node:os';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, rm, mkdir, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
@@ -18,13 +21,39 @@ const port = Number(opt('--port', '19623'));
 const headed = flag('--headed');
 const externalOrigin = opt('--origin', null);
 const privateRoot = path.join(REPO, 'local', 'private-games');
+const evidenceDir = path.join(REPO, 'local', 'pvz-research');
 const temporary = await mkdtemp(path.join(os.tmpdir(), 'pvz-coop-room-'));
-let app, browser, host, guest;
+let app;
+const browsers = {};
+const pages = {};
+const logs = {host: [], guest: []};
 const errors = [];
-const click = (page, selector) => page.locator(selector).first().evaluate(el => el.click());
+const click = async (page, sel) => { await page.locator(sel).first().evaluate(el => el.click()); };
 async function dismiss(page) {
   const save = page.locator('[data-action="save-profile"]');
   if (await save.count() && await save.first().isVisible().catch(() => false)) await save.first().evaluate(el => el.click());
+}
+async function readState(role) {
+  return await pages[role].evaluate(() => {
+    try {
+      const out = [];
+      for (let i = 0; i < 16; i++) out.push(Module.ccall('pvzDebugGameState', 'number', ['number'], [i]));
+      return out;
+    } catch (e) { return ['ERR', String(e)]; }
+  }).catch(e => ['EVALERR', String(e)]);
+}
+async function canvasClick(role, fx, fy) {
+  const box = await pages[role].locator('canvas').boundingBox();
+  if (!box) throw Error('canvas not visible for ' + role);
+  await pages[role].mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+}
+async function waitLog(role, needle, timeout = 30000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (logs[role].some(line => line.includes(needle))) return true;
+    await sleep(250);
+  }
+  return false;
 }
 
 try {
@@ -39,31 +68,34 @@ try {
     targetUrl = app.url;
   }
   console.log('lobby:', targetUrl);
-  browser = await chromium.launch({channel: 'msedge', headless: !headed,
-    args: ['--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']});
-  const context = await browser.newContext({viewport: {width: 1280, height: 860}});
-  host = await context.newPage();
-  guest = await context.newPage();
-  for (const [name, page] of [['host', host], ['guest', guest]]) {
-    page.on('pageerror', error => {
-      const text = String(error);
-      if (!/aLvlLink|setting 'innerHTML'|AbortError: The play\(\) request was interrupted/.test(text)) errors.push(name + ': ' + text.slice(0, 200));
+  for (const role of ['host', 'guest']) {
+    browsers[role] = await chromium.launch({channel: 'msedge', headless: !headed,
+      args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling',
+        '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']});
+    const page = await browsers[role].newPage({viewport: {width: 1100, height: 820}});
+    pages[role] = page;
+    await page.addInitScript(() => { Error.stackTraceLimit = 80; window.__pvzEvents = []; });
+    page.on('console', m => {
+      const text = m.text();
+      if (/pvznet/.test(text)) { logs[role].push(text); console.log(`[${role}]`, text.slice(0, 200)); }
+      if (m.type() === 'error' && !/404/.test(text)) console.log(`[${role} console.error]`, text.slice(0, 200));
     });
+    page.on('pageerror', e => { errors.push(role + ': ' + String(e).slice(0, 200)); console.log(`[${role} pageerror]`, String(e).slice(0, 200)); });
+    page.setDefaultTimeout(30000);
   }
-  host.setDefaultTimeout(30000);
-  guest.setDefaultTimeout(30000);
+  const host = pages.host, guest = pages.guest;
 
-  // ---- lobby: create + join + propose/confirm level 12 ----
+  // ---- unified lobby: create room, join, choose the single "原版冒险" level ----
   await host.goto(targetUrl, {waitUntil: 'domcontentloaded'});
   await host.locator('[data-action="focus-create"][data-game="pvz-coop"]').first().waitFor({timeout: 20000});
   await dismiss(host);
   await click(host, '[data-action="focus-create"][data-game="pvz-coop"]');
-  const roomName = 'QA-pvz-' + Date.now().toString(36);
-  const password = 'pvz-coop-qa';
+  const roomName = 'QA-pvz1-' + Date.now().toString(36);
+  const password = 'pvz1-coop-qa';
   await host.locator('#create-name').fill(roomName);
   await host.locator('#create-password').fill(password);
   await click(host, '[data-action="create-room"]');
-  await host.locator('[data-action="level"][data-game="pvz-coop"]').first().waitFor({timeout: 15000});
+  await host.locator('[data-action="level"][data-game="pvz-coop"]').first().waitFor({timeout: 20000});
   console.log('1. room created:', roomName);
 
   await guest.goto(host.url(), {waitUntil: 'domcontentloaded'});
@@ -73,138 +105,108 @@ try {
   await click(guest, '[data-action="confirm-join"]');
   await guest.locator('[data-action="level"][data-game="pvz-coop"]').first().waitFor({timeout: 15000});
   await host.waitForFunction(() => {
-    const b = document.querySelector('[data-action="level"][data-game="pvz-coop"][data-level="12"]');
+    const b = document.querySelector('[data-action="level"][data-game="pvz-coop"][data-level="0"]');
     return b && !b.disabled;
   }, null, {timeout: 15000});
-  console.log('2. peer joined; level cards enabled');
+  console.log('2. guest joined; level card enabled');
 
-  await click(host, '[data-action="level"][data-game="pvz-coop"][data-level="12"]');
+  await click(host, '[data-action="level"][data-game="pvz-coop"][data-level="0"]');
   await guest.locator('[data-action="confirm-level"]').waitFor({timeout: 15000});
   await click(guest, '[data-action="confirm-level"]');
   await Promise.all([
-    host.waitForURL('**/pvz-coop/host.html?*', {timeout: 30000}),
-    guest.waitForURL('**/pvz-coop/guest.html?*', {timeout: 30000}),
+    host.waitForURL(u => u.pathname === '/pvz-coop/index.html' && u.searchParams.get('seat') === '0', {timeout: 30000}),
+    guest.waitForURL(u => u.pathname === '/pvz-coop/index.html' && u.searchParams.get('seat') === '1', {timeout: 30000}),
   ]);
-  console.log('3. both navigated to host.html / guest.html');
+  console.log('3. both navigated to the WASM game page');
 
-  // ---- host + guest connect; host auto-loads level 12 ----
-  await host.locator('#npBar').waitFor({timeout: 15000});
-  await host.waitForFunction(() => window.__npCoopHost && window.__npCoopHost.phase === 'select', null, {timeout: 45000});
-  await guest.waitForFunction(() => document.querySelectorAll('#cards .card').length > 0 && document.getElementById('status').textContent.includes('选卡'), null, {timeout: 30000});
-  const names = await host.evaluate(() => ({host: window.__npCoopHost.hostName, guest: window.__npCoopHost.guestName}));
-  console.log('4. level 12 loaded in select phase; names:', JSON.stringify(names));
-
-  // ---- card selection exclusion ----
-  await click(host, '#CardoPeashooter');
-  await click(guest, '#cards .card[data-e="oSunFlower"]');
-  await host.waitForFunction(() => document.getElementById('CardoSunFlower')?.title === '队友已选', null, {timeout: 8000});
-  await guest.waitForFunction(() => document.querySelector('#cards .card[data-e="oPeashooter"]')?.classList.contains('taken'), null, {timeout: 8000});
-  console.log('5. mutual exclusion: host picked Peashooter, guest picked SunFlower');
-
-  // ---- host ready first does not start; guest ready starts ----
-  await click(host, '#btnOK');
-  await sleep(500);
-  assert.equal(await host.evaluate(() => window.__npCoopHost.phase), 'select');
-  assert.ok((await guest.locator('#status').textContent()).includes('选卡'));
-  await click(guest, '#readyBtn');
-  await host.waitForFunction(() => window.__npCoopHost.phase === 'playing', null, {timeout: 15000});
-  await guest.waitForFunction(() => document.getElementById('status').textContent.includes('对局中'), null, {timeout: 15000});
-  await sleep(3000);
-  console.log('6. ready gate works; both in playing phase');
-
-  const guestCell = (c, r) => guest.evaluate(([c, r]) => {
-    const s = window.__npCoopGuest.snap;
-    const rect = document.getElementById('stage').getBoundingClientRect();
-    return {x: rect.left + s.gridX[c - 1] * rect.width / 900, y: rect.top + s.gridY[r] * rect.height / 600};
-  }, [c, r]);
-  const hostCell = (c, r) => host.evaluate(([c, r]) => {
-    const rect = document.getElementById('dAll').getBoundingClientRect();
-    return {x: rect.left + GetX(c), y: rect.top + GetY(r)};
-  }, [c, r]);
-
-  // ---- guest hover ghost + guest plant ----
-  await click(guest, '#cards .card[data-e="oSunFlower"]');
-  const g22 = await guestCell(2, 2);
-  await guest.mouse.move(g22.x, g22.y);
-  await host.waitForFunction(() => document.getElementById('npPeerGhost')?.style.display === 'block', null, {timeout: 6000});
-  await guest.mouse.click(g22.x, g22.y);
-  await host.waitForFunction(() => Object.values(window.$P || {}).some(p => p && p.R === 2 && p.C === 2 && Object.getPrototypeOf(p)?.EName === 'oSunFlower'), null, {timeout: 8000});
-  await guest.waitForFunction(() => [...document.querySelectorAll('#layer-plants img')].some(i => (i.src || '').includes('SunFlower')), null, {timeout: 8000});
-  assert.equal(await host.evaluate(() => oS.SunNum), 0);
-  console.log('7. guest hover ghost + guest-planted SunFlower mirrored on host (sun 50 -> 0)');
-
-  // ---- spawn four suns on host; guest collects -> shared sun ----
-  await host.evaluate(() => {
-    for (const [c, r] of [[3, 1], [4, 1], [5, 2], [6, 2]]) AppearSun(GetX(c), GetY(r), 25, 1);
-  });
-  await guest.waitForFunction(() => document.querySelectorAll('#layer-suns img').length >= 4, null, {timeout: 8000});
-  let tries = 0;
-  while (await host.evaluate(() => oS.SunNum) < 100 && tries++ < 15) {
-    const img = guest.locator('#layer-suns img').first();
-    if (await img.count()) { await img.evaluate(el => el.click()).catch(() => {}); }
-    await sleep(250);
+  // ---- auto-loaded GOTY assets start the game; click title to reach the menu ----
+  await Promise.all([
+    host.waitForFunction(() => document.body.classList.contains('game-mode'), null, {timeout: 180000}),
+    guest.waitForFunction(() => document.body.classList.contains('game-mode'), null, {timeout: 180000}),
+  ]);
+  console.log('4. WASM game + server assets loaded on both clients');
+  for (const role of ['host', 'guest']) {
+    await sleep(4500);
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await canvasClick(role, 0.5, 0.94);
+      if (await waitLog(role, 'ws open', 2200)) break;
+    }
+    assert.ok(await waitLog(role, 'ws open', 3000), role + ' WebSocket did not open');
   }
-  assert.ok((await host.evaluate(() => oS.SunNum)) >= 100, 'guest must be able to collect suns for shared sun');
-  console.log('8. guest collected suns; shared sun is now', await host.evaluate(() => oS.SunNum));
+  assert.ok(await waitLog('host', 'host accepted player id=1', 30000), 'host did not accept the guest handshake');
+  assert.ok(await waitLog('guest', 'client connected player id=1', 30000), 'guest did not complete the handshake');
+  console.log('5. relay handshake complete: host accepted player 1, guest connected as player 1');
 
-  // ---- host picks Peashooter, hover ghost on guest, plant ----
-  await click(host, '#dCardList > div');
-  const h12 = await hostCell(2, 1);
-  await host.mouse.move(h12.x, h12.y);
-  await guest.waitForFunction(() => document.getElementById('npPeerGhost')?.style.display === 'block', null, {timeout: 6000});
-  await host.mouse.click(h12.x, h12.y);
-  await host.waitForFunction(() => Object.values(window.$P || {}).some(p => p && p.R === 1 && p.C === 2 && Object.getPrototypeOf(p)?.EName === 'oPeashooter'), null, {timeout: 8000});
-  await guest.waitForFunction(() => [...document.querySelectorAll('#layer-plants img')].some(i => (i.src || '').includes('Peashooter')), null, {timeout: 8000});
-  console.log('9. host hover ghost on guest + host-planted Peashooter mirrored to guest; sun =', await host.evaluate(() => oS.SunNum));
+  // ---- first-run profile name prompt on both ----
+  await sleep(700);
+  for (const role of ['host', 'guest']) {
+    const box = await pages[role].locator('canvas').boundingBox();
+    await pages[role].mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.52);
+    await pages[role].keyboard.type(role === 'host' ? 'HostPlayer' : 'GuestPlayer');
+    await pages[role].keyboard.press('Enter');
+    await sleep(800);
+  }
 
-  // ---- cursors: host -> guest, guest -> host ----
-  await guest.waitForFunction(name => {
-    const c = document.getElementById('npPeerCursor');
-    return c && c.style.display === 'block' && c.querySelector('.tag')?.textContent === name;
-  }, names.host, {timeout: 6000});
-  const g43 = await guestCell(4, 3);
-  await guest.mouse.move(g43.x, g43.y);
-  await host.waitForFunction(name => {
-    const c = document.getElementById('npPeerCursor');
-    return c && c.style.display === 'block' && c.querySelector('.np-name')?.textContent === name;
-  }, names.guest, {timeout: 6000});
-  console.log('10. shared cursors visible: guest sees', names.host, ', host sees', names.guest);
+  // ---- host clicks START ADVENTURE (skips intro in web build); guest follows SESSION_START ----
+  await sleep(1500);
+  let hostStarted = false;
+  for (let i = 0; i < 8 && !hostStarted; i++) {
+    await canvasClick('host', 0.72, i % 2 === 0 ? 0.20 : 0.24);
+    await sleep(900);
+    hostStarted = logs.host.some(line => line.includes('host start requested'));
+  }
+  assert.ok(hostStarted, 'host did not request a LAN session start (START ADVENTURE clicks failed)');
+  assert.ok(await waitLog('guest', 'apply session start host=0', 20000), 'guest did not apply the host SESSION_START');
+  console.log('6. host START ADVENTURE broadcast SESSION_START; guest applied the same start');
 
-  // ---- shovel on guest removes sunflower everywhere ----
-  await click(guest, '#shovelBtn');
-  await guest.locator('#stage').scrollIntoViewIfNeeded();
-  const sg = await guestCell(2, 2);
-  await guest.mouse.click(sg.x, sg.y);
-  await host.waitForFunction(() => !Object.values(window.$P || {}).some(p => p && p.R === 2 && p.C === 2 && Object.getPrototypeOf(p)?.EName === 'oSunFlower'), null, {timeout: 8000});
-  await guest.waitForFunction(() => ![...document.querySelectorAll('#layer-plants img')].some(i => (i.src || '').includes('SunFlower')), null, {timeout: 8000});
-  console.log('11. guest shovel removed SunFlower on host and guest');
+  // ---- advance the seed chooser to SCENE_PLAYING on both clients ----
+  let inGame = false;
+  for (let i = 0; i < 8 && !inGame; i++) {
+    await canvasClick('host', 0.5, 0.5);
+    await sleep(1200);
+    const [hs, gs] = [await readState('host'), await readState('guest')];
+    console.log('   step', i, 'host', JSON.stringify(hs), 'guest', JSON.stringify(gs));
+    inGame = hs[0] === 3 && gs[0] === 3;
+  }
+  assert.ok(inGame, 'both clients did not reach SCENE_PLAYING');
+  await sleep(1500);
+  const [hs, gs] = [await readState('host'), await readState('guest')];
+  console.log('7. both in gameplay:', 'host', JSON.stringify(hs), 'guest', JSON.stringify(gs));
+  assert.equal(hs[1], 0, 'host game mode should be adventure');
+  assert.equal(gs[1], 0, 'guest game mode should be adventure');
+  assert.equal(hs[2], 1, 'host board level should be 1');
+  assert.equal(gs[2], 1, 'guest board level should be 1');
+  assert.equal(hs[3], 1, 'host LAN mode should be HOSTING (1)');
+  assert.equal(gs[3], 4, 'guest LAN mode should be CONNECTED (4)');
+  assert.equal(hs[4], 2, 'host lobby should show 2 players');
+  assert.equal(gs[12], 3, 'guest client session state should be CONNECTED (3)');
+  assert.equal(hs[7], gs[7], 'shared sun should match');
+  assert.equal(hs[8], gs[8], 'wave count should match');
+  await host.screenshot({path: path.join(evidenceDir, 'pvz1-lobby-host.png')});
+  await guest.screenshot({path: path.join(evidenceDir, 'pvz1-lobby-guest.png')});
 
-  // ---- guest refresh restores seat and current field ----
-  await guest.reload({waitUntil: 'domcontentloaded'});
-  await guest.waitForFunction(() => document.getElementById('status')?.textContent.includes('对局中'), null, {timeout: 20000});
-  await guest.waitForFunction(() => [...document.querySelectorAll('#layer-plants img')].some(i => (i.src || '').includes('Peashooter')), null, {timeout: 8000});
-  await host.waitForFunction(() => document.getElementById('npState')?.textContent.includes('队友在线'), null, {timeout: 8000});
-  console.log('12. guest reload restored its seat and live snapshot');
-
-  // ---- returning to lobby ends the match for the other side ----
-  await click(host, '#npBack');
-  await guest.waitForFunction(() => document.getElementById('overlayText')?.textContent.includes('对局已结束'), null, {timeout: 10000});
-  await host.waitForFunction(() => !location.pathname.includes('/pvz-coop/'), null, {timeout: 15000}).catch(() => {});
-  console.log('13. leaving from host ended the match for guest; host returned to', new URL(host.url()).pathname + new URL(host.url()).search);
-
-  console.log('page errors (unexpected):', errors.length ? errors : 'none');
-  console.log('PASS: lobby room -> confirm -> level 12 -> host/guest sync (select exclusion, ready gate, hover ghosts, plant both ways, shared sun, cursors, shovel, refresh recovery, leave/ended)');
+  assert.deepEqual(errors, [], 'unexpected browser exceptions');
+  console.log('PASS: lobby room -> pvz-coop WASM handshake -> SESSION_START -> both clients in level 1-1 gameplay; host/guest state matched');
+  if (externalOrigin) {
+    await mkdir(evidenceDir, {recursive: true});
+    await writeFile(path.join(evidenceDir, 'pvz1-origin-result.json'), JSON.stringify({
+      origin: targetUrl, roomName, hostState: hs, guestState: gs, hostLog: logs.host, guestLog: logs.guest, errors,
+      verifiedAt: new Date().toISOString(),
+    }, null, 2));
+  }
 } catch (error) {
   console.error('FAIL:', error?.stack || error);
   console.error('page errors:', errors);
-  for (const [name, page] of [['host', host], ['guest', guest]]) {
-    try { await page.screenshot({path: path.join(temporary, `fail-${name}.png`), fullPage: true}); } catch {}
-    try { console.log(name, 'url=', page.url(), 'text=', (await page.evaluate(() => document.body.innerText)).slice(-400).replace(/\n/g, ' | ')); console.log(name, 'state=', await page.evaluate(() => { const st = window.__npCoopHost || window.__npCoopGuest; return JSON.stringify({phase: st && st.phase, level: st && st.level, lastError: st && st.lastError, hostReady: st && st.hostReady, guestReady: st && st.guestReady, started: st && st.started, guestSel: st && st.guestSel ? [...st.guestSel] : undefined, notice: st && st.notice, oS: window.oS && {lvl: oS.Lvl, now: typeof oSym !== 'undefined' && oSym.Now, sel: document.getElementById('dSelectCard') && document.getElementById('dSelectCard').style.visibility, ArCard: window.ArCard && ArCard.length, btnOK: (() => { const b = document.getElementById('btnOK'); return b && {disabled: b.disabled, value: b.value, hooked: !!b.__npHooked, onclick: String(b.onclick).slice(0, 60)} })()}}); }).catch(() => '')); } catch {}
+  for (const role of ['host', 'guest']) {
+    const page = pages[role];
+    if (!page) continue;
+    try { await page.screenshot({path: path.join(evidenceDir, `pvz1-fail-${role}.png`)}); } catch {}
+    try { console.log(role, 'url=', page.url(), 'text=', (await page.evaluate(() => document.body.innerText)).slice(-300).replace(/\n/g, ' | ')); } catch {}
+    try { console.log(role, 'state=', JSON.stringify(await readState(role))); } catch {}
   }
-  console.log('failure screenshots kept in', temporary);
   process.exitCode = 1;
 } finally {
-  await browser?.close().catch(() => {});
+  for (const role of ['host', 'guest']) await browsers[role]?.close().catch(() => {});
   await app?.close().catch(() => {});
   if (!process.exitCode) await rm(temporary, {recursive: true, force: true}).catch(() => {});
 }

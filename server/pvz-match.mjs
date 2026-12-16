@@ -1,15 +1,23 @@
-// PvZ co-op match: a two-seat relay with host/guest presence.
+// PvZ 1 co-op match relay for the WASM game.
 //
-// Seat 0 (host) owns the simulation in its browser and sends full snapshots and
-// cursor/hover updates. Seat 1 (guest) sends select/ready/plant/shovel/sun and
-// its own cursor/hover. The server validates transport-level facts only
-// (JSON shape, size, rate), forwards messages between the two seats, and keeps
-// the session alive through short disconnects.
+// Both seats run the complete PvZ-Portable (GOTY) game in the browser. Seat 0
+// is the host: its browser runs HostSession and validates/orders semantic
+// actions. Seat 1 is the guest running ClientSession. This server never parses
+// the game protocol; it pairs the two WebSockets of a room, relays binary
+// frames (the reliable channel stream), and sends tiny text control frames:
+//   {"type":"peer-joined","seat":N}  - other seat became available
+//   {"type":"peer-left","seat":N}    - other seat disconnected
+//   {"type":"session-closed"}        - the lobby session ended
+// Frames that arrive before the other seat connects are buffered (bounded) and
+// flushed after peer-joined so the Hello/Welcome handshake cannot be lost.
+//
+// Text frames sent by game clients are ignored (the game only sends binary).
 import {WebSocket} from 'ws';
-import {PVZ_PROTOCOL} from '../adapters/pvz-coop/protocol.mjs';
 
-const MAX_MESSAGE_BYTES = 96 * 1024;
-const RATE_LIMITS = Object.freeze([120, 60]); // host, guest messages per second
+const MAX_MESSAGE_BYTES = 256 * 1024;
+const MAX_PENDING_BYTES = 512 * 1024;
+const RATE_MESSAGES = 900;
+const RATE_BYTES = 6 * 1024 * 1024;
 const EMPTY_END_MS = 60_000;
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const cleanName = (value, fallback) => {
@@ -18,36 +26,52 @@ const cleanName = (value, fallback) => {
 };
 
 export function createPvzMatch({levelId = 0, playerNames = [], onEnd} = {}) {
-  const names = [cleanName(playerNames[0], '房主'), cleanName(playerNames[1], '队友')];
+  const names = [cleanName(playerNames[0], 'Host'), cleanName(playerNames[1], 'Guest')];
   const peers = [null, null];
+  const pending = [[], []]; // {seat: [Buffer]} not sent yet because other seat was absent
+  const pendingBytes = [0, 0];
   let ended = false;
+  let paired = false;
   let emptyTimer = null;
 
-  function send(ws, message) {
+  function sendText(ws, message) {
     if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 512 * 1024) {
       try { ws.send(JSON.stringify(message)); } catch {}
     }
   }
-  function presence() {
-    return {
-      type: 'presence', protocol: PVZ_PROTOCOL,
-      host: peers[0]?.ws?.readyState === WebSocket.OPEN,
-      guest: peers[1]?.ws?.readyState === WebSocket.OPEN,
-      hostName: names[0], guestName: names[1], levelId,
-    };
+  function sendBinary(ws, data) {
+    if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 2 * 1024 * 1024) {
+      try { ws.send(data, {binary: true}); return true; } catch {}
+    }
+    return false;
   }
-  function broadcastPresence() {
-    for (const peer of peers) send(peer?.ws, presence());
+  function flushPending(seat) {
+    const other = peers[1 - seat];
+    if (!other) return;
+    for (const data of pending[seat]) sendBinary(other, data);
+    pending[seat] = [];
+    pendingBytes[seat] = 0;
+  }
+  function tryPair() {
+    if (paired || ended) return;
+    if (!peers[0] || !peers[1]) return;
+    if (peers[0].readyState !== WebSocket.OPEN || peers[1].readyState !== WebSocket.OPEN) return;
+    paired = true;
+    // Control frames first, then any bytes queued before pairing.
+    sendText(peers[0], {type: 'peer-joined', seat: 1});
+    sendText(peers[1], {type: 'peer-joined', seat: 0});
+    flushPending(0);
+    flushPending(1);
   }
   function cancelEmptyTimer() {
     if (emptyTimer) { clearTimeout(emptyTimer); emptyTimer = null; }
   }
   function scheduleEmptyTimer() {
-    if (peers.some(peer => peer?.ws?.readyState === WebSocket.OPEN)) return cancelEmptyTimer();
+    if (peers.some(peer => peer?.readyState === WebSocket.OPEN)) return cancelEmptyTimer();
     if (emptyTimer) return;
     emptyTimer = setTimeout(() => {
       emptyTimer = null;
-      if (!peers.some(peer => peer?.ws?.readyState === WebSocket.OPEN)) end('PLAYERS_LEFT');
+      if (!peers.some(peer => peer?.readyState === WebSocket.OPEN)) end('PLAYERS_LEFT');
     }, EMPTY_END_MS);
     emptyTimer.unref?.();
   }
@@ -55,55 +79,82 @@ export function createPvzMatch({levelId = 0, playerNames = [], onEnd} = {}) {
     if (ended) return;
     ended = true;
     cancelEmptyTimer();
-    if (notify) for (const peer of peers) send(peer?.ws, {type: 'ended', reason});
-    for (const peer of peers) { try { peer?.ws?.close(1000, 'Match ended'); } catch {} }
+    for (const peer of peers) {
+      if (!peer) continue;
+      if (notify) sendText(peer, {type: 'session-closed', reason});
+      try { peer.close(1000, 'Match ended'); } catch {}
+    }
+    peers[0] = peers[1] = null;
+    pending[0] = []; pending[1] = [];
+    pendingBytes[0] = pendingBytes[1] = 0;
     try { onEnd?.(reason); } catch {}
   }
-  function receive(peer, raw, binary) {
-    if (ended || peers[peer.seat] !== peer) return;
-    if (binary || Buffer.byteLength(raw) > MAX_MESSAGE_BYTES) return peer.ws.close(1008, 'Invalid message');
-    const now = Date.now();
-    if (now - peer.windowAt >= 1000) { peer.windowAt = now; peer.count = 0; }
-    if (++peer.count > RATE_LIMITS[peer.seat]) return peer.ws.close(1008, 'Rate limited');
-    let message;
-    try { message = JSON.parse(String(raw)); } catch { return peer.ws.close(1008, 'Invalid message'); }
-    if (!plain(message) || typeof message.type !== 'string' || message.type.length > 40) return peer.ws.close(1008, 'Invalid message');
-    if (message.type === 'ping') {
-      send(peer.ws, {type: 'pong', id: message.id, serverNow: Date.now(), seat: peer.seat});
-      return;
+  function attach(ws, seat) {
+    if (!Number.isInteger(seat) || seat < 0 || seat >= 2)
+      return ws.close(1008, 'Seat unavailable');
+    if (ended) return ws.close(1000, 'Match ended');
+    // One live socket per seat. A reconnecting browser replaces its old socket.
+    const previous = peers[seat];
+    if (previous && previous !== ws) {
+      peers[seat] = null;
+      paired = false;
+      try { previous.close(4000, 'Seat superseded'); } catch {}
+      const other = peers[1 - seat];
+      if (other) sendText(other, {type: 'peer-left', seat});
     }
-    if (message.type === 'leave') return end('PLAYERS_LEFT');
-    // Names are server-side facts from the room; never let one peer rename another.
-    if (message.type === 'hello') return;
-    const target = peers[peer.seat === 0 ? 1 : 0];
-    if (target?.ws?.readyState === WebSocket.OPEN && target.ws.bufferedAmount < 512 * 1024) {
-      try { target.ws.send(String(raw)); } catch {}
-    }
+    peers[seat] = ws;
+    paired = false;
+    pending[seat] = [];
+    pendingBytes[seat] = 0;
+    cancelEmptyTimer();
+    let windowAt = Date.now(), messages = 0, bytes = 0;
+    ws.on('message', (data, isBinary) => {
+      if (ended || peers[seat] !== ws) return;
+      const now = Date.now();
+      if (now - windowAt >= 1000) { windowAt = now; messages = 0; bytes = 0; }
+      if (++messages > RATE_MESSAGES) return ws.close(1008, 'Rate limited');
+      if (!isBinary) return; // clients never send text control frames
+      const size = data?.length ?? 0;
+      if (!size || size > MAX_MESSAGE_BYTES) return ws.close(1008, 'Invalid message');
+      bytes += size;
+      if (bytes > RATE_BYTES) return ws.close(1008, 'Rate limited');
+      const other = peers[1 - seat];
+      if (paired && other && other.readyState === WebSocket.OPEN) {
+        if (!sendBinary(other, data)) ws.close(1013, 'Peer backlog');
+        return;
+      }
+      if (pendingBytes[seat] + size > MAX_PENDING_BYTES) return ws.close(1013, 'Peer backlog');
+      pending[seat].push(data);
+      pendingBytes[seat] += size;
+      tryPair();
+    });
+    ws.on('close', () => {
+      if (peers[seat] !== ws) return;
+      peers[seat] = null;
+      paired = false;
+      pending[seat] = [];
+      pendingBytes[seat] = 0;
+      const other = peers[1 - seat];
+      if (other) sendText(other, {type: 'peer-left', seat});
+      scheduleEmptyTimer();
+    });
+    ws.on('error', () => { try { ws.terminate(); } catch {} });
+    ws.on('pong', () => {});
+    tryPair();
+  }
+  function inspect() {
+    return {
+      phase: ended ? 'ended' : 'active', levelId, names,
+      connected: peers.map(peer => peer?.readyState === WebSocket.OPEN),
+      paired,
+    };
   }
   return {
     canAttach: seat => !ended && Number.isInteger(seat) && seat >= 0 && seat < 2,
-    attach(ws, seat) {
-      if (!this.canAttach(seat)) return ws.close(1008, 'Seat unavailable');
-      const previous = peers[seat];
-      const peer = {seat, ws, windowAt: Date.now(), count: 0};
-      peers[seat] = peer;
-      if (previous && previous.ws !== ws) { try { previous.ws.close(4000, 'Seat superseded'); } catch {} }
-      cancelEmptyTimer();
-      ws.on('message', (raw, binary) => receive(peer, raw, binary));
-      ws.on('close', () => {
-        if (peers[seat] !== peer) return;
-        peers[seat] = null;
-        broadcastPresence();
-        scheduleEmptyTimer();
-      });
-      ws.on('error', () => { try { ws.terminate(); } catch {} });
-      send(ws, {type: 'welcome', protocol: PVZ_PROTOCOL, seat, levelId, hostName: names[0], guestName: names[1]});
-      broadcastPresence();
-    },
+    attach,
     async close() { end('SESSION_ENDED', false); },
-    inspect: () => ({
-      phase: ended ? 'ended' : 'active', levelId, names,
-      connected: peers.map(peer => Boolean(peer?.ws?.readyState === WebSocket.OPEN)),
-    }),
+    inspect,
   };
 }
+
+export {plain}; // retained for tests that imported the previous helper

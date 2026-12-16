@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "id": "pvz-coop",
-  "title": "植物大战僵尸(网页合作)",
-  "subtitle": "双人合作·共享阳光·互通光标",
+  "title": "植物大战僵尸(原版网页联机)",
+  "subtitle": "原版GOTY·双端完整游戏·房主权威",
   "runtime": "pvz-coop",
   "adapter": "pvz-coop",
   "online": true,
@@ -23,5 +23,5 @@
     "templeId": "pvz-coop",
     "storagePrefix": "pvz-coop"
   },
-  "notes": "基于开源纯 JS 网页重制版（江南游戏/studyzy 分支，非商业许可，素材不入库）的双人合作：主机浏览器运行原版游戏作为权威模拟，队友页渲染结构化快照并回传操作意图；非视频串流、非确定性输入锁步，仅适合同乐合作。"
+  "notes": "原版植物大战僵尸 GOTY 的浏览器移植（PvZ-Portable 引擎 WASM + PvZ 95 Co-op 的房主权威联机层，规则集 original）。两端都运行完整游戏：房主验证并排序种植/收阳光/铲除等语义操作，同步确定性随机数与时钟，周期棋盘哈希检查分叉；支持独立选卡预览与彩色光标。GOTY 资源位于私有包中，玩家在出生点/结算等处的存档由浏览器 IndexedDB 保存。"
 }
