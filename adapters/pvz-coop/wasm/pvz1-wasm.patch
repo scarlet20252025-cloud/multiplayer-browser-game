@@ -79,7 +79,7 @@ index e83feea..1837cba 100644
  			if (mApp->mPlayerInfo->mNeedsMagicTacoReward && mLevel == 35)
  			{
 diff --git a/src/LawnApp.cpp b/src/LawnApp.cpp
-index a51ce3f..7a331e1 100644
+index a51ce3f..d54706a 100644
 --- a/src/LawnApp.cpp
 +++ b/src/LawnApp.cpp
 @@ -79,6 +79,9 @@
@@ -257,7 +257,51 @@ index a51ce3f..7a331e1 100644
  	mLanSessionStart = theStart;
  	mLanActionTimeline.Reset();
  	mLanSimulationTick = 0;
-@@ -4443,6 +4562,11 @@ bool LawnApp::UpdateApp()
+@@ -3712,10 +3831,19 @@ void LawnApp::DrawSharedCursors(Sexy::Graphics* theGraphics, int theOriginX, int
+ 			mLanHeldUsableSeedCoinIds[aCursorSlot->mUpdate.mPlayerId],
+ 			aX + theOriginX, aY + theOriginY);
+ 		Sexy::GraphicsAutoState aState(theGraphics);
++		// Standard upright mouse-pointer silhouette (hotspot at the tip), 15x22 px.
++		// The old polygon was a lopsided custom shape; keep the arrow canonical.
+ 		Sexy::Point aPointer[] = {
+-			{aX, aY}, {aX + 3, aY + 18}, {aX + 8, aY + 13}, {aX + 13, aY + 22},
+-			{aX + 17, aY + 20}, {aX + 12, aY + 11}, {aX + 20, aY + 9}
++			{aX, aY}, {aX, aY + 20}, {aX + 5, aY + 15}, {aX + 8, aY + 22},
++			{aX + 11, aY + 21}, {aX + 8, aY + 14}, {aX + 15, aY + 14}
++		};
++		// Soft drop shadow so the colored pointer stays readable on the lawn.
++		Sexy::Point aShadow[] = {
++			{aX + 1, aY + 1}, {aX + 1, aY + 21}, {aX + 6, aY + 16}, {aX + 9, aY + 23},
++			{aX + 12, aY + 22}, {aX + 9, aY + 15}, {aX + 16, aY + 15}
+ 		};
++		theGraphics->SetColor(Sexy::Color(0, 0, 0, 80));
++		theGraphics->PolyFillAA(aShadow, static_cast<int>(std::size(aShadow)), true);
+ 		uint32_t aRgb = aCursorSlot->mRgb;
+ 		theGraphics->SetColor(Sexy::Color(
+ 			static_cast<int>((aRgb >> 16) & 0xFFU),
+@@ -3737,8 +3865,8 @@ void LawnApp::DrawSharedCursors(Sexy::Graphics* theGraphics, int theOriginX, int
+ 		if (aPlayerName.empty())
+ 			continue;
+ 
+-		constexpr int LABEL_HORIZONTAL_PADDING = 5;
+-		constexpr int LABEL_VERTICAL_PADDING = 2;
++		constexpr int LABEL_HORIZONTAL_PADDING = 6;
++		constexpr int LABEL_VERTICAL_PADDING = 3;
+ 		// BRIANNETOD12's legacy 95 atlas can resolve dynamic glyph rectangles to
+ 		// the same source cell.  PICO129 is already used for arbitrary runtime
+ 		// strings (tooltips/debug text), so player names retain their real glyphs.
+@@ -3750,7 +3878,9 @@ void LawnApp::DrawSharedCursors(Sexy::Graphics* theGraphics, int theOriginX, int
+ 		int aLabelX = aLabelPosition.mX - theOriginX;
+ 		int aLabelY = aLabelPosition.mY - theOriginY;
+ 
+-		theGraphics->SetColor(Sexy::Color(20, 20, 20, 205));
++		theGraphics->SetColor(Sexy::Color(0, 0, 0, 95));
++		theGraphics->FillRect(aLabelX + 1, aLabelY + 1, aLabelWidth, aLabelHeight);
++		theGraphics->SetColor(Sexy::Color(18, 22, 18, 215));
+ 		theGraphics->FillRect(aLabelX, aLabelY, aLabelWidth, aLabelHeight);
+ 		theGraphics->SetColor(Sexy::Color(
+ 			static_cast<int>((aRgb >> 16) & 0xFFU),
+@@ -4443,6 +4573,11 @@ bool LawnApp::UpdateApp()
  
  void LawnApp::CloseRequestAsync()
  {
@@ -269,7 +313,7 @@ index a51ce3f..7a331e1 100644
  	mExitToTop = true;
  	mCloseRequest = true;
  }
-@@ -5493,3 +5617,117 @@ void LawnApp::UpdateRegisterInfo()
+@@ -5493,3 +5628,117 @@ void LawnApp::UpdateRegisterInfo()
  {
  
  }
@@ -553,12 +597,25 @@ index b1d9fe4..8cab99d 100644
  		if (thePath.empty() || theRecord.empty() || theConfig.mMaxFileBytes == 0)
  			return false;
  
+diff --git a/src/Multiplayer/SharedInputState.cpp b/src/Multiplayer/SharedInputState.cpp
+index 4e95c91..216ff7c 100644
+--- a/src/Multiplayer/SharedInputState.cpp
++++ b/src/Multiplayer/SharedInputState.cpp
+@@ -87,7 +87,7 @@ namespace PvzMultiplayer
+ 		int theLabelWidth, int theLabelHeight, int theViewportWidth, int theViewportHeight)
+ 	{
+ 		constexpr int VIEWPORT_MARGIN = 3;
+-		constexpr int POINTER_WIDTH = 20;
++		constexpr int POINTER_WIDTH = 16;
+ 		constexpr int LABEL_GAP = 4;
+ 		int aLabelWidth = std::max(theLabelWidth, 0);
+ 		int aLabelHeight = std::max(theLabelHeight, 0);
 diff --git a/src/Multiplayer/SocketEmscripten.cpp b/src/Multiplayer/SocketEmscripten.cpp
 new file mode 100644
-index 0000000..4760e30
+index 0000000..5debda3
 --- /dev/null
 +++ b/src/Multiplayer/SocketEmscripten.cpp
-@@ -0,0 +1,590 @@
+@@ -0,0 +1,622 @@
 +/*
 + * Browser WebSocket transport for the Emscripten build.
 + *
@@ -606,6 +663,8 @@ index 0000000..4760e30
 +			bool mPeerConnected{false};
 +			int mPeerSeq{};
 +			int mLastAcceptedSeq{};
++			double mLastOpenAttemptMs{};
++			int mOpenAttempts{};
 +			std::string mLastError;
 +			std::deque<uint8_t> mReceive;
 +		};
@@ -638,6 +697,9 @@ index 0000000..4760e30
 +		EM_BOOL OnWebSocketOpen(int, const EmscriptenWebSocketOpenEvent*, void*)
 +		{
 +			gBridge.mOpened = true;
++			gBridge.mClosed = false;
++			gBridge.mFailed = false;
++			gBridge.mOpenAttempts = 0;
 +			std::printf("[pvznet] ws open role=%s\n", gBridge.mRole.c_str());
 +			std::fflush(stdout);
 +			return EM_TRUE;
@@ -694,7 +756,10 @@ index 0000000..4760e30
 +
 +		bool OpenBridgeSocket(bool theHost)
 +		{
++			const int aPreviousAttempts = gBridge.mOpenAttempts;
 +			CloseBridgeSocket();
++			gBridge.mOpenAttempts = aPreviousAttempts + 1;
++			gBridge.mLastOpenAttemptMs = emscripten_get_now();
 +			gBridge.mLastError.clear();
 +			if (gBridge.mUrl.empty())
 +			{
@@ -922,11 +987,23 @@ index 0000000..4760e30
 +			return mState;
 +		}
 +		if (gBridge.mOpened)
-+			mState = ConnectionState::CONNECTED;
-+		else if (gBridge.mFailed || gBridge.mClosed)
 +		{
-+			mState = ConnectionState::FAILED;
-+			mLastError = gBridge.mLastError.empty() ? "WebSocket closed before it opened" : gBridge.mLastError;
++			mState = ConnectionState::CONNECTED;
++			return mState;
++		}
++		if (gBridge.mFailed || gBridge.mClosed)
++		{
++			// Startup handshake can fail transiently (server/relay restart). Retry a
++			// few times before giving up, staying CONNECTING for the session.
++			if (gBridge.mOpenAttempts < 6 && emscripten_get_now() - gBridge.mLastOpenAttemptMs >= 1000.0)
++			{
++				OpenBridgeSocket(false);
++			}
++			else if (gBridge.mOpenAttempts >= 6)
++			{
++				mState = ConnectionState::FAILED;
++				mLastError = gBridge.mLastError.empty() ? "WebSocket closed before it opened" : gBridge.mLastError;
++			}
 +		}
 +		return mState;
 +	}
@@ -1079,8 +1156,19 @@ index 0000000..4760e30
 +
 +	std::optional<TcpSocket> TcpListener::Accept()
 +	{
-+		if (mHandle < 0 || !gBridge.mPeerConnected || gBridge.mPeerSeq <= gBridge.mLastAcceptedSeq)
++		if (mHandle < 0)
 +			return std::nullopt;
++		if (!gBridge.mPeerConnected || gBridge.mPeerSeq <= gBridge.mLastAcceptedSeq)
++		{
++			// Re-open the relay socket if the initial handshake failed or dropped
++			// while waiting for a guest; HostSession::Poll calls Accept repeatedly.
++			if (gBridge.mClosed || gBridge.mFailed || !gBridge.mStarted)
++			{
++				if (gBridge.mOpenAttempts < 10 && emscripten_get_now() - gBridge.mLastOpenAttemptMs >= 1500.0)
++					OpenBridgeSocket(true);
++			}
++			return std::nullopt;
++		}
 +		gBridge.mLastAcceptedSeq = gBridge.mPeerSeq;
 +		TcpSocket aSocket;
 +		aSocket.mHandle = HOST_SOCKET_BASE + gBridge.mPeerSeq;
@@ -1125,6 +1213,7 @@ index 0000000..4760e30
 +		gBridge.mUrl = theUrl ? theUrl : "";
 +		gBridge.mRole = theRole ? theRole : "";
 +		gBridge.mPlayerName = thePlayerName ? thePlayerName : "";
++		gBridge.mOpenAttempts = 0;
 +	}
 +
 +	// Website guest name for this seat (from the lobby URL's names=... query).

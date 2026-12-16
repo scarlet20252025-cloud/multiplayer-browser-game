@@ -17,6 +17,8 @@
   `LawnApp::Init()` 在加载存档后把它设为当前 `PlayerInfo`（已有同名档案则复用、旧名不同则改名、没有档案则自动创建，
   最多 12 个字符），因此不再弹 NEW USER 输入框，LAN 内的玩家名/光标标签与大厅游客名一致。
 - **音频**：WASM 构建链接了 libopenmpt 静态库（Emscripten），背景音乐 `sounds/mainmusic.mo3` 可正常播放；音效由 SDL-Mixer-X 提供。
+- **光标**：远端光标使用 15×22 的标准鼠标指针轮廓（暗色描边 + 彩色填充 + 淡阴影），名字标签在指针右侧（靠近边缘时自动翻到左侧、底边时上移）。旧版那个歪斜的自定义多边形已删除。
+- **启动重试**：WebSocket 在建立前失败/关闭时，客端每 1 秒、主端每 1.5 秒自动重试（最多 6/10 次），避免服务重启瞬间的握手失败把游戏卡死在“等待连接”。
 - **浏览器传输**：`socket`/UDP 发现不可用。`src/Multiplayer/SocketEmscripten.cpp` 用一条 WebSocket 替代
   `TcpSocket/TcpListener`（`emscripten/websocket.h`）；`server/pvz-match.mjs` 是两席之间的二进制帧中继，并发送
   `peer-joined` / `peer-left` / `session-closed` 文本控制帧；`LanCoordinator` 在 `__EMSCRIPTEN__` 下跳过 UDP discovery，
@@ -56,6 +58,7 @@ assets/manifest.json  levels.json  build-manifest.json  LICENSE-NOTE.txt
 **房主点种子包并在草坪种下 Peashooter：两端 plants 1、sun 150→50 一致** → 房主点击自然掉落的阳光直到共享阳光 100 →
 **队友点种子包并在另一格种下 Peashooter：两端 plants 2、sun 100→0 一致** → 背景音乐状态 `tune=1, disabled=0`（libopenmpt 已链接）→
 移动双方鼠标后互相收到对方远端光标（`pvzDebugCursor`：visible=1）→ 点击「返回大厅」回到 `/?room=<房间名>`。
+大厅首页还会校验 `植物大战僵尸(原版网页联机)` 的封面图 `/art/covers/pvz-coop.webp` 已加载。
 
 ## 已知缺项
 

@@ -27,6 +27,8 @@ git apply /path/to/adapters/pvz-coop/wasm/pvz1-wasm.patch
 - `src/Multiplayer/RollingLog.cpp`：Emscripten 下不写滚动日志文件（避免每帧 ofstream 触发 WASM 堆异常）。
 - `src/LawnApp.cpp`、`HostSession.cpp`、`ClientSession.cpp`、`Input.cpp`：`[pvznet]` printf 调试日志与
   `pvzDebugGameState()` 测试用状态导出。
+- `src/LawnApp.cpp`：远端光标改画标准鼠标指针轮廓（15×22，暗色描边+彩色填充+阴影+规范标签）。
+- `src/Multiplayer/SocketEmscripten.cpp`：WebSocket 启动握手失败时主/客端自动重试。
 - `src/LawnApp.cpp` 等：`pvzDebugCoin*` 暴露当前 coin/sun 实体位置供验收脚本点击自然阳光；`pvzNetGetPlayerName()` 把大厅游客名写入/改名为当前 `PlayerInfo`（无档案则自动创建，最多 12 个
   字符），跳过 NEW USER 弹窗，LAN 玩家名与光标标签自动一致；`ApplyWebPlayerName()` 在 `LawnApp::Init()` 中调用。
 - `wasm/shell.html`：`#token` → `/pvz-coop?token=` WS 地址；`pvzNetConfigure(url, role, name)`；

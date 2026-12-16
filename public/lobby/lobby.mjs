@@ -95,7 +95,7 @@ const GAME_STYLE={
   'platform-brawl':{emoji:'☁️',color:'#54359e',cover:'platform-brawl'},
   'bomb-it-7':{emoji:'💣',color:'#203f88',cover:'bomb-it-7'},
   'great-race':{emoji:'🚓',color:'#27426f',cover:'great-race'},
-  'pvz-coop':{emoji:'🌻',color:'#2e7d32'},
+  'pvz-coop':{emoji:'🌻',color:'#2e7d32',cover:'pvz-coop'},
   'bleach-vs-naruto':{emoji:'⚔️',color:'#722f68',cover:'bvn33'},
   bvn33:{emoji:'⚔️',color:'#722f68',cover:'bvn33'},
   'boxhead-two':{emoji:'🧟',color:'#803846',cover:'boxhead-two'},

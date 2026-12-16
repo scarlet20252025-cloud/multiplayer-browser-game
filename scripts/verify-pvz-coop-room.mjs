@@ -130,6 +130,21 @@ try {
   // ---- unified lobby: create room, join, choose the single "原版冒险" level ----
   await host.goto(targetUrl, {waitUntil: 'domcontentloaded'});
   await host.locator('[data-action="focus-create"][data-game="pvz-coop"]').first().waitFor({timeout: 20000});
+  await host.evaluate(() => {
+    const img = [...document.querySelectorAll('img')].find(item => item.src.includes('/art/covers/pvz-coop.webp'));
+    if (img) img.scrollIntoView({block: 'center'});
+  });
+  await host.waitForFunction(() => {
+    const img = [...document.querySelectorAll('img')].find(item => item.src.includes('/art/covers/pvz-coop.webp'));
+    return !!img && img.complete && img.naturalWidth > 0;
+  }, null, {timeout: 10000}).catch(() => {});
+  const cover = await host.evaluate(() => {
+    const img = [...document.querySelectorAll('img')].find(item => item.src.includes('/art/covers/pvz-coop.webp'));
+    return img ? {src: img.src, loaded: img.complete && img.naturalWidth > 0, w: img.naturalWidth, h: img.naturalHeight} : null;
+  });
+  assert.ok(cover && cover.loaded, 'lobby should display the pvz-coop cover image: ' + JSON.stringify(cover));
+  await host.screenshot({path: path.join(evidenceDir, 'pvz1-lobby-cover.png')});
+  console.log('1. lobby cover displayed:', JSON.stringify(cover));
   await dismiss(host);
   await click(host, '[data-action="focus-create"][data-game="pvz-coop"]');
   const roomName = 'QA-pvz1-' + Date.now().toString(36);
