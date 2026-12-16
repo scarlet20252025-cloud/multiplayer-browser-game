@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>融合版 4.0 · 网页副机实验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#22483e,#0a201e 80%);color:#fff7d4;font:16px/1.5 system-ui;min-height:100vh}
+main{max-width:980px;margin:auto;padding:4vh 3vw}header,footer,#tools{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}h1{font-size:clamp(21px,4vw,32px);margin:.2em 0}small{color:#b9d8c4;letter-spacing:.1em}
+#field{position:relative;display:grid;grid-template-columns:repeat(9,1fr);aspect-ratio:9/5;background:#699741;border:5px solid #aa7845;border-radius:14px;overflow:hidden;box-shadow:0 6px #543f2d;margin:18px 0}
+button{font:inherit;font-weight:bold;cursor:pointer;border:none;border-radius:12px;padding:12px;background:#fff0b6;color:#324024;touch-action:manipulation}
+#field button{border-radius:0;background:#87b75866;padding:0;font-size:clamp(10px,2vw,20px);color:#fff;text-shadow:0 1px 3px #193218}
+#field button:nth-child(even){background:#436d3338}#field button:enabled:hover{box-shadow:inset 0 0 0 3px #ffe479}
+#field button:disabled{opacity:1;cursor:default}
+#cards{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:14px 0}#cards button{padding:10px 1px;font-size:clamp(12px,2vw,17px)}
+#cards button[aria-pressed=true],#ready{background:#ffcb58;box-shadow:inset 0 -4px #e79839}
+button:disabled{cursor:default;opacity:.52}#overlay{position:absolute;inset:0;background:#112a22ed;display:grid;align-content:center;text-align:center;padding:12px;line-height:1.8;font-size:clamp(13px,2.5vw,20px);white-space:pre-line}#overlay[hidden]{display:none}
+i{position:absolute;pointer-events:none;transform:translate(-50%,-50%);background:#823c50;border:2px solid #ff9b82;border-radius:100%;width:4%;aspect-ratio:1;display:grid;place-items:center;font: bold 2vw system-ui}
+#stats{color:#ffdc76;font-weight:bold}#note{color:#d7eccd;flex:1}footer{margin-top:24px;border-top:1px solid #ffffff25;padding-top:14px}
+</style>
+<main><header><div><small>融合版 4.0　/　网页副机实验</small><h1 id="title">连接中</h1></div><b id="stats"></b></header>
+<div id="field"><div id="overlay">正在连接本机服务…</div></div>
+<div id="cards"></div><div id="tools"><span id="note" role="status"></span><button id="ready" disabled>准备</button></div>
+<footer><small id="room">等待电脑房主接入</small><small>普通草地 · 示意视图 · 不含原版画面</small></footer></main>
+<script>
+const $=id=>document.getElementById(id)
+const ws=new WebSocket('ws://'+location.host+'/pair/'+location.hash.slice(1))
+let state,chosen,received,notice='',expires=0
+const send=data=>{if(ws.readyState===1)ws.send(JSON.stringify(data))}
+$('ready').onclick=()=>send({action:'ready'})
+const cells=Array.from({length:45},(_,n)=>{
+  const b=document.createElement('button'),x=n%9,y=Math.floor(n/9)
+  b.setAttribute('aria-label',(y+1)+'行'+(x+1)+'列')
+  b.onclick=()=>send({action:'plant',x,y,card:chosen})
+  $('field').insertBefore(b,$('overlay'))
+  return b
+})
+const cards=Array.from({length:4},(_,card)=>{
+  const b=document.createElement('button')
+  b.onclick=()=>{
+    if(state.phase==='selecting')send({action:'pick',card})
+    else {chosen=card;paint()}
+  }
+  $('cards').append(b)
+  return b
+})
+function paint(){
+  const s=state
+  if(!s)return
+  const playing=s.phase==='playing',select=s.phase==='selecting'
+  $('title').textContent=!s.room?'等待电脑房主':({lobby:'等待房主选择关卡',selecting:'选择支援卡',playing:'第 '+s.level+' 关',win:'合作通关',lose:'挑战结束'})[s.phase]
+  $('stats').textContent=playing?'阳光 '+s.sun+'　波次 '+s.wave+' / '+s.total:''
+  $('room').textContent=s.room?'房间 '+s.room+'　房主 '+s.name+'　你是 P2':'网页副机已连接'
+  $('overlay').hidden=playing
+  $('overlay').textContent=!s.room?'在电脑游戏中打开「联机」\n地址 127.0.0.1　端口 27831\n填写房间名与昵称后连接':select?'选择下方卡片，再点击准备\n房主'+(s.ready[0]?'已准备':'正在选卡')+'　你'+(s.ready[1]?'已准备':'正在选卡'):s.phase==='lobby'?'已配对，请房主进入普通草地关卡':'等待房主返回选关'
+  if(!s.picked.includes(chosen))chosen=s.picked[0]
+  cards.forEach((b,n)=>{
+    const wait=Math.ceil((s.until[n]-performance.now()+received)/1000)
+    b.disabled=select?s.ready[1]||!!s.hostCards[n]:!playing||!s.picked.includes(n)||wait>0||s.sun<s.deck[n].cost
+    b.setAttribute('aria-pressed',select?s.picked.includes(n):playing&&chosen===n)
+    b.innerText=s.deck[n].name+'\n'+(s.hostCards[n]?'房主已选':wait>0?wait+' 秒':s.deck[n].cost+' 阳光')
+  })
+  $('ready').disabled=!select||s.ready[1]
+  $('ready').textContent=s.ready[1]?'已准备':s.picked.length?'准备':'仅观战准备'
+  $('ready').hidden=!select
+  $('note').textContent=Date.now()<expires?notice:playing?(s.synced?'点击卡片，再选空地。红点为敌人估计位置。':'等待房主同步阳光'):select?'双方分别选卡，全部准备后开局。':'实验服务仅连接一台电脑和一个网页。'
+  const labels=Array(45).fill('')
+  for(const [,x,y,type] of s.plants)if(x>=0&&x<9&&y>=0&&y<5)labels[y*9+x]=s.deck[type]?.name||'#'+type
+  cells.forEach((b,n)=>{b.disabled=!playing||!s.synced||!!labels[n];b.textContent=labels[n]})
+  document.querySelectorAll('#field i').forEach(i=>i.remove())
+  if(playing)for(const z of s.enemies){
+    if(z.row<0||z.row>=5)continue
+    const i=document.createElement('i')
+    i.style.left=Math.min(98,Math.max(2,(z.x+5.4)/15*100))+'%'
+    i.style.top=(z.row+.5)*20+'%'
+    $('field').append(i)
+  }
+}
+ws.onmessage=e=>{
+  state=JSON.parse(e.data);received=performance.now()
+  if(state.note){notice=state.note;expires=Date.now()+1800}
+  paint()
+}
+setInterval(paint,500)
+ws.onclose=e=>{
+  state=null
+  $('overlay').hidden=false
+  $('overlay').textContent=e.code===4001?'副机席位已占用':e.code===4002?'房主已离开，请刷新重新配对':'连接中断，请用启动时生成的完整链接重新打开'
+  $('title').textContent='未连接'
+  $('stats').textContent=$('room').textContent=$('note').textContent=''
+  document.querySelectorAll('button').forEach(b=>b.disabled=true)
+}
+</script></html>
