@@ -58,6 +58,17 @@ async function readProfileName(role) {
     try { return Module.ccall('pvzDebugProfileName', 'string', [], []); } catch (e) { return 'ERR:' + String(e); }
   }).catch(e => 'EVALERR:' + String(e));
 }
+async function coinCount(role) {
+  return await pages[role].evaluate(() => { try { return Module.ccall('pvzDebugCoinCount', 'number', [], []); } catch (e) { return -99; } }).catch(() => -99);
+}
+async function coinInfo(role, index) {
+  return await pages[role].evaluate(i => {
+    try {
+      const read = selector => Module.ccall('pvzDebugCoin', 'number', ['number', 'number'], [i, selector]);
+      return {type: read(0), x: read(1), y: read(2), collecting: read(3), ground: read(4)};
+    } catch (e) { return {error: String(e)}; }
+  }, index).catch(e => ({error: String(e)}));
+}
 const click = async (page, sel) => { await page.locator(sel).first().evaluate(el => el.click()); };
 async function dismiss(page) {
   const save = page.locator('[data-action="save-profile"]');
@@ -244,6 +255,49 @@ try {
   await guest.screenshot({path: path.join(evidenceDir, 'pvz1-gameplay-guest.png')});
   console.log('9. host planting synced to guest:', JSON.stringify({plants: plantHost[6], sun: plantHost[7]}));
 
+  // ---- sun collection: host clicks natural suns (debug coin positions) until the shared sun reaches 100 ----
+  let sun = plantHost[7];
+  const sunDeadline = Date.now() + 45000;
+  while (Date.now() < sunDeadline && sun < 100) {
+    const count = await coinCount('host');
+    let clicked = false;
+    for (let i = 0; i < count; i++) {
+      const info = await coinInfo('host', i);
+      if (!info || info.error) continue;
+      const isSun = info.type === 4 || info.type === 5 || info.type === 6;
+      if (!isSun || info.collecting || info.y < 80 || info.y > 560 || info.x < 0 || info.x > 800) continue;
+      await canvasClick('host', info.x / 800, info.y / 600);
+      clicked = true;
+      await sleep(650);
+      break;
+    }
+    if (!clicked) await sleep(700);
+    sun = (await readState('host'))[7];
+  }
+  assert.ok(sun >= 100, 'host did not collect enough suns for a second Peashooter (sun=' + sun + ')');
+  const sunGuest = (await readState('guest'))[7];
+  assert.equal(sunGuest, sun, 'shared sun should match after host sun collection');
+  console.log('10. host collected natural suns; shared sun is now', sun);
+
+  // ---- guest-initiated planting: guest picks the seed packet and plants at another tile ----
+  let guestPlanted = false;
+  for (let attempt = 0; attempt < 4 && !guestPlanted; attempt++) {
+    await canvasClick('guest', 0.155, 0.07);
+    await sleep(650);
+    await canvasClick('guest', 0.45, 0.55);
+    await sleep(1100);
+    const hs3 = await readState('host'), gs3 = await readState('guest');
+    guestPlanted = hs3[6] >= 2 && gs3[6] >= 2;
+  }
+  assert.ok(guestPlanted, 'guest did not plant a Peashooter');
+  const [afterHostPlant, afterGuestPlant] = [await readState('host'), await readState('guest')];
+  assert.equal(afterHostPlant[6], 2, 'host should show two plants after guest planting');
+  assert.equal(afterGuestPlant[6], 2, 'guest should show two plants after its own planting');
+  assert.equal(afterHostPlant[7], afterGuestPlant[7], 'shared sun should match after guest planting');
+  await host.screenshot({path: path.join(evidenceDir, 'pvz1-gameplay2-host.png')});
+  await guest.screenshot({path: path.join(evidenceDir, 'pvz1-gameplay2-guest.png')});
+  console.log('11. guest-initiated planting synced to host:', JSON.stringify({plants: afterHostPlant[6], sun: afterHostPlant[7]}));
+
   // ---- background music (libopenmpt build): a tune should be selected and not disabled ----
   const music = await host.evaluate(() => {
     try {
@@ -252,7 +306,7 @@ try {
     } catch (e) { return {error: String(e)}; }
   });
   assert.ok(!music.error && music.tune > 0 && music.disabled === 0, 'background music should be active in gameplay: ' + JSON.stringify(music));
-  console.log('10. background music state:', JSON.stringify(music));
+  console.log('12. background music state:', JSON.stringify(music));
 
   // ---- shared cursors: host cursor appears on guest, guest cursor appears on host ----
   await canvasClick('host', 0.35, 0.5);
@@ -261,7 +315,7 @@ try {
   const guestCursorOnHost = await waitCursor('host', 1);
   assert.ok(hostCursorOnGuest, 'guest did not receive the host cursor');
   assert.ok(guestCursorOnHost, 'host did not receive the guest cursor');
-  console.log('11. shared cursors synced:', JSON.stringify({hostCursorOnGuest, guestCursorOnHost}));
+  console.log('13. shared cursors synced:', JSON.stringify({hostCursorOnGuest, guestCursorOnHost}));
 
   // ---- return-to-lobby button ----
   assert.ok(await host.locator('#return-lobby-btn').isVisible(), 'return-to-lobby button should be visible');
@@ -270,10 +324,10 @@ try {
   const returned = new URL(host.url());
   assert.equal(returned.pathname, '/', 'return button should land on the lobby root');
   assert.equal(returned.searchParams.get('room'), roomName, 'return button should keep the room name');
-  console.log('12. return-to-lobby button navigated back to', returned.pathname + returned.search);
+  console.log('14. return-to-lobby button navigated back to', returned.pathname + returned.search);
 
   assert.deepEqual(errors, [], 'unexpected browser exceptions');
-  console.log('PASS: lobby room -> pvz-coop WASM handshake -> SESSION_START -> level 1-1 gameplay with synced planting -> names, music, cursors and return-to-lobby verified');
+  console.log('PASS: lobby room -> pvz-coop WASM handshake -> SESSION_START -> level 1-1 gameplay -> host/guest planting + shared sun + music + names + cursors + return-to-lobby verified');
   if (externalOrigin) {
     await mkdir(evidenceDir, {recursive: true});
     await writeFile(path.join(evidenceDir, 'pvz1-origin-result.json'), JSON.stringify({

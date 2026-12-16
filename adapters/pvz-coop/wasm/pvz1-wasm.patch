@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 034bc6a..59fba51 100644
+index 034bc6a..836f9b9 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -54,6 +54,15 @@ file(GLOB SOURCES CONFIGURE_DEPENDS
@@ -42,7 +42,7 @@ index 034bc6a..59fba51 100644
  		"SHELL:-sFORCE_FILESYSTEM=1"
 -		"SHELL:-sEXPORTED_RUNTIME_METHODS=[\"FS\",\"callMain\"]"
 +		"SHELL:-sEXPORTED_RUNTIME_METHODS=[\"FS\",\"callMain\",\"ccall\"]"
-+		"SHELL:-sEXPORTED_FUNCTIONS=[\"_main\",\"_pvzNetConfigure\",\"_pvzNetGetPlayerName\",\"_pvzNetDebugState\",\"_pvzDebugGameState\",\"_pvzDebugProfileName\",\"_pvzDebugCursor\",\"_pvzDebugMusicState\"]"
++		"SHELL:-sEXPORTED_FUNCTIONS=[\"_main\",\"_pvzNetConfigure\",\"_pvzNetGetPlayerName\",\"_pvzNetDebugState\",\"_pvzDebugGameState\",\"_pvzDebugProfileName\",\"_pvzDebugCursor\",\"_pvzDebugMusicState\",\"_pvzDebugCoinCount\",\"_pvzDebugCoin\"]"
 +		"SHELL:-lwebsocket.js"
  		"SHELL:-sINVOKE_RUN=0"
  		"SHELL:-lidbfs.js"
@@ -79,7 +79,7 @@ index e83feea..1837cba 100644
  			if (mApp->mPlayerInfo->mNeedsMagicTacoReward && mLevel == 35)
  			{
 diff --git a/src/LawnApp.cpp b/src/LawnApp.cpp
-index a51ce3f..df9489a 100644
+index a51ce3f..7a331e1 100644
 --- a/src/LawnApp.cpp
 +++ b/src/LawnApp.cpp
 @@ -79,6 +79,9 @@
@@ -269,12 +269,49 @@ index a51ce3f..df9489a 100644
  	mExitToTop = true;
  	mCloseRequest = true;
  }
-@@ -5493,3 +5617,80 @@ void LawnApp::UpdateRegisterInfo()
+@@ -5493,3 +5617,117 @@ void LawnApp::UpdateRegisterInfo()
  {
  
  }
 +
 +#ifdef __EMSCRIPTEN__
++extern "C" EMSCRIPTEN_KEEPALIVE int pvzDebugCoinCount()
++{
++	if (gLawnApp == nullptr || gLawnApp->mBoard == nullptr)
++		return -1;
++	int aCount = 0;
++	for (Coin* aCoin : gLawnApp->mBoard->mCoins)
++	{
++		if (aCoin != nullptr && !aCoin->mDead)
++			++aCount;
++	}
++	return aCount;
++}
++
++extern "C" EMSCRIPTEN_KEEPALIVE int pvzDebugCoin(int theIndex, int theSelector)
++{
++	if (gLawnApp == nullptr || gLawnApp->mBoard == nullptr)
++		return -1;
++	int anIndex = 0;
++	for (Coin* aCoin : gLawnApp->mBoard->mCoins)
++	{
++		if (aCoin == nullptr || aCoin->mDead)
++			continue;
++		if (anIndex++ != theIndex)
++			continue;
++		switch (theSelector)
++		{
++		case 0: return static_cast<int>(aCoin->mType);
++		case 1: return static_cast<int>(aCoin->mPosX);
++		case 2: return static_cast<int>(aCoin->mPosY);
++		case 3: return aCoin->mIsBeingCollected ? 1 : 0;
++		case 4: return aCoin->mGroundY;
++		default: return -1;
++		}
++	}
++	return -100;
++}
++
 +extern "C" EMSCRIPTEN_KEEPALIVE int pvzDebugMusicState(int theWhat)
 +{
 +	if (gLawnApp == nullptr || gLawnApp->mMusic == nullptr)

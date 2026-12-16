@@ -15,7 +15,7 @@ git apply /path/to/adapters/pvz-coop/wasm/pvz1-wasm.patch
 补丁内容：
 - `CMakeLists.txt`：Emscripten 下移除 `Socket.cpp` / `LanDiscovery.cpp`，加入 `SocketEmscripten.cpp`；导出
   `pvzNetConfigure` / `pvzNetGetPlayerName` / `pvzNetDebugState` / `pvzDebugGameState` / `pvzDebugProfileName` /
-  `pvzDebugCursor` / `pvzDebugMusicState` 与 `ccall`；链接 `-lwebsocket.js`；MO3 音乐通过 `OpenMPT_LIBRARY` /
+  `pvzDebugCursor` / `pvzDebugMusicState` / `pvzDebugCoinCount` / `pvzDebugCoin` 与 `ccall`；链接 `-lwebsocket.js`；MO3 音乐通过 `OpenMPT_LIBRARY` /
   `OPENMPT_LIBRARY` 静态库链接（见下文）。
 - `src/Multiplayer/SocketEmscripten.cpp`（新文件）：以单条 WebSocket 实现 `TcpSocket`/`TcpListener`（主机/客机共用），
   relay 文本控制帧 `peer-joined` / `peer-left` / `session-closed`。
@@ -27,7 +27,7 @@ git apply /path/to/adapters/pvz-coop/wasm/pvz1-wasm.patch
 - `src/Multiplayer/RollingLog.cpp`：Emscripten 下不写滚动日志文件（避免每帧 ofstream 触发 WASM 堆异常）。
 - `src/LawnApp.cpp`、`HostSession.cpp`、`ClientSession.cpp`、`Input.cpp`：`[pvznet]` printf 调试日志与
   `pvzDebugGameState()` 测试用状态导出。
-- `src/LawnApp.cpp` 等：`pvzNetGetPlayerName()` 把大厅游客名写入/改名为当前 `PlayerInfo`（无档案则自动创建，最多 12 个
+- `src/LawnApp.cpp` 等：`pvzDebugCoin*` 暴露当前 coin/sun 实体位置供验收脚本点击自然阳光；`pvzNetGetPlayerName()` 把大厅游客名写入/改名为当前 `PlayerInfo`（无档案则自动创建，最多 12 个
   字符），跳过 NEW USER 弹窗，LAN 玩家名与光标标签自动一致；`ApplyWebPlayerName()` 在 `LawnApp::Init()` 中调用。
 - `wasm/shell.html`：`#token` → `/pvz-coop?token=` WS 地址；`pvzNetConfigure(url, role, name)`；
   `callMain(['-lan-host'|'-lan-join'])`；默认从同源 `assets/manifest.json` 拉取 GOTY 资源（`?assets=upload` 使用旧上传
@@ -71,8 +71,9 @@ wasm、无背景音乐）可用 `build-wasm` 目录。`build-debug`（`-DCMAKE_B
 - 组件级：`local/pvz-research/pvz1-two-client-test.mjs`（在仓库根运行；自带静态服务器 + WS relay + 双浏览器自动加载）。
 - 大厅级：`node scripts/verify-pvz-coop-room.mjs`（或 `--origin http://39.108.93.52:10011/`）。
 - 源码调试时可用 `PVZ_BUILD_ROOT=E:/pvz1-wasm-src/build-debug` 指向带符号的构建。
-- 验收脚本会检查：游戏内档案名等于大厅游客名、房主种下 Peashooter 后两端 `plants=1/sun=50`、背景音乐 `tune=1/disabled=0`、
-  双向光标 `visible=1`、返回大厅后 URL 为 `/?room=<房间名>`。
+- 验收脚本会检查：游戏内档案名等于大厅游客名、房主种下 Peashooter 后两端 `plants=1/sun=50`、房主收集自然阳光后共享
+  阳光 ≥100、队友种下 Peashooter 后两端 `plants=2` 且阳光一致、背景音乐 `tune=1/disabled=0`、双向光标 `visible=1`、
+  返回大厅后 URL 为 `/?room=<房间名>`。
 
 ## 4. 资源
 

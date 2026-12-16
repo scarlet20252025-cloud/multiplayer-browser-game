@@ -53,12 +53,15 @@ assets/manifest.json  levels.json  build-manifest.json  LICENSE-NOTE.txt
 （host accepted player 1 / client connected player 1）→ **游戏内档案名自动等于大厅游客名（无 NEW USER 弹窗）** →
 房主 START ADVENTURE → 广播 `SESSION_START`（mode 0，startId 相同）→ 客端应用同一会话 → 双方进入关卡 1-1 且 debug
 状态一致（scene 3、mode 0、level 1、sun 150、waves 4、host LAN=HOSTING、guest LAN=CONNECTED、2 players）→
-**房主点种子包并在草坪种下 Peashooter：两端 plants 1、sun 150→50 一致** → 背景音乐状态 `tune=1, disabled=0`（libopenmpt 已链接）→
+**房主点种子包并在草坪种下 Peashooter：两端 plants 1、sun 150→50 一致** → 房主点击自然掉落的阳光直到共享阳光 100 →
+**队友点种子包并在另一格种下 Peashooter：两端 plants 2、sun 100→0 一致** → 背景音乐状态 `tune=1, disabled=0`（libopenmpt 已链接）→
 移动双方鼠标后互相收到对方远端光标（`pvzDebugCursor`：visible=1）→ 点击「返回大厅」回到 `/?room=<房间名>`。
 
 ## 已知缺项
 
 - 除原版流程中游戏内菜单的“退出”外，返回大厅按钮当前只做最多 1.2 秒的存档同步等待；弱网下建议先手动等待同步再离开。
+- 铲子：教学关 1-1 在验收阶段尚未解锁铲子（`mShowShovel=false`），自动验收未覆盖铲除操作；更高关卡/教学推进后的铲除需另行验证。
+- 选卡阶段：当前仅验收了 1-1 的固定卡组（只有 Peashooter），多卡选卡/互斥与完整卡组同步未自动化。
 - GOTY 素材（`main.pak` + `properties/`）有版权；用户已确认随站点私有包分发，不能进 Git 仓库。
 - 游戏内档案名以大厅昵称自动生成（最多 12 字符）；大厅昵称超过 12 字符会截断显示。原版「重命名用户」功能仍在游戏内菜单里。
 - 关卡由房主在游戏内菜单选择（大厅只提供一个入口）；尚未实现“下一关/重开/返回大厅”的游戏内投票 UI。
