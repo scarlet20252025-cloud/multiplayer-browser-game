@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261216-pvz-coop-b",
+  "sourceCommit": "f1dbbfadd603b9ffbbebcf88262d1bc3ee7527b2",
+  "verifiedAt": "2026-12-16T13:52:27Z",
+  "game": "pvz-coop",
+  "deployed": {
+    "release": "20261216-pvz-coop-b",
+    "previousStableRelease": "20261216-party-a",
+    "intermediateRelease": "20261216-pvz-coop-a",
+    "lan": true,
+    "wan": true,
+    "lanOrigin": "http://10.13.24.1:8787/",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "tasksAfterSwitch": ["GameLobby-Lan:Running", "GameLobby-Public:Running"],
+    "workerLogStartedRelease": true,
+    "privatePackage": "D:/GameLobby/assets/private-games/pvz-coop",
+    "packageFiles": 1210,
+    "packageBytes": 81160651,
+    "packageBuildManifestSha256": "8f3b7da4461a458a5cab01456b6e32730418805b30fbcc13fa0f26368351a1ab",
+    "packageZipSha256": "c6de792c39f1fe3a98005af7ed49a05a93f6ec0f96fe8494d14d72a996ca58b9",
+    "upstreamGameSource": "local/pvz-coop/game (studyzy/pvzjs fork, private, not committed)"
+  },
+  "regression": {
+    "command": "node --test tests/game-adapter.test.mjs tests/game-catalog-manifests.test.mjs tests/game-catalog.test.mjs tests/room-lobby.test.mjs",
+    "tests": 34,
+    "passed": 34,
+    "failed": 0,
+    "syntaxChecked": [
+      "server/pvz-match.mjs", "server/game-adapter.mjs", "server/game-catalog.mjs", "server/room-lobby.mjs",
+      "scripts/start-game-lobby.mjs", "scripts/html5-research-host.mjs", "scripts/provision-pvz-coop.mjs",
+      "scripts/verify-pvz-coop-room.mjs", "adapters/pvz-coop/protocol.mjs"
+    ]
+  },
+  "verification": {
+    "script": "scripts/verify-pvz-coop-room.mjs",
+    "browsers": "Playwright Edge (msedge), two separate pages in one browser context",
+    "steps": [
+      "unified lobby UI creates room and second player joins with same name/password",
+      "host proposes level 12 (2-2); guest confirms; both navigate to /pvz-coop/index.html -> host.html / guest.html",
+      "host auto-loads level 12; both enter select phase; mutual card exclusion (host Peashooter, guest SunFlower)",
+      "host ready does not start before guest ready; guest ready starts both",
+      "guest hover ghost on host; guest plants SunFlower at (row 2, col 2); host sees it and shared sun 50 -> 0",
+      "host spawns 4 suns; guest collects them by clicking guest-side suns; shared sun reaches 100",
+      "host picks Peashooter, hover ghost on guest, plants at (row 1, col 2); guest mirrors it; shared sun 100 -> 0",
+      "bidirectional cursors: guest sees host name, host sees guest name (current lobby names)",
+      "guest shovel removes SunFlower on host and guest",
+      "guest reload reconnects via fragment token and restores seat + current field snapshot",
+      "host returns to lobby; guest gets ended overlay; host URL returns to room ?room=..."
+    ],
+    "runs": [
+      {"target": "server candidate release 20261216-pvz-coop-b via SSH loopback tunnel 127.0.0.1:19787", "result": "PASS", "unexpectedPageErrors": 0},
+      {"target": "public origin http://39.108.93.52:10011/ (release b), run 1", "result": "PASS", "unexpectedPageErrors": 0},
+      {"target": "public origin http://39.108.93.52:10011/ (release b), run 2", "result": "PASS", "unexpectedPageErrors": 0}
+    ],
+    "knownNonFatalNoiseNotCounted": [
+      "original pvzjs pages reference a few absent optional images/audio (e.g. brain.png); 404 resource console lines only",
+      "audio AbortError: The play() request was interrupted by a call to pause() (autoplay policy; does not affect gameplay state)",
+      "initial level/0.js $(\"\").innerHTML error from the upstream fork (ignored before select; not introduced by this adapter)"
+    ],
+    "notes": [
+      "Release 20261216-pvz-coop-a failed the public run once when the live #btnOK clone kept the inline ScrollBack(LetsGO) handler; fixed in b by re-hooking in the 100 ms polling loop + wrapping window.LetsGO, then re-verified on candidate and twice on the public origin.",
+      "No active players were in the public or LAN lobby immediately before the pointer switch (public rooms=4 connected=0 midMatch=0; lan rooms=0).",
+      "Rollback: restore current-release.txt to 20261216-party-a (previous-release.txt already points there; backup at current-release.pre-pvz-coop-b.bak), restart GameLobby-Lan and GameLobby-Public. Keep the old releases and private package backup."
+    ]
+  },
+  "scopeLimits": [
+    "Host browser is the only simulation authority; guest is a mirror and cannot validate gameplay.",
+    "Not a deterministic lockstep runtime; host refresh restarts the level; guest refresh restores from live snapshots.",
+    "No next-level/rematch voting UI wired yet, although manifest declares restartVote/returnVote.",
+    "Projectile mirroring (BulletEle) is implemented but was not observed in automated runs; not claimed as verified.",
+    "Private game art/audio licensing remains unresolved for unrestricted public distribution; deployment was requested by the project owner."
+  ]
+}
