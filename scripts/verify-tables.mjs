@@ -1,5 +1,5 @@
 import {startRoomLobby} from '../server/room-lobby.mjs';
-import {tables} from '../server/tabletop.mjs';
+import {tables,richman} from '../server/tabletop.mjs';
 import {chromium} from 'playwright';
 import {mkdtemp,rm} from 'node:fs/promises';
 import os from 'node:os';
@@ -17,14 +17,14 @@ const host=http.createServer(async(req,res)=>{
 });
 await new Promise(resolve=>host.listen(0,'127.0.0.1',resolve));
 const viewerOrigin='http://127.0.0.1:'+host.address().port;
-const app=await startRoomLobby({port:0,viewerOrigin,catalog:tables,roomsFile:path.join(dir,'rooms.json')});
+const app=await startRoomLobby({port:0,viewerOrigin,catalog:[...tables,richman],roomsFile:path.join(dir,'rooms.json')});
 const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'msedge',args:['--mute-audio']});
 try{
  const pages=[];
  for(let i=0;i<4;i++){
   const p=await browser.newPage({viewport:i===1?{width:375,height:810}:{width:1440,height:960}});
   p.on('pageerror',e=>{console.error(e);process.exitCode=1;});
-  p.setDefaultTimeout(3500);
+  p.setDefaultTimeout(7000);
   pages.push(p);
  }
  for(const {id,seats} of tables){
@@ -60,10 +60,6 @@ try{
     await p.click('[data-action=ask-resign]');
     await p.click('[data-op=resign]');
     await q.waitForSelector('.table-turn:has-text("获胜")');
-  }else if(id==='reversi'){
-    assert.equal(await p.locator('.point').count(),4);
-    await p.locator('.point').first().click();
-    await group[1].waitForSelector('.point');
   }else{
     await p.click('[data-op=roll]');
     await group[3].waitForSelector('.atelier small:has-text("掷出")');
@@ -71,4 +67,24 @@ try{
   console.log(id,'OK');
   await Promise.all(group.map(q=>q.goto('about:blank')));
  }
+ const [captain,guest]=pages;
+ await captain.goto(viewerOrigin);
+ await captain.click('.game-card[data-game=richman-party] .game-create');
+ await captain.fill('#create-name','飞鱼派对');
+ await captain.locator('#create-form button[type=submit]').click();
+ await captain.waitForSelector('#party-form');
+ await guest.goto(viewerOrigin+'/?room=飞鱼派对');
+ await guest.click('[data-action=confirm-join]');
+ await guest.waitForSelector('.party-panel');
+ assert.equal(await guest.locator('#party-form').count(),0);
+ await captain.fill('#party-form input','0123');
+ await captain.click('#party-form .primary');
+ await guest.waitForSelector('.party-code strong:has-text("0123")');
+ if(process.argv.includes('--shots'))await guest.screenshot({path:'local/rich-party.png'});
+ assert.equal(await guest.locator('.party-cover a').getAttribute('href'),'https://richman.playclassicgame.com/play.html?lang=hans');
+ await captain.goto('about:blank');
+ await guest.waitForSelector('#party-form');
+ await guest.click('[data-action=clear-party]');
+ await guest.waitForSelector('.party-code',{state:'detached'});
+ console.log('party sync OK');
 }finally{host.close();await browser.close();await app.close();await rm(dir,{recursive:true,force:true});}

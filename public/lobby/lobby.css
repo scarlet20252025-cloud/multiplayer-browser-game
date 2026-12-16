@@ -949,7 +949,6 @@ body.tab-hidden .float-piece { animation-play-state: paused !important }
 .table-banner .room-title-block h1 { font-size:24px; margin:0 }
 .table-banner .eyebrow,.table-banner .room-banner-art { display:none }
 .atelier { --ink:#ffebc2; --edge:#b57a44; background:linear-gradient(125deg,#5d301e,#301a16 70%,#472016); color:var(--ink); padding:clamp(10px,1vw,18px); border-radius:20px; box-shadow:inset 0 0 0 3px #ffffff28,0 10px 22px #33212b38; font:15px/1.5 Georgia,"Songti SC",SimSun,serif; min-width:0 }
-.atelier.reversi { background:linear-gradient(135deg,#11484b,#051e25); --edge:#a3864b }
 .atelier.aeroplane { background:linear-gradient(135deg,#224f72,#102b4a); --edge:#95babc }
 .table-head,.table-turn,.atelier footer,.table-players { display:flex; align-items:center; justify-content:space-between; gap:5px }
 .table-head { font-size:21px; font-weight:bold; letter-spacing:2px; border-bottom:1px solid var(--edge); padding-bottom:6px }
@@ -983,3 +982,16 @@ body.tab-hidden .float-piece { animation-play-state: paused !important }
 .chess-prompt b { margin:0 auto 0 5px }
 @media(max-width:460px){.atelier footer button { padding:7px 9px;font-size:13px }.chess-prompt b{font-size:12px}}
 @media(prefers-reduced-motion:no-preference){.chess-prompt:not([hidden]){animation:table-prompt .16s ease-out}@keyframes table-prompt{from{opacity:0;transform:translateY(7px)}}}
+
+.party-panel .party-cover { display:flex; align-items:center; gap:clamp(12px,3vw,30px); background:#12365b; color:white; border-radius:18px; overflow:hidden }
+.party-cover img { width:40%; aspect-ratio:1; object-fit:cover }
+.party-cover h2 { margin:4px 0 12px; font-size:clamp(22px,3vw,38px); color:white }
+.party-panel .party-cover small { color:#c8eafa }
+.party-cover a { display:inline-block; padding:9px 14px; background:#ffe082; color:#513000; font-weight:bold; border-radius:10px; text-decoration:none }
+.party-panel h3 { margin:18px 0 6px }
+.party-panel p { margin:6px 0 16px; line-height:1.7 }
+.party-panel form,.party-code { display:flex; gap:8px; align-items:center; margin:12px 0 }
+.party-panel form input { min-width:0; flex:1 }
+.party-panel form button { flex:none }
+.party-code strong { font:700 32px monospace; letter-spacing:6px; user-select:all }
+@media(max-width:480px){.party-cover a {padding:7px;font-size:13px}.party-panel form button{padding:9px}}

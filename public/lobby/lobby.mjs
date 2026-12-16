@@ -1,4 +1,4 @@
-import {boardPanel,boardCover} from './table-art.mjs?v=2';
+import {boardPanel,boardCover} from './table-art.mjs?v=3';
 import {DECOR,FLOAT_PIECES} from './decor.mjs';
 const cfg=window.__LOBBY_CONFIG__;
 if(typeof window.__LOBBY_BOOT_ATTEMPT__==='string'&&
@@ -42,7 +42,7 @@ const seatEntries=()=>{
 const readyToPlay=()=>room?.canStart??room?.bothConnected;
 const typeName=type=>type==='speed'?'限时':type==='puzzle'?'解谜':'普通';
 const levelName=id=>id===0?'教学关':'第 '+id+' 关';
-const versusRuntimes=new Set(['tabletop','browser-lockstep','bvn33-online','tank-arena','platform-brawl','typing-race']);
+const versusRuntimes=new Set(['partner-party','tabletop','browser-lockstep','bvn33-online','tank-arena','platform-brawl','typing-race']);
 const cooperativeRetroGames=new Set(['retro-magic-monster','retro-double-edged','retro-bad-ice-cream']);
 const isVersusGame=game=>!cooperativeRetroGames.has(game?.id)&&versusRuntimes.has(game?.runtime);
 const cooperativeLevelName=(game,id)=>cooperativeRetroGames.has(game?.id)?'第 '+(Number(id)+1)+' 关':levelName(id);
@@ -83,7 +83,7 @@ if(params.has('watchEnded')){
 const AVATARS=['🐟','🔥','💧','🐱','🐶','🦊','🐼','🐸','🦄','👾','🤖','🐯'];
 const AVATAR_COLORS=['#2ecc71','#3498db','#e67e22','#9b59b6','#e74c3c','#f1c40f','#1abc9c','#34495e'];
 const GAME_STYLE={
-  gomoku:{emoji:'⚫',color:'#833c26'},reversi:{emoji:'◐',color:'#11504b'},aeroplane:{emoji:'✈',color:'#20578d'},
+  gomoku:{emoji:'⚫',color:'#833c26'},'richman-party':{emoji:'🎲',color:'#194d89'},aeroplane:{emoji:'✈',color:'#20578d'},
   forest:{emoji:'🔥',color:'#167249',cover:'forest'},
   light:{emoji:'☀️',color:'#a65b0a',cover:'light'},
   ice:{emoji:'❄️',color:'#15588f',cover:'ice'},
@@ -110,6 +110,7 @@ const art='/__lobby__/art/';
 const availableCovers=Array.isArray(cfg.availableCovers)?new Set(cfg.availableCovers):null;
 const icon=(name,cls='')=>`<svg class="icon ${cls}" aria-hidden="true" focusable="false"><use href="${art}sprite.svg#${name}"/></svg>`;
 const coverImage=(id,cls='')=>{
+  if(id==='richman-party')return `<img class="${cls}" src="https://richman.playclassicgame.com/share.png" loading="lazy" referrerpolicy="no-referrer" alt="大富翁4">`;
   const print=boardCover(id);
   if(print)return `<img class="${cls}" src="${print}" alt="">`;
   const {cover}=styleFor(id);
@@ -340,7 +341,7 @@ function matchingGames(){
   const result=[...listedGames(),glortonCard].filter(g=>{
     if((section()==='flash'||category==='经典 Flash')&&!['flash-ruffle','browser-lockstep','bvn33-online'].includes(g.runtime)&&g!==glortonCard)return false;
     const versus=g===glortonCard||isVersusGame(g);
-    const tags=[g.runtime==='tabletop'?'桌游':'',versus?'对战':'合作',g.id==='boxhead-two'?'合作':'',gameSeats(g)>2?'多人':'',g.runtime==='tabletop'||isTemple(g.id)?'益智':genres[g.id]||'动作'];
+    const tags=[['partner-party','tabletop'].includes(g.runtime)?'桌游':'',versus?'对战':'合作',g.id==='boxhead-two'?'合作':'',gameSeats(g)>2?'多人':'',g.runtime==='partner-party'?'经营':g.runtime==='tabletop'||isTemple(g.id)?'益智':genres[g.id]||'动作'];
     const aliases=isTemple(g.id)?temples().map(t=>t.title):[];
     return (category==='全部'||category==='经典 Flash'||tags.includes(category))&&[g.title,g.id,...aliases,...tags].some(t=>normalizeSearch(t).includes(normalizeSearch(gameQuery)));
   });
@@ -360,7 +361,7 @@ function catalogHtml(){
   </article>`:`<article class="catalog-game game-card" data-game="${esc(game.id)}" style="--game-color:${styleFor(game.id).color}">
     <button type="button" class="game-select" data-action="filter-game" data-game="${esc(game.id)}" aria-pressed="${selectedGame===game.id}">
       ${coverImage(game.id,'card-art')}
-      <div class="game-caption"><strong>${esc(game.title)}</strong><small>${icon('users')} ${gameSeatRange(game)} 人 <span>${game.id==='boxhead-two'?'合作 / 对战':isVersusGame(game)?'对战':'合作'}</span></small></div>
+      <div class="game-caption"><strong>${esc(game.title)}</strong><small>${icon('users')} ${gameSeatRange(game)} 人 <span>${game.id==='richman-party'?'原站联机':game.id==='boxhead-two'?'合作 / 对战':isVersusGame(game)?'对战':'合作'}</span></small></div>
     </button>
     <button type="button" class="game-create" data-action="focus-create" data-game="${esc(game.id)}" aria-label="创建${esc(game.title)}房间" title="创建房间">${icon('plus')}</button>
   </article>`).join('')||
@@ -937,7 +938,30 @@ function typingRoomPreparation(settings,seats,locked){
     <blockquote id="typing-article-preview" lang="en">${esc(article?.preview??'')}</blockquote>
   </section>`;
 }
+function partyPanel(party){
+  const captain=party.host===seat;
+  return `<section class="content-card party-panel">
+    <div class="party-cover">${coverImage('richman-party')}
+      <div><small>派对模式 · 最多 8 人</small><h2>大富翁4</h2>
+        <a href="https://richman.playclassicgame.com/play.html?lang=hans" target="_blank" rel="noopener noreferrer">打开原站游戏 ↗</a>
+      </div>
+    </div>
+    <h3>${captain?'你是组队队长':'队长 P'+(party.host+1)} · ${party.code?'派对码已发布':'等待派对码'}</h3>
+    <p>${captain?'打开原站，选择「派对模式」创建房间，再把四位派对码填到这里，队友就能看到。':'在原站选择「派对模式」，输入队长发布的四位派对码。大厅房间名不能用作派对码。'}</p>
+    ${party.code?`<div class="party-code"><strong>${party.code}</strong><button data-action="copy-party">复制派对码</button></div>`:''}
+    ${captain?`<form id="party-form" data-revision="${party.rev}"><input class="input" placeholder="四位派对码" aria-label="四位派对码" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required>
+      <button class="primary">${party.code?'更新':'发布'}</button>${party.code?'<button type="button" data-action="clear-party">撤下</button>':''}</form>`:''}
+    <small>保留本页以便聊天和接收更新。对局与存档由原站管理，所有人离开后本页清空派对码。</small>
+  </section>`;
+}
+function sendParty(code){
+  const form=$('#party-form');
+  if(!form||ws?.readyState!==WebSocket.OPEN)return toast('等待大厅重新连接');
+  ws.send(JSON.stringify({type:'party-code',code,rev:Number(form.dataset.revision)}));
+}
 function renderRoom(){
+  const oldParty=$('#party-form input');
+  const partyFocused=oldParty&&document.activeElement===oldParty;
   view='room';
   const game=currentGame();
   const proposal=game?.runtime==='typing-race'?null:room?.proposal;
@@ -958,7 +982,7 @@ function renderRoom(){
     ? versusModeName(game,levels.find(level=>level.id===proposal?.levelId))
     : cooperativeLevelName(game,proposal?.levelId);
   const saves=room?.saves??{};
-  const phaseText=room.table?.status==='live'?'棋局进行中':room.table?.status==='done'?'本局结束':playing?'游戏进行中':starting?'正在启动':'等候开局';
+  const phaseText=room.party?'派对组队':room.table?.status==='live'?'棋局进行中':room.table?.status==='done'?'本局结束':playing?'游戏进行中':starting?'正在启动':'等候开局';
   const seats=seatEntries();
   const outfit=game?.id==='bomb-it-7'?seats.find(item=>item.seat===seat)?.outfit:null;
   const outfitLocked=Boolean(starting||playing||proposal);
@@ -972,7 +996,7 @@ function renderRoom(){
   const awaiting=seats.filter(item=>item.connected&&!confirmations.includes(item.seat))
     .map(item=>item.name||item.label).join('、');
   const banner=voted?`<div class="banner"><div>已确认 <b>${esc(proposalLabel)}</b>，等待 ${esc(awaiting)}。</div><button type="button" data-action="cancel-proposal">${proposal.bySeat===seat?'撤回提议':'取消开局'}</button></div>`:'';
-  const waitingBanner=waiting&&!starting&&!playing?`<div class="banner soft">至少 ${room.minimumSeats??seatCapacity()} 人在线才能开局。可复制邀请链接给好友。</div>`:'';
+  const waitingBanner=!room.party&&waiting&&!starting&&!playing?`<div class="banner soft">至少 ${room.minimumSeats??seatCapacity()} 人在线才能开局。可复制邀请链接给好友。</div>`:'';
   const joinActive=matchEntry?'':arena?'加入当前对局':canResume?'继续进入对局':'';
   const playingBanner=playing?`<div class="banner soft"><div>当前对局进行中。</div>${joinActive?`<button type="button" data-action="join-active">${joinActive}</button>`:''}</div>`:'';
   const matchEntryBanner=matchEntry?`<div class="banner match-entry" role="status">
@@ -1006,7 +1030,7 @@ function renderRoom(){
             const name=isMe?(profile?.name??'游客'):(item.name||item.label);
             const typingMember=typingSettings?typingPlayer(typingSettings,item.seat):null;
             const readyStatus=(typingMember?.ready??item.ready)?'已准备':'未准备';
-            const note=room.table&&item.connected?(room.table.status==='live'?(room.table.turn===item.seat?'行动中':'等待回合'):room.table.ready.includes(item.seat)?'已准备':'未准备'):typingMember&&item.occupied
+            const note=room.party?.host===item.seat?"组队队长":room.table&&item.connected?(room.table.status==='live'?(room.table.turn===item.seat?'行动中':'等待回合'):room.table.ready.includes(item.seat)?'已准备':'未准备'):typingMember&&item.occupied
               ? `${typingRoleName(typingMember.role)} · ${typingVehicleName(typingMember.vehicle)} · ${item.connected?readyStatus:'重连中'}`
               : bombItSettings&&!bombItLocked&&item.occupied
               ? `${item.connected?'':'重连中 · '}${readyStatus}`
@@ -1023,7 +1047,7 @@ function renderRoom(){
         ${bombItSettings?bombItReadyPanel(seats,bombItSettings,bombItLocked)+bombItWardrobe(outfit,seats,bombItLocked)+bombItRules(bombItSettings,bombItLocked):''}
         ${typingSettings?typingRoomPreparation(typingSettings,seats,typingLocked):typingGame?'<section class="content-card"><p role="status">正在同步追逐准备选项…</p></section>':''}
         ${outfit&&!bombItSettings?bombItOutfitPanel(outfit,outfitLocked):''}
-        ${room.table?boardPanel(room.table,seat,seats,esc):picking?templePicker(saves):game&&!bombItSettings&&!typingGame?`<section class="content-card room-play"><div class="card-head"><div><h2>${icon('play')}${versus?'开始对战':series?esc(game.title)+' · 选择关卡':'选择关卡'}</h2><p>${arena?'在线玩家确认后开局，模式在对局内投票。':'发起提议，在线玩家确认后开始。'}</p></div>${series?`<button type="button" data-action="temple" ${proposal||starting||playing?'disabled':''}>返回系列</button>`:Object.keys(saves).length?`<span class="save-state">${esc(saveSummary(saves))}</span>`:''}</div>
+        ${room.party?partyPanel(room.party):room.table?boardPanel(room.table,seat,seats,esc):picking?templePicker(saves):game&&!bombItSettings&&!typingGame?`<section class="content-card room-play"><div class="card-head"><div><h2>${icon('play')}${versus?'开始对战':series?esc(game.title)+' · 选择关卡':'选择关卡'}</h2><p>${arena?'在线玩家确认后开局，模式在对局内投票。':'发起提议，在线玩家确认后开始。'}</p></div>${series?`<button type="button" data-action="temple" ${proposal||starting||playing?'disabled':''}>返回系列</button>`:Object.keys(saves).length?`<span class="save-state">${esc(saveSummary(saves))}</span>`:''}</div>
           <div class="level-grid">${levels.map(level=>{
             const save=saves?.[game.id];
             const flash=game.runtime==='flash-ruffle'||game.runtime==='flash-stream';
@@ -1043,6 +1067,11 @@ function renderRoom(){
       <p>已确认 ${confirmations.length} / ${room.connectedCount??seats.filter(item=>item.connected).length} 人</p>
       <div class="dialog-actions"><button type="button" data-action="cancel-proposal">取消</button><button type="button" class="primary" data-action="confirm-level">确定开始</button></div></div></div>`:''}
   `);
+  const nextParty=$('#party-form input');
+  if(oldParty&&nextParty&&oldParty.form.dataset.revision===nextParty.form.dataset.revision){
+    nextParty.value=oldParty.value;
+    if(partyFocused)nextParty.focus({preventScroll:true});
+  }
   const nextChat=$('#chat-input');
   if(nextChat){
     nextChat.value=chatDraft;
@@ -1388,6 +1417,7 @@ app.addEventListener('input',event=>{
   if(event.target.id==='glorton-room-name'){glortonRoomName=event.target.value;glortonProblem('');}
 });
 app.addEventListener('submit',event=>{
+  if(event.target.id==='party-form'){event.preventDefault();sendParty(event.target.querySelector('input').value);return;}
   if(event.target.id==='friend-form'){event.preventDefault();void findFriend(event.target);return;}
   if(event.target.id==='chat-form'){event.preventDefault();sendChat();}
   if(event.target.id==='create-form'){event.preventDefault();void submitCreate();}
@@ -1438,6 +1468,15 @@ app.addEventListener('click',event=>{
   if(link&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();navigateCatalog(link.dataset.section);return;}
   const target=event.target.closest('[data-action]');if(!target||target.disabled)return;
   const action=target.dataset.action;
+  if(action==='clear-party'){sendParty('');return;}
+  if(action==='copy-party'){
+    const code=room?.party?.code;
+    if(!code)return;
+    const range=document.createRange();range.selectNodeContents($('.party-code strong'));
+    const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
+    try{if(document.execCommand('copy')){toast('派对码已复制');return;}}catch{}
+    toast('请复制已选中的派对码');return;
+  }
   if(action==='ask-resign'||action==='keep-playing'){
     const bar=target.closest('.table-tools');
     const prompt=bar.querySelector('.chess-prompt');

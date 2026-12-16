@@ -26,17 +26,16 @@ const clouds=repeat(12,i=>`<path transform="translate(${i*173%700-55} ${30+i*237
 const compass=`<g transform="translate(350 350)" fill="#235773">${repeat(8,i=>`<g transform="rotate(${i*45})"><path d="M0 -75L-12 -14L0 0Z"/><path d="M0 -75L12 -14L0 0Z" fill="#fffae3"/></g>`)}<circle r="14" fill="#df9835" stroke="#fff6dd" stroke-width="4"/></g>`;
 const covers=new Map();
 export function boardCover(id){
-  if(!['aeroplane','gomoku','reversi'].includes(id))return '';
+  if(!['aeroplane','gomoku'].includes(id))return '';
   if(!covers.has(id)){
-    const dark=id==='reversi';
     const image=id==='aeroplane'?`<rect width="700" height="500" fill="url(#sky)"/>${clouds}
     <circle cx="535" cy="116" r="76" fill="#ffedb9"/>
     <path d="M-30 425 Q185 -48 556 328 M140 480 Q264 276 509 125" stroke="#fff" stroke-width="6" stroke-dasharray="14 11" fill="none"/>
     ${jet(470,169,2,3.2,45)}${jet(242,207,0,6.7,63)}${jet(565,330,1,2.6,132)}`:
-    `<rect width="700" height="500" fill="url(#${dark?'sea':'wood'})"/>${dark?'':grain}
+    `<rect width="700" height="500" fill="url(#wood)"/>${grain}
     <g transform="translate(350 195) rotate(-19) skewX(8) scale(1 .82)">
-    ${repeat(13,i=>`<path d="M-800 ${(i-6)*133}h1600M${(i-6)*133} -800v1600" stroke="${dark?'#dab66d':'#673718'}" stroke-width="3" opacity=".65"/>`)}
-    ${(dark?[[0,-1,1],[1,-1,2],[-1,0,1],[0,0,2],[1,0,1],[0,1,1],[-2,1,2]]:[[-2,-1,2],[1,-1,1],[-1,0,1],[0,0,2],[2,0,2],[-1,1,2],[0,1,1],[1,1,1]]).map(([x,y,c])=>stone(x*133+(dark?66:0),y*133+(dark?66:0),c,61)).join('')}</g>`;
+    ${repeat(13,i=>`<path d="M-800 ${(i-6)*133}h1600M${(i-6)*133} -800v1600" stroke="#673718" stroke-width="3" opacity=".65"/>`)}
+    ${([[-2,-1,2],[1,-1,1],[-1,0,1],[0,0,2],[2,0,2],[-1,1,2],[0,1,1],[1,1,1]]).map(([x,y,c])=>stone(x*133,y*133,c,61)).join('')}</g>`;
     covers.set(id,'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 500">${defs}${image}</svg>`));
   }
   return covers.get(id);
@@ -148,12 +147,11 @@ export function boardPanel(b,seat,seats,esc){
     live?b.undo?'悔棋确认中 · 30 秒内有效':b.paused?'等待玩家重连':mine?fly?b.die?'选择亮起的飞机':'轮到你掷骰子':'轮到你落子':'等待 '+label(b.turn):
     '已准备 '+b.ready.length+' / '+seats.filter(s=>s.connected).length;
   const rules=go?'横、竖或斜向连成五子即胜，长连有效。双方每局轮换先手，朱圈标记最后一手。申请悔棋会撤回到你上次落子前，对方若已跟手则一并撤回，须对方同意。':
-    fly?'六点可移到起飞坪并再掷。沿箭头顺时针走，同色跳四格。落到同色虚线起点，飞越十二格再跳四格；跳到起点则只飞越。触碰或飞越的敌机回机场，同队可叠放。进入本色终点航道后须恰好到达，超出则折返。四架全部抵达先胜。':
-    '点金色标记落子，沿八个方向夹住的对手棋子会翻面。无合法落点时自动跳过，双方都无路可走时子多者胜。';
+    '六点可移到起飞坪并再掷。沿箭头顺时针走，同色跳四格。落到同色虚线起点，飞越十二格再跳四格；跳到起点则只飞越。触碰或飞越的敌机回机场，同队可叠放。进入本色终点航道后须恰好到达，超出则折返。四架全部抵达先胜。';
   const players=b.players??seats.filter(s=>s.connected).map(s=>s.seat);
   return `<section class="atelier ${b.id}">
-    <div class="table-head"><span>${go?'松间 · 五子棋':fly?'云海 · 飞行棋':'碧潭 · 黑白棋'}</span><small>第 ${b.round||1} 局</small></div>
-    <div class="table-players">${players.map(s=>`<span class="${live&&b.turn===s?'moving':''}"><i style="background:${fly?colors[s]:s?'#fff5dc':'#191819'}"></i> P${s+1} ${fly?(b.planes?.[s].filter(x=>x===57).length??0)+'/4':go?s?'白':'黑':b.cells?.filter(x=>x===s+1).length??0}</span>`).join('')}</div>
+    <div class="table-head"><span>${go?'松间 · 五子棋':'云海 · 飞行棋'}</span><small>第 ${b.round||1} 局</small></div>
+    <div class="table-players">${players.map(s=>`<span class="${live&&b.turn===s?'moving':''}"><i style="background:${fly?colors[s]:s?'#fff5dc':'#191819'}"></i> P${s+1} ${fly?(b.planes?.[s].filter(x=>x===56).length??0)+'/4':go?s?'白':'黑':b.cells?.filter(x=>x===s+1).length??0}</span>`).join('')}</div>
     <div class="table-turn"><b role="status">${status}</b>
     ${!live?`<button ${action(b,'ready')}>${b.ready.includes(seat)?'取消准备':done?'再来一局':'准备开局'}</button>`:fly?`<button ${action(b,'roll')} ${mine&&!b.die?'':'disabled'}>${b.lastRoll?String.fromCodePoint(9855+b.lastRoll)+' ':''}掷骰子</button>`:''}</div>
     ${fly&&b.note?`<small>${esc(b.note)}</small>`:b.skipped&&!done?'<small>无合法落点的一方自动跳过</small>':''}

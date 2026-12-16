@@ -22,13 +22,6 @@ test('turn, replay, gap and diagonal five',()=>{
  assert.equal(room.table.turn,1);
  assert.equal(room.table.cells.filter(Boolean).length,0);
 });
-test('complete reversi with automatic passes',()=>{
- const {b,play}=setup('reversi');
- assert.throws(()=>play('move',0));
- while(b.status==='live')play('move',b.legal[0]);
- assert.ok(b.cells.filter(Boolean).length<=64);
- assert.ok([-1,0,1].includes(b.winner));
-});
 test('flight launch, jump, capture, bounce, finish',()=>{
  const {b,play}=setup('aeroplane',4);
  play('roll',0,6);play('move',0);

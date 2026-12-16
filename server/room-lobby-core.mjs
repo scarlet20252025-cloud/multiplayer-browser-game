@@ -9,7 +9,7 @@ const OFFLINE_RELEASE_MS=90*1000;
 const EMPTY_ROOM_TTL_MS=10*60*1000;
 
 export const DEFAULT_SEATS=2;
-export const MAX_SEATS=6;
+export const MAX_SEATS=8;
 const SEAT_LABEL_PREFIX='P';
 
 const fail=(code,message)=>Object.assign(new Error(message??code),{code});

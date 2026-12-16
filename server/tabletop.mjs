@@ -1,8 +1,24 @@
 import {randomInt} from 'node:crypto';
 
-export const tables=[['gomoku','五子棋',2],['aeroplane','飞行棋',4],['reversi','黑白棋',2]].map(([id,title,seats])=>({
+export const tables=[['gomoku','五子棋',2],['aeroplane','飞行棋',4]].map(([id,title,seats])=>({
   id,title,seats,minSeats:2,runtime:'tabletop',adapter:'room',levels:[],capabilities:{}
 }));
+export const richman={id:'richman-party',title:'大富翁4 · 派对',subtitle:'原站联机',seats:8,minSeats:2,runtime:'partner-party',adapter:'room',levels:[],capabilities:{}};
+export function partyState(room){
+  const party=room.party??={code:'',rev:0,host:-1};
+  if(!room.members[party.host]?.connected){
+    party.host=room.members.findIndex(m=>m?.connected);
+    party.rev++;
+    if(party.host<0)party.code='';
+  }
+  return party;
+}
+export function publishCode(room,member,msg){
+  const party=partyState(room);
+  insist(member.connected&&room.members[party.host]===member&&msg.rev===party.rev,'请由当前组队队长更新派对码');
+  insist(typeof msg.code==='string'&&/^(?:[0-9]{4})?$/.test(msg.code),'请输入四位数字');
+  party.code=msg.code;party.rev++;
+}
 export const isTable=id=>tables.some(g=>g.id===id);
 const insist=(ok,message='这一步不可用')=>{if(!ok)throw Error(message);};
 const directions=[1,0,-1].flatMap(x=>[1,0,-1].map(y=>[x,y])).filter(([x,y])=>x||y);
@@ -14,31 +30,11 @@ function ray(cells,n,i,[dx,dy],color){
   }
   return {line,end:x>=0&&x<n&&y>=0&&y<n?cells[y*n+x]:0};
 }
-function flips(cells,i,c){
-  return directions.flatMap(d=>{
-    const {line,end}=ray(cells,8,i,d,3-c);
-    return end===c?line:[];
-  });
-}
-const moves=(cells,c)=>cells.flatMap((v,i)=>!v&&flips(cells,i,c).length?[i]:[]);
 const finish=(b,winner)=>{b.status='done';b.winner=winner;b.legal=[];};
 function place(b,i){
   const {cells,turn}=b,c=turn+1;
   insist(Number.isInteger(i)&&cells[i]===0);
-  if(b.id==='reversi'){
-    const taken=flips(cells,i,c);
-    insist(taken.length);
-    for(const j of taken)cells[j]=c;
-    cells[i]=c;b.last=i;b.turn=1-turn;b.skipped=false;
-    b.legal=moves(cells,b.turn+1);
-    if(!b.legal.length){
-      b.turn=turn;b.legal=moves(cells,c);b.skipped=true;
-      if(!b.legal.length){
-        const delta=cells.reduce((n,v)=>n+(v===1?1:v===2?-1:0),0);
-        finish(b,delta===0?-1:delta>0?0:1);
-      }
-    }
-  }else{
+{
     cells[i]=c;b.last=i;
     for(const [x,y] of directions.slice(0,4)){
       const line=[...ray(cells,15,i,[x,y],c).line.reverse(),i,...ray(cells,15,i,[-x,-y],c).line];
@@ -142,10 +138,7 @@ export function tableAction(room,seat,msg,dice=()=>randomInt(1,7)){
     const turn=players[b.round%players.length];
     b=room.table={id:room.gameId,status:'live',ready:[],players,turn,rev:b.rev+1,round:b.round+1,legal:[]};
     if(b.id==='aeroplane')b.planes=Array.from({length:4},()=>Array(4).fill(-1));
-    else if(b.id==='reversi'){
-      b.cells=Array(64).fill(0);b.cells[27]=b.cells[36]=2;b.cells[28]=b.cells[35]=1;
-      b.legal=moves(b.cells,turn+1);
-    }else {b.cells=Array(225).fill(0);b.moves=[];}
+    else {b.cells=Array(225).fill(0);b.moves=[];}
     return;
   }
   insist(b.status==='live'&&!b.paused&&b.players.includes(seat));
