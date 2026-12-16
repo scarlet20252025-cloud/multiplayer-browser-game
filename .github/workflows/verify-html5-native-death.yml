@@ -2,7 +2,7 @@ name: Verify native Fireboy death and room suspension
 
 on:
   push:
-    branches: ['work/flash-netplay-lab']
+    branches: ['main']
     paths:
       - 'scripts/verify-html5-native-death.mjs'
       - 'scripts/verify-html5-death-viewers.mjs'

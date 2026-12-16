@@ -2,7 +2,7 @@ name: Verify HTML5 frozen native viewers
 
 on:
   push:
-    branches: ['work/flash-netplay-lab']
+    branches: ['main']
     paths:
       - 'adapters/fireboy-html5/spectator-*.mjs'
       - 'adapters/fireboy-html5/authority-input.mjs'

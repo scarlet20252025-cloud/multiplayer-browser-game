@@ -1,7 +1,7 @@
 name: Verify real HTML5 mechanism contact
 on:
   push:
-    branches: ['work/flash-netplay-lab']
+    branches: ['main']
     paths:
       - 'scripts/verify-html5-mechanisms.mjs'
       - 'scripts/verify-html5-mechanism-viewers.mjs'

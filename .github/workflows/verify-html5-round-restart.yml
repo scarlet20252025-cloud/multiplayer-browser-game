@@ -2,7 +2,7 @@ name: Verify voted native HTML5 round restart
 
 on:
   push:
-    branches: ['work/flash-netplay-lab']
+    branches: ['main']
     paths:
       - 'scripts/verify-html5-round-restart.mjs'
       - 'server/html5-room-core.mjs'

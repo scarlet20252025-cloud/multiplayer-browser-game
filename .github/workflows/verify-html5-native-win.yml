@@ -2,7 +2,7 @@ name: Verify genuine native dual-door HTML5 win
 
 on:
   push:
-    branches: ['work/flash-netplay-lab']
+    branches: ['main']
     paths:
       - 'scripts/verify-html5-native-win.mjs'
       - 'server/html5-scene-guard.mjs'

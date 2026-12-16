@@ -11,7 +11,7 @@
 ```bash
 git clone https://github.com/scarlet20252025-cloud/multiplayer-browser-game.git
 cd multiplayer-browser-game
-git checkout work/flash-netplay-lab
+git checkout main
 npm ci
 npx playwright install --with-deps chromium-headless-shell
 npm test

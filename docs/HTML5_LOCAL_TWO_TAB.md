@@ -10,7 +10,7 @@
 
 ## 安装和启动
 
-在仓库的 `work/flash-netplay-lab` 分支下执行：
+在仓库的 `main` 分支下执行：
 
 ```powershell
 npm ci

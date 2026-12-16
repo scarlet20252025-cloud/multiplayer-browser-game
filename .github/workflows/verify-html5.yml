@@ -2,7 +2,7 @@ name: Verify HTML5 candidate adaptation
 
 on:
   push:
-    branches: ['work/flash-netplay-lab']
+    branches: ['main']
     paths:
       - 'adapters/fireboy-html5/**'
       - 'scripts/html5-research-host.mjs'

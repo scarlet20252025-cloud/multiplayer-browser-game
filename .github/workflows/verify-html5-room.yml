@@ -2,7 +2,7 @@ name: Verify HTML5 research room network
 
 on:
   push:
-    branches: ['work/flash-netplay-lab']
+    branches: ['main']
     paths:
       - 'server/html5-*.mjs'
       - 'adapters/fireboy-html5/authority-input.mjs'

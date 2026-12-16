@@ -2,7 +2,7 @@ name: Verify local two-tab HTML5 game launch
 
 on:
   push:
-    branches: ['work/flash-netplay-lab']
+    branches: ['main']
     paths:
       - 'scripts/start-html5-local-room.mjs'
       - 'scripts/html5-local-player.mjs'

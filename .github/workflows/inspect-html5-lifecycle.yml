@@ -2,7 +2,7 @@ name: Inspect HTML5 native lifecycle entrypoints
 
 on:
   push:
-    branches: ['work/flash-netplay-lab']
+    branches: ['main']
     paths:
       - 'server/html5-research-room.mjs'
       - 'scripts/inspect-html5-native-lifecycle.mjs'

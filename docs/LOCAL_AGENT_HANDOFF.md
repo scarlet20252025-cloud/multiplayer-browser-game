@@ -15,14 +15,14 @@
 | 项目 | 值 |
 | --- | --- |
 | 仓库 | <https://github.com/scarlet20252025-cloud/multiplayer-browser-game> |
-| 工作分支 | `work/flash-netplay-lab` |
-| 分支入口 | <https://github.com/scarlet20252025-cloud/multiplayer-browser-game/tree/work/flash-netplay-lab> |
-| 现有 Draft PR | <https://github.com/scarlet20252025-cloud/multiplayer-browser-game/pull/1> |
+| 工作分支 | `main` |
+| 分支入口 | <https://github.com/scarlet20252025-cloud/multiplayer-browser-game/tree/main> |
+| 历史 PR | <https://github.com/scarlet20252025-cloud/multiplayer-browser-game/pull/1> |
 | 本交接文档编写前的资料基线 | `c3805684e30251529fd5fd2be16805b70937a57c` |
 | 已完成真实运行测试的代码提交 | `b1779ed50d5d222a61b5e95d7388c1bec9425801` |
 | 已通过的 CI | <https://github.com/scarlet20252025-cloud/multiplayer-browser-game/actions/runs/44033828759> |
 
-**使用工作分支的最新提交。** 上述 SHA 是溯源基线，不是要求回退到旧提交。编写本文时 `main` 只有初始化内容，不能只检查默认分支。保持现有 PR；不自动合并到 `main`，不强制推送，不覆盖用户已有修改。
+**使用工作分支的最新提交。** 上述 SHA 是溯源基线，不是要求回退到旧提交。开发分支已合入 main。保留已有修改，禁止强制推送。
 
 ## 2. 已完成什么，仍缺什么
 
@@ -102,7 +102,7 @@
 如果没有本地克隆：
 
 ```bash
-git clone --branch work/flash-netplay-lab https://github.com/scarlet20252025-cloud/multiplayer-browser-game.git
+git clone --branch main https://github.com/scarlet20252025-cloud/multiplayer-browser-game.git
 cd multiplayer-browser-game
 git status --short
 git log -1 --format="%H %s"
@@ -112,11 +112,11 @@ git log -1 --format="%H %s"
 
 ```bash
 git fetch origin
-git switch work/flash-netplay-lab
-git pull --ff-only origin work/flash-netplay-lab
+git switch main
+git pull --ff-only origin main
 ```
 
-若本地尚无该分支，使用 `git switch --track origin/work/flash-netplay-lab`。发现未提交改动或分支分叉，先检查并保留，不用 `reset --hard`、强制 checkout 或 force push 覆盖；必要时另建 worktree 处理。
+若本地尚无该分支，使用 `git switch --track origin/main`。发现未提交改动或分支分叉，先检查并保留，不用 `reset --hard`、强制 checkout 或 force push 覆盖；必要时另建 worktree 处理。
 
 ### B. 复现现有探针，保留历史证据
 
@@ -168,7 +168,7 @@ npm start
 
 本任务的原包检查先用本机地址。如果后续验证用户局域网，在 PowerShell 可设置 `$env:HOST="0.0.0.0"`、`$env:PORT="8780"` 后启动；Linux 对应 `HOST=0.0.0.0 PORT=8780 npm start`。这是监听设置，不代表公网部署已经完成。
 
-**测试和新证据复制完成后，回到原工作仓库。** 上例执行 `cd ../multiplayer-browser-game`，已有克隆使用其实际目录，再执行 `git branch --show-current` 确认是 `work/flash-netplay-lab`。后续材料检查、文件修改和提交均在该工作仓库进行，不在 detached 测试 worktree 里交付。
+**测试和新证据复制完成后，回到原工作仓库。** 上例执行 `cd ../multiplayer-browser-game`，已有克隆使用其实际目录，再执行 `git branch --show-current` 确认是 `main`。后续材料检查、文件修改和提交均在该工作仓库进行，不在 detached 测试 worktree 里交付。
 
 ### C. 建立材料清单
 
@@ -289,14 +289,14 @@ git add evidence/original-games/manifest.json evidence/original-games/baseline-r
 git diff --cached --stat
 git diff --cached
 git commit -m "Record original game materials and local playback baselines"
-git push origin HEAD:work/flash-netplay-lab
+git push origin HEAD:main
 git rev-parse HEAD
-git ls-remote origin refs/heads/work/flash-netplay-lab
+git ls-remote origin refs/heads/main
 ```
 
-提交前确认当前分支仍为 `work/flash-netplay-lab`，远程没有未经处理的新提交。若推送因分叉被拒，fetch 后检查并保留双方工作，再正常合并或整理自己的提交；不 force push。只提交文档/证据且无需运行 CI 时可在提交信息标 `[skip ci]`；有运行代码变化时不要据此跳过所需验证。
+提交前确认当前分支仍为 `main`，远程没有未经处理的新提交。若推送因分叉被拒，fetch 后检查并保留双方工作，再正常合并或整理自己的提交；不 force push。只提交文档/证据且无需运行 CI 时可在提交信息标 `[skip ci]`；有运行代码变化时不要据此跳过所需验证。
 
-推送成功后核对远程 SHA，并打开远程文件确认内容存在。现有 PR #1 会跟随分支更新，保持 Draft，不自行 merge。若当前环境没有写权限或推送失败，保留本地提交并明确报告阻塞，不能声称远程已更新。
+推送成功后核对远程 SHA，并打开远程文件确认内容存在。若当前环境没有写权限或推送失败，保留本地提交并明确报告阻塞，不能声称远程已更新。
 
 ### 什么才算本次完成
 
@@ -313,7 +313,7 @@ git ls-remote origin refs/heads/work/flash-netplay-lab
 
 ```text
 远程提交：<SHA 与 commit URL；未推送成功则明确写失败原因>
-工作分支：work/flash-netplay-lab
+工作分支：main
 PR：https://github.com/scarlet20252025-cloud/multiplayer-browser-game/pull/1
 
 已提交文件：<报告、manifest、baseline-results、工具和新增证据路径>
