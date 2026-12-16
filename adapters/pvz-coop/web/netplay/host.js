@@ -358,8 +358,15 @@
         const openedAt = Date.now()
         const tryStart = () => {
           if (state.autoStarted || !state.open) return
-          const audioReady = !!(window.oAudio && Object.keys(window.oAudio).length > 0 && window.oS && oS.LoadMusic)
-          if (audioReady || Date.now() - openedAt > 3000) {
+          const menuReady = !!(window.oAudio && Object.keys(window.oAudio).length > 0 && window.oS && oS.LoadMusic &&
+            typeof window.EBody !== 'undefined' && typeof window.EElement !== 'undefined')
+          if (menuReady || Date.now() - openedAt > 5000) {
+            // The original menu level (level/0.js) defines EBody/EElement and audio;
+            // if it has not run yet, install the same two globals so mouse handling works.
+            try {
+              if (typeof window.EBody === 'undefined') window.EBody = document.body
+              if (typeof window.EElement === 'undefined') window.EElement = document.documentElement
+            } catch {}
             state.autoStarted = true
             if (Number.isInteger(LEVEL) && LEVEL > 0) startLevel(LEVEL)
             else notify('缺少关卡参数')
@@ -575,6 +582,18 @@
       wrapped.__npWrapped = true
       window.GameOver = wrapped
     }
+    // The level-select DOM is cloned by SelectModal; the live button may still
+    // carry the inline onclick (oS.ScrollBack(LetsGO)). Wrap LetsGO as a safety
+    // net so such a click becomes the ready gate instead of starting natively.
+    if (typeof window.LetsGO === 'function' && !window.LetsGO.__npWrapped) {
+      const origLetsGo = window.LetsGO
+      const wrappedLetsGo = function () {
+        if (state.phase === 'select') { hostReadyClick(); return }
+        return origLetsGo.apply(this, arguments)
+      }
+      wrappedLetsGo.__npWrapped = true
+      window.LetsGO = wrappedLetsGo
+    }
     if (typeof window.SelectCard === 'function' && !window.SelectCard.__npWrapped) {
       const orig = window.SelectCard
       const wrapped = function (e) {
@@ -609,6 +628,9 @@
   setInterval(() => {
     if (!window.oS) return
     try {
+      // Re-hook after SelectModal replaces EDAll with its clone; the live
+      // #btnOK can otherwise keep the original inline ScrollBack(LetsGO).
+      hookGame()
       if (state.phase === 'loading') {
         const sel = document.getElementById('dSelectCard')
         if (Number(oS.Lvl) === state.level && sel && sel.style.visibility === 'visible' &&

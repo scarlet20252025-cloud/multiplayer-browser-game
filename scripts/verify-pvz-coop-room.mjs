@@ -16,6 +16,7 @@ const flag = name => argv.includes(name);
 const opt = (name, fallback) => { const i = argv.indexOf(name); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith('--') ? argv[i + 1] : fallback; };
 const port = Number(opt('--port', '19623'));
 const headed = flag('--headed');
+const externalOrigin = opt('--origin', null);
 const privateRoot = path.join(REPO, 'local', 'private-games');
 const temporary = await mkdtemp(path.join(os.tmpdir(), 'pvz-coop-room-'));
 let app, browser, host, guest;
@@ -27,11 +28,17 @@ async function dismiss(page) {
 }
 
 try {
-  app = await startGameLobby({
-    root: privateRoot, shanyiRoot: privateRoot, manifestsDir: path.join(REPO, 'config', 'games'),
-    roomsFile: path.join(temporary, 'rooms.json'), viewerPort: port, lobbyPort: port + 1,
-  });
-  console.log('lobby:', app.url);
+  let targetUrl;
+  if (externalOrigin) {
+    targetUrl = externalOrigin.endsWith('/') ? externalOrigin : externalOrigin + '/';
+  } else {
+    app = await startGameLobby({
+      root: privateRoot, shanyiRoot: privateRoot, manifestsDir: path.join(REPO, 'config', 'games'),
+      roomsFile: path.join(temporary, 'rooms.json'), viewerPort: port, lobbyPort: port + 1,
+    });
+    targetUrl = app.url;
+  }
+  console.log('lobby:', targetUrl);
   browser = await chromium.launch({channel: 'msedge', headless: !headed,
     args: ['--mute-audio', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']});
   const context = await browser.newContext({viewport: {width: 1280, height: 860}});
@@ -47,7 +54,7 @@ try {
   guest.setDefaultTimeout(30000);
 
   // ---- lobby: create + join + propose/confirm level 12 ----
-  await host.goto(app.url, {waitUntil: 'domcontentloaded'});
+  await host.goto(targetUrl, {waitUntil: 'domcontentloaded'});
   await host.locator('[data-action="focus-create"][data-game="pvz-coop"]').first().waitFor({timeout: 20000});
   await dismiss(host);
   await click(host, '[data-action="focus-create"][data-game="pvz-coop"]');
@@ -192,7 +199,7 @@ try {
   console.error('page errors:', errors);
   for (const [name, page] of [['host', host], ['guest', guest]]) {
     try { await page.screenshot({path: path.join(temporary, `fail-${name}.png`), fullPage: true}); } catch {}
-    try { console.log(name, 'url=', page.url(), 'text=', (await page.evaluate(() => document.body.innerText)).slice(-400).replace(/\n/g, ' | ')); console.log(name, 'state=', await page.evaluate(() => { const st = window.__npCoopHost || window.__npCoopGuest; return JSON.stringify({phase: st && st.phase, level: st && st.level, lastError: st && st.lastError, oS: window.oS && {lvl: oS.Lvl, now: typeof oSym !== 'undefined' && oSym.Now, sel: document.getElementById('dSelectCard') && document.getElementById('dSelectCard').style.visibility}}); }).catch(() => '')); } catch {}
+    try { console.log(name, 'url=', page.url(), 'text=', (await page.evaluate(() => document.body.innerText)).slice(-400).replace(/\n/g, ' | ')); console.log(name, 'state=', await page.evaluate(() => { const st = window.__npCoopHost || window.__npCoopGuest; return JSON.stringify({phase: st && st.phase, level: st && st.level, lastError: st && st.lastError, hostReady: st && st.hostReady, guestReady: st && st.guestReady, started: st && st.started, guestSel: st && st.guestSel ? [...st.guestSel] : undefined, notice: st && st.notice, oS: window.oS && {lvl: oS.Lvl, now: typeof oSym !== 'undefined' && oSym.Now, sel: document.getElementById('dSelectCard') && document.getElementById('dSelectCard').style.visibility, ArCard: window.ArCard && ArCard.length, btnOK: (() => { const b = document.getElementById('btnOK'); return b && {disabled: b.disabled, value: b.value, hooked: !!b.__npHooked, onclick: String(b.onclick).slice(0, 60)} })()}}); }).catch(() => '')); } catch {}
   }
   console.log('failure screenshots kept in', temporary);
   process.exitCode = 1;
