@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261217-pvz1-b",
+  "sourceCommit": "33173016476fabfe8fa08a4db28049f153a0879b",
+  "verifiedAt": "2026-12-16T18:35:00Z",
+  "game": "pvz-coop",
+  "deployed": {
+    "release": "20261217-pvz1-b",
+    "previousRelease": "20261217-pvz1-a",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "tasksAfterSwitch": ["GameLobby-Lan:Running", "GameLobby-Public:Running"],
+    "workerLogStartedRelease": true,
+    "privatePackage": {
+      "fileCount": 11,
+      "bytes": 51105191,
+      "wasmBytes": 5427524,
+      "buildManifestSha256": "ee9546e4b42ecb55661520e05f9b59aaaae949c3a152e8917a57192777afafbc",
+      "sourcePatchSha256": "b9b5b02e5395c3e7865d61256e56bbfc5667b87c7176ec2f42dd127231093868"
+    }
+  },
+  "changes": [
+    "In-game profile name is now filled automatically from the lobby URL's names=<host>|<guest> (by seat); existing profiles are reused or renamed, missing profiles are created via ProfileMgr (max 12 UTF-8 code points); the New User dialog no longer appears and LAN player names/cursor labels match lobby guest names.",
+    "Added a 返回大厅 button to the web shell; it waits up to 1.2s for syncSaves(), then navigates to /?room=<room name>.",
+    "Added pvzDebugCursor(playerId, selector) and pvzDebugProfileName() debug exports used by the acceptance script."
+  ],
+  "verification": {
+    "script": "scripts/verify-pvz-coop-room.mjs",
+    "steps": [
+      "lobby create room / guest joins",
+      "host proposes 原版冒险 (level 0), guest confirms",
+      "both navigate to /pvz-coop/index.html with seat 0/1 and fragment token; auto-load WASM + server-hosted assets",
+      "both click title; WebSocket connect; relay handshake (host accepted player 1, guest connected player 1)",
+      "profile names automatically equal lobby names (host GuestNN, guest GuestNN), no NEW USER prompt",
+      "host clicks START ADVENTURE; SESSION_START (mode 0, same startId) applied by guest",
+      "both advance seed chooser to SCENE_PLAYING; debug state matches (mode 0, level 1, sun 150, waves 4, host LAN=1, guest LAN=4, players=2, guest session=3)",
+      "host moves cursor to (0.35, 0.5): guest cursor debug shows has=1 visible=1 x=32809 y=32822 player=0; guest moves to (0.6, 0.6): host shows has=1 visible=1 x=32809 y=61596 player=1",
+      "host clicks 返回大厅: page navigates to /?room=<room>"
+    ],
+    "runs": [
+      {"target": "local lobby 127.0.0.1:19623", "result": "PASS"},
+      {"target": "server candidate release 20261217-pvz1-b via tunnel", "result": "PASS"},
+      {"target": "public origin http://39.108.93.52:10011/ (release b)", "result": "PASS", "finalHostState": [3,0,1,1,2,0,0,150,4,1118,0,1,-1,1,0,0], "finalGuestState": [3,0,1,4,-1,0,0,150,4,1110,0,1,3,0,0,0], "hostCursorOnGuest": {"has":1,"visible":1,"x":32809,"y":32822,"player":0}, "guestCursorOnHost": {"has":1,"visible":1,"x":32809,"y":61596,"player":1}}
+    ],
+    "unexpectedPageErrors": 0,
+    "notes": [
+      "Host and guest pages are launched as two separate browser processes; a single-browser two-tab run got throttled.",
+      "Public/LAN lobby had no connected players before switching. Rollback: current-release.txt -> 20261217-pvz1-a (backup current-release.pre-pvz1-b.bak); release a and old packages remain on the server.",
+      "This release still has OpenMPT disabled (MO3 music pending); a follow-up release will enable libopenmpt."
+    ]
+  },
+  "scopeLimits": [
+    "The automated gameplay acceptance reaches level 1-1 SCENE_PLAYING with matched state; planting/sun collection/shovel actions are not yet automated in this script.",
+    "Lobby nickname >12 characters is truncated to 12 in-game; the original Rename User dialog remains in-game.",
+    "First-run GAMEMODE_INTRO remains skipped on web."
+  ]
+}
