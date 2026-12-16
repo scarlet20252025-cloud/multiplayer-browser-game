@@ -879,3 +879,33 @@ body.tab-hidden .float-piece { animation-play-state: paused !important }
   .game-caption strong { font-size:13px }
   .dialog { min-width:0; width:100% }
 }
+
+/* Lobby browsing */
+.lobby-content:not([data-view="home"])[data-view] .hero,
+[data-view="rooms"] .games-column,
+:is([data-view="games"],[data-view="flash"]) .rooms-column { display:none }
+.lobby-content[data-view]:not([data-view="home"]) .lobby-networks { margin-top:18px }
+.lobby-content[data-view]:not([data-view="home"]) .carnival-board { grid-template-columns:minmax(0,1fr); margin-inline:auto }
+:is([data-view="games"],[data-view="flash"]) .games-column { padding:0; border:0 }
+[data-view="rooms"] .carnival-board { max-width:880px }
+[data-view="rooms"] #plaza-list { max-height:none }
+.browse-row,.browse-tags,.browse-row label { display:flex; align-items:center; gap:7px }
+.browse-row label,.browse-row select { min-width:0; border:1px solid #ded6fc; border-radius:16px; color:#553599; background:#faf9ff; padding:0 12px; height:38px; font-size:14px }
+.browse-row label { flex:1 }
+.browse-row label:focus-within { outline:2px solid #8051fc }
+.browse-row input { background:transparent; color:#262353; border:0; flex:1; min-width:0; outline:none }
+.browse-tags { flex-wrap:wrap; margin:10px 0 14px; gap:6px }
+.browse-tags button,.catalog-empty button { color:#58399e; border:1px solid #e6dfff; background:#f6f3ff; padding:6px 12px; border-radius:18px; font-size:13px; font-weight:700; cursor:pointer }
+.browse-tags button:hover { border-color:#926cff }
+.browse-tags button[aria-pressed="true"] { color:white; background:linear-gradient(135deg,#9559ff,#6833e8); border-color:transparent; box-shadow:0 2px 4px #6533ba29 }
+#game-total { margin-left:auto; font-size:13px; color:#645f8f }
+@media (min-width:1150px) {
+  :is([data-view="games"],[data-view="flash"]) .catalog-grid { grid-template-columns:repeat(5,minmax(0,1fr)) }
+}
+@media(max-width:780px){
+  .browse-tags button { font-size:12px; padding:7px 9px }
+  .browse-row select { padding-inline:6px; font-size:13px }
+  .browse-row input { width:100%; font-size:14px }
+  .top-nav :is(button,a) { flex:auto }
+}
+@media(max-width:405px){.top-nav .icon {display:none}}

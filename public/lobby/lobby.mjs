@@ -194,7 +194,7 @@ async function fetchJson(url,options={}){
 function topbar(){
   return `<header class="topbar"><div class="topbar-inner">
     <button class="brand" type="button" data-action="home">${icon('gamepad')}<span class="brand-text">肥鱼乐园</span></button>
-    ${view==='auth'? `<nav class="top-nav" aria-label="大厅导航"><button type="button" class="current" data-action="home">${icon('home')}联机大厅</button><a href="#games">${icon('grid')}游戏列表</a><a href="#rooms">${icon('room')}房间列表</a><a href="/retro-mirror/" target="_blank" rel="noopener">${icon('gamepad')}经典 Flash</a></nav>` : ''}
+    ${view==='auth'? `<nav class="top-nav" aria-label="大厅导航"><button type="button" data-section="home" data-action="home">${icon('home')}联机大厅</button><a href="#games" data-section="games">${icon('grid')}游戏列表</a><a href="#rooms" data-section="rooms">${icon('room')}房间列表</a><a href="#flash" data-section="flash">${icon('gamepad')}经典 Flash</a></nav>` : ''}
     <div class="top-actions">
       ${profile
         ?`<button type="button" class="profile-chip" data-action="open-profile"><span class="avatar" style="--avatar-bg:${esc(profile.bg)}">${esc(profile.avatar)}</span><span class="profile-name">${esc(profile.name)}</span></button>`
@@ -292,26 +292,82 @@ function glortonRoomCard(item){
 }
 function filteredRooms(){
   const query=plazaQuery.trim().toLocaleLowerCase('en-US');
-  return plazaRooms.filter(item=>item.listed!==false&&(!selectedGame||item.gameId===selectedGame||(isTemple(selectedGame)&&isTemple(item.gameId)))&&
-      (!query||[item.name,item.code].some(value=>String(value??'').toLocaleLowerCase('en-US').includes(query))))
+  return plazaRooms.filter(item=>item.listed!==false&&(roomScope==="全部"||(roomScope==="可加入"?item.available:roomScope==="有人在线"?item.connected>0:item.spectatable))&&(!selectedGame||item.gameId===selectedGame||(isTemple(selectedGame)&&isTemple(item.gameId)))&&
+      (!query||[item.name,item.code,games.find(g=>g.id===item.gameId)?.title,isTemple(item.gameId)?seriesTitle:item.gameId===glortonGame.id?glortonGame.title:""].some(value=>String(value??'').toLocaleLowerCase('en-US').includes(query))))
     .sort((a,b)=>Number(b.phase==='playing')-Number(a.phase==='playing')||b.connected-a.connected);
 }
+
+const sections={games:'游戏列表',rooms:'房间列表',flash:'经典 Flash'};
+const section=()=>Object.hasOwn(sections,location.hash.slice(1))?location.hash.slice(1):'home';
+const categories=['全部','合作','对战','多人','动作','益智','运动竞速'];
+let category='全部',gameQuery='',order='推荐顺序',roomScope='全部';
+const glortonCard={...glortonGame,minSeats:2,seats:4};
+const genres={'great-race':'运动竞速','retro-rotate-racer':'运动竞速','badminton-two':'运动竞速','retro-magic-monster':'益智','retro-bad-ice-cream':'益智'};
+const gameKey=id=>isTemple(id)?'forest':id;
+const normalizeSearch=value=>String(value??'').normalize('NFKC').toLowerCase().replace(/\s/g,'');
+function matchingGames(){
+  const players=new Map();
+  for(const item of plazaRooms)if(item.listed!==false){
+    const key=gameKey(item.gameId);
+    players.set(key,(players.get(key)||0)+(Number(item.connected)||0));
+  }
+  const online=g=>players.get(gameKey(g.id))||0;
+  const result=[...listedGames(),glortonCard].filter(g=>{
+    if(section()==='flash'&&!['flash-ruffle','browser-lockstep','bvn33-online'].includes(g.runtime)&&g!==glortonCard)return false;
+    const versus=g===glortonCard||isVersusGame(g);
+    const tags=[versus?'对战':'合作',g.id==='boxhead-two'?'合作':'',gameSeats(g)>2?'多人':'',isTemple(g.id)?'益智':genres[g.id]||'动作'];
+    const aliases=isTemple(g.id)?temples().map(t=>t.title):[];
+    return (category==='全部'||tags.includes(category))&&[g.title,g.id,...aliases,...tags].some(t=>normalizeSearch(t).includes(normalizeSearch(gameQuery)));
+  });
+  if(order==='名称排序')result.sort((a,b)=>a.title.localeCompare(b.title,'zh-CN'));
+  if(order==='人数上限')result.sort((a,b)=>gameSeats(b)-gameSeats(a));
+  if(order==='在线优先')result.sort((a,b)=>online(b)-online(a));
+  return result;
+}
 function catalogHtml(){
-  const cards=listedGames().map(game=>`<article class="catalog-game game-card" data-game="${esc(game.id)}" style="--game-color:${styleFor(game.id).color}">
-    <button type="button" class="game-select" data-action="filter-game" data-game="${esc(game.id)}" aria-pressed="${selectedGame===game.id}">
-      ${coverImage(game.id,'card-art')}
-      <div class="game-caption"><strong>${esc(game.title)}</strong><small>${icon('users')} ${gameSeatRange(game)} 人 <span>${game.id==='boxhead-two'?'合作 / 对战':isVersusGame(game)?'对战':'合作'}</span></small></div>
-    </button>
-    <button type="button" class="game-create" data-action="focus-create" data-game="${esc(game.id)}" aria-label="创建${esc(game.title)}房间" title="创建房间">${icon('plus')}</button>
-  </article>`).join('');
-  return (cards||'<p class="catalog-empty">正在读取游戏目录…</p>')+`<article class="catalog-game game-card glorton-card" data-game="${glortonGame.id}" style="--game-color:${styleFor(glortonGame.id).color}">
+  const result=matchingGames();
+  return result.map(game=>game===glortonCard?`<article class="catalog-game game-card glorton-card" data-game="${glortonGame.id}" style="--game-color:${styleFor(glortonGame.id).color}">
     <button type="button" class="game-select" data-action="filter-game" data-game="${glortonGame.id}" aria-pressed="${selectedGame===glortonGame.id}" aria-label="筛选疯狂小人乱斗房间">
       ${coverImage(glortonGame.id,'card-art')||`<span class="glorton-card-art" aria-hidden="true">${icon('gamepad')}</span>`}
       <span class="game-caption"><strong>${glortonGame.title}</strong><small>${icon('users')} 2–4 人 <span>网页对战</span></small></span>
     </button>
     <button type="button" class="game-create" data-action="open-glorton" aria-haspopup="dialog" aria-label="打开疯狂小人乱斗联机" title="创建疯狂小人乱斗房间">${icon('plus')}</button>
-  </article>`;
+  </article>`:`<article class="catalog-game game-card" data-game="${esc(game.id)}" style="--game-color:${styleFor(game.id).color}">
+    <button type="button" class="game-select" data-action="filter-game" data-game="${esc(game.id)}" aria-pressed="${selectedGame===game.id}">
+      ${coverImage(game.id,'card-art')}
+      <div class="game-caption"><strong>${esc(game.title)}</strong><small>${icon('users')} ${gameSeatRange(game)} 人 <span>${game.id==='boxhead-two'?'合作 / 对战':isVersusGame(game)?'对战':'合作'}</span></small></div>
+    </button>
+    <button type="button" class="game-create" data-action="focus-create" data-game="${esc(game.id)}" aria-label="创建${esc(game.title)}房间" title="创建房间">${icon('plus')}</button>
+  </article>`).join('')||
+    (games.length?'<div class="catalog-empty">没有匹配的游戏 <button data-action="reset-games">清除筛选</button></div>':'<p class="catalog-empty">正在读取游戏目录…</p>');
 }
+function updateCatalog(){
+  const grid=$('#game-catalog');
+  if(!grid)return;
+  const html=catalogHtml();
+  if(grid.catalogMarkup!==html){grid.innerHTML=html;grid.catalogMarkup=html;}
+  $('#game-total').textContent=grid.querySelectorAll('.game-card').length+' 款';
+  for(const el of app.querySelectorAll('[data-action="category"]'))el.setAttribute('aria-pressed',String(el.textContent===category));
+}
+function navigateCatalog(next){
+  const url=new URL(location.href);
+  url.hash=next==='home'?'':next;
+  if(location.href!==url.href)history.pushState(null,'',url);
+  syncSection();
+}
+const savedFilters=new Map();
+function syncSection(){
+  if(view!=='auth')return;
+  const previous=$('.lobby-content')?.dataset.view;
+  if(previous)savedFilters.set(previous,{category,gameQuery});
+  const filters=section()!=='home'&&savedFilters.get(section());
+  category=filters?.category??'全部';
+  gameQuery=filters?.gameQuery??'';
+  if(section()!=='rooms'){selectedGame=null;plazaQuery='';roomScope='全部';}
+  renderAuth();
+  window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',syncSection);
 
 function glortonRoomReference(value){
   return String(value??'').normalize('NFC').trim().replace(/\s+/g,' ');
@@ -450,7 +506,7 @@ function launchGlorton(result,fallbackName){
 }
 function plazaListHtml(){
   const rooms=filteredRooms();
-  if(!rooms.length)return `<p class="catalog-empty">${plazaQuery.trim()?'没有匹配的房间':roomsReadFailed?'正在重新连接…':'暂无房间，创建一间邀请好友吧。'}</p>`;
+  if(!rooms.length)return `<p class="catalog-empty">${plazaQuery.trim()||roomScope!=='全部'||selectedGame?'没有匹配的房间':roomsReadFailed?'正在重新连接…':'暂无房间，创建一间邀请好友吧。'}</p>`;
   return rooms.map(item=>{
     const card=item.gameId===glortonGame.id?glortonRoomCard(item):roomCard(item,isTemple(item.gameId)?listedGames().find(g=>isTemple(g.id)):games.find(game=>game.id===item.gameId));
     return `<ul class="catalog-rooms catalog-game" data-game="${esc(item.gameId)}">${card}</ul>`;
@@ -458,7 +514,11 @@ function plazaListHtml(){
 }
 function renderPlazaList(){
   const list=document.getElementById('plaza-list');
-  if(list)list.innerHTML=plazaListHtml();
+  if(list){
+    const html=plazaListHtml();
+    if(list.roomMarkup!==html){list.innerHTML=html;list.roomMarkup=html;}
+  }
+  if(order==="在线优先")updateCatalog();
   renderPlazaCount();
 }
 function renderPlazaCount(){
@@ -549,7 +609,7 @@ function renderAuth(){
   view='auth';room=null;seat=null;
   const choices=listedGames();
   const createGame=choices.find(game=>game.id===createGameId);
-  app.innerHTML=shell(`<div class="lobby-content">
+  app.innerHTML=shell(`<div class="lobby-content" data-view="${section()}">
     ${hero()}
     ${renderNetworkChoice()}
     <div class="carnival-board">
@@ -559,16 +619,20 @@ function renderAuth(){
       <section class="games-column" id="games" aria-labelledby="games-title">
         <div class="gallery-head"><h2 id="games-title">${icon('gamepad')}选择游戏</h2>
           ${lanOrigin?`<button type="button" class="network-retry" data-action="verify-lan" ${lanProbe?'disabled':''}>${icon('refresh')}检测局域网</button>`:''}</div>
-        <div id="game-catalog" class="catalog-grid">${catalogHtml()}</div>
+        <div id="game-tools" class="browse-tools">
+          <div class="browse-row"><label>${icon("search")}<input type="search" id="game-search" placeholder="搜索游戏或系列" aria-label="搜索游戏或系列" value="${esc(gameQuery)}"></label>
+            <select id="game-order" aria-label="游戏排序">${["推荐顺序","在线优先","人数上限","名称排序"].map(o=>`<option ${order===o?"selected":""}>${o}</option>`).join("")}</select></div>
+          <div class="browse-tags">${categories.map(c=>`<button data-action="category">${c}</button>`).join("")}<span id="game-total" aria-live="polite"></span></div></div>
+        <div id="game-catalog" class="catalog-grid"></div>
       </section>
       <aside class="rooms-column" id="rooms" aria-labelledby="rooms-title">
         <button type="button" class="create-main" data-action="open-create" ${choices.length?'':'disabled'}>${icon('plus')}创建房间</button>
         <section class="room-browser">
           <header class="room-browser-head"><h2 id="rooms-title">${icon('users')}房间列表</h2><span id="plaza-count">0 个房间</span></header>
-          <div class="room-search"><label>${icon('search')}<input id="plaza-search" maxlength="24" autocomplete="off" value="${esc(plazaQuery)}" placeholder="搜索房间名或房间码" aria-label="搜索房间名或房间码"></label>
+          <div class="room-search"><label>${icon('search')}<input id="plaza-search" maxlength="24" autocomplete="off" value="${esc(plazaQuery)}" placeholder="搜索房间名、房间码或游戏" aria-label="搜索房间名、房间码或游戏"></label>
             <button type="button" data-action="refresh-plaza" aria-label="刷新房间" title="刷新房间">${icon('refresh')}</button>
           </div>
-          <button id="clear-game-filter" class="filter-chip" type="button" data-action="filter-game" hidden></button>
+          <div class="browse-tags">${["全部","可加入","有人在线","可观战"].map(c=>`<button data-action="scope" aria-pressed="${roomScope===c}">${c}</button>`).join("")}</div><button id="clear-game-filter" class="filter-chip" type="button" data-action="filter-game" hidden></button>
           <div id="plaza-list">${plazaListHtml()}</div>
         </section>
       </aside>
@@ -587,6 +651,13 @@ function renderAuth(){
     ${glortonPanel()}
   </div>`);
   renderCatalogStatus();
+  const current=app.querySelector('.top-nav [data-section="'+section()+'"]');
+  current?.classList.add('current');
+  current?.setAttribute('aria-current','page');
+  $('#game-search').oninput=e=>{gameQuery=e.target.value;updateCatalog();};
+  $('#game-order').onchange=e=>{order=e.target.value;updateCatalog();};
+  updateCatalog();
+  if(section()==='flash')$('#games-title').lastChild.textContent='经典 Flash';
   const search=$('#plaza-search'),createName=$('#create-name'),createPassword=$('#create-password'),joinPassword=$('#join-password');
   search?.addEventListener('input',()=>{plazaQuery=search.value;renderPlazaList();});
   createName?.addEventListener('input',()=>{createForm.name=createName.value;});
@@ -988,7 +1059,7 @@ async function refreshLobby(all=false){
     if(status){status.hidden=!joinError; status.textContent=joinError;}
   }
   if(before!==JSON.stringify(games)){
-    $('#game-catalog').innerHTML=catalogHtml();
+    updateCatalog();
     $('[data-action="open-create"]').disabled=!listedGames().length;
   }
   renderPlazaList();
@@ -1282,6 +1353,8 @@ async function copyInvite(){
   else toast('请复制已选中的邀请链接。');
 }
 app.addEventListener('click',event=>{
+  const link=event.target.closest('.top-nav a[data-section]');
+  if(link&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey){event.preventDefault();navigateCatalog(link.dataset.section);return;}
   const target=event.target.closest('[data-action]');if(!target||target.disabled)return;
   const action=target.dataset.action;
   if(action==='open-glorton'||action==='glorton-host'){openGlorton('host');return;}
@@ -1293,7 +1366,17 @@ app.addEventListener('click',event=>{
   }
   if(action==='close-glorton'){closeGlorton();return;}
   if(action==='check-glorton'){checkGlorton();return;}
-  if(action==='home'){if(view==='room'){clearMatchEntry();try{ws?.send(JSON.stringify({type:'leave'}));}catch{}if(room)clearToken(room.name);navigating=true;location.href='/';}else window.scrollTo({top:0,behavior:'smooth'});return;}
+  if(action==='category'||action==='reset-games'){
+    category=action==='category'?target.textContent:'全部';
+    if(action==='reset-games')gameQuery=$('#game-search').value='';
+    updateCatalog();return;
+  }
+  if(action==='scope'){
+    roomScope=target.textContent;
+    for(const el of app.querySelectorAll('[data-action="scope"]'))el.setAttribute('aria-pressed',String(el===target));
+    renderPlazaList();return;
+  }
+  if(action==='home'){if(view==='room'){clearMatchEntry();try{ws?.send(JSON.stringify({type:'leave'}));}catch{}if(room)clearToken(room.name);navigating=true;location.href='/';}else navigateCatalog('home');return;}
   if(action==='verify-lan'){void verifyLan();return;}
   if(action==='switch-lan'){
     if(lanReachability==='reachable'&&!busy)void verifyLan().then(reachable=>{if(reachable)switchLobby(lanOrigin);});
@@ -1312,11 +1395,13 @@ app.addEventListener('click',event=>{
     if(joinTarget)focusJoin=true;
     profileOpen=false;avatarPicker=false;sendProfile();render();return;}
   if(action==='filter-game'){
+    if($('#game-catalog'))$('#game-catalog').catalogMarkup=null;
     selectedGame=selectedGame===target.dataset.game?null:(target.dataset.game??null);
     for(const card of app.querySelectorAll('[data-action="filter-game"][data-game]'))
       card.setAttribute('aria-pressed',String(card.dataset.game===selectedGame));
     renderPlazaList();
-    if(target.dataset.game&&matchMedia('(max-width: 780px)').matches)$('#rooms').scrollIntoView({block:'start'});
+    if(target.dataset.game&&section()!=='home'){roomScope='全部';plazaQuery='';navigateCatalog('rooms');}
+    else if(target.dataset.game&&matchMedia('(max-width: 780px)').matches)$('#rooms').scrollIntoView({block:'start'});
     return;
   }
   if(action==='focus-create'||action==='open-create'){
@@ -1404,7 +1489,7 @@ window.addEventListener('pageshow',event=>{if(event.persisted&&matchNavigation)l
         else if(!lastError){showJoin(inviteRoom);}
       }
       if(glortonMode){
-        $('#game-catalog').innerHTML=catalogHtml();
+        updateCatalog();
         $('[data-action="open-create"]').disabled=!listedGames().length;
         renderPlazaList();
         renderCatalogStatus();
