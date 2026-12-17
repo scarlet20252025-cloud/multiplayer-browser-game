@@ -28,6 +28,8 @@ import {TYPING_RUNTIME,TYPING_SOCKET,ROLES,VEHICLES} from '../adapters/great-rac
 import {createGreatRaceMatch,loadGreatRaceContent} from './great-race-match.mjs';
 import {PVZ_RUNTIME,PVZ_SOCKET} from '../adapters/pvz-coop/protocol.mjs';
 import {createPvzMatch} from './pvz-match.mjs';
+import {PVZ2_RUNTIME,PVZ2_SOCKET} from '../adapters/pvz2-gardendless/protocol.mjs';
+import {createPvz2Match} from './pvz2-match.mjs';
 import {BVN33_RUNTIME} from './bvn33-room-service.mjs';
 import {createRoomExpiration,roomOccupiesName} from './room-expiration.mjs';
 
@@ -259,7 +261,7 @@ export async function startRoomLobby({
       wsUrl:session.wsUrl,token:matchTokens?matchTokens[matchSeat]:session.token,gameId:session.gameId,
       levelId:session.levelId,entryPath,
       gameSha256:session.gameSha256,roomName:room.name,seat:matchSeat,
-      ...(matchTokens?((ticket.game.runtime===TYPING_RUNTIME||ticket.game.runtime===PVZ_RUNTIME)?{tokenInFragment:true}:{lockstep:true}):{}),
+      ...(matchTokens?((ticket.game.runtime===TYPING_RUNTIME||ticket.game.runtime===PVZ_RUNTIME||ticket.game.runtime===PVZ2_RUNTIME)?{tokenInFragment:true}:{lockstep:true}):{}),
       // external 游戏（TankTrouble）需要房间码；其余运行时为 null。
       roomCode:session.roomCode??null,
     };
@@ -366,18 +368,19 @@ export async function startRoomLobby({
       participantCount:participants.length};
     sessions.set(room.key,ticket);
     broadcastState(room);
-    if([LOCKSTEP_RUNTIME,ARENA_RUNTIME,BRAWL_RUNTIME,TYPING_RUNTIME,PVZ_RUNTIME].includes(game.runtime)){
+    if([LOCKSTEP_RUNTIME,ARENA_RUNTIME,BRAWL_RUNTIME,TYPING_RUNTIME,PVZ_RUNTIME,PVZ2_RUNTIME].includes(game.runtime)){
       const tankArena=game.runtime===ARENA_RUNTIME;
       const brawl=game.runtime===BRAWL_RUNTIME;
       const typing=game.runtime===TYPING_RUNTIME;
       const pvz=game.runtime===PVZ_RUNTIME;
+      const pvz2=game.runtime===PVZ2_RUNTIME;
       if(tankArena||brawl)ticket.matchPlayers=participants.map(member=>({member,token:randomBytes(24).toString('hex')}));
       else{
         ticket.matchSeats=participants.map(member=>member.seat);
         ticket.matchTokens=participants.map(()=>randomBytes(24).toString('hex'));
       }
-      ticket.matchPath=typing?TYPING_SOCKET:pvz?PVZ_SOCKET:brawl?BRAWL_SOCKET:tankArena?ARENA_SOCKET:'/lockstep';
-      const createMatch=typing?createGreatRaceMatch:pvz?createPvzMatch:brawl?createPlatformBrawlMatch:tankArena?createTankArenaMatch:createLockstepMatch;
+      ticket.matchPath=typing?TYPING_SOCKET:pvz?PVZ_SOCKET:pvz2?PVZ2_SOCKET:brawl?BRAWL_SOCKET:tankArena?ARENA_SOCKET:'/lockstep';
+      const createMatch=typing?createGreatRaceMatch:pvz?createPvzMatch:pvz2?createPvz2Match:brawl?createPlatformBrawlMatch:tankArena?createTankArenaMatch:createLockstepMatch;
       try{
         if(typing&&!proposal.preparation)throw Object.assign(Error('请在房间完成准备后开局'),{code:'TYPING_USE_READY'});
         const content=typing?(room.typingRaceContent??await loadGreatRaceContent({root:game.serveRoot,dir:game.dir})):undefined;
@@ -404,7 +407,7 @@ export async function startRoomLobby({
             if(sessions.get(room.key)===ticket)broadcastState(room);
           }}:{})});
         lobby.startSession(room,{gameId:game.id,levelId:proposal.levelId,
-          wsUrl:typing||pvz||brawl||game.runtime===LOCKSTEP_RUNTIME||(tankArena&&arenaOnViewer)?viewerSocketOrigin+ticket.matchPath:`ws://${displayHost}:${displayPort}${ticket.matchPath}`,
+          wsUrl:typing||pvz||pvz2||brawl||game.runtime===LOCKSTEP_RUNTIME||(tankArena&&arenaOnViewer)?viewerSocketOrigin+ticket.matchPath:`ws://${displayHost}:${displayPort}${ticket.matchPath}`,
           token,entryPath:game.entryPath});
         for(const member of participants)
           send(member.ws,{type:'session-start',session:sessionPayload(room,member)});
@@ -906,7 +909,7 @@ function proxyRetroUpgrade(req,socket,head){
     if(url.pathname==='/lobby')return upgradeLobby(req,socket,head,url);
     if(url.pathname===ARENA_SOCKET&&!arenaOnViewer)
       return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
-    if(![ARENA_SOCKET,BRAWL_SOCKET,TYPING_SOCKET,PVZ_SOCKET,'/lockstep'].includes(url.pathname))return socket.end('HTTP/1.1 404 Not Found\r\n\r\n');
+    if(![ARENA_SOCKET,BRAWL_SOCKET,TYPING_SOCKET,PVZ_SOCKET,PVZ2_SOCKET,'/lockstep'].includes(url.pathname))return socket.end('HTTP/1.1 404 Not Found\r\n\r\n');
     upgradeMatch(req,socket,head,url.pathname,url.searchParams.get('token'));
   }
 
@@ -937,7 +940,7 @@ function proxyRetroUpgrade(req,socket,head){
       proxyGameSocket(ticket,req,socket,head);
       return;
     }
-    if(['/lockstep',ARENA_SOCKET,BRAWL_SOCKET,TYPING_SOCKET,PVZ_SOCKET].includes(url.pathname)){
+    if(['/lockstep',ARENA_SOCKET,BRAWL_SOCKET,TYPING_SOCKET,PVZ_SOCKET,PVZ2_SOCKET].includes(url.pathname)){
       if(!hostOkay||!viewerOrigins.includes(req.headers.origin))
         return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
       upgradeMatch(req,socket,head,url.pathname,token);

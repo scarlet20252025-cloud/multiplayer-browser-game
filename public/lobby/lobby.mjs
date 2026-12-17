@@ -47,7 +47,12 @@ const cooperativeRetroGames=new Set(['retro-magic-monster','retro-double-edged',
 const isVersusGame=game=>!cooperativeRetroGames.has(game?.id)&&versusRuntimes.has(game?.runtime);
 const pvzLevelNames={0:'原版冒险'};
 const pvzLevelLabel=id=>pvzLevelNames[id]??String(id);
-const cooperativeLevelName=(game,id)=>game?.id==='pvz-coop'?pvzLevelLabel(id):cooperativeRetroGames.has(game?.id)?'第 '+(Number(id)+1)+' 关':levelName(id);
+// pvz2-gardendless levels.json 的 id 是数值索引，coop.js 按索引映射到 egypt1/egypt2/egypt3。
+const pvz2LevelNames={0:'古埃及 第 1 天',1:'古埃及 第 2 天',2:'古埃及 第 3 天'};
+const pvz2LevelLabel=id=>pvz2LevelNames[id]??('古埃及 第 '+(Number(id)+1)+' 天');
+const cooperativeLevelName=(game,id)=>game?.runtime==='pvz-coop'?pvzLevelLabel(id)
+  :game?.runtime==='pvz2-gardendless'?pvz2LevelLabel(id)
+  :cooperativeRetroGames.has(game?.id)?'第 '+(Number(id)+1)+' 关':levelName(id);
 function versusModeName(game,level){
   if(game?.runtime==='typing-race')return '进入准备';
   if(level?.type&&level.type!=='general')return level.type;
@@ -96,6 +101,7 @@ const GAME_STYLE={
   'bomb-it-7':{emoji:'💣',color:'#203f88',cover:'bomb-it-7'},
   'great-race':{emoji:'🚓',color:'#27426f',cover:'great-race'},
   'pvz-coop':{emoji:'🌻',color:'#2e7d32',cover:'pvz-coop'},
+  'pvz2-gardendless':{emoji:'🧟',color:'#5a7d2a',cover:'pvz2-gardendless'},
   'bleach-vs-naruto':{emoji:'⚔️',color:'#722f68',cover:'bvn33'},
   bvn33:{emoji:'⚔️',color:'#722f68',cover:'bvn33'},
   'boxhead-two':{emoji:'🧟',color:'#803846',cover:'boxhead-two'},
@@ -1059,8 +1065,8 @@ function renderRoom(){
             const external=game.runtime==='html5-external';
             return `<button type="button" class="level-card ${canSelectLevel?'':'disabled'} ${save?.levelId===level.id?'saved':''}" data-action="level" data-level="${level.id}" data-game="${esc(game.id)}" ${canSelectLevel?'':'disabled'}>
               ${save?.levelId===level.id?'<span class="level-mark">存档</span>':''}
-              <span class="level-n">${arena?'开局':versus?esc(versusModeName(game,level)):external||flash?'开始':cooperativeRetroGames.has(game.id)||game.runtime==='pvz-coop'?esc(cooperativeLevelName(game,level.id)):level.id===0?'教学':level.id}</span>
-              <span class="level-t">${game.runtime==='typing-race'?'双人追逐':game.runtime==='pvz-coop'?'双人合作':external?'新建 4 位房间码':versus?`${gameSeatRange(game)} 人对战`:flash?'联机':cooperativeRetroGames.has(game.id)?'双人合作':typeName(level.type)}</span></button>`;
+              <span class="level-n">${arena?'开局':versus?esc(versusModeName(game,level)):external||flash?'开始':cooperativeRetroGames.has(game.id)||game.runtime==='pvz-coop'||game.runtime==='pvz2-gardendless'?esc(cooperativeLevelName(game,level.id)):level.id===0?'教学':level.id}</span>
+              <span class="level-t">${game.runtime==='typing-race'?'双人追逐':game.runtime==='pvz-coop'||game.runtime==='pvz2-gardendless'?'双人合作':external?'新建 4 位房间码':versus?`${gameSeatRange(game)} 人对战`:flash?'联机':cooperativeRetroGames.has(game.id)?'双人合作':typeName(level.type)}</span></button>`;
           }).join('')}</div></section>`:''}
       </section>
       ${chatPanel(onlineStatus)}

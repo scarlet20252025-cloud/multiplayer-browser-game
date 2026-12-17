@@ -19,6 +19,7 @@ import {ARENA_RUNTIME, ARENA_SOCKET} from '../public/tank-arena/rules.mjs';
 import {BRAWL_RUNTIME, BRAWL_SOCKET} from '../public/platform-brawl/rules.mjs';
 import {TYPING_RUNTIME,TYPING_SOCKET} from '../adapters/great-race/protocol.mjs';
 import {PVZ_RUNTIME,PVZ_SOCKET} from '../adapters/pvz-coop/protocol.mjs';
+import {PVZ2_RUNTIME,PVZ2_SOCKET} from '../adapters/pvz2-gardendless/protocol.mjs';
 import {GLORTON_HEALTH_PATH, GLORTON_SOCKET_PATH} from '../server/glorton-viewer-proxy.mjs';
 import {GLORTON_BROWSER_HEALTH_PATH, GLORTON_BROWSER_SOCKET_PATH} from '../server/glorton-browser-rooms.mjs';
 import {ORIGINAL_SWF_BYTES, ORIGINAL_SWF_PATH, ORIGINAL_SWF_SHA256} from '../experiments/bomb-it-netplay/original-file.mjs';
@@ -31,7 +32,7 @@ const LOBBY_FILES = new Set(['index.html','table-art.mjs','lobby.mjs','lobby.css
 const GLORTON_LOCAL_PREFIX='/glorton-local/';
 const GLORTON_LOCAL_FILES=new Set(['.html','.js','.mjs','.css','.json','.webmanifest','.wasm','.zip','.apk','.data','.png','.ico','.whl','.txt','.py']);
 const LOBBY_COVERS = ['forest','light','ice','crystal','shanyi','tank-trouble','bvn33','platform-brawl','bomb-it-7','glorton',
-  'retro-double-edged','retro-bad-ice-cream','retro-rotate-racer','retro-chaos-faction','retro-magic-monster','retro-dino-run','great-race','badminton-two','boxhead-two','pvz-coop'];
+  'retro-double-edged','retro-bad-ice-cream','retro-rotate-racer','retro-chaos-faction','retro-magic-monster','retro-dino-run','great-race','badminton-two','boxhead-two','pvz-coop','pvz2-gardendless'];
 const LOBBY_ART = new Set([
   'art/carnival.webp', 'art/title.webp', 'art/boy.webp', 'art/girl.webp', 'art/girl.png',
   'art/corgi.webp', 'art/sprout.webp', 'art/sprite.svg', 'art/flag-mascot.png', 'art/treasure.png',
@@ -55,13 +56,19 @@ const VIEWPORT_HEIGHT_INSTRUMENTED = '(window.__gameViewportSize ? window.__game
 const REQUIRE_SCRIPT = 'bower_components/requirejs/require.js';
 const TYPES = {
   '.html':'text/html; charset=utf-8', '.js':'text/javascript; charset=utf-8', '.json':'application/json; charset=utf-8',
+  '.mjs':'text/javascript; charset=utf-8', '.cjs':'text/javascript; charset=utf-8', '.map':'application/json; charset=utf-8',
   '.pak':'application/octet-stream', '.sig':'application/octet-stream',
+  '.ccon':'application/octet-stream', '.cconb':'application/octet-stream', '.bin':'application/octet-stream',
+  '.zip':'application/zip', '.astc':'application/octet-stream', '.pkm':'application/octet-stream', '.pvr':'application/octet-stream',
   '.css':'text/css; charset=utf-8', '.wasm':'application/wasm',
   '.swf':'application/x-shockwave-flash',
-  '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif',
-  '.webp':'image/webp', '.svg':'image/svg+xml', '.mp3':'audio/mpeg', '.ogg':'audio/ogg',
-  '.wav':'audio/wav', '.m4a':'audio/mp4', '.aac':'audio/aac', '.fnt':'application/xml; charset=utf-8',
-  '.xml':'application/xml; charset=utf-8', '.py':'text/x-python; charset=utf-8', '.ttf':'font/ttf', '.woff':'font/woff', '.woff2':'font/woff2',
+  '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg', '.gif':'image/gif', '.bmp':'image/bmp',
+  '.webp':'image/webp', '.avif':'image/avif', '.svg':'image/svg+xml', '.ico':'image/x-icon',
+  '.mp3':'audio/mpeg', '.ogg':'audio/ogg', '.opus':'audio/ogg', '.flac':'audio/flac',
+  '.wav':'audio/wav', '.m4a':'audio/mp4', '.aac':'audio/aac', '.mp4':'video/mp4', '.webm':'video/webm',
+  '.fnt':'application/xml; charset=utf-8', '.txt':'text/plain; charset=utf-8', '.md':'text/markdown; charset=utf-8',
+  '.xml':'application/xml; charset=utf-8', '.webmanifest':'application/manifest+json',
+  '.py':'text/x-python; charset=utf-8', '.ttf':'font/ttf', '.otf':'font/otf', '.woff':'font/woff', '.woff2':'font/woff2',
 };
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 function failure(code, message, status = 400) {
@@ -116,6 +123,44 @@ async function readContainedFile(root, relative) {
 
 const jsonScript = value => JSON.stringify(value)
   .replace(/</g,'\\u003c').replace(/&/g,'\\u0026');
+
+/**
+ * Resolve and open one contained regular file for streaming. Applies the same
+ * symlink/escape checks as readContainedFile, but returns the FileHandle so
+ * large PVZ2 Gardendless assets (AVIF images, MP3/M4A audio, engine JS) can be
+ * streamed and Range-served without buffering the whole file in memory.
+ */
+async function openContainedFile(root, relative) {
+  relativePath(relative);
+  const rootInfo = await lstat(root);
+  if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory()) {
+    throw failure('HTML5_UNSAFE_ROOT', 'The selected root must be a real directory.', 403);
+  }
+  const canonicalRoot = await realpath(root);
+  let target = root;
+  const parts = relative.split('/');
+  for (let index = 0; index < parts.length; index++) {
+    target = path.join(target, parts[index]);
+    const info = await lstat(target);
+    if (info.isSymbolicLink()) throw failure('HTML5_SYMLINK_REFUSED', 'Symlink resources are not served.', 403);
+    if (index < parts.length - 1 && !info.isDirectory()) throw failure('HTML5_NOT_FOUND', 'Resource not found.', 404);
+    if (index === parts.length - 1 && !info.isFile()) throw failure('HTML5_NOT_FOUND', 'Resource not found.', 404);
+  }
+  const canonicalTarget = await realpath(target);
+  const rel = path.relative(canonicalRoot, canonicalTarget);
+  if (!rel || rel.startsWith(`..${path.sep}`) || rel === '..' || path.isAbsolute(rel)) {
+    throw failure('HTML5_PATH_ESCAPE', 'Resource lies outside the selected root.', 403);
+  }
+  const handle = await open(target, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw failure('HTML5_NOT_FOUND', 'Resource not found.', 404);
+    return {handle, size: info.size, mtimeMs: info.mtimeMs};
+  } catch (error) {
+    await handle.close().catch(() => {});
+    throw error;
+  }
+}
 
 const GAME_SHELL_CSS = `
 html,body{margin:0;height:100%}
@@ -649,7 +694,7 @@ export async function startHtml5ResearchHost({root, script, port = 0, publicPort
     for (const game of games) {
       const info = game.runtime === 'flash-ruffle' ? await ensureFlashGame(game)
         : game.runtime === 'flash-stream' || game.runtime === 'flash-authority' ? await ensureStreamGame(game)
-        : ['html5-external', LOCKSTEP_RUNTIME, ARENA_RUNTIME, BRAWL_RUNTIME, TYPING_RUNTIME, PVZ_RUNTIME].includes(game.runtime) ? await ensureExternalGame(game)
+        : ['html5-external', LOCKSTEP_RUNTIME, ARENA_RUNTIME, BRAWL_RUNTIME, TYPING_RUNTIME, PVZ_RUNTIME, PVZ2_RUNTIME].includes(game.runtime) ? await ensureExternalGame(game)
         : await ensureGame(game);
       if (game.runtime === 'flash-stream' || game.runtime === 'flash-authority') streamGames.set(game.id, info);
       primary ??= info;
@@ -740,6 +785,142 @@ function proxyRetroUpgrade(req,socket,head){
     return entry;
   };
   const acceptsGzip=req=>/(?:^|[,\s])gzip(?:[,\s;]|$)/i.test(req.headers['accept-encoding']??'');
+  // ---- PVZ2 Gardendless static hosting -------------------------------------
+  // The mirror is 520 MB / 8300+ files (Cocos 3.8.4 build + audio + AVIF/PNG
+  // native assets). It needs: streaming + HTTP Range for <audio>/downloads,
+  // content-addressed long cache for bundle import/native files, no-cache +
+  // weak ETag revalidation for shell files, and a bounded gzip cache for text.
+  const PVZ2_GZIP_EXTENSIONS = new Set(['.js','.mjs','.json','.ccon','.html','.css','.xml','.svg','.ttf','.txt','.md','.map']);
+  const PVZ2_GZIP_MIN_BYTES = 1024;
+  const PVZ2_GZIP_MAX_BYTES = 8 * 1024 * 1024;
+  const PVZ2_GZIP_CACHE_BYTES = 48 * 1024 * 1024;
+  const pvz2GzipCache = new Map(); // insertion order = LRU; value {bytes, promise}
+  let pvz2GzipCacheBytes = 0;
+  const gzipPvz2Asset = (key, bytes) => {
+    let entry = pvz2GzipCache.get(key);
+    if (entry) {
+      pvz2GzipCache.delete(key);
+      pvz2GzipCache.set(key, entry);
+      return entry.promise;
+    }
+    while (pvz2GzipCache.size && pvz2GzipCacheBytes + bytes.length > PVZ2_GZIP_CACHE_BYTES) {
+      const oldest = pvz2GzipCache.keys().next().value;
+      const dropped = pvz2GzipCache.get(oldest);
+      pvz2GzipCache.delete(oldest);
+      pvz2GzipCacheBytes -= dropped.bytes;
+    }
+    if (bytes.length > PVZ2_GZIP_CACHE_BYTES) return gzipAsset(bytes, {level: 6});
+    const created = {bytes: bytes.length, promise: null};
+    created.promise = gzipAsset(bytes, {level: 6}).catch(error => {
+      if (pvz2GzipCache.get(key) === created) {
+        pvz2GzipCache.delete(key);
+        pvz2GzipCacheBytes -= created.bytes;
+      }
+      throw error;
+    });
+    pvz2GzipCache.set(key, created);
+    pvz2GzipCacheBytes += created.bytes;
+    return created.promise;
+  };
+  const pvz2CacheControl = file => {
+    // Content-addressed Cocos bundle payloads (uuid-named import/native files)
+    // and the fixed release audio/engine/vendor tree can be cached forever.
+    if (/^assets\/(?:internal|resources|main)\/(?:import|native)\//.test(file))
+      return 'public, max-age=31536000, immutable';
+    if (/^assets\/game-[a-z0-9-]+\.png$/.test(file)) return 'public, max-age=604800';
+    if (/^(?:audio|cocos-js|vendor|docs)\//.test(file) || /^src\/(?:chunks\/|effect\.bin$)/.test(file))
+      return 'public, max-age=31536000, immutable';
+    // index.html, levels.json, coop.js, bundle config/index.js, src/system.bundle.js,
+    // src/settings.json, offline-shim.js, tmpPatch.js and other shell files.
+    return 'no-cache';
+  };
+  const servePvz2Static = async (req, res, reply, externalInfo, file) => {
+    const ext = path.extname(file).toLowerCase();
+    const type = TYPES[ext];
+    if (!type) return reply(404, 'text/plain; charset=utf-8', 'Not Found');
+    const {handle, size, mtimeMs} = await openContainedFile(externalInfo.serveRoot, externalInfo.dir + '/' + file);
+    let streaming = false;
+    try {
+      const etag = `W/"${size.toString(16)}-${Math.floor(mtimeMs).toString(16)}"`;
+      const headers = {
+        'content-type': type,
+        'cache-control': pvz2CacheControl(file),
+        'accept-ranges': 'bytes',
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer',
+        etag,
+      };
+      const gzipOk = acceptsGzip(req) && PVZ2_GZIP_EXTENSIONS.has(ext) &&
+        size >= PVZ2_GZIP_MIN_BYTES && size <= PVZ2_GZIP_MAX_BYTES;
+      if (gzipOk) headers.vary = 'Accept-Encoding';
+      const ifNoneMatch = req.headers['if-none-match'];
+      if (!req.headers.range && ifNoneMatch &&
+          String(ifNoneMatch).split(',').some(tag => {
+            const trimmed = tag.trim();
+            return trimmed === etag || trimmed === '*' || 'W/' + trimmed === etag;
+          })) {
+        res.writeHead(304, headers);
+        res.end();
+        return;
+      }
+      const rangeHeader = req.headers.range;
+      if (rangeHeader) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(String(rangeHeader).trim());
+        let start = NaN, end = NaN;
+        if (match && (match[1] !== '' || match[2] !== '')) {
+          if (match[1] === '') {
+            const suffix = Number(match[2]);
+            start = Math.max(0, size - suffix);
+            end = size - 1;
+          } else {
+            start = Number(match[1]);
+            end = match[2] === '' ? size - 1 : Math.min(Number(match[2]), size - 1);
+          }
+        }
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= size) {
+          res.writeHead(416, {...headers, 'content-range': `bytes */${size}`, 'content-length': 0});
+          res.end();
+          return;
+        }
+        headers['content-range'] = `bytes ${start}-${end}/${size}`;
+        headers['content-length'] = end - start + 1;
+        res.writeHead(206, headers);
+        if (req.method === 'HEAD') { res.end(); return; }
+        streaming = true;
+        const stream = handle.createReadStream({start, end, autoClose: true});
+        stream.on('error', () => res.destroy());
+        res.on('close', () => stream.destroy());
+        stream.pipe(res);
+        return;
+      }
+      if (gzipOk) {
+        const raw = await handle.readFile();
+        const compressed = await gzipPvz2Asset(externalInfo.serveRoot + '/' + externalInfo.dir + '/' + file, raw);
+        if (compressed.length < raw.length) {
+          headers['content-encoding'] = 'gzip';
+          headers['content-length'] = compressed.length;
+          res.writeHead(200, headers);
+          res.end(req.method === 'HEAD' ? undefined : compressed);
+          return;
+        }
+        headers['content-length'] = raw.length;
+        res.writeHead(200, headers);
+        res.end(req.method === 'HEAD' ? undefined : raw);
+        return;
+      }
+      headers['content-length'] = size;
+      res.writeHead(200, headers);
+      if (req.method === 'HEAD') { res.end(); return; }
+      streaming = true;
+      const stream = size === 0 ? handle.createReadStream({autoClose: true})
+        : handle.createReadStream({start: 0, end: size - 1, autoClose: true});
+      stream.on('error', () => res.destroy());
+      res.on('close', () => stream.destroy());
+      stream.pipe(res);
+    } finally {
+      if (!streaming) await handle.close().catch(() => {});
+    }
+  };
   const server = http.createServer(async (req, res) => {
     const reply = (status, type, body, headers = {}) => {
       const bytes = Buffer.isBuffer(body) ? body : Buffer.from(body);
@@ -778,6 +959,14 @@ function proxyRetroUpgrade(req,socket,head){
         return await lobbyHttpHandler(req,res);
       }
       if (!['GET','HEAD'].includes(req.method)) return reply(405, 'text/plain; charset=utf-8', 'Method Not Allowed');
+      // Browsers request /favicon.ico for the lobby page (it has no icon link);
+      // answer with 204 instead of a 404 console error that pollutes acceptance
+      // runs for every game.
+      if (pathname === '/favicon.ico') {
+        res.writeHead(204, {'cache-control': 'public, max-age=86400'});
+        res.end();
+        return;
+      }
       if (hasBombIt && pathname === ORIGINAL_SWF_PATH) {
         if (!bombItOriginal) return reply(503, 'text/plain; charset=utf-8', 'Original game asset unavailable');
         const etag = `"${ORIGINAL_SWF_SHA256}"`;
@@ -910,7 +1099,7 @@ function proxyRetroUpgrade(req,socket,head){
         const entryHeaders=externalEntry.runtime===ARENA_RUNTIME?{'x-tank-arena-entry':'1'}
             :externalEntry.runtime===BRAWL_RUNTIME?{'x-platform-brawl-entry':'1'}
               :externalEntry.runtime===TYPING_RUNTIME?{'x-typing-race-entry':'1'}:{};
-        if(externalEntry.runtime===PVZ_RUNTIME){
+        if(externalEntry.runtime===PVZ_RUNTIME||externalEntry.runtime===PVZ2_RUNTIME){
           entryHeaders['cache-control']='no-cache';
           if(acceptsGzip(req)){
             const gz=await gzipPvzAsset('entry:'+externalEntry.dir+'/'+externalEntry.entryRel,entryBytes);
@@ -926,6 +1115,9 @@ function proxyRetroUpgrade(req,socket,head){
         if (!pathname.startsWith(prefix)) continue;
         const rest = pathname.slice(prefix.length);
         const file = rest ? relativePath(rest) : 'index.html';
+        if (externalInfo.runtime === PVZ2_RUNTIME) {
+          return await servePvz2Static(req, res, reply, externalInfo, file);
+        }
         const ext = path.extname(file).toLowerCase();
         const esModule = ext === '.mjs' && [LOCKSTEP_RUNTIME, ARENA_RUNTIME, BRAWL_RUNTIME, TYPING_RUNTIME, PVZ_RUNTIME].includes(externalInfo.runtime);
         const moviePage = externalInfo.runtime === LOCKSTEP_RUNTIME && file === 'movie.html';
@@ -1049,7 +1241,7 @@ function proxyRetroUpgrade(req,socket,head){
     if (pathname!==undefined && pathname.startsWith('/retro-mirror/signal')) return proxyRetroUpgrade(req,socket,head);
     if (pathname===GLORTON_BROWSER_SOCKET_PATH && glortonBrowser) return glortonBrowser.handleUpgrade(req,socket,head);
     if (pathname===GLORTON_SOCKET_PATH && glortonProxy) return glortonProxy.handleUpgrade(req,socket,head);
-    if (arenaViewerUpgrade && [ARENA_SOCKET,BRAWL_SOCKET,TYPING_SOCKET,PVZ_SOCKET,'/lobby','/lockstep'].includes(pathname)){
+    if (arenaViewerUpgrade && [ARENA_SOCKET,BRAWL_SOCKET,TYPING_SOCKET,PVZ_SOCKET,PVZ2_SOCKET,'/lobby','/lockstep'].includes(pathname)){
       viewerSockets.add(socket);
       socket.once('close',()=>viewerSockets.delete(socket));
       return arenaViewerUpgrade(req,socket,head);

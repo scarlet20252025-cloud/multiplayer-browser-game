@@ -1,0 +1,7 @@
+{
+  "levels": [
+    {"id": 0, "name": "egypt1", "title": "古埃及 第 1 天", "type": "coop"},
+    {"id": 1, "name": "egypt2", "title": "古埃及 第 2 天", "type": "coop"},
+    {"id": 2, "name": "egypt3", "title": "古埃及 第 3 天", "type": "coop"}
+  ]
+}

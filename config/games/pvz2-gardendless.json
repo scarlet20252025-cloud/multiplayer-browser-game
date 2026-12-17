@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "pvz2-gardendless",
+  "title": "植物大战僵尸2 Gardendless",
+  "subtitle": "原版素材·双人合作（房主权威中继）",
+  "runtime": "pvz2-gardendless",
+  "adapter": "pvz2-gardendless",
+  "online": true,
+  "listed": true,
+  "order": 27,
+  "seats": 2,
+  "minSeats": 2,
+  "capabilities": {
+    "authority": true,
+    "levelVote": true
+  },
+  "package": {
+    "dir": "pvz2-gardendless",
+    "entry": "index.html",
+    "levels": "levels.json",
+    "templeId": "pvz2-gardendless",
+    "storagePrefix": "pvz2-gardendless"
+  },
+  "notes": "PvZ2 Gardendless 0.16.31 静态 Cocos 构建；双端完整游戏由页面适配层 coop.js 同步，中继只转发结构化帧；素材放私有包。"
+}

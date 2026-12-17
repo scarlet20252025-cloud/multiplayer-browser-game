@@ -13,6 +13,7 @@ import {ARENA_RUNTIME} from '../public/tank-arena/rules.mjs';
 import {BRAWL_RUNTIME} from '../public/platform-brawl/rules.mjs';
 import {TYPING_RUNTIME} from '../adapters/great-race/protocol.mjs';
 import {PVZ_RUNTIME} from '../adapters/pvz-coop/protocol.mjs';
+import {PVZ2_RUNTIME} from '../adapters/pvz2-gardendless/protocol.mjs';
 
 export const MANIFEST_SCHEMA_VERSION = 1;
 export const DEFAULT_ADAPTER = 'fireboy-html5';
@@ -25,7 +26,7 @@ export const SHANYI_NATIVE_RUNTIME = 'shanyi-native';
 export const SHANYI_NATIVE_ADAPTER = 'shanyi-native';
 export const SUPPORTED_ADAPTERS = Object.freeze([
   DEFAULT_ADAPTER, FLASH_MIRROR_ADAPTER, FLASH_STREAM_ADAPTER, 'flash-authority', TANK_COLYSEUS_ADAPTER, LOCKSTEP_ADAPTER, ARENA_RUNTIME, BRAWL_RUNTIME,
-  SHANYI_NATIVE_ADAPTER, TYPING_RUNTIME, PVZ_RUNTIME,
+  SHANYI_NATIVE_ADAPTER, TYPING_RUNTIME, PVZ_RUNTIME, PVZ2_RUNTIME,
 ]);
 
 const arenaPolicy = Object.freeze({
@@ -69,6 +70,13 @@ export const RUNTIME_POLICY = Object.freeze({
   // 不是视频串流，也不是确定性输入锁步；适合合作，不适合竞技排名。
   [PVZ_RUNTIME]: Object.freeze({
     label: '植物大战僵尸 / 网页合作', online: true,
+    requiredCapabilities: Object.freeze(['authority','levelVote']),
+    optionalCapabilities: Object.freeze(['restartVote','returnVote']),
+  }),
+  // PvZ2 Gardendless（Cocos 3.8 静态构建）：页面适配层 coop.js 在房主浏览器里
+  // 跑权威同步，客机收结构化帧；中继只做两席转发，不解析游戏状态。
+  [PVZ2_RUNTIME]: Object.freeze({
+    label: '植物大战僵尸2 Gardendless / 双人合作', online: true,
     requiredCapabilities: Object.freeze(['authority','levelVote']),
     optionalCapabilities: Object.freeze(['restartVote','returnVote']),
   }),
@@ -280,6 +288,10 @@ export function validateGameManifest(manifest, {file = 'manifest'} = {}) {
     fail(file, 'pvz-coop runtime and adapter must be used together');
   if (runtime === PVZ_RUNTIME && (seats !== 2 || minSeats !== 2))
     fail(file, 'pvz-coop requires exactly two players');
+  if ((runtime === PVZ2_RUNTIME) !== (manifest.adapter === PVZ2_RUNTIME))
+    fail(file, 'pvz2-gardendless runtime and adapter must be used together');
+  if (runtime === PVZ2_RUNTIME && (seats !== 2 || minSeats !== 2))
+    fail(file, 'pvz2-gardendless requires exactly two players');
   if ((runtime === LOCKSTEP_RUNTIME) !== (manifest.adapter === LOCKSTEP_ADAPTER))
     fail(file, 'browser-lockstep and frame-lockstep must be used together');
   if (runtime === LOCKSTEP_RUNTIME && (!isLockstepPlayerCount(seats) || !isLockstepPlayerCount(minSeats)))
