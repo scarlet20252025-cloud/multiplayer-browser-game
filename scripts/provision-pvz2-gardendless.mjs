@@ -108,16 +108,24 @@ function prepareIndex(html) {
   return {html: out, baseInjected, faviconInjected};
 }
 function prepareShim(text) {
+  if (!text) return text;
+  let out = text;
+  // Same-host WebSockets are how coop.js reaches the lobby relay. The mirror's
+  // shim compared URL.origin (ws:// vs http://), which blocked the relay when
+  // the site was served from a non-local host name (public LAN origin).
+  const oldWs = "if (OS) window.WebSocket = function (url, protocols) { if (!isLocal(url)) { blocked(url); throw new Error('Offline mirror: external WebSocket blocked: ' + url); } return protocols === undefined ? new OS(url) : new OS(url, protocols); };";
+  const newWs = "if (OS) window.WebSocket = function (url, protocols) { var sameHost=false; try { sameHost = isLocal(url) || new URL(url, location.href).hostname === location.hostname; } catch (e) {} if (!sameHost) { blocked(url); throw new Error('Offline mirror: external WebSocket blocked: ' + url); } return protocols === undefined ? new OS(url) : new OS(url, protocols); };";
+  if (out.includes(oldWs)) out = out.replace(oldWs, newWs);
   // The mirror's offline-shim replaces window.WebSocket with a wrapper function
   // but does not copy the static CONNECTING/OPEN/CLOSING/CLOSED constants, so
   // `ws.readyState === WebSocket.OPEN` would compare against undefined in the
   // co-op adapter. Add the constants again (idempotent, wrapper kept as-is).
-  if (text && !text.includes('window.WebSocket[k] = OS[k]') &&
-      text.includes('window.WebSocket.prototype = OS && OS.prototype;')) {
-    return text.replace('window.WebSocket.prototype = OS && OS.prototype;',
+  if (!out.includes('window.WebSocket[k] = OS[k]') &&
+      out.includes('window.WebSocket.prototype = OS && OS.prototype;')) {
+    out = out.replace('window.WebSocket.prototype = OS && OS.prototype;',
       'window.WebSocket.prototype = OS && OS.prototype;\n  if (OS) { try { [\'CONNECTING\',\'OPEN\',\'CLOSING\',\'CLOSED\'].forEach(function (k) { if (OS[k] !== undefined) window.WebSocket[k] = OS[k]; }); } catch (e) {} }');
   }
-  return text;
+  return out;
 }
 const preparedIndex = prepareIndex(siteIndexText);
 const preparedShim = prepareShim(siteShimText);

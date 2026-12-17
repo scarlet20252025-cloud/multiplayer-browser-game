@@ -158,6 +158,10 @@ try {
       const text = m.text();
       if (m.type() === 'error') {
         const where = m.location();
+        // The unified lobby probes the LAN origin for reachability; on a public
+        // origin that probe fails with CORS/mixed-content errors unrelated to
+        // the game. Keep them out of the game's console error budget.
+        if (/__lobby__\/reachability/.test(text) || /__lobby__\/reachability/.test(where?.url || '')) return;
         consoleErrors.push(role + ': ' + text.slice(0, 300) + ' @ ' + (where?.url || '?') + ':' + (where?.lineNumber ?? '?'));
         console.log(`[${role} console.error]`, text.slice(0, 200), JSON.stringify(where));
       }
