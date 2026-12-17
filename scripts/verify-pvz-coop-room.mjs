@@ -79,6 +79,17 @@ async function dismiss(page) {
     await sleep(300);
   }
 }
+async function waitStateMatch(idxs, timeout = 10000) {
+  const end = Date.now() + timeout;
+  let pair = null;
+  while (Date.now() < end) {
+    const [h, g] = [await readState('host'), await readState('guest')];
+    pair = [h, g];
+    if (idxs.every(i => h[i] === g[i])) return pair;
+    await sleep(200);
+  }
+  return pair;
+}
 async function readUiState(page) {
   return await page.evaluate(() => {
     try { return Module.ccall('pvzNetUiState', 'number', [], []); } catch (e) { return -1; }
@@ -139,7 +150,10 @@ try {
   for (const role of ['host', 'guest']) {
     browsers[role] = await chromium.launch({channel: 'msedge', headless: !headed,
       args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling',
-        '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows']});
+        '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
+        // System proxy (127.0.0.1:7897 on this host) intermittently 502s the
+        // public LAN origin; verify the origin directly like curl does.
+        '--no-proxy-server']});
     const page = await browsers[role].newPage({viewport: {width: 1100, height: 820}});
     pages[role] = page;
     await page.addInitScript(() => { Error.stackTraceLimit = 80; window.__pvzEvents = []; });
@@ -325,9 +339,12 @@ try {
   console.log('7. host START ADVENTURE broadcast SESSION_START; guest applied the same start');
 
   // ---- advance the seed chooser to SCENE_PLAYING on both clients ----
+  // A public-latency guest can trail the host by ~1s here; keep polling with a
+  // generous budget and stop clicking the host once it is already in gameplay.
   let inGame = false;
-  for (let i = 0; i < 8 && !inGame; i++) {
-    await canvasClick('host', 0.5, 0.5);
+  for (let i = 0; i < 16 && !inGame; i++) {
+    const before = await readState('host');
+    if (before[0] !== 3) await canvasClick('host', 0.5, 0.5);
     await sleep(1200);
     const [hs, gs] = [await readState('host'), await readState('guest')];
     console.log('   step', i, 'host', JSON.stringify(hs), 'guest', JSON.stringify(gs));
@@ -373,8 +390,7 @@ try {
   }
   assert.ok(planted, 'host did not pick and plant a seed packet');
   await sleep(600);
-  const plantHost = await readState('host');
-  const plantGuest = await readState('guest');
+  const [plantHost, plantGuest] = await waitStateMatch([6, 7], 10000);
   assert.equal(plantHost[6], 1, 'host should have exactly one planted Peashooter');
   assert.equal(plantHost[7], 50, 'host sun should drop from 150 to 50 after planting');
   assert.equal(plantGuest[6], plantHost[6], 'guest should see the host-planted Peashooter');
@@ -403,22 +419,29 @@ try {
     sun = (await readState('host'))[7];
   }
   assert.ok(sun >= 100, 'host did not collect enough suns for a second Peashooter (sun=' + sun + ')');
-  const sunGuest = (await readState('guest'))[7];
-  assert.equal(sunGuest, sun, 'shared sun should match after host sun collection');
+  const [sunAfterHost, sunAfterGuest] = await waitStateMatch([6, 7], 10000);
+  assert.equal(sunAfterGuest[7], sunAfterHost[7], 'shared sun should match after host sun collection');
+  assert.ok(sunAfterGuest[7] >= 100, 'guest should see the collected shared sun: ' + sunAfterGuest[7]);
+  sun = sunAfterHost[7];
   console.log('10. host collected natural suns; shared sun is now', sun);
 
   // ---- guest-initiated planting: guest picks the seed packet and plants at another tile ----
   let guestPlanted = false;
-  for (let attempt = 0; attempt < 4 && !guestPlanted; attempt++) {
+  for (let attempt = 0; attempt < 6 && !guestPlanted; attempt++) {
     await canvasClick('guest', 0.155, 0.07);
-    await sleep(650);
-    await canvasClick('guest', 0.45, 0.55);
-    await sleep(1100);
-    const hs3 = await readState('host'), gs3 = await readState('guest');
-    guestPlanted = hs3[6] >= 2 && gs3[6] >= 2;
+    // Public-link round trips: the guest's seed selection is applied at the
+    // host-assigned tick, which can trail the click by >1s. Give it time,
+    // then retry the tile click until the host sees the second plant.
+    await sleep(1500);
+    for (let tries = 0; tries < 3 && !guestPlanted; tries++) {
+      await canvasClick('guest', 0.45, 0.55);
+      await sleep(1200);
+      const hs3 = await readState('host'), gs3 = await readState('guest');
+      guestPlanted = hs3[6] >= 2 && gs3[6] >= 2;
+    }
   }
   assert.ok(guestPlanted, 'guest did not plant a Peashooter');
-  const [afterHostPlant, afterGuestPlant] = [await readState('host'), await readState('guest')];
+  const [afterHostPlant, afterGuestPlant] = await waitStateMatch([6, 7], 10000);
   assert.equal(afterHostPlant[6], 2, 'host should show two plants after guest planting');
   assert.equal(afterGuestPlant[6], 2, 'guest should show two plants after its own planting');
   assert.equal(afterHostPlant[7], afterGuestPlant[7], 'shared sun should match after guest planting');
@@ -477,8 +500,7 @@ try {
   assert.ok(await waitLogCount('guest', 'client connected player id=1', guestConnectedBefore + 1, 20000), 'guest did not reconnect to the host');
   assert.ok(await waitUiBit(guest, 1 << 4, false, 10000), 'guest should leave the reconnecting state');
   await sleep(1500);
-  const afterReconnectHost = await readState('host');
-  const afterReconnectGuest = await readState('guest');
+  const [afterReconnectHost, afterReconnectGuest] = await waitStateMatch([6, 7], 10000);
   assert.equal(afterReconnectHost[6], afterReconnectGuest[6], 'plant count should match after reconnect');
   assert.equal(afterReconnectHost[7], afterReconnectGuest[7], 'shared sun should match after reconnect');
   console.log('15. guest reconnected; session resumed and both sides match', JSON.stringify({host: afterReconnectHost, guest: afterReconnectGuest}));

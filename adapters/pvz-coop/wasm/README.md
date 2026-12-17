@@ -48,6 +48,8 @@ git apply /path/to/adapters/pvz-coop/wasm/pvz1-wasm.patch
   `pvzDebugGameState()` 测试用状态导出。
 - `src/LawnApp.cpp` 等：`pvzDebugCoin*` 暴露当前 coin/sun 实体位置供验收脚本点击自然阳光。
 - `wasm/shell.html`：按仓库标准游戏页重写（header/房间玩家/舞台/玩法操作/返回房间 + 加载卡片 + 断线/后台标签横幅）；
+  `pvzAutoLoadAssets` 按清单 `parts.main.pak` 并行下载 4 个分片（每片 3 次重试）后拼成 `/main.pak`，按 `sizes`/`x-uncompressed-length`
+  计算解压后进度并显示 MB/s；
   `#token` → `/pvz-coop?token=` WS 地址；`pvzNetConfigure(url, role, name, nonce)`（nonce 持久化在
   `sessionStorage` 的 `pvz-coop-nonce:<room>:<seat>`）；`callMain(['-lan-host'|'-lan-join'])`；默认从同源
   `assets/manifest.json` 拉取 GOTY 资源与中文字体（字体写到 MEMFS `/fonts/fzse_gbk.ttf`），`?assets=upload` 使用旧上传

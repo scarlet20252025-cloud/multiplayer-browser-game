@@ -1899,7 +1899,7 @@ index 77c88bd..7bf6604 100644
  						break;
  
 diff --git a/wasm/shell.html b/wasm/shell.html
-index 5146e8d..3601c7a 100644
+index 5146e8d..af0c48d 100644
 --- a/wasm/shell.html
 +++ b/wasm/shell.html
 @@ -1,24 +1,54 @@
@@ -2089,7 +2089,7 @@ index 5146e8d..3601c7a 100644
 +            <div class="pvz-progress"><div id="pvz-progress-bar"></div></div>
 +            <div class="pvz-error" id="pvz-loading-error"></div>
 +            <button class="pvz-retry" id="pvz-loading-retry" type="button">重新加载</button>
-+            <div class="pvz-hint" id="pvz-loading-hint">首次进入需要下载约 53 MB 原版游戏数据，之后会缓存在浏览器里，下次进入无需重新下载。</div>
++            <div class="pvz-hint" id="pvz-loading-hint">首次进入需要下载约 35 MB 压缩后的原版游戏数据（解压后约 54 MB），之后会缓存在浏览器里，下次进入无需重新下载。</div>
 +          </div>
 +        </div>
 +        <div id="upload-screen">
@@ -2213,15 +2213,15 @@ index 5146e8d..3601c7a 100644
  document.addEventListener('visibilitychange', () => {
      if (document.visibilityState === 'hidden') void syncSaves();
  });
-@@ -752,37 +873,270 @@ window.addEventListener('beforeunload', e => {
+@@ -752,37 +873,316 @@ window.addEventListener('beforeunload', e => {
      }
  });
  
 +
 +// ---- Server-hosted GOTY assets (private package) auto-loader ----------------
-+// Production page: styled loading screen, streams main.pak with progress, then
-+// launches the game. ?assets=upload keeps the original file-picker flow for
-+// local debugging.
++// Production page: compressed + parallel (4-part main.pak) downloads with
++// per-part retries and live speed, then launches the game. ?assets=upload
++// keeps the original file-picker flow for local debugging.
 +(async function pvzAutoLoadAssets() {
 +    const params = new URLSearchParams(location.search);
 +    if (params.get('assets') === 'upload') return;
@@ -2230,53 +2230,99 @@ index 5146e8d..3601c7a 100644
 +    const errorEl = document.getElementById('pvz-loading-error');
 +    const retryEl = document.getElementById('pvz-loading-retry');
 +    const loadingEl = document.getElementById('pvz-loading');
++    let downloadedBytes = 0;
++    let totalBytes = 0;
++    let startedAt = 0;
 +    const setProgress = (percent, text) => {
 +        if (typeof text === 'string') statusEl.textContent = text;
-+        if (typeof percent === 'number' && Number.isFinite(percent)) barEl.style.width = Math.max(0, Math.min(100, percent)).toFixed(1) + '%';
++        if (typeof percent === 'number' && Number.isFinite(percent))
++            barEl.style.width = Math.max(0, Math.min(100, percent)).toFixed(1) + '%';
++    };
++    const refreshProgress = () => {
++        const seconds = Math.max(0.2, (performance.now() - startedAt) / 1000);
++        const rate = downloadedBytes > 0 ? ' · ' + (downloadedBytes / 1048576 / seconds).toFixed(1) + ' MB/s' : '';
++        const total = totalBytes > 0 ? ' / ' + (totalBytes / 1048576).toFixed(1) + ' MB' : '';
++        setProgress(totalBytes > 0 ? 100 * downloadedBytes / totalBytes : 0,
++            '正在下载原版游戏资源包… ' + (downloadedBytes / 1048576).toFixed(1) + total + rate);
 +    };
 +    retryEl.addEventListener('click', () => location.reload());
++
++    // Retry a single asset (or part) instead of restarting the whole package
++    // when the link drops; the browser decodes gzip transparently.
++    async function fetchFileBlob(rel, onChunk) {
++        let lastError = null;
++        for (let attempt = 0; attempt < 3; attempt++) {
++            try {
++                if (attempt > 0) await new Promise(r => setTimeout(r, 600 * attempt));
++                const response = await fetch('assets/' + rel, {cache: 'force-cache'});
++                if (!response.ok) throw new Error(rel + ' HTTP ' + response.status);
++                if (!response.body || typeof response.body.getReader !== 'function')
++                    return await response.blob();
++                const reader = response.body.getReader();
++                const chunks = [];
++                for (;;) {
++                    const {done, value} = await reader.read();
++                    if (done) break;
++                    chunks.push(value);
++                    if (onChunk) onChunk(value.length);
++                }
++                return new Blob(chunks);
++            } catch (error) {
++                lastError = error;
++            }
++        }
++        throw lastError || new Error('download failed: ' + rel);
++    }
++
 +    try {
 +        setProgress(0, '正在获取资源清单…');
 +        const manifestResponse = await fetch('assets/manifest.json', {cache: 'no-cache'});
 +        if (!manifestResponse.ok) throw new Error('资源清单 HTTP ' + manifestResponse.status);
 +        const manifest = await manifestResponse.json();
 +        const list = Array.isArray(manifest.files) ? manifest.files : [];
-+        if (!list.includes('main.pak') || !list.some(f => f.startsWith('properties/'))) {
++        const partsMap = (manifest.parts && typeof manifest.parts === 'object') ? manifest.parts : {};
++        const sizes = (manifest.sizes && typeof manifest.sizes === 'object') ? manifest.sizes : {};
++        const hasParts = Array.isArray(partsMap['main.pak']) && partsMap['main.pak'].length > 0;
++        if (!(hasParts || list.includes('main.pak')) || !list.some(f => f.startsWith('properties/'))) {
 +            throw new Error('资源清单不完整');
 +        }
-+        for (let i = 0; i < list.length; i++) {
-+            const rel = list[i];
-+            if (typeof rel !== 'string' || rel.includes('..') || rel.startsWith('/') || rel.includes('\\')) {
-+                throw new Error('非法的资源路径');
-+            }
-+            const label = rel === 'main.pak' ? '原版游戏资源包' : rel;
-+            setProgress(undefined, '正在下载 ' + label + '…');
-+            const response = await fetch('assets/' + rel, {cache: 'force-cache'});
-+            if (!response.ok) throw new Error(rel + ' HTTP ' + response.status);
-+            const length = Number(response.headers.get('content-length')) || 0;
-+            let blob;
-+            if (rel === 'main.pak' && response.body && typeof response.body.getReader === 'function') {
-+                const reader = response.body.getReader();
-+                const chunks = [];
-+                let received = 0;
-+                for (;;) {
-+                    const {done, value} = await reader.read();
-+                    if (done) break;
-+                    chunks.push(value);
-+                    received += value.length;
-+                    if (length > 0) {
-+                        const percent = Math.min(100, (received / length) * 100);
-+                        setProgress(percent, '正在下载原版游戏资源包… ' + (received / 1048576).toFixed(1) + ' / ' + (length / 1048576).toFixed(1) + ' MB');
-+                    } else {
-+                        setProgress(undefined, '正在下载原版游戏资源包… ' + (received / 1048576).toFixed(1) + ' MB');
-+                    }
-+                }
-+                blob = new Blob(chunks);
-+            } else {
-+                blob = await response.blob();
-+            }
++        const validRel = rel => typeof rel === 'string' && !rel.includes('..') && !rel.startsWith('/') && !rel.includes('\\');
++        for (const rel of list) if (!validRel(rel)) throw new Error('非法的资源路径');
++        const partNames = hasParts ? partsMap['main.pak'] : [];
++        for (const rel of partNames) if (!validRel(rel)) throw new Error('非法的资源路径');
++        totalBytes = 0;
++        for (const rel of list) {
++            const rawSize = Number(sizes[rel]);
++            if (rawSize > 0) totalBytes += rawSize;
++        }
++        if (totalBytes <= 0 && list.includes('main.pak')) totalBytes = 45453180;
++        startedAt = performance.now();
++        downloadedBytes = 0;
++        const onChunk = bytes => {
++            downloadedBytes += bytes;
++            refreshProgress();
++        };
++        setProgress(0, '正在并行下载原版游戏资源包…');
++        // main.pak is split into 4 part files by provision-pvz-coop.mjs; fetch
++        // them concurrently so a per-stream limited link is used fully, and
++        // keep the small files in flight alongside.
++        const mainPromise = hasParts
++            ? Promise.all(partNames.map(async rel => ({rel, blob: await fetchFileBlob(rel, onChunk)})))
++            : fetchFileBlob('main.pak', onChunk).then(blob => ({rel: 'main.pak', blob}));
++        const otherNames = list.filter(rel => !partNames.includes(rel));
++        const otherPromise = Promise.all(otherNames.map(async rel => {
++            const blob = await fetchFileBlob(rel, onChunk);
 +            collectedFiles.set(rel, new File([blob], rel.split('/').pop(), {type: blob.type || 'application/octet-stream'}));
-+            setProgress(100 * (i + 1) / list.length, '正在准备游戏数据…（' + (i + 1) + '/' + list.length + '）');
++        }));
++        const mainResult = await mainPromise;
++        await otherPromise;
++        if (hasParts) {
++            const blobs = partNames.map(rel => (mainResult.find(item => item.rel === rel) || {}).blob).filter(Boolean);
++            if (blobs.length !== partNames.length) throw new Error('原版游戏资源包分片不完整');
++            collectedFiles.set('main.pak', new File(blobs, 'main.pak', {type: 'application/octet-stream'}));
++        } else {
++            const blob = mainResult.blob;
++            collectedFiles.set('main.pak', new File([blob], 'main.pak', {type: blob.type || 'application/octet-stream'}));
 +        }
 +        setProgress(100, '正在加载游戏…');
 +        refreshUI();

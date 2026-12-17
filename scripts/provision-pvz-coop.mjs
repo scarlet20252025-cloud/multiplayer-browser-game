@@ -53,14 +53,30 @@ try {
   await mkdir(path.join(tmp, 'assets/fonts'), {recursive: true});
   await cp(font, path.join(tmp, 'assets/fonts/fzse_gbk.ttf'));
   await mkdir(path.join(tmp, 'assets/properties'), {recursive: true});
-  await cp(path.join(assets, 'main.pak'), path.join(tmp, 'assets/main.pak'));
-  const manifestFiles = ['main.pak'];
+  // Split main.pak into four part files: the shell downloads them in parallel
+  // (and the server gzips each part), instead of one slow 43 MB stream.
+  const pak = await readFile(path.join(assets, 'main.pak'));
+  const pakPartCount = 4;
+  const pakChunk = Math.ceil(pak.length / pakPartCount);
+  const pakParts = [];
+  const sizes = {};
+  for (let i = 0; i < pakPartCount && i * pakChunk < pak.length; i++) {
+    const name = 'main.pak.part' + i;
+    const size = Math.min((i + 1) * pakChunk, pak.length) - i * pakChunk;
+    await writeFile(path.join(tmp, 'assets', name), pak.subarray(i * pakChunk, i * pakChunk + size));
+    pakParts.push(name);
+    sizes[name] = size;
+  }
+  const manifestFiles = [...pakParts];
   for (const name of PROPERTY_FILES) {
     await cp(path.join(assets, 'properties', name), path.join(tmp, 'assets/properties', name));
     manifestFiles.push('properties/' + name);
+    sizes['properties/' + name] = (await readFile(path.join(assets, 'properties', name))).length;
   }
   manifestFiles.push('fonts/fzse_gbk.ttf');
-  await writeFile(path.join(tmp, 'assets/manifest.json'), JSON.stringify({files: manifestFiles}, null, 2) + '\n');
+  sizes['fonts/fzse_gbk.ttf'] = (await readFile(font)).length;
+  await writeFile(path.join(tmp, 'assets/manifest.json'),
+    JSON.stringify({files: manifestFiles, parts: {'main.pak': pakParts}, sizes}, null, 2) + '\n');
   await writeFile(path.join(tmp, 'LICENSE-NOTE.txt'), [
     'Plants vs. Zombies: Game of the Year Edition assets (main.pak, properties/) are',
     'copyright PopCap Games / Electronic Arts. They are included here only because the',

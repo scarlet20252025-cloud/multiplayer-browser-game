@@ -18,6 +18,13 @@
   左侧「房间玩家」面板（两名玩家在线状态、房间号、连接状态、本局状态）、中间 4:3 舞台（加载卡片/封面/进度条 + 画布）、
   右侧「玩法/操作」说明、底部状态行。原上传 UI 只在 `?assets=upload` 调试时出现；生产入口直接显示带封面的加载卡片，
   不会闪现 PvZ Portable 上传页。
+- **快速首次加载**：`main.pak` 在私有包里拆成 4 个分片（`assets/main.pak.part0..3`，清单带 `parts`/`sizes`），
+  shell 并行下载 4 个分片后再拼接写回 MEMFS `/main.pak`，单个分片失败自动重试（最多 3 次），不再因为断线整包重下；
+  同一批并行下载 properties 与中文字体。站点静态服务对 PvZ 资产做 **gzip**（main.pak 分片 45.45→33.47 MB、wasm 8.07→2.53 MB、
+  字体 2.10→1.17 MB、js 0.22→0.05 MB，合计首次传输约 37 MB，比原来的 ~54 MB 少约 1/3），并返回 `x-uncompressed-length`
+  供进度条按解压后大小显示；进度文案带当前 MB/s。压缩缓冲按文件缓存在进程内，二次请求不再压缩；分片/字体/属性带 7 天缓存。
+  实测（2026-12-17，本机 → 公网，退出码 0 的验收环境）：改前两个新页面并发首次加载 13.1 s；改后同条件 9.6 s
+  （进度条实测 19.3 MB/s）。
 - **自动加入 / 移除 LAN 菜单**：WASM 构建（`__EMSCRIPTEN__`）下不再创建 `Host LAN` / `Join Room` / `Auto Search` /
   `Ruleset` 按钮，也不绘制 LAN 状态文字；页面用 `-lan-host` / `-lan-join` 自动进入房主/客机角色，连接状态改由页面面板显示。
 - **网站游客名**：shell 从大厅 URL 的 `names=A|B` 中按 `seat` 取本席位昵称，经 `pvzNetConfigure(url, role, name, nonce)`
@@ -67,20 +74,21 @@
 ```text
 index.html            ← 构建的 wasm shell（标准游戏页 + 加载卡片 + 状态面板）
 pvz95-coop.js / .wasm
-assets/main.pak  assets/properties/{default.xml,Layout.xml,partner.xml,partner_logo.jpg}
+assets/main.pak.part0..3  ← main.pak 的 4 个分片（并行下载后拼成 MEMFS /main.pak）
+assets/properties/{default.xml,Layout.xml,partner.xml,partner_logo.jpg}
 assets/fonts/fzse_gbk.ttf  ← GB2312 子集中文字体（启动时写入 MEMFS /fonts/fzse_gbk.ttf）
 assets/manifest.json  cover.webp  levels.json  build-manifest.json  LICENSE-NOTE.txt
 ```
 
 `index.html` 的自动加载器在 `?assets=upload` 时退回原上传 UI（本地调试用）；生产 URL 不带该参数，资源从同源
-`/pvz-coop/assets/` 拉取（字体随 manifest 写入 `/fonts/fzse_gbk.ttf`）。游戏存档走浏览器 IndexedDB（shell 原有逻辑）。
+`/pvz-coop/assets/` 拉取（gzip；字体随 manifest 写入 `/fonts/fzse_gbk.ttf`）。游戏存档走浏览器 IndexedDB（shell 原有逻辑）。
 右上角「返回房间」先同步存档（最多等待 1.2 秒）再回到 `/?room=<房间名>`（大厅会按已保存的 token 重新进入房间）。
 
 ## 已验收（2026-12-17 本机 / 候选 / 公网 `20261217-pvz1-f`）
 
 `node scripts/verify-pvz-coop-room.mjs`（本机）与 `--origin http://39.108.93.52:10011/`（公网）覆盖：
 
-- 大厅建房 → 加入 → 选「原版冒险」→ 确认 → 两端加载 56 MB 私有包（`game-mode`），加载遮罩隐藏；
+- 大厅建房 → 加入 → 选「原版冒险」→ 确认 → 两端加载 56 MB 私有包（16 个文件；gzip 传输约 37 MB，4 分片并行下载；`game-mode`），加载遮罩隐藏；
 - 标准页面断言：标题/房间名、两名玩家卡片（含中文昵称与「你」标记）、左右面板（房间玩家 / 玩法+操作）、舞台画布、
   「返回房间」按钮；`pvzDebugLanMenuVisible()==0`（网页端无 LAN 按钮）；`/fonts/fzse_gbk.ttf` 已写入 MEMFS（2,104,924 字节）
   且 `pvzDebugTextWidth('你好')>0`；后台标签提示条随 `visibilitychange` 切换；

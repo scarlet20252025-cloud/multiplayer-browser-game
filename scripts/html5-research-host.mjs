@@ -725,6 +725,21 @@ function proxyRetroUpgrade(req,socket,head){
 }
 
   const compressedRuntimes=new Map();
+  // PVZ private package assets are big (main.pak parts ~43 MB raw, wasm ~8 MB,
+  // CJK font ~2 MB); gzip cuts the first-load transfer by ~35%. Compressed
+  // buffers are cached per file so later requests pay no CPU.
+  const compressedPvzAssets=new Map();
+  const gzipPvzAsset=async(key,bytes)=>{
+    let entry=compressedPvzAssets.get(key);
+    if(!entry){
+      if(compressedPvzAssets.size>=16)compressedPvzAssets.delete(compressedPvzAssets.keys().next().value);
+      entry=gzipAsset(bytes,{level:6}).then(compressed=>({compressed,rawLength:bytes.length}));
+      entry.catch(()=>compressedPvzAssets.delete(key));
+      compressedPvzAssets.set(key,entry);
+    }
+    return entry;
+  };
+  const acceptsGzip=req=>/(?:^|[,\s])gzip(?:[,\s;]|$)/i.test(req.headers['accept-encoding']??'');
   const server = http.createServer(async (req, res) => {
     const reply = (status, type, body, headers = {}) => {
       const bytes = Buffer.isBuffer(body) ? body : Buffer.from(body);
@@ -891,11 +906,21 @@ function proxyRetroUpgrade(req,socket,head){
         return reply(200, 'text/html; charset=utf-8',
           lockstepPage(externalEntry,requestClientConfig(req).primaryWsUrl??lobbyWsUrl));
       if (externalEntry) {
-        return reply(200, 'text/html; charset=utf-8',
-          await readContainedFile(externalEntry.serveRoot, externalEntry.entryRel),
-          externalEntry.runtime===ARENA_RUNTIME?{'x-tank-arena-entry':'1'}
+        const entryBytes=await readContainedFile(externalEntry.serveRoot, externalEntry.entryRel);
+        const entryHeaders=externalEntry.runtime===ARENA_RUNTIME?{'x-tank-arena-entry':'1'}
             :externalEntry.runtime===BRAWL_RUNTIME?{'x-platform-brawl-entry':'1'}
-              :externalEntry.runtime===TYPING_RUNTIME?{'x-typing-race-entry':'1'}:{});
+              :externalEntry.runtime===TYPING_RUNTIME?{'x-typing-race-entry':'1'}:{};
+        if(externalEntry.runtime===PVZ_RUNTIME){
+          entryHeaders['cache-control']='no-cache';
+          if(acceptsGzip(req)){
+            const gz=await gzipPvzAsset('entry:'+externalEntry.dir+'/'+externalEntry.entryRel,entryBytes);
+            entryHeaders.vary='Accept-Encoding';
+            entryHeaders['content-encoding']='gzip';
+            entryHeaders['x-uncompressed-length']=String(gz.rawLength);
+            return reply(200,'text/html; charset=utf-8',gz.compressed,entryHeaders);
+          }
+        }
+        return reply(200, 'text/html; charset=utf-8', entryBytes, entryHeaders);
       }
       for (const [prefix, externalInfo] of externalPrefixes) {
         if (!pathname.startsWith(prefix)) continue;
@@ -904,7 +929,9 @@ function proxyRetroUpgrade(req,socket,head){
         const ext = path.extname(file).toLowerCase();
         const esModule = ext === '.mjs' && [LOCKSTEP_RUNTIME, ARENA_RUNTIME, BRAWL_RUNTIME, TYPING_RUNTIME, PVZ_RUNTIME].includes(externalInfo.runtime);
         const moviePage = externalInfo.runtime === LOCKSTEP_RUNTIME && file === 'movie.html';
-        const type = moviePage ? 'text/html; charset=utf-8' : esModule ? TYPES['.js'] : TYPES[ext];
+        const pvzPart = externalInfo.runtime === PVZ_RUNTIME && /^assets\/main\.pak\.part\d+$/.test(file);
+        const type = moviePage ? 'text/html; charset=utf-8' : esModule ? TYPES['.js']
+          : (TYPES[ext] ?? (pvzPart ? 'application/octet-stream' : undefined));
         if (!type) return reply(404, 'text/plain; charset=utf-8', 'Not Found');
         const immutableRuntime = externalInfo.runtime === LOCKSTEP_RUNTIME &&
           /^(?:runtime\/(?:core\.ruffle\.[a-f0-9]{20}\.js|[a-f0-9]{20}\.wasm)|(?:game|host|original)-[a-f0-9]{20}\.swf|levels\/[a-f0-9]{32}\.xml)$/.test(file);
@@ -913,10 +940,21 @@ function proxyRetroUpgrade(req,socket,head){
         const headers=immutableRuntime||immutableTyping?{'cache-control':'public, max-age=31536000, immutable'}:{};
         // GOTY game data is large and version-independent within a release; let
         // the browser reuse it across reloads/re-entries (index/js/wasm stay uncached).
-        if(externalInfo.runtime===PVZ_RUNTIME&&/^assets\/(?:main\.pak|properties\/.+)$/.test(file))
+        if(externalInfo.runtime===PVZ_RUNTIME&&/^assets\/(?:main\.pak(?:\.part\d+)?|properties\/.+|fonts\/fzse_gbk\.ttf)$/.test(file))
           headers['cache-control']='public, max-age=604800';
-        if(externalInfo.runtime===PVZ_RUNTIME&&/^assets\/fonts\/fzse_gbk\.ttf$/.test(file))
-          headers['cache-control']='public, max-age=604800';
+        const pvzCompressible = externalInfo.runtime===PVZ_RUNTIME && (pvzPart ||
+          /^assets\/fonts\/fzse_gbk\.ttf$/.test(file) ||
+          /^assets\/properties\/[^/]+\.(?:xml|txt|jpg|jpeg|png)$/.test(file) ||
+          /^pvz95-coop\.(?:wasm|js)$/.test(file));
+        if(pvzCompressible){
+          headers.vary='Accept-Encoding';
+          if(acceptsGzip(req)){
+            const gz=await gzipPvzAsset('pvz:'+externalInfo.dir+'/'+file,bytes);
+            headers['content-encoding']='gzip';
+            headers['x-uncompressed-length']=String(gz.rawLength);
+            return reply(200,type,gz.compressed,headers);
+          }
+        }
         if(immutableRuntime&&ext==='.wasm'){
           headers.vary='Accept-Encoding';
           headers['x-uncompressed-length']=String(bytes.length);
