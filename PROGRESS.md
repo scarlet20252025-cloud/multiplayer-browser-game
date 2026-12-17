@@ -1,3 +1,76 @@
+## 2026-12-17 PvZ1 原版网页联机：标准页面 / 自动加入 / 中文昵称 / 重连等待 / 首次加载加速（发布 `20261217-pvz1-f`、`-g`）
+
+### 结果
+
+公网 `http://39.108.93.52:10011/` 的 PvZ1 原版联机页面、体验与下载速度工作完成。当前线上 release `20261217-pvz1-g`，
+`GameLobby-Lan` / `GameLobby-Public` Running；本机 + 公网双端验收脚本 `scripts/verify-pvz-coop-room.mjs` 全流程 PASS。
+代码提交 `d2f688d`（f）、`7b4ae8c`（g）；验收记录 `builds/verification/pvz1-coop-20261217-f.json`、`...-g.json`（提交 `3052b3b`、`a7fe797`）。
+
+### release f：页面 / 联网 / 中文 / 重连（`d2f688d`）
+
+- `wasm/shell.html` 按仓库标准游戏页重做：header（标题、房间名、复制邀请、返回房间）+ 左侧「房间玩家」面板（两张玩家卡片、中文名、
+  你 标记、在线/等待、房间号、连接、本局）+ 中间 4:3 舞台（封面加载卡片、进度、速度、画布）+ 右侧玩法/操作说明 + 底部状态行。
+- 自动加入：`__EMSCRIPTEN__` 下 `GameSelector.cpp` 不创建/绘制 Host LAN、Join Room、Auto Search、Ruleset 按钮与 LAN 状态文字；
+  页面用 `-lan-host`/`-lan-join` 自动握手。验收导出 `pvzDebugLanMenuVisible()` 必须为 0。
+- 中文昵称：WASM 启用 FreeType（`-sUSE_FREETYPE=1`），`TrueTypeFontFallback` 读 `/fonts/fzse_gbk.ttf`；私有包带 GB2312 子集
+  `assets/fonts/fzse_gbk.ttf`（2,104,924 B，SimHei 子集，由 `local/pvz-research/pvz1-assets/fonts/` 打进私有包）。
+  `pvzDebugTextWidth('你好')=46`；主菜单欢迎语、LAN 名、光标标签均显示中文名。
+- 客机低帧：`LAN_TICK_SYNC_INTERVAL` 5→1（每 tick 广播 TickSync），2 秒棋盘推进本机 201/201、公网 200/201；
+  菜单/选卡也画共享光标；`#conn-banner` 加 `pointer-events:none`，不再挡住画布底部点击。
+- 掉线/等待/恢复：中继每 10 s WS ping/pong（无 pong 断开并 `peer-left`）；`HostSession` 断线保留 Lobby 席位（同 `clientNonce` 回到原 playerId），
+  `LawnApp` 新增 `mLanWaitingForPeer`：主机收到 `PlayerLeft` 暂停整局，页面显示"队友掉线了，对局已暂停并等待其重新连接"；
+  客机 `ClientSession` 断开后 `LanCoordinator` 保留冻结对局，每秒用同一 nonce 重连（`mMode` 保持 CONNECTED）；
+  Hello capability bit 0 区分页内续连（caps=1 续局）与刷新页面（caps=0，主机 `BeginLanGame` 重开本关）。
+  `sessionStorage` 按 `room:seat` 持久化 nonce；`SocketEmscripten` 的 peerSeq 跨重连单调，过滤被替换 socket 的迟到回调（用 `event->socket` 判断）。
+  中继在座位重连时清掉 `pending[otherSeat]`（见踩坑），并允许客机先连时 Hello 仍被缓存。
+- 后台标签提示：`visibilitychange` 在舞台顶部显示"切到后台浏览器会暂停/降低帧率"，回前台提示离开时长与追赶；页面标题加暂停符。
+- 单元测试 `tests/pvz-match.test.mjs` 4/4：配对转发、重连不回放旧帧、客机先到 Hello 缓存、heartbeat 踢死连接。
+
+### release g：首次加载加速（`7b4ae8c`）
+
+- `scripts/provision-pvz-coop.mjs`：`main.pak` 拆为 `assets/main.pak.part0..3`（每片 11,363,295 B，共 45,453,180 B），
+  `assets/manifest.json` 增加 `parts:{main.pak:[...]}` 和 `sizes`；包 16 文件 / 55,953,631 B。
+- `scripts/html5-research-host.mjs`：PvZ 资产 gzip（进程内按文件缓存压缩结果 + `Vary: Accept-Encoding` + `x-uncompressed-length`）；
+  `index.html` `cache-control: no-cache` 且 gzip；parts/font/properties `max-age=604800`；`.partN` 映射 `application/octet-stream`。
+  压缩后：main.pak 分片合计 33,449,042 B（10,730,370+8,300,230+5,894,915+8,523,527）、wasm 8,070,093→2,509,575、
+  字体 2,104,924→1,167,552、js 220,533→51,275（省约 1/3，首次传输 ~37 MB，原 ~54 MB）。
+- `wasm/shell.html` 新加载器：并行取 4 个分片 + 字体/属性，单片失败自动重试 3 次；进度按 `sizes`/`x-uncompressed-length`
+  显示解压后大小并带实时 MB/s（如 `39.2 / 45.4 MB · 19.3 MB/s`）；提示文案改成"约 35 MB 压缩后（解压后约 54 MB）"。
+- 实测（本机 → 公网，Edge headless，两个全新页面并发首次加载）：f 13.1 s → g 9.6 s（进度条 19.3 MB/s）。
+- 验收脚本改进：浏览器加 `--no-proxy-server`（本机系统代理 127.0.0.1:7897 对公网 origin 间歇 502/超时）；
+  选卡→进场景轮询 16 次且主机进入 `SCENE_PLAYING` 后不再点画布；种植/阳光/客机种植/重连后的状态比较改为
+  `waitStateMatch` 等主客收敛；客机种植重试 6 轮、选卡后等 1.5 s 适配公网输入往返延迟。
+
+### 踩过的坑（下次直接看）
+
+1. **Emscripten WebSocket 回调第一个参数是 `eventType`（int），不是 socket id**；socket 在 `event->socket`。用错会让所有回调被忽略、WS 永不打开。
+2. `mClientSession.Start(std::move(aConfig))` 后再 `mClientConfig = aConfig` 会拿到被 move 空的 `mPlayerName`，重连校验失败。
+   拷贝配置要放在 Start 之前。
+3. 中继在客机断开期间会把主机发来的 TickSync/Cursor 缓存进 `pending[0]`，客机重连配对时先 flush → 新 ClientSession
+   在 Welcome 前收到 gameplay 消息 → `ClientSession FAILED` → 每秒重连死循环。修法：`attach()` 发现该座位曾加入过
+   （`everAttached[seat]`）就清空 `pending[1-seat]`。
+4. `Lobby::HandleHello` 按 nonce 命中旧玩家时也要把本次 Hello 的 `mCapabilities` 更新进 `LobbyPlayer`，否则 `PlayerJoined` 读到旧的 caps=0。
+5. 切换 release 时 stage 脚本会先替换共享的 `assets/private-games/pvz-coop` 包；若新包的 manifest 格式（分片）与旧版 app 不兼容，
+   旧 app 在指针切换前会短暂 404/报"资源清单不完整"。改包格式时必须同窗口切换指针（本次 g 直接切换只停了约 20 s，需注意）。
+6. 本机系统代理 127.0.0.1:7897 对直连公网 `39.108.93.52:10011` 会间歇 502/超时，curl 不走代理所以正常；Playwright 启动浏览器要 `--no-proxy-server`。
+7. 同一浏览器两个标签同时首次进入会各下载一份约 37 MB（HTTP 缓存要等第一份完成）。
+8. 公网下客机可能滞后主机 1–2 s（输入往返 + 主机分配 tick），验收对时间敏感的状态断言要等收敛，不要固定 sleep。
+
+### 验收与部署
+
+- f：本机 PASS；服务器候选 release（19787/19788 隧道）PASS；公网 `39.108.93.52:10011` PASS（含断线等待/自动重连 caps=1、状态一致、返回房间）。
+- g：本机 PASS；公网 PASS（`QA-pvz1-mxr8f9d8`，本机 201/201、公网 201/200 的 2 s 推进；房主种植、阳光 100、客机种植、音乐、光标、断线重连、返回房间）。
+- 回滚：`current-release.txt` 回到 `20261217-pvz1-f`（备份 `current-release.pre-pvz1-g.bak`），旧包 `assets/private-games/pvz-coop.before-g`，
+  重启 `GameLobby-Lan` / `GameLobby-Public`。
+- 已知限制：页面刷新恢复（caps=0 → 主机重开本关）已实现未自动化；铲子/多卡选卡/更高关卡未验收；
+  线上两席都掉线超过中继 `EMPTY_END_MS`（60 s）或返回大厅后需重新建房。
+
+### 测试房间清理（2026-12-17 17:49）
+
+- 公网大厅 `D:\GameLobby\data\rooms-public.json` 删除 17 个 `qa-*` 测试房间（26→9，保留 123/1133/1313/2222/2333/4444/6666/1111/np-d-hall），
+  `rooms-lan.json` 删除 0（剩 1）；停止并重启 `GameLobby-Lan`、`GameLobby-Public` 后 `/api/rooms` 确认无 `qa-*` 残留。
+- 备份：`rooms-public.json.before-qa-cleanup-20261217-174927`、`rooms-lan.json.before-qa-cleanup-20261217-174927`（服务器 `D:\GameLobby\data\`）。
+
 ## 神奇小妖怪切换标签页中断修复（2026-12-10）
 
 - 复现隐藏标签页后的 `SQUARE_MEAL_CLOCK_STALLED`：Ruffle 自动暂停与网络时钟冲突。只在游戏 iframe 内阻止自动暂停，父页面按键清理不变，不绕过帧数校验。
