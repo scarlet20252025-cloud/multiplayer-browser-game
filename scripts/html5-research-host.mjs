@@ -790,7 +790,10 @@ function proxyRetroUpgrade(req,socket,head){
   // native assets). It needs: streaming + HTTP Range for <audio>/downloads,
   // content-addressed long cache for bundle import/native files, no-cache +
   // weak ETag revalidation for shell files, and a bounded gzip cache for text.
-  const PVZ2_GZIP_EXTENSIONS = new Set(['.js','.mjs','.json','.ccon','.html','.css','.xml','.svg','.ttf','.txt','.md','.map']);
+  // .ttf is intentionally NOT gzipped: the public FRP origin intermittently
+  // truncated the large gzip'd TTF bodies with ERR_CONTENT_LENGTH_MISMATCH in
+  // Chromium (observed on 3-4 MB fonts); raw streaming is reliable and cached.
+  const PVZ2_GZIP_EXTENSIONS = new Set(['.js','.mjs','.json','.ccon','.html','.css','.xml','.svg','.txt','.md','.map']);
   const PVZ2_GZIP_MIN_BYTES = 1024;
   const PVZ2_GZIP_MAX_BYTES = 8 * 1024 * 1024;
   const PVZ2_GZIP_CACHE_BYTES = 48 * 1024 * 1024;

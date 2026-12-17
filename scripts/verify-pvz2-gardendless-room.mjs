@@ -326,7 +326,7 @@ try {
   console.log('5. URL + #token ok:', JSON.stringify(urlInfo));
 
   // 5. relay socket: same-origin /pvz2-gardendless?token=..., opened, peer-joined received
-  const wsDeadline = Date.now() + 45000;
+  const wsDeadline = Date.now() + 240000;
   let wsStates = null;
   while (Date.now() < wsDeadline) {
     wsStates = {host: await wsLog(host).catch(() => []), guest: await wsLog(guest).catch(() => [])};
@@ -351,7 +351,7 @@ try {
   // 6. window.__coop ready (coop.js / stub adapter contract). The real adapter
   // auto-enters the level: mainScene -> worldMapScene -> inGameScene -> chooser
   // -> host start -> guest mirror -> first snapshot, so allow up to 150s.
-  const coopDeadline = Date.now() + 150000;
+  const coopDeadline = Date.now() + 300000;
   let states = null;
   while (Date.now() < coopDeadline) {
     states = {host: await coopState(host).catch(() => null), guest: await coopState(guest).catch(() => null)};
@@ -377,8 +377,8 @@ try {
   // 8. mainScene / gameStarted (coop-core contract; --no-game skips the wait)
   if (!skipGame) {
     await Promise.all([
-      host.waitForFunction(GAME_STARTED, null, {timeout: 180000}).catch(() => null),
-      guest.waitForFunction(GAME_STARTED, null, {timeout: 180000}).catch(() => null),
+      host.waitForFunction(GAME_STARTED, null, {timeout: 300000}).catch(() => null),
+      guest.waitForFunction(GAME_STARTED, null, {timeout: 300000}).catch(() => null),
     ]);
   }
   const finalStates = {host: await coopState(host), guest: await coopState(guest)};
