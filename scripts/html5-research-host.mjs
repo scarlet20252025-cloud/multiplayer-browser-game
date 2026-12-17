@@ -911,6 +911,12 @@ function proxyRetroUpgrade(req,socket,head){
         const immutableTyping = externalInfo.runtime === TYPING_RUNTIME && /^assets\/[a-f0-9]{20}\.(?:png|wav)$/.test(file);
         const bytes=await readContainedFile(externalInfo.serveRoot, externalInfo.dir + '/' + file);
         const headers=immutableRuntime||immutableTyping?{'cache-control':'public, max-age=31536000, immutable'}:{};
+        // GOTY game data is large and version-independent within a release; let
+        // the browser reuse it across reloads/re-entries (index/js/wasm stay uncached).
+        if(externalInfo.runtime===PVZ_RUNTIME&&/^assets\/(?:main\.pak|properties\/.+)$/.test(file))
+          headers['cache-control']='public, max-age=604800';
+        if(externalInfo.runtime===PVZ_RUNTIME&&/^assets\/fonts\/fzse_gbk\.ttf$/.test(file))
+          headers['cache-control']='public, max-age=604800';
         if(immutableRuntime&&ext==='.wasm'){
           headers.vary='Accept-Encoding';
           headers['x-uncompressed-length']=String(bytes.length);

@@ -19,6 +19,10 @@ const MAX_PENDING_BYTES = 512 * 1024;
 const RATE_MESSAGES = 900;
 const RATE_BYTES = 6 * 1024 * 1024;
 const EMPTY_END_MS = 60_000;
+// Application-level heartbeat: browser WebSockets answer ping frames at the
+// protocol level (JS cannot see them), so an unresponsive peer is detected even
+// when the game is idle in a menu and no binary frames flow.
+const HEARTBEAT_MS = 10_000;
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const cleanName = (value, fallback) => {
   const name = typeof value === 'string' ? Array.from(value.trim()).slice(0, 24).join('') : '';
@@ -33,6 +37,36 @@ export function createPvzMatch({levelId = 0, playerNames = [], onEnd} = {}) {
   let ended = false;
   let paired = false;
   let emptyTimer = null;
+  let heartbeatTimer = null;
+  const alive = [true, true];
+  const everAttached = [false, false];
+
+  function clearHeartbeatIfIdle() {
+    if (heartbeatTimer && !peers[0] && !peers[1]) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+  function ensureHeartbeat() {
+    if (heartbeatTimer || ended) return;
+    heartbeatTimer = setInterval(() => {
+      if (ended) return;
+      for (let seat = 0; seat < 2; seat++) {
+        const ws = peers[seat];
+        if (!ws || ws.readyState !== WebSocket.OPEN) continue;
+        if (!alive[seat]) {
+          // No pong since the last ping: drop the dead socket; the close handler
+          // notifies the other seat with peer-left and keeps its lobby seat.
+          try { ws.terminate(); } catch {}
+          continue;
+        }
+        alive[seat] = false;
+        try { ws.ping(); } catch {}
+      }
+      clearHeartbeatIfIdle();
+    }, HEARTBEAT_MS);
+    heartbeatTimer.unref?.();
+  }
 
   function sendText(ws, message) {
     if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 512 * 1024) {
@@ -79,6 +113,7 @@ export function createPvzMatch({levelId = 0, playerNames = [], onEnd} = {}) {
     if (ended) return;
     ended = true;
     cancelEmptyTimer();
+    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
     for (const peer of peers) {
       if (!peer) continue;
       if (notify) sendText(peer, {type: 'session-closed', reason});
@@ -93,6 +128,7 @@ export function createPvzMatch({levelId = 0, playerNames = [], onEnd} = {}) {
     if (!Number.isInteger(seat) || seat < 0 || seat >= 2)
       return ws.close(1008, 'Seat unavailable');
     if (ended) return ws.close(1000, 'Match ended');
+    const reattaching = everAttached[seat];
     // One live socket per seat. A reconnecting browser replaces its old socket.
     const previous = peers[seat];
     if (previous && previous !== ws) {
@@ -106,7 +142,19 @@ export function createPvzMatch({levelId = 0, playerNames = [], onEnd} = {}) {
     paired = false;
     pending[seat] = [];
     pendingBytes[seat] = 0;
+    // A seat that already took part in this match is reconnecting: drop the
+    // frames the other seat queued while this seat was away (old-session
+    // TickSync/Cursor/GameAction). The new connection starts with a fresh
+    // Hello/Welcome handshake; replaying stale frames before Welcome makes the
+    // game client treat the stream as invalid.
+    if (reattaching) {
+      pending[1 - seat] = [];
+      pendingBytes[1 - seat] = 0;
+    }
+    everAttached[seat] = true;
+    alive[seat] = true;
     cancelEmptyTimer();
+    ensureHeartbeat();
     let windowAt = Date.now(), messages = 0, bytes = 0;
     ws.on('message', (data, isBinary) => {
       if (ended || peers[seat] !== ws) return;
@@ -137,9 +185,10 @@ export function createPvzMatch({levelId = 0, playerNames = [], onEnd} = {}) {
       const other = peers[1 - seat];
       if (other) sendText(other, {type: 'peer-left', seat});
       scheduleEmptyTimer();
+      clearHeartbeatIfIdle();
     });
     ws.on('error', () => { try { ws.terminate(); } catch {} });
-    ws.on('pong', () => {});
+    ws.on('pong', () => { if (peers[seat] === ws) alive[seat] = true; });
     tryPair();
   }
   function inspect() {

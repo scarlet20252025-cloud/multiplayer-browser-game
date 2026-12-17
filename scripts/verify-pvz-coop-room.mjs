@@ -28,6 +28,8 @@ const browsers = {};
 const pages = {};
 const logs = {host: [], guest: []};
 const errors = [];
+const HOST_NAME = '向日葵队长';
+const GUEST_NAME = '豌豆射手';
 const expectedGameName = role => {
   try {
     const u = new URL(pages[role].url());
@@ -72,7 +74,24 @@ async function coinInfo(role, index) {
 const click = async (page, sel) => { await page.locator(sel).first().evaluate(el => el.click()); };
 async function dismiss(page) {
   const save = page.locator('[data-action="save-profile"]');
-  if (await save.count() && await save.first().isVisible().catch(() => false)) await save.first().evaluate(el => el.click());
+  if (await save.count() && await save.first().isVisible().catch(() => false)) {
+    await save.first().evaluate(el => el.click());
+    await sleep(300);
+  }
+}
+async function readUiState(page) {
+  return await page.evaluate(() => {
+    try { return Module.ccall('pvzNetUiState', 'number', [], []); } catch (e) { return -1; }
+  }).catch(() => -2);
+}
+async function waitUiBit(page, bit, expected, timeout) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const state = await readUiState(page);
+    if (state >= 0 && Boolean(state & bit) === expected) return state;
+    await sleep(250);
+  }
+  return null;
 }
 async function readState(role) {
   return await pages[role].evaluate(() => {
@@ -92,6 +111,14 @@ async function waitLog(role, needle, timeout = 30000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) {
     if (logs[role].some(line => line.includes(needle))) return true;
+    await sleep(250);
+  }
+  return false;
+}
+async function waitLogCount(role, needle, minCount, timeout = 30000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    if (logs[role].filter(line => line.includes(needle)).length >= minCount) return true;
     await sleep(250);
   }
   return false;
@@ -116,6 +143,11 @@ try {
     const page = await browsers[role].newPage({viewport: {width: 1100, height: 820}});
     pages[role] = page;
     await page.addInitScript(() => { Error.stackTraceLimit = 80; window.__pvzEvents = []; });
+    // Give each browser a Chinese lobby profile up front (localStorage key used
+    // by the unified lobby) so the room URL's names=... carries Chinese names.
+    await page.addInitScript(profile => {
+      try { localStorage.setItem('fb-guest-profile', JSON.stringify(profile)); } catch (e) {}
+    }, {name: role === 'host' ? HOST_NAME : GUEST_NAME, avatar: '🐟', bg: '#2ecc71'});
     page.on('console', m => {
       const text = m.text();
       if (/pvznet/.test(text)) { logs[role].push(text); console.log(`[${role}]`, text.slice(0, 200)); }
@@ -200,6 +232,74 @@ try {
   assert.ok(await waitLog('guest', 'client connected player id=1', 30000), 'guest did not complete the handshake');
   console.log('5. relay handshake complete: host accepted player 1, guest connected as player 1');
 
+  // ---- standard page shell, auto-joined room, no in-game LAN menu, CJK font ----
+  await sleep(1200);
+  for (const role of ['host', 'guest']) {
+    const shell = await pages[role].evaluate(() => {
+      const cards = [...document.querySelectorAll('#players .player')].map(el => el.innerText.replace(/\s+/g, ' ').trim());
+      const panels = [...document.querySelectorAll('.game-grid > aside.panel')].map(el => el.innerText);
+      const loading = document.getElementById('pvz-loading');
+      const returnLink = document.getElementById('return-lobby-btn');
+      const conn = document.getElementById('connection');
+      let fontBytes = -1, zhWidth = -1, lanMenu = -1;
+      try { fontBytes = Module.FS.readFile('/fonts/fzse_gbk.ttf').length; } catch (e) {}
+      try { zhWidth = Module.ccall('pvzDebugTextWidth', 'number', ['string'], ['你好']); } catch (e) {}
+      try { lanMenu = Module.ccall('pvzDebugLanMenuVisible', 'number', [], []); } catch (e) {}
+      return {
+        title: document.title,
+        h1: document.querySelector('header h1')?.textContent?.trim(),
+        headerText: document.querySelector('header')?.innerText?.replace(/\s+/g, ' ').trim(),
+        roomText: document.getElementById('room-name')?.textContent?.trim(),
+        cards, panels,
+        stageCanvas: !!document.querySelector('.game-grid .stage canvas#canvas'),
+        returnText: returnLink?.textContent?.trim(),
+        loadingDisplay: loading ? getComputedStyle(loading).display : 'missing',
+        connection: conn?.textContent?.trim(),
+        hiddenBanner: document.getElementById('hidden-banner')?.hidden,
+        fontBytes, zhWidth, lanMenu,
+      };
+    });
+    assert.equal(shell.h1, '植物大战僵尸', role + ': header title');
+    assert.ok(shell.roomText && shell.roomText.includes(roomName), role + ': header should show the room name: ' + JSON.stringify(shell.roomText));
+    assert.equal(shell.cards.length, 2, role + ': player panel should list two players');
+    assert.ok(shell.cards.some(c => c.includes(HOST_NAME)), role + ': host name missing from player panel: ' + JSON.stringify(shell.cards));
+    assert.ok(shell.cards.some(c => c.includes(GUEST_NAME)), role + ': guest name missing from player panel: ' + JSON.stringify(shell.cards));
+    assert.ok(shell.cards.some(c => c.includes('你')), role + ': player panel should mark the local seat');
+    assert.equal(shell.panels.length, 2, role + ': should have two side panels');
+    assert.ok(shell.panels[0].includes('房间玩家'), role + ': left panel title');
+    assert.ok(shell.panels[1].includes('玩法') && shell.panels[1].includes('操作'), role + ': right panel should explain gameplay and controls');
+    assert.ok(shell.stageCanvas, role + ': canvas should live inside the standard stage');
+    assert.equal(shell.returnText, '返回房间', role + ': return button text');
+    assert.equal(shell.loadingDisplay, 'none', role + ': loading overlay should be hidden after load');
+    assert.equal(shell.lanMenu, 0, role + ': in-game LAN menu buttons must not be shown on the web build');
+    assert.equal(shell.fontBytes, 2104924, role + ': CJK fallback font should be available in the WASM filesystem');
+    assert.ok(shell.zhWidth > 0, role + ': fallback font should measure Chinese text (width=' + shell.zhWidth + ')');
+    assert.equal(shell.hiddenBanner, true, role + ': background-tab banner should be hidden while visible');
+    console.log('5b. standard page + auto-join + hidden LAN menu + CJK font on', role, JSON.stringify({cards: shell.cards, connection: shell.connection, zhWidth: shell.zhWidth}));
+  }
+
+  // ---- background-tab notice (emulated visibility change) ----
+  const visCheck = await host.evaluate(() => {
+    const banner = document.getElementById('hidden-banner');
+    const proto = Document.prototype;
+    const original = Object.getOwnPropertyDescriptor(proto, 'visibilityState');
+    let shownWhenHidden = null, hiddenWhenVisible = null;
+    try {
+      Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => 'hidden'});
+      document.dispatchEvent(new Event('visibilitychange'));
+      shownWhenHidden = banner ? banner.hidden === false : null;
+      Object.defineProperty(document, 'visibilityState', {configurable: true, get: () => 'visible'});
+      document.dispatchEvent(new Event('visibilitychange'));
+      hiddenWhenVisible = banner ? banner.hidden === true : null;
+    } finally {
+      try { delete document.visibilityState; } catch (e) {}
+    }
+    return {shownWhenHidden, hiddenWhenVisible, restored: document.visibilityState === 'visible'};
+  });
+  assert.equal(visCheck.shownWhenHidden, true, 'background-tab notice should appear when the page is hidden');
+  assert.equal(visCheck.hiddenWhenVisible, true, 'background-tab notice should disappear when the page is visible');
+  console.log('5c. background-tab notice toggles with visibility', JSON.stringify(visCheck));
+
   // ---- website guest names are applied automatically; no NEW USER prompt ----
   await sleep(800);
   const hostGameName = await readProfileName('host');
@@ -208,6 +308,8 @@ try {
   assert.ok(guestGameName && !guestGameName.startsWith('ERR'), 'guest profile name should be readable: ' + guestGameName);
   assert.equal(hostGameName, expectedGameName('host'), 'host in-game profile name should equal the lobby guest name');
   assert.equal(guestGameName, expectedGameName('guest'), 'guest in-game profile name should equal the lobby guest name');
+  assert.equal(hostGameName, HOST_NAME, 'host in-game profile name should keep the Chinese lobby name');
+  assert.equal(guestGameName, GUEST_NAME, 'guest in-game profile name should keep the Chinese lobby name');
   console.log('6. in-game profile names filled from lobby:', JSON.stringify({host: hostGameName, guest: guestGameName}));
 
   // ---- host clicks START ADVENTURE (skips intro in web build); guest follows SESSION_START ----
@@ -235,6 +337,17 @@ try {
   await sleep(1500);
   const [hs, gs] = [await readState('host'), await readState('guest')];
   console.log('8. both in gameplay:', 'host', JSON.stringify(hs), 'guest', JSON.stringify(gs));
+  // Guest frame pacing: per-tick TickSync lets the guest advance smoothly with
+  // the host instead of freezing between every 5th-tick update.
+  {
+    const [h1, g1] = [(await readState('host'))[9], (await readState('guest'))[9]];
+    await sleep(2000);
+    const [h2, g2] = [(await readState('host'))[9], (await readState('guest'))[9]];
+    const hostAdvance = h2 - h1, guestAdvance = g2 - g1;
+    console.log('8b. 2s board update advance:', JSON.stringify({hostAdvance, guestAdvance}));
+    assert.ok(hostAdvance > 20, 'host board should advance during gameplay: ' + hostAdvance);
+    assert.ok(guestAdvance >= hostAdvance * 0.8, 'guest board should keep up with the host tick rate: ' + JSON.stringify({hostAdvance, guestAdvance}));
+  }
   assert.equal(hs[1], 0, 'host game mode should be adventure');
   assert.equal(gs[1], 0, 'guest game mode should be adventure');
   assert.equal(hs[2], 1, 'host board level should be 1');
@@ -332,6 +445,44 @@ try {
   assert.ok(guestCursorOnHost, 'host did not receive the guest cursor');
   console.log('13. shared cursors synced:', JSON.stringify({hostCursorOnGuest, guestCursorOnHost}));
 
+  // ---- disconnect / wait / reconnect: cut the guest network, host must pause and wait; restore resumes ----
+  const guestCdp = await guest.context().newCDPSession(guest);
+  await guestCdp.send('Network.enable');
+  await guestCdp.send('Network.emulateNetworkConditions', {offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0});
+  const guestConnectedBefore = logs.guest.filter(line => line.includes('client connected player id=1')).length;
+  const hostWaitingState = await waitUiBit(host, 1 << 5, true, 20000);
+  assert.ok(hostWaitingState, 'host did not enter the waiting-for-peer state after guest went offline');
+  let hostBannerText = '';
+  {
+    const bannerEnd = Date.now() + 8000;
+    while (Date.now() < bannerEnd) {
+      hostBannerText = await host.locator('#conn-banner').evaluate(el => el.hidden ? '' : el.textContent).catch(() => '');
+      if (/等待.*(?:重连|重新连接)/.test(hostBannerText)) break;
+      await sleep(250);
+    }
+  }
+  assert.ok(/等待.*(?:重连|重新连接)/.test(hostBannerText), 'host should show a waiting-for-reconnect banner: ' + hostBannerText);
+  await sleep(700);
+  const hostTickA = (await readState('host'))[9];
+  await sleep(1500);
+  const hostTickB = (await readState('host'))[9];
+  assert.equal(hostTickA, hostTickB, 'host board simulation should pause while the peer is offline');
+  await host.screenshot({path: path.join(evidenceDir, 'pvz1-waiting-host.png')});
+  await guest.screenshot({path: path.join(evidenceDir, 'pvz1-waiting-guest.png')});
+  console.log('14. disconnect detected: host is waiting and its board is paused', JSON.stringify({hostBannerText, hostTick: hostTickB}));
+  await guestCdp.send('Network.emulateNetworkConditions', {offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1});
+  const hostResumedState = await waitUiBit(host, 1 << 5, false, 30000);
+  assert.ok(hostResumedState, 'host did not clear the waiting state after the guest reconnected');
+  assert.ok(await waitLog('host', 'peer reconnected id=1 caps=1', 20000), 'host should log the in-page guest resume (caps=1)');
+  assert.ok(await waitLogCount('guest', 'client connected player id=1', guestConnectedBefore + 1, 20000), 'guest did not reconnect to the host');
+  assert.ok(await waitUiBit(guest, 1 << 4, false, 10000), 'guest should leave the reconnecting state');
+  await sleep(1500);
+  const afterReconnectHost = await readState('host');
+  const afterReconnectGuest = await readState('guest');
+  assert.equal(afterReconnectHost[6], afterReconnectGuest[6], 'plant count should match after reconnect');
+  assert.equal(afterReconnectHost[7], afterReconnectGuest[7], 'shared sun should match after reconnect');
+  console.log('15. guest reconnected; session resumed and both sides match', JSON.stringify({host: afterReconnectHost, guest: afterReconnectGuest}));
+
   // ---- return-to-lobby button ----
   assert.ok(await host.locator('#return-lobby-btn').isVisible(), 'return-to-lobby button should be visible');
   await host.locator('#return-lobby-btn').click();
@@ -339,10 +490,10 @@ try {
   const returned = new URL(host.url());
   assert.equal(returned.pathname, '/', 'return button should land on the lobby root');
   assert.equal(returned.searchParams.get('room'), roomName, 'return button should keep the room name');
-  console.log('14. return-to-lobby button navigated back to', returned.pathname + returned.search);
+  console.log('16. return-to-lobby button navigated back to', returned.pathname + returned.search);
 
   assert.deepEqual(errors, [], 'unexpected browser exceptions');
-  console.log('PASS: lobby room -> pvz-coop WASM handshake -> SESSION_START -> level 1-1 gameplay -> host/guest planting + shared sun + music + names + cursors + return-to-lobby verified');
+  console.log('PASS: lobby room -> pvz-coop standard page + auto-join -> SESSION_START -> level 1-1 gameplay -> host/guest planting + shared sun + music + Chinese names + cursors + disconnect wait/reconnect + return-to-lobby verified');
   if (externalOrigin) {
     await mkdir(evidenceDir, {recursive: true});
     await writeFile(path.join(evidenceDir, 'pvz1-origin-result.json'), JSON.stringify({

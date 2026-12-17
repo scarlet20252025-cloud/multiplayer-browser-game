@@ -16,12 +16,13 @@ import {createHash} from 'node:crypto';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const {values} = parseArgs({options: {
-  build: {type: 'string'}, assets: {type: 'string'}, output: {type: 'string'},
+  build: {type: 'string'}, assets: {type: 'string'}, output: {type: 'string'}, font: {type: 'string'},
 }});
 const build = path.resolve(REPO_ROOT, values.build ?? process.env.PVZ_WASM_BUILD ?? 'local/pvz1-wasm-build');
 const assets = path.resolve(REPO_ROOT, values.assets ?? 'local/pvz-research/pvz1-assets/goty/Plants Vs Zombies');
 const output = path.resolve(REPO_ROOT, values.output ?? 'local/private-games/pvz-coop');
 const levelsJson = path.join(REPO_ROOT, 'adapters/pvz-coop/web/levels.json');
+const font = path.resolve(REPO_ROOT, values.font ?? 'local/pvz-research/pvz1-assets/fonts/fzse_gbk.ttf');
 const PROPERTY_FILES = ['default.xml', 'Layout.xml', 'partner.xml', 'partner_logo.jpg'];
 const fail = message => { throw Error('PVZ_PROVISION_FAILED: ' + message); };
 const exists = async file => stat(file).then(() => true, () => false);
@@ -43,6 +44,14 @@ try {
   await cp(path.join(build, 'pvz95-coop.js'), path.join(tmp, 'pvz95-coop.js'));
   await cp(path.join(build, 'pvz95-coop.wasm'), path.join(tmp, 'pvz95-coop.wasm'));
   await cp(levelsJson, path.join(tmp, 'levels.json'));
+  const cover = path.join(REPO_ROOT, 'public/lobby/art/covers/pvz-coop.webp');
+  if (!(await exists(cover))) fail('lobby cover missing: ' + cover);
+  await cp(cover, path.join(tmp, 'cover.webp'));
+  // GB2312 subset of a CJK font: TrueTypeFontFallback reads /fonts/fzse_gbk.ttf
+  // so lobby nicknames with Chinese characters render inside the game.
+  if (!(await exists(font))) fail('CJK fallback font missing: ' + font);
+  await mkdir(path.join(tmp, 'assets/fonts'), {recursive: true});
+  await cp(font, path.join(tmp, 'assets/fonts/fzse_gbk.ttf'));
   await mkdir(path.join(tmp, 'assets/properties'), {recursive: true});
   await cp(path.join(assets, 'main.pak'), path.join(tmp, 'assets/main.pak'));
   const manifestFiles = ['main.pak'];
@@ -50,6 +59,7 @@ try {
     await cp(path.join(assets, 'properties', name), path.join(tmp, 'assets/properties', name));
     manifestFiles.push('properties/' + name);
   }
+  manifestFiles.push('fonts/fzse_gbk.ttf');
   await writeFile(path.join(tmp, 'assets/manifest.json'), JSON.stringify({files: manifestFiles}, null, 2) + '\n');
   await writeFile(path.join(tmp, 'LICENSE-NOTE.txt'), [
     'Plants vs. Zombies: Game of the Year Edition assets (main.pak, properties/) are',

@@ -1,5 +1,5 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 034bc6a..836f9b9 100644
+index 034bc6a..e03fa2d 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
 @@ -54,6 +54,15 @@ file(GLOB SOURCES CONFIGURE_DEPENDS
@@ -36,13 +36,34 @@ index 034bc6a..836f9b9 100644
  	list(APPEND SOURCES
  		${CMAKE_CURRENT_SOURCE_DIR}/src/SexyAppFramework/platform/emscripten/Window.cpp
  		${CMAKE_CURRENT_SOURCE_DIR}/src/SexyAppFramework/platform/default/Input.cpp
-@@ -542,7 +555,9 @@ if(EMSCRIPTEN)
+@@ -120,8 +133,11 @@ option(DO_FIX_BUGS "Define DO_FIX_BUGS macro (Community fixes for original game
+ 
+ if(EMSCRIPTEN)
+ 	list(PREPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/CMake")
+-	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -sUSE_SDL=2 -sUSE_ZLIB=1 -sUSE_LIBPNG=1 -sUSE_LIBJPEG=1 -sUSE_OGG=1 -sUSE_VORBIS=1 -sUSE_MPG123=1")
+-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -sUSE_SDL=2 -sUSE_ZLIB=1 -sUSE_LIBPNG=1 -sUSE_LIBJPEG=1 -sUSE_OGG=1 -sUSE_VORBIS=1 -sUSE_MPG123=1 -fexceptions")
++	# FreeType powers the CJK fallback font so Chinese lobby nicknames render
++	# inside the game (TrueTypeFontFallback reads fzse_gbk.ttf from resources).
++	set(PVZ_HAS_FREETYPE TRUE)
++	set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -sUSE_SDL=2 -sUSE_ZLIB=1 -sUSE_LIBPNG=1 -sUSE_LIBJPEG=1 -sUSE_OGG=1 -sUSE_VORBIS=1 -sUSE_MPG123=1 -sUSE_FREETYPE=1")
++	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -sUSE_SDL=2 -sUSE_ZLIB=1 -sUSE_LIBPNG=1 -sUSE_LIBJPEG=1 -sUSE_OGG=1 -sUSE_VORBIS=1 -sUSE_MPG123=1 -sUSE_FREETYPE=1 -fexceptions")
+ else()
+ 	find_package(Threads REQUIRED)
+ 	find_package(ZLIB REQUIRED)
+@@ -536,13 +552,16 @@ if(EMSCRIPTEN)
+ 		"SHELL:-sUSE_OGG=1"
+ 		"SHELL:-sUSE_VORBIS=1"
+ 		"SHELL:-sUSE_MPG123=1"
++		"SHELL:-sUSE_FREETYPE=1"
+ 		"SHELL:-fexceptions"
+ 		"SHELL:-sASYNCIFY"
+ 		"SHELL:-sALLOW_MEMORY_GROWTH=1"
  		"SHELL:-sMAXIMUM_MEMORY=1073741824"
  		"SHELL:-sGROWABLE_ARRAYBUFFERS=0"
  		"SHELL:-sFORCE_FILESYSTEM=1"
 -		"SHELL:-sEXPORTED_RUNTIME_METHODS=[\"FS\",\"callMain\"]"
 +		"SHELL:-sEXPORTED_RUNTIME_METHODS=[\"FS\",\"callMain\",\"ccall\"]"
-+		"SHELL:-sEXPORTED_FUNCTIONS=[\"_main\",\"_pvzNetConfigure\",\"_pvzNetGetPlayerName\",\"_pvzNetDebugState\",\"_pvzDebugGameState\",\"_pvzDebugProfileName\",\"_pvzDebugCursor\",\"_pvzDebugMusicState\",\"_pvzDebugCoinCount\",\"_pvzDebugCoin\"]"
++		"SHELL:-sEXPORTED_FUNCTIONS=[\"_main\",\"_pvzNetConfigure\",\"_pvzNetGetPlayerName\",\"_pvzNetDebugState\",\"_pvzNetUiState\",\"_pvzNetStatusText\",\"_pvzDebugLanMenuVisible\",\"_pvzDebugTextWidth\",\"_pvzDebugGameState\",\"_pvzDebugProfileName\",\"_pvzDebugCursor\",\"_pvzDebugMusicState\",\"_pvzDebugCoinCount\",\"_pvzDebugCoin\"]"
 +		"SHELL:-lwebsocket.js"
  		"SHELL:-sINVOKE_RUN=0"
  		"SHELL:-lidbfs.js"
@@ -62,10 +83,76 @@ index f36c11d..1484535 100644
  		const std::array<PlantTuning, static_cast<size_t>(SeedType::NUM_SEED_TYPES)> gPvZ95PlantTuning = []
  		{
 diff --git a/src/Lawn/Widget/GameSelector.cpp b/src/Lawn/Widget/GameSelector.cpp
-index e83feea..1837cba 100644
+index e83feea..c70deb4 100644
 --- a/src/Lawn/Widget/GameSelector.cpp
 +++ b/src/Lawn/Widget/GameSelector.cpp
-@@ -821,8 +821,12 @@ void GameSelector::Update()
+@@ -189,6 +189,7 @@ GameSelector::GameSelector(LawnApp* theApp)
+ 	mAchievementsButton->mMouseVisible = false;
+ 	mAchievementsButton->mVisible = aHasGotyUi;
+ 
++#ifndef __EMSCRIPTEN__
+ 	mHostLanButton = MakeButton(GameSelector::GameSelector_HostLan, this, "Host LAN");
+ 	mHostLanButton->Resize(193, 515, 130, 33);
+ 	mHostLanButton->mMouseVisible = false;
+@@ -201,6 +202,7 @@ GameSelector::GameSelector(LawnApp* theApp)
+ 	mRulesetButton = MakeButton(GameSelector::GameSelector_Ruleset, this, "Ruleset: PvZ 95");
+ 	mRulesetButton->Resize(263, 555, 270, 33);
+ 	mRulesetButton->mMouseVisible = false;
++#endif
+ 
+ 	mZenGardenButton = MakeNewButton(
+ 		GameSelector::GameSelector_ZenGarden,
+@@ -374,9 +376,11 @@ GameSelector::GameSelector(LawnApp* theApp)
+ 
+ 	// Add as children in z-order (bottom to top).
+ 	AddWidget(mAchievementsButton);
++#ifndef __EMSCRIPTEN__
+ 	AddWidget(mHostLanButton);
+ 	AddWidget(mJoinLanButton);
+ 	AddWidget(mAutoSearchLanButton);
++#endif
+ 	AddWidget(mZombatarButton);
+ 	AddWidget(mChangeUserButton);
+ 	AddWidget(mSurvivalButton);
+@@ -389,7 +393,9 @@ GameSelector::GameSelector(LawnApp* theApp)
+ 	AddWidget(mHelpButton);
+ 	AddWidget(mStoreButton);
+ 	AddWidget(mAlmanacButton);
++#ifndef __EMSCRIPTEN__
+ 	AddWidget(mRulesetButton);
++#endif
+ 	AddWidget(mOverlayWidget);
+ 
+ 	PvzpHesitationTrace("gameselectorinit");
+@@ -736,8 +742,19 @@ void GameSelector::DrawOverlay(Graphics* g)
+ 
+ 	mToolTip->Draw(g);
+ 
++#ifdef __EMSCRIPTEN__
++	// Show the teammate's shared pointer on the main menu too (not only on the
++	// lawn board), so both players can see each other while browsing menus.
++	if (mApp->mLanCoordinator &&
++		mApp->mLanCoordinator->GetMode() != PvzMultiplayer::LanMode::OFFLINE)
++		mApp->DrawSharedCursors(g, 0, 0);
++#endif
++
+ 	// The overlay widget is the top-most child. Drawing the LAN status here keeps
+ 	// the almanac book and other selector art from covering connection feedback.
++	// The browser shell pairs the room automatically and reports connection state
++	// in the page panels, so the in-game LAN status text is native-only.
++#ifndef __EMSCRIPTEN__
+ 	if (mApp->mLanCoordinator->GetMode() != PvzMultiplayer::LanMode::OFFLINE)
+ 	{
+ 		g->SetFont(Sexy::FONT_BRIANNETOD16);
+@@ -746,6 +763,7 @@ void GameSelector::DrawOverlay(Graphics* g)
+ 			mApp->mLanCoordinator->GetStatusText(),
+ 			Sexy::FONT_BRIANNETOD16->GetLineSpacing(), -1);
+ 	}
++#endif
+ }
+ 
+ void GameSelector::UpdateTooltip()
+@@ -821,8 +839,12 @@ void GameSelector::Update()
  			}
  			if (mApp->IsFirstTimeAdventureMode() && mLevel == 1 && !mApp->SaveFileExists())
  			{
@@ -78,8 +165,50 @@ index e83feea..1837cba 100644
  			}
  			if (mApp->mPlayerInfo->mNeedsMagicTacoReward && mLevel == 35)
  			{
+@@ -883,10 +905,12 @@ void GameSelector::Update()
+ 			mChangeUserButton->mMouseVisible = true;
+ 			mZombatarButton->mMouseVisible = true;
+ 			mAchievementsButton->mMouseVisible = true;
++#ifndef __EMSCRIPTEN__
+ 			mHostLanButton->mMouseVisible = true;
+ 			mJoinLanButton->mMouseVisible = true;
+ 			mAutoSearchLanButton->mMouseVisible = true;
+ 			mRulesetButton->mMouseVisible = true;
++#endif
+ 
+ 			if (mApp->mPlayerInfo == nullptr)
+ 			{
+@@ -996,6 +1020,7 @@ void GameSelector::Update()
+ 		mSurvivalButton->SetDisabled(aClientWaitingForHost);
+ 		mZenGardenButton->SetDisabled(aClientWaitingForHost || !mZenGardenButton->mVisible);
+ 	}
++#ifndef __EMSCRIPTEN__
+ 	mHostLanButton->SetLabel(aLanMode == PvzMultiplayer::LanMode::HOSTING ? "Stop Hosting" : "Host LAN");
+ 	mJoinLanButton->SetLabel(
+ 		aLanMode == PvzMultiplayer::LanMode::SEARCHING || aLanMode == PvzMultiplayer::LanMode::JOINING ||
+@@ -1007,6 +1032,7 @@ void GameSelector::Update()
+ 		(aLanMode == PvzMultiplayer::LanMode::OFFLINE || aLanMode == PvzMultiplayer::LanMode::FAILED);
+ 	mRulesetButton->SetLabel("Ruleset: " + std::string(PvzRules::GetActiveRulesetDisplayName()));
+ 	mRulesetButton->SetDisabled(!aCanChangeRuleset);
++#endif
+ 	aSelectorReanim->SetImageOverride("woodsign2", (mChangeUserButton->mIsOver || mChangeUserButton->mIsDown) ? Sexy::IMAGE_REANIM_SELECTORSCREEN_WOODSIGN2_PRESS : nullptr);
+ 	aSelectorReanim->SetImageOverride("woodsign3", (mZombatarButton->mIsOver || mZombatarButton->mIsDown) ? Sexy::IMAGE_REANIM_SELECTORSCREEN_WOODSIGN3_PRESS : nullptr);
+ }
+@@ -1252,10 +1278,12 @@ void GameSelector::ClickedAdventure()
+ 	mZenGardenButton->SetDisabled(true);
+ 	mZombatarButton->SetDisabled(true);
+ 	mAchievementsButton->SetDisabled(true);
++#ifndef __EMSCRIPTEN__
+ 	mHostLanButton->SetDisabled(true);
+ 	mJoinLanButton->SetDisabled(true);
+ 	mAutoSearchLanButton->SetDisabled(true);
+ 	mRulesetButton->SetDisabled(true);
++#endif
+ 
+ 	Reanimation* aHandReanim = mApp->AddReanimation(-70.0f, 10.0f, 0, ReanimationType::REANIM_ZOMBIE_HAND);
+ 	aHandReanim->mLoopType = ReanimLoopType::REANIM_PLAY_ONCE_AND_HOLD;
 diff --git a/src/LawnApp.cpp b/src/LawnApp.cpp
-index a51ce3f..d54706a 100644
+index a51ce3f..70bd411 100644
 --- a/src/LawnApp.cpp
 +++ b/src/LawnApp.cpp
 @@ -79,6 +79,9 @@
@@ -92,17 +221,28 @@ index a51ce3f..d54706a 100644
  #include <ctime>
  #include <filesystem>
  #include <iterator>
-@@ -94,6 +97,9 @@ bool gSlowMo = false;
+@@ -94,6 +97,10 @@ bool gSlowMo = false;
  bool gFastMo = false;
  LawnApp* gLawnApp = nullptr;
  int gSlowMoCounter = 0;
 +#ifdef __EMSCRIPTEN__
 +extern "C" const char* pvzNetGetPlayerName();
++extern "C" int pvzNetDebugState();
 +#endif
  
  static bool HasUnshownAchievements(PlayerInfo* thePlayerInfo)
  {
-@@ -125,6 +131,99 @@ namespace
+@@ -119,12 +126,108 @@ namespace
+ 	constexpr uint64_t LAN_CURSOR_KEEPALIVE_INTERVAL = 50;
+ 	constexpr uint64_t LAN_CURSOR_TIMEOUT = 300;
+ 	constexpr uint64_t LAN_INPUT_DELAY = 12;
+-	constexpr uint64_t LAN_TICK_SYNC_INTERVAL = 5;
++	// The guest advances its board only up to the last host tick it has seen.
++	// Syncing every tick (instead of every 5th) keeps the browser guest moving
++	// smoothly at the host rate instead of free-running then stalling.
++	constexpr uint64_t LAN_TICK_SYNC_INTERVAL = 1;
+ 	constexpr uint32_t LAN_SESSION_BARRIER_TIMEOUT = 3000;
+ 	constexpr const char* LAN_TRACE_FILE = "lan-sync.log";
  	constexpr std::size_t LAN_TRACE_FILE_BYTES = 4U * 1024U * 1024U;
  	constexpr std::size_t LAN_TRACE_BACKUP_COUNT = 3;
  
@@ -202,7 +342,7 @@ index a51ce3f..d54706a 100644
  	std::string LanTraceTimestamp()
  	{
  		using namespace std::chrono;
-@@ -515,6 +614,9 @@ void LawnApp::PreNewGame(GameMode theGameMode, bool theLookForSavedGame)
+@@ -515,6 +618,9 @@ void LawnApp::PreNewGame(GameMode theGameMode, bool theLookForSavedGame)
  
  	if (mApplyingLanSessionStart)
  	{
@@ -212,7 +352,7 @@ index a51ce3f..d54706a 100644
  		mGameMode = theGameMode;
  		NewGame();
  		return;
-@@ -1422,6 +1524,9 @@ void LawnApp::Init()
+@@ -1422,6 +1528,9 @@ void LawnApp::Init()
  	{
  		mPlayerInfo = mProfileMgr->GetAnyProfile();
  	}
@@ -222,7 +362,70 @@ index a51ce3f..d54706a 100644
  
  	mMaxExecutions = GetInteger("MaxExecutions", 0);
  	mMaxPlays = GetInteger("MaxPlays", 0);
-@@ -2978,6 +3083,9 @@ bool LawnApp::AdvanceLanIntroToAdventure()
+@@ -2501,6 +2610,8 @@ void LawnApp::UpdateLanSession()
+ 	using namespace PvzMultiplayer;
+ 
+ 	LanMode aMode = mLanCoordinator->GetMode();
++	if (aMode == LanMode::CONNECTED)
++		mLanCoordinator->SetClientHasSession(mLanSessionStart.has_value());
+ 	uint8_t aModeValue = static_cast<uint8_t>(aMode);
+ 	if (aModeValue != mLastLanModeValue)
+ 	{
+@@ -2553,6 +2664,24 @@ void LawnApp::UpdateLanSession()
+ 				LanTrace("player joined id=%u name=\"%s\" count=%u\n",
+ 					aPlayerJoined->mPlayer.mPlayerId, aPlayerJoined->mPlayer.mName.c_str(),
+ 					mLanCoordinator->GetHostSession().GetLobby().GetPlayerCount());
++				if (mLanWaitingForPeer)
++				{
++					mLanWaitingForPeer = false;
++#ifdef __EMSCRIPTEN__
++					std::printf("[pvznet] peer reconnected id=%u caps=%u\n",
++						static_cast<unsigned>(aPlayerJoined->mPlayer.mPlayerId),
++						static_cast<unsigned>(aPlayerJoined->mPlayer.mCapabilities));
++					std::fflush(stdout);
++#endif
++					// Capability bit 0: the returning guest still holds the frozen
++					// session. Without it the guest was reloaded and has no local
++					// board state, so the host deterministically restarts the level.
++					const bool aClientKeptSession = (aPlayerJoined->mPlayer.mCapabilities & 1U) != 0;
++					if (!aClientKeptSession && (mLanSessionStart.has_value() || mBoard != nullptr))
++						BeginLanGame(mGameMode);
++					else
++						MaybeBeginLanSession();
++				}
+ 				continue;
+ 			}
+ 			if (const auto* aPlayerLeft = std::get_if<PlayerLeft>(&anEvent))
+@@ -2560,8 +2689,17 @@ void LawnApp::UpdateLanSession()
+ 				LanTrace("player left id=%u count=%u\n", aPlayerLeft->mPlayerId,
+ 					mLanCoordinator->GetHostSession().GetLobby().GetPlayerCount());
+ 				mSharedInputState.RemovePlayer(aPlayerLeft->mPlayerId);
++#ifndef __EMSCRIPTEN__
+ 				mLanSessionBarrier.RemovePlayer(aPlayerLeft->mPlayerId);
+ 				MaybeBeginLanSession();
++#else
++				// The browser transport keeps the lobby seat and the barrier slot so
++				// the same client (same Hello nonce) can reconnect into this game.
++				mLanWaitingForPeer = true;
++				std::printf("[pvznet] peer left, waiting for reconnect id=%u\n",
++					static_cast<unsigned>(aPlayerLeft->mPlayerId));
++				std::fflush(stdout);
++#endif
+ 				continue;
+ 			}
+ 			if (const auto* aCursor = std::get_if<CursorUpdate>(&anEvent))
+@@ -2747,7 +2885,9 @@ void LawnApp::PublishLocalLanCursor()
+ 	using namespace PvzMultiplayer;
+ 
+ 	LanMode aMode = mLanCoordinator->GetMode();
+-	if (!mBoard || (aMode != LanMode::HOSTING && aMode != LanMode::CONNECTED))
++	// Share the local pointer in menus and level select too (not only on the
++	// lawn board), so the teammate can always see where the mouse is.
++	if (aMode != LanMode::HOSTING && aMode != LanMode::CONNECTED)
+ 		return;
+ 	if (mHasSentLanCursor && mAppCounter - mLastLanCursorSendTick < LAN_CURSOR_SEND_INTERVAL)
+ 		return;
+@@ -2978,6 +3118,9 @@ bool LawnApp::AdvanceLanIntroToAdventure()
  {
  	if (!mLanSessionStart || !mLanSessionBegun || mGameMode != GameMode::GAMEMODE_INTRO)
  		return false;
@@ -232,7 +435,7 @@ index a51ce3f..d54706a 100644
  
  	// The intro is itself a deterministic LAN simulation.  Starting a second
  	// network session here lets a faster host enter a Ready barrier while a
-@@ -3049,6 +3157,11 @@ bool LawnApp::BeginLanGame(GameMode theGameMode)
+@@ -3049,6 +3192,11 @@ bool LawnApp::BeginLanGame(GameMode theGameMode)
  	LanTrace("host session start requested start=%llu seed=%u mode=%u players=%zu plants=%zu app=%u\n",
  		static_cast<unsigned long long>(aStartId), aSimulationSeed, static_cast<unsigned>(theGameMode),
  		aPlayerCount, aStart.mProfile.mPottedPlants.size(), mAppCounter);
@@ -244,7 +447,7 @@ index a51ce3f..d54706a 100644
  	// Stage the new barrier separately.  The current session must remain intact
  	// until SESSION_START has actually been queued for every connected peer.
  	SessionBarrier aPendingBarrier;
-@@ -3094,6 +3207,12 @@ bool LawnApp::ApplyLanSessionStart(const PvzMultiplayer::SessionStart& theStart,
+@@ -3094,6 +3242,12 @@ bool LawnApp::ApplyLanSessionStart(const PvzMultiplayer::SessionStart& theStart,
  		ResetLanGameState();
  	}
  
@@ -257,7 +460,26 @@ index a51ce3f..d54706a 100644
  	mLanSessionStart = theStart;
  	mLanActionTimeline.Reset();
  	mLanSimulationTick = 0;
-@@ -3712,10 +3831,19 @@ void LawnApp::DrawSharedCursors(Sexy::Graphics* theGraphics, int theOriginX, int
+@@ -3288,6 +3442,7 @@ void LawnApp::ResetLanGameState()
+ 	mLanTargetTick = 0;
+ 	mLanTerminalTick.reset();
+ 	mLanWaitingForBegin = false;
++	mLanWaitingForPeer = false;
+ 	mLanBarrierStartAppCounter = 0;
+ 	mLanSessionBegun = false;
+ 	mLanSeedChooserCommitPending = false;
+@@ -3433,7 +3588,9 @@ bool LawnApp::ShouldAdvanceLanBoard() const
+ 		return false;
+ 	if (aMode == LanMode::CONNECTED)
+ 		return mLanSimulationTick < mLanTargetTick;
+-	return true;
++	// Host: pause the whole simulation while the browser peer is reconnecting;
++	// the guest stays frozen at the same tick and resumes when it returns.
++	return !mLanWaitingForPeer;
+ }
+ 
+ bool LawnApp::IsLanGameplayActive() const
+@@ -3712,10 +3869,19 @@ void LawnApp::DrawSharedCursors(Sexy::Graphics* theGraphics, int theOriginX, int
  			mLanHeldUsableSeedCoinIds[aCursorSlot->mUpdate.mPlayerId],
  			aX + theOriginX, aY + theOriginY);
  		Sexy::GraphicsAutoState aState(theGraphics);
@@ -268,18 +490,18 @@ index a51ce3f..d54706a 100644
 -			{aX + 17, aY + 20}, {aX + 12, aY + 11}, {aX + 20, aY + 9}
 +			{aX, aY}, {aX, aY + 20}, {aX + 5, aY + 15}, {aX + 8, aY + 22},
 +			{aX + 11, aY + 21}, {aX + 8, aY + 14}, {aX + 15, aY + 14}
-+		};
+ 		};
 +		// Soft drop shadow so the colored pointer stays readable on the lawn.
 +		Sexy::Point aShadow[] = {
 +			{aX + 1, aY + 1}, {aX + 1, aY + 21}, {aX + 6, aY + 16}, {aX + 9, aY + 23},
 +			{aX + 12, aY + 22}, {aX + 9, aY + 15}, {aX + 16, aY + 15}
- 		};
++		};
 +		theGraphics->SetColor(Sexy::Color(0, 0, 0, 80));
 +		theGraphics->PolyFillAA(aShadow, static_cast<int>(std::size(aShadow)), true);
  		uint32_t aRgb = aCursorSlot->mRgb;
  		theGraphics->SetColor(Sexy::Color(
  			static_cast<int>((aRgb >> 16) & 0xFFU),
-@@ -3737,8 +3865,8 @@ void LawnApp::DrawSharedCursors(Sexy::Graphics* theGraphics, int theOriginX, int
+@@ -3737,8 +3903,8 @@ void LawnApp::DrawSharedCursors(Sexy::Graphics* theGraphics, int theOriginX, int
  		if (aPlayerName.empty())
  			continue;
  
@@ -290,7 +512,7 @@ index a51ce3f..d54706a 100644
  		// BRIANNETOD12's legacy 95 atlas can resolve dynamic glyph rectangles to
  		// the same source cell.  PICO129 is already used for arbitrary runtime
  		// strings (tooltips/debug text), so player names retain their real glyphs.
-@@ -3750,7 +3878,9 @@ void LawnApp::DrawSharedCursors(Sexy::Graphics* theGraphics, int theOriginX, int
+@@ -3750,7 +3916,9 @@ void LawnApp::DrawSharedCursors(Sexy::Graphics* theGraphics, int theOriginX, int
  		int aLabelX = aLabelPosition.mX - theOriginX;
  		int aLabelY = aLabelPosition.mY - theOriginY;
  
@@ -301,7 +523,7 @@ index a51ce3f..d54706a 100644
  		theGraphics->FillRect(aLabelX, aLabelY, aLabelWidth, aLabelHeight);
  		theGraphics->SetColor(Sexy::Color(
  			static_cast<int>((aRgb >> 16) & 0xFFU),
-@@ -4443,6 +4573,11 @@ bool LawnApp::UpdateApp()
+@@ -4443,6 +4611,11 @@ bool LawnApp::UpdateApp()
  
  void LawnApp::CloseRequestAsync()
  {
@@ -313,7 +535,7 @@ index a51ce3f..d54706a 100644
  	mExitToTop = true;
  	mCloseRequest = true;
  }
-@@ -5493,3 +5628,117 @@ void LawnApp::UpdateRegisterInfo()
+@@ -5493,3 +5666,172 @@ void LawnApp::UpdateRegisterInfo()
  {
  
  }
@@ -388,6 +610,61 @@ index a51ce3f..d54706a 100644
 +	}
 +}
 +
++extern "C" EMSCRIPTEN_KEEPALIVE int pvzNetUiState()
++{
++	LawnApp* anApp = gLawnApp;
++	int aState = 0;
++	if (anApp != nullptr && anApp->mLanCoordinator)
++	{
++		const auto& aCoordinator = *anApp->mLanCoordinator;
++		aState |= static_cast<int>(aCoordinator.GetMode()) & 0xF;
++		if (aCoordinator.IsClientReconnecting())
++			aState |= 1 << 4;
++		if (aCoordinator.GetMode() == PvzMultiplayer::LanMode::HOSTING &&
++			aCoordinator.GetHostSession().GetLobby().GetPlayerCount() > 1)
++			aState |= 1 << 13;
++	}
++	if (anApp != nullptr && anApp->IsLanWaitingForPeer())
++		aState |= 1 << 5;
++	const int aBridge = pvzNetDebugState();
++	aState |= (aBridge & 0xF) << 6; // ws open/closed/failed/peerConnected
++	if (anApp != nullptr && anApp->mLanSessionStart.has_value())
++		aState |= 1 << 10;
++	if (anApp != nullptr && anApp->mLanSessionBegun)
++		aState |= 1 << 11;
++	if (anApp != nullptr && anApp->mLanDesynchronized)
++		aState |= 1 << 12;
++	return aState;
++}
++
++extern "C" EMSCRIPTEN_KEEPALIVE int pvzDebugLanMenuVisible()
++{
++	LawnApp* anApp = gLawnApp;
++	if (anApp == nullptr || anApp->mGameSelector == nullptr)
++		return 0;
++	GameSelector* aSelector = anApp->mGameSelector;
++	int aVisible = 0;
++	if (aSelector->mHostLanButton && aSelector->mHostLanButton->mMouseVisible) aVisible |= 1;
++	if (aSelector->mJoinLanButton && aSelector->mJoinLanButton->mMouseVisible) aVisible |= 2;
++	if (aSelector->mAutoSearchLanButton && aSelector->mAutoSearchLanButton->mMouseVisible) aVisible |= 4;
++	if (aSelector->mRulesetButton && aSelector->mRulesetButton->mMouseVisible) aVisible |= 8;
++	return aVisible;
++}
++
++extern "C" EMSCRIPTEN_KEEPALIVE int pvzDebugTextWidth(const char* theText)
++{
++	if (theText == nullptr || Sexy::FONT_BRIANNETOD16 == nullptr)
++		return -1;
++	return Sexy::FONT_BRIANNETOD16->StringWidth(theText);
++}
++
++extern "C" EMSCRIPTEN_KEEPALIVE const char* pvzNetStatusText()
++{
++	if (gLawnApp == nullptr || !gLawnApp->mLanCoordinator)
++		return "";
++	return gLawnApp->mLanCoordinator->GetStatusText().c_str();
++}
++
 +extern "C" EMSCRIPTEN_KEEPALIVE const char* pvzDebugProfileName()
 +{
 +	if (gLawnApp == nullptr || gLawnApp->mPlayerInfo == nullptr)
@@ -431,6 +708,26 @@ index a51ce3f..d54706a 100644
 +	}
 +}
 +#endif
+diff --git a/src/LawnApp.h b/src/LawnApp.h
+index 9a25a7c..ade9d90 100644
+--- a/src/LawnApp.h
++++ b/src/LawnApp.h
+@@ -184,6 +184,7 @@ public:
+ 	bool                            mLocalLanShovelSelected{};
+ 	bool                            mApplyingLanSessionStart{};
+ 	bool                            mLanWaitingForBegin{};
++	bool                            mLanWaitingForPeer{};
+ 	uint32_t                        mLanBarrierStartAppCounter{};
+ 	bool                            mLanSessionBegun{};
+ 	bool                            mLanSeedChooserCommitPending{};
+@@ -311,6 +312,7 @@ public:
+ 	PvzMultiplayer::GameplayProfile CaptureGameplayProfile() const;
+ 	bool                            ShouldAdvanceLanBoard() const;
+ 	bool                            IsLanGameplayActive() const;
++	bool                            IsLanWaitingForPeer() const { return mLanWaitingForPeer; }
+ 	bool                            ShouldBlockLanLifecycleInput() const;
+ 	bool                            RequestLanGameStart(GameMode theGameMode);
+ 	bool                            RequestLanLevelRestart();
 diff --git a/src/Multiplayer/ClientSession.cpp b/src/Multiplayer/ClientSession.cpp
 index 0282387..5a05df2 100644
 --- a/src/Multiplayer/ClientSession.cpp
@@ -455,7 +752,7 @@ index 0282387..5a05df2 100644
  				}
  				if (const auto* aReject = std::get_if<Reject>(&aMessage))
 diff --git a/src/Multiplayer/HostSession.cpp b/src/Multiplayer/HostSession.cpp
-index d6e0705..9dc44c3 100644
+index d6e0705..5b57d26 100644
 --- a/src/Multiplayer/HostSession.cpp
 +++ b/src/Multiplayer/HostSession.cpp
 @@ -8,6 +8,7 @@
@@ -466,7 +763,21 @@ index d6e0705..9dc44c3 100644
  #include <utility>
  
  namespace PvzMultiplayer
-@@ -227,6 +228,10 @@ namespace PvzMultiplayer
+@@ -213,8 +214,12 @@ namespace PvzMultiplayer
+ 		const Welcome& aWelcome = std::get<Welcome>(aResponse);
+ 		for (const auto& anExistingPeer : mPeers)
+ 		{
++			// A peer whose channel already closed (e.g. it is about to be pruned
++			// after a browser reconnect) must not block the same player's new
++			// connection for the same nonce.
+ 			if (&anExistingPeer != &thePeer && anExistingPeer.mPlayerId == aWelcome.mPlayerId &&
+-				!anExistingPeer.mCloseAfterFlush)
++				!anExistingPeer.mCloseAfterFlush &&
++				anExistingPeer.mChannel.GetState() == ReliableChannelState::CONNECTED)
+ 			{
+ 				RejectPeer(thePeer, RejectReason::INVALID_REQUEST, "This player is already connected");
+ 				return;
+@@ -227,6 +232,10 @@ namespace PvzMultiplayer
  		const auto& aPlayer = mLobby.GetPlayers()[aWelcome.mPlayerId];
  		if (aPlayer)
  			mEvents.emplace_back(PlayerJoined{*aPlayer});
@@ -477,11 +788,23 @@ index d6e0705..9dc44c3 100644
  	}
  
  	void HostSession::RejectPeer(Peer& thePeer, RejectReason theReason, std::string theMessage)
+@@ -240,7 +249,10 @@ namespace PvzMultiplayer
+ 		if (mPeers[theIndex].mPlayerId)
+ 		{
+ 			PlayerId aPlayerId = *mPeers[theIndex].mPlayerId;
+-			mLobby.RemovePlayer(aPlayerId);
++			// Keep the lobby seat while the browser transport can reconnect.
++			// A reconnecting client presents the same Hello nonce and is matched
++			// back to this player id by HostLobby::HandleHello, so an in-progress
++			// session can wait for the peer instead of ending.
+ 			mEvents.emplace_back(PlayerLeft{aPlayerId});
+ 		}
+ 		mPeers.erase(mPeers.begin() + static_cast<ptrdiff_t>(theIndex));
 diff --git a/src/Multiplayer/LanCoordinator.cpp b/src/Multiplayer/LanCoordinator.cpp
-index 7dce9eb..47c95f4 100644
+index 7dce9eb..845f315 100644
 --- a/src/Multiplayer/LanCoordinator.cpp
 +++ b/src/Multiplayer/LanCoordinator.cpp
-@@ -8,6 +8,7 @@
+@@ -8,9 +8,14 @@
  #include "../GameRules/RulesetCatalog.h"
  
  #include <atomic>
@@ -489,7 +812,14 @@ index 7dce9eb..47c95f4 100644
  #include <iterator>
  #include <utility>
  
-@@ -48,6 +49,9 @@ namespace PvzMultiplayer
++#ifdef __EMSCRIPTEN__
++extern "C" uint64_t pvzNetGetClientNonce();
++#endif
++
+ namespace PvzMultiplayer
+ {
+ 	namespace
+@@ -48,6 +53,9 @@ namespace PvzMultiplayer
  	bool LanCoordinator::StartHosting(std::string theSessionName, std::string theHostName, uint32_t theRulesetId,
  		uint16_t theGamePort)
  	{
@@ -499,7 +829,7 @@ index 7dce9eb..47c95f4 100644
  		Stop();
  		HostLobbyConfig aConfig{
  			GenerateId(),
-@@ -63,6 +67,7 @@ namespace PvzMultiplayer
+@@ -63,6 +71,7 @@ namespace PvzMultiplayer
  			return false;
  		}
  
@@ -507,7 +837,7 @@ index 7dce9eb..47c95f4 100644
  		auto anOffer = mHostSession.GetLobby().MakeDiscoveryOffer(mHostSession.GetLocalPort());
  		if (!anOffer || !mDiscoveryHost.Start(*anOffer))
  		{
-@@ -71,6 +76,7 @@ namespace PvzMultiplayer
+@@ -71,6 +80,7 @@ namespace PvzMultiplayer
  			SetError(anError.empty() ? "LAN discovery port is unavailable" : std::move(anError));
  			return false;
  		}
@@ -515,7 +845,49 @@ index 7dce9eb..47c95f4 100644
  
  		mMode = LanMode::HOSTING;
  		mRulesetId = theRulesetId;
-@@ -109,6 +115,12 @@ namespace PvzMultiplayer
+@@ -82,7 +92,16 @@ namespace PvzMultiplayer
+ 		const Ipv4Endpoint& theGameEndpoint)
+ 	{
+ 		Stop();
++#ifdef __EMSCRIPTEN__
++		// A reload of the same tab keeps the lobby seat; reuse its persisted
++		// client nonce so the host reattaches the same player id.
++		{
++			const uint64_t aPersistedNonce = pvzNetGetClientNonce();
++			mClientNonce = aPersistedNonce != 0 ? aPersistedNonce : GenerateId();
++		}
++#else
+ 		mClientNonce = GenerateId();
++#endif
+ 		ClientSessionConfig aConfig{
+ 			theGameEndpoint,
+ 			std::nullopt,
+@@ -91,6 +110,9 @@ namespace PvzMultiplayer
+ 			0,
+ 			thePlayerName
+ 		};
++		// Keep a copy before Start() moves the config; the reconnect path
++		// reuses this exact config (including the player name).
++		mClientConfig = aConfig;
+ 		if (!mClientSession.Start(std::move(aConfig)))
+ 		{
+ 			SetError(mClientSession.GetLastError());
+@@ -99,7 +121,14 @@ namespace PvzMultiplayer
+ 
+ 		mPlayerName = std::move(thePlayerName);
+ 		mRulesetId = theRulesetId;
++#ifdef __EMSCRIPTEN__
++		// The browser room can outlive a transient relay/host drop; keep the
++		// same client nonce and reconnect for as long as the page is open.
++		mDirectJoinDeadline.reset();
++#else
+ 		mDirectJoinDeadline = std::chrono::steady_clock::now() + DIRECT_JOIN_TIMEOUT;
++#endif
++		mReconnecting = false;
+ 		mMode = LanMode::JOINING;
+ 		mStatusText = "Connecting to " + theGameEndpoint.AddressString() + ":" +
+ 			std::to_string(theGameEndpoint.mPort) + "...";
+@@ -109,6 +138,12 @@ namespace PvzMultiplayer
  	bool LanCoordinator::StartJoining(std::string thePlayerName, uint32_t theRulesetId,
  		std::optional<Ipv4Endpoint> theDiscoveryEndpoint)
  	{
@@ -528,7 +900,7 @@ index 7dce9eb..47c95f4 100644
  		Stop();
  		mClientNonce = GenerateId();
  		mDiscoveryEndpoint = theDiscoveryEndpoint;
-@@ -132,8 +144,13 @@ namespace PvzMultiplayer
+@@ -132,8 +167,13 @@ namespace PvzMultiplayer
  
  	void LanCoordinator::Stop()
  	{
@@ -542,7 +914,17 @@ index 7dce9eb..47c95f4 100644
  		mHostSession.Stop();
  		mClientSession.Stop();
  		mHostEvents.clear();
-@@ -155,14 +172,17 @@ namespace PvzMultiplayer
+@@ -143,6 +183,9 @@ namespace PvzMultiplayer
+ 		mRulesetId = 0;
+ 		mDiscoveryEndpoint.reset();
+ 		mDirectJoinDeadline.reset();
++		mClientConfig.reset();
++		mReconnecting = false;
++		mNextReconnectAttempt = {};
+ 		mPlayerName.clear();
+ 		mStatusText = "Offline";
+ 	}
+@@ -155,14 +198,17 @@ namespace PvzMultiplayer
  			auto anEvents = mHostSession.TakeEvents();
  			mHostEvents.insert(mHostEvents.end(),
  				std::make_move_iterator(anEvents.begin()), std::make_move_iterator(anEvents.end()));
@@ -560,7 +942,7 @@ index 7dce9eb..47c95f4 100644
  		if (mMode == LanMode::SEARCHING)
  		{
  			for (const auto& aSession : mDiscoveryClient.Poll())
-@@ -213,6 +233,7 @@ namespace PvzMultiplayer
+@@ -213,9 +259,31 @@ namespace PvzMultiplayer
  				mLastDiscoveryQuery = std::chrono::steady_clock::now();
  			}
  		}
@@ -568,7 +950,84 @@ index 7dce9eb..47c95f4 100644
  
  		if (mMode == LanMode::JOINING || mMode == LanMode::CONNECTED)
  		{
-@@ -328,8 +349,10 @@ namespace PvzMultiplayer
++#ifdef __EMSCRIPTEN__
++			if (mReconnecting)
++			{
++				const auto aNow = std::chrono::steady_clock::now();
++				if (!mClientConfig || aNow < mNextReconnectAttempt)
++					return;
++				mNextReconnectAttempt = aNow + std::chrono::seconds(1);
++				mClientConfig->mClientNonce = mClientNonce;
++				// Bit 0: the local game still holds its frozen session, so the
++				// host can resume instead of restarting the level.
++				mClientConfig->mCapabilities = mClientHasSession ? 1U : 0U;
++				if (mClientSession.Start(*mClientConfig))
++				{
++					mReconnecting = false;
++					std::printf("[pvznet] reconnect attempt role=client\n");
++					std::fflush(stdout);
++				}
++				if (mReconnecting)
++					return;
++			}
++#endif
+ 			mClientSession.Poll();
+ 			auto aMessages = mClientSession.TakeMessages();
+ 			mClientMessages.insert(mClientMessages.end(),
+@@ -225,6 +293,7 @@ namespace PvzMultiplayer
+ 			{
+ 			case ClientSessionState::CONNECTED:
+ 				mMode = LanMode::CONNECTED;
++				mReconnecting = false;
+ 				mDirectJoinDeadline.reset();
+ 				mStatusText = "Connected to LAN room as player " +
+ 					std::to_string(static_cast<unsigned int>(mClientSession.GetWelcome()->mPlayerId) + 1);
+@@ -234,11 +303,32 @@ namespace PvzMultiplayer
+ 					"The host rejected the connection");
+ 				break;
+ 			case ClientSessionState::CLOSED:
++#ifdef __EMSCRIPTEN__
++				// The relay/host connection dropped mid-session. Keep the LAN
++				// session (and the current board) waiting and retry with the same
++				// client nonce so the host re-attaches us to the same player id.
++				mClientSession.Stop();
++				mReconnecting = true;
++				mNextReconnectAttempt = std::chrono::steady_clock::now() + std::chrono::seconds(1);
++				mStatusText = "Connection interrupted; waiting to reconnect...";
++				std::printf("[pvznet] client disconnected, scheduling reconnect\n");
++				std::fflush(stdout);
++#else
+ 				SetError(mClientSession.GetWelcome() ? "The host closed the connection" :
+ 					"The host closed the connection during the handshake. The game versions may not match; every player must use the same release.");
++#endif
+ 				break;
+ 			case ClientSessionState::FAILED:
++#ifdef __EMSCRIPTEN__
++				mClientSession.Stop();
++				mReconnecting = true;
++				mNextReconnectAttempt = std::chrono::steady_clock::now() + std::chrono::seconds(1);
++				mStatusText = "Connection interrupted; waiting to reconnect...";
++				std::printf("[pvznet] client link failed, scheduling reconnect\n");
++				std::fflush(stdout);
++#else
+ 				SetError(DescribeHandshakeFailure(mClientSession));
++#endif
+ 				break;
+ 			default:
+ 				break;
+@@ -289,6 +379,11 @@ namespace PvzMultiplayer
+ 		return mMode;
+ 	}
+ 
++	bool LanCoordinator::IsClientReconnecting() const
++	{
++		return mReconnecting;
++	}
++
+ 	const std::string& LanCoordinator::GetStatusText() const
+ 	{
+ 		return mStatusText;
+@@ -328,8 +423,10 @@ namespace PvzMultiplayer
  
  	void LanCoordinator::SetError(std::string theError)
  	{
@@ -579,6 +1038,76 @@ index 7dce9eb..47c95f4 100644
  		mHostSession.Stop();
  		mClientSession.Stop();
  		mDirectJoinDeadline.reset();
+diff --git a/src/Multiplayer/LanCoordinator.h b/src/Multiplayer/LanCoordinator.h
+index 80a58a4..0c5a37b 100644
+--- a/src/Multiplayer/LanCoordinator.h
++++ b/src/Multiplayer/LanCoordinator.h
+@@ -70,6 +70,8 @@ namespace PvzMultiplayer
+ 		void AbortWithError(std::string theError);
+ 
+ 		LanMode GetMode() const;
++		bool IsClientReconnecting() const;
++		void SetClientHasSession(bool theHasSession) { mClientHasSession = theHasSession; }
+ 		const std::string& GetStatusText() const;
+ 		const HostSession& GetHostSession() const;
+ 		const ClientSession& GetClientSession() const;
+@@ -92,6 +94,10 @@ namespace PvzMultiplayer
+ 		uint32_t mRulesetId{};
+ 		std::optional<Ipv4Endpoint> mDiscoveryEndpoint;
+ 		std::optional<std::chrono::steady_clock::time_point> mDirectJoinDeadline;
++		std::optional<ClientSessionConfig> mClientConfig;
++		std::chrono::steady_clock::time_point mNextReconnectAttempt{};
++		bool mReconnecting{};
++		bool mClientHasSession{};
+ 		std::string mPlayerName;
+ 		std::string mStatusText{"Offline"};
+ 		std::chrono::steady_clock::time_point mLastDiscoveryQuery;
+diff --git a/src/Multiplayer/Lobby.cpp b/src/Multiplayer/Lobby.cpp
+index e297a91..ba3838d 100644
+--- a/src/Multiplayer/Lobby.cpp
++++ b/src/Multiplayer/Lobby.cpp
+@@ -69,10 +69,16 @@ namespace PvzMultiplayer
+ 		if (!IsValidDisplayName(theHello.mPlayerName, MAX_PLAYER_NAME_LENGTH))
+ 			return MakeReject(RejectReason::INVALID_NAME, "Player name is invalid");
+ 
+-		for (const auto& aPlayer : mPlayers)
++		for (auto& aPlayer : mPlayers)
+ 		{
+ 			if (aPlayer && aPlayer->mClientNonce == theHello.mClientNonce)
++			{
++				// Reconnecting client: refresh the capability bits from this
++				// Hello so the host can tell "kept its frozen session" (bit 0)
++				// from "reloaded page, no local state".
++				aPlayer->mCapabilities = theHello.mCapabilities;
+ 				return MakeWelcome(*aPlayer);
++			}
+ 		}
+ 
+ 		if (mSessionStarted)
+@@ -83,7 +89,8 @@ namespace PvzMultiplayer
+ 			if (mPlayers[aPlayerId])
+ 				continue;
+ 
+-			LobbyPlayer aPlayer{theHello.mClientNonce, GetPlayerCursorColor(aPlayerId), aPlayerId, theHello.mPlayerName};
++			LobbyPlayer aPlayer{theHello.mClientNonce, GetPlayerCursorColor(aPlayerId), aPlayerId,
++				theHello.mPlayerName, theHello.mCapabilities};
+ 			mPlayers[aPlayerId] = aPlayer;
+ 			return MakeWelcome(aPlayer);
+ 		}
+diff --git a/src/Multiplayer/Lobby.h b/src/Multiplayer/Lobby.h
+index 381d538..59a983f 100644
+--- a/src/Multiplayer/Lobby.h
++++ b/src/Multiplayer/Lobby.h
+@@ -21,6 +21,9 @@ namespace PvzMultiplayer
+ 		uint32_t mCursorRgb{};
+ 		PlayerId mPlayerId{};
+ 		std::string mName;
++		// Client-declared capability bits from Hello. Bit 0 means the client
++		// still holds its frozen local session and can resume without a restart.
++		uint32_t mCapabilities{};
+ 
+ 		bool operator==(const LobbyPlayer&) const = default;
+ 	};
 diff --git a/src/Multiplayer/RollingLog.cpp b/src/Multiplayer/RollingLog.cpp
 index b1d9fe4..8cab99d 100644
 --- a/src/Multiplayer/RollingLog.cpp
@@ -597,6 +1126,38 @@ index b1d9fe4..8cab99d 100644
  		if (thePath.empty() || theRecord.empty() || theConfig.mMaxFileBytes == 0)
  			return false;
  
+diff --git a/src/Multiplayer/SessionBarrier.cpp b/src/Multiplayer/SessionBarrier.cpp
+index 1384f30..c88b250 100644
+--- a/src/Multiplayer/SessionBarrier.cpp
++++ b/src/Multiplayer/SessionBarrier.cpp
+@@ -44,6 +44,15 @@ namespace PvzMultiplayer
+ 		return true;
+ 	}
+ 
++	bool SessionBarrier::AddPlayer(PlayerId thePlayerId)
++	{
++		if (!IsActive() || thePlayerId >= MAX_PLAYERS || mMembers[thePlayerId])
++			return false;
++		mMembers[thePlayerId] = true;
++		mReadyPlayers[thePlayerId] = false;
++		return true;
++	}
++
+ 	void SessionBarrier::RemovePlayer(PlayerId thePlayerId)
+ 	{
+ 		if (thePlayerId == 0 || thePlayerId >= MAX_PLAYERS)
+diff --git a/src/Multiplayer/SessionBarrier.h b/src/Multiplayer/SessionBarrier.h
+index 68addb0..e8a289a 100644
+--- a/src/Multiplayer/SessionBarrier.h
++++ b/src/Multiplayer/SessionBarrier.h
+@@ -18,6 +18,7 @@ namespace PvzMultiplayer
+ 	public:
+ 		bool Start(uint64_t theStartId, std::span<const PlayerId> thePlayers);
+ 		bool MarkReady(const SessionReady& theReady);
++		bool AddPlayer(PlayerId thePlayerId);
+ 		void RemovePlayer(PlayerId thePlayerId);
+ 		void Reset();
+ 
 diff --git a/src/Multiplayer/SharedInputState.cpp b/src/Multiplayer/SharedInputState.cpp
 index 4e95c91..216ff7c 100644
 --- a/src/Multiplayer/SharedInputState.cpp
@@ -612,10 +1173,10 @@ index 4e95c91..216ff7c 100644
  		int aLabelHeight = std::max(theLabelHeight, 0);
 diff --git a/src/Multiplayer/SocketEmscripten.cpp b/src/Multiplayer/SocketEmscripten.cpp
 new file mode 100644
-index 0000000..5debda3
+index 0000000..b3ea975
 --- /dev/null
 +++ b/src/Multiplayer/SocketEmscripten.cpp
-@@ -0,0 +1,622 @@
+@@ -0,0 +1,671 @@
 +/*
 + * Browser WebSocket transport for the Emscripten build.
 + *
@@ -640,6 +1201,7 @@ index 0000000..5debda3
 +
 +#include <algorithm>
 +#include <cstdio>
++#include <cstdlib>
 +#include <cstring>
 +#include <deque>
 +#include <optional>
@@ -655,6 +1217,7 @@ index 0000000..5debda3
 +			std::string mUrl;
 +			std::string mRole;
 +			std::string mPlayerName;
++			uint64_t mClientNonce{};
 +			EMSCRIPTEN_WEBSOCKET_T mSocket{};
 +			bool mStarted{false};
 +			bool mOpened{false};
@@ -664,6 +1227,7 @@ index 0000000..5debda3
 +			int mPeerSeq{};
 +			int mLastAcceptedSeq{};
 +			double mLastOpenAttemptMs{};
++			double mLastMessageMs{};
 +			int mOpenAttempts{};
 +			std::string mLastError;
 +			std::deque<uint8_t> mReceive;
@@ -689,24 +1253,31 @@ index 0000000..5debda3
 +			gBridge.mClosed = false;
 +			gBridge.mFailed = false;
 +			gBridge.mPeerConnected = false;
-+			gBridge.mPeerSeq = 0;
-+			gBridge.mLastAcceptedSeq = 0;
++			// Peer sequence numbers are monotonic for the bridge lifetime so a
++			// stale host-side peer handle can never match a new relay connection.
 +			gBridge.mReceive.clear();
 +		}
 +
-+		EM_BOOL OnWebSocketOpen(int, const EmscriptenWebSocketOpenEvent*, void*)
++		EM_BOOL OnWebSocketOpen(int, const EmscriptenWebSocketOpenEvent* theEvent, void*)
 +		{
++			// Ignore callbacks from a superseded socket; a late close/error from
++			// the old connection must not tear down the freshly opened one.
++			if (!theEvent || theEvent->socket != gBridge.mSocket)
++				return EM_TRUE;
 +			gBridge.mOpened = true;
 +			gBridge.mClosed = false;
 +			gBridge.mFailed = false;
 +			gBridge.mOpenAttempts = 0;
++			gBridge.mLastMessageMs = emscripten_get_now();
 +			std::printf("[pvznet] ws open role=%s\n", gBridge.mRole.c_str());
 +			std::fflush(stdout);
 +			return EM_TRUE;
 +		}
 +
-+		EM_BOOL OnWebSocketClose(int, const EmscriptenWebSocketCloseEvent*, void*)
++		EM_BOOL OnWebSocketClose(int, const EmscriptenWebSocketCloseEvent* theEvent, void*)
 +		{
++			if (!theEvent || theEvent->socket != gBridge.mSocket)
++				return EM_TRUE;
 +			gBridge.mOpened = false;
 +			gBridge.mClosed = true;
 +			gBridge.mPeerConnected = false;
@@ -715,8 +1286,10 @@ index 0000000..5debda3
 +			return EM_TRUE;
 +		}
 +
-+		EM_BOOL OnWebSocketError(int, const EmscriptenWebSocketErrorEvent*, void*)
++		EM_BOOL OnWebSocketError(int, const EmscriptenWebSocketErrorEvent* theEvent, void*)
 +		{
++			if (!theEvent || theEvent->socket != gBridge.mSocket)
++				return EM_TRUE;
 +			gBridge.mFailed = true;
 +			gBridge.mOpened = false;
 +			gBridge.mLastError = "room WebSocket error";
@@ -725,8 +1298,11 @@ index 0000000..5debda3
 +
 +		EM_BOOL OnWebSocketMessage(int, const EmscriptenWebSocketMessageEvent* theEvent, void*)
 +		{
-+			if (!theEvent || !theEvent->data)
++			if (!theEvent || theEvent->socket != gBridge.mSocket)
 +				return EM_TRUE;
++			if (!theEvent->data)
++				return EM_TRUE;
++			gBridge.mLastMessageMs = emscripten_get_now();
 +			if (theEvent->isText)
 +			{
 +				std::string aText(reinterpret_cast<const char*>(theEvent->data), theEvent->numBytes);
@@ -734,18 +1310,33 @@ index 0000000..5debda3
 +				{
 +					gBridge.mPeerConnected = true;
 +					++gBridge.mPeerSeq;
-+					gBridge.mReceive.clear();
++					if (gBridge.mRole != "guest")
++						gBridge.mReceive.clear();
 +					std::printf("[pvznet] peer-joined seq=%d\n", gBridge.mPeerSeq);
 +					std::fflush(stdout);
 +				}
 +				else if (aText.find("peer-left") != std::string::npos)
 +				{
 +					gBridge.mPeerConnected = false;
++					if (gBridge.mRole == "guest")
++					{
++						// The host/relay side dropped. Mark the channel closed so
++						// ClientSession notices and the coordinator reconnects.
++						gBridge.mOpened = false;
++						gBridge.mClosed = true;
++						if (gBridge.mSocket > 0)
++							emscripten_websocket_close(gBridge.mSocket, 4002, "peer-left");
++						std::printf("[pvznet] guest peer-left, reconnecting\n");
++						std::fflush(stdout);
++					}
 +				}
 +				else if (aText.find("session-closed") != std::string::npos)
 +				{
 +					gBridge.mPeerConnected = false;
++					gBridge.mOpened = false;
 +					gBridge.mClosed = true;
++					std::printf("[pvznet] session closed by relay\n");
++					std::fflush(stdout);
 +				}
 +				return EM_TRUE;
 +			}
@@ -786,6 +1377,7 @@ index 0000000..5debda3
 +			}
 +			gBridge.mSocket = aSocket;
 +			gBridge.mStarted = true;
++			gBridge.mLastMessageMs = emscripten_get_now();
 +			emscripten_websocket_set_onopen_callback(aSocket, nullptr, OnWebSocketOpen);
 +			emscripten_websocket_set_onclose_callback(aSocket, nullptr, OnWebSocketClose);
 +			emscripten_websocket_set_onerror_callback(aSocket, nullptr, OnWebSocketError);
@@ -963,6 +1555,7 @@ index 0000000..5debda3
 +	{
 +		mPeerEndpoint = theEndpoint;
 +		mLastError.clear();
++		gBridge.mOpenAttempts = 0;
 +		if (!OpenBridgeSocket(false))
 +		{
 +			mLastError = gBridge.mLastError;
@@ -1144,6 +1737,7 @@ index 0000000..5debda3
 +		std::printf("[pvznet] listener listen role=%s\n", gBridge.mRole.c_str());
 +		std::fflush(stdout);
 +		Close();
++		gBridge.mOpenAttempts = 0;
 +		if (!OpenBridgeSocket(true))
 +		{
 +			mLastError = gBridge.mLastError;
@@ -1164,8 +1758,15 @@ index 0000000..5debda3
 +			// while waiting for a guest; HostSession::Poll calls Accept repeatedly.
 +			if (gBridge.mClosed || gBridge.mFailed || !gBridge.mStarted)
 +			{
-+				if (gBridge.mOpenAttempts < 10 && emscripten_get_now() - gBridge.mLastOpenAttemptMs >= 1500.0)
++				if (emscripten_get_now() - gBridge.mLastOpenAttemptMs >= 1500.0)
 +					OpenBridgeSocket(true);
++			}
++			// The host's peer handle stays valid only while the same relay socket
++			// is open; a dropped relay connection surfaces as CLOSED through the
++			// per-peer sequence check, letting HostSession emit PlayerLeft.
++			if (gBridge.mOpened && gBridge.mPeerConnected && gBridge.mPeerSeq <= gBridge.mLastAcceptedSeq)
++			{
++				// Nothing to accept; keep the existing peer alive.
 +			}
 +			return std::nullopt;
 +		}
@@ -1206,14 +1807,18 @@ index 0000000..5debda3
 +	}
 +
 +	extern "C" {
-+	EMSCRIPTEN_KEEPALIVE void pvzNetConfigure(const char* theUrl, const char* theRole, const char* thePlayerName)
++	EMSCRIPTEN_KEEPALIVE void pvzNetConfigure(const char* theUrl, const char* theRole, const char* thePlayerName, const char* theNonce)
 +	{
 +		// Close any previous bridge before changing the target URL.
 +		CloseBridgeSocket();
 +		gBridge.mUrl = theUrl ? theUrl : "";
 +		gBridge.mRole = theRole ? theRole : "";
 +		gBridge.mPlayerName = thePlayerName ? thePlayerName : "";
++		gBridge.mClientNonce = theNonce ? std::strtoull(theNonce, nullptr, 10) : 0;
 +		gBridge.mOpenAttempts = 0;
++		gBridge.mPeerSeq = 0;
++		gBridge.mLastAcceptedSeq = 0;
++		gBridge.mPeerConnected = false;
 +	}
 +
 +	// Website guest name for this seat (from the lobby URL's names=... query).
@@ -1221,6 +1826,11 @@ index 0000000..5debda3
 +	EMSCRIPTEN_KEEPALIVE const char* pvzNetGetPlayerName()
 +	{
 +		return gBridge.mPlayerName.c_str();
++	}
++
++	EMSCRIPTEN_KEEPALIVE uint64_t pvzNetGetClientNonce()
++	{
++		return gBridge.mClientNonce;
 +	}
 +
 +	EMSCRIPTEN_KEEPALIVE int pvzNetDebugState()
@@ -1289,10 +1899,13 @@ index 77c88bd..7bf6604 100644
  						break;
  
 diff --git a/wasm/shell.html b/wasm/shell.html
-index 5146e8d..602ee70 100644
+index 5146e8d..3601c7a 100644
 --- a/wasm/shell.html
 +++ b/wasm/shell.html
-@@ -3,7 +3,7 @@
+@@ -1,24 +1,54 @@
+ <!DOCTYPE html>
+-<html lang="en">
++<html lang="zh-CN">
  <head>
  <meta charset="utf-8">
  <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -1300,16 +1913,234 @@ index 5146e8d..602ee70 100644
 +<title>植物大战僵尸 · 原版网页联机</title>
  <script src="https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js"></script>
  <style>
- * { box-sizing: border-box; margin: 0; padding: 0; }
-@@ -207,6 +207,7 @@ canvas#canvas {
+-* { box-sizing: border-box; margin: 0; padding: 0; }
+-body {
+-    background: #1a1a2e; color: #eee;
+-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+-    min-height: 100vh;
+-}
+-body.upload-mode {
+-    display: flex; flex-direction: column; align-items: stretch; justify-content: center;
+-    overflow-x: hidden; overflow-y: auto;
+-}
+-body.game-mode {
+-    overflow: hidden;
+-}
++
++*{box-sizing:border-box}
++body{margin:0;background:linear-gradient(145deg,#bfeaff,#e5efff 45%,#f0e6ff);color:#20215c;font:15px "Microsoft YaHei UI",system-ui,sans-serif}
++main{width:min(1580px,100%);padding:clamp(12px,2vw,26px);margin:auto}
++header{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1px solid #ddd4f2;border-radius:18px;padding:14px 18px}
++h1{margin:0;font-size:27px}
++header p{margin:4px 0 0;color:#72678a;font-size:12px}
++nav{display:flex;gap:7px;flex-wrap:wrap}
++button,a{font:inherit}
++button,nav a{display:inline-grid;place-items:center;min-height:38px;border:1px solid #dbcef3;border-radius:10px;padding:7px 12px;background:#f7f2ff;color:#542899;text-decoration:none;cursor:pointer;font-size:13px;font-weight:700}
++button:hover,a:hover{filter:brightness(.97)}
++button:disabled{cursor:default;opacity:.6}
++button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #996bff;outline-offset:2px}
++#return-lobby-btn{background:#ffdc53;color:#5c3900;border-color:#ffd23b;box-shadow:0 2px 0 #dcb545}
++.game-grid{display:grid;grid-template-columns:190px minmax(0,1fr) 190px;gap:14px;margin-top:14px;align-items:start}
++.panel{background:#fff;border:1px solid #ded4f1;border-radius:16px;padding:15px;min-width:0}
++.panel h2{font-size:16px;margin:0 0 12px}
++.panel p{font-size:13px;color:#635b7c;line-height:1.65}
++.panel dl{border-top:1px solid #eee5fa;padding-top:8px}
++.panel dl div{display:flex;justify-content:space-between;gap:10px;margin:9px 0;font-size:12px}
++.panel dt{color:#7c6f8c}
++.panel dd{margin:0;font-weight:700;text-align:right}
++.player{padding:10px;border-radius:11px;background:#f5f0ff;margin-bottom:9px;border-left:4px solid #9662ea}
++.player[data-seat="1"]{border-color:#40a6ef;background:#edf7ff}
++.player.offline{opacity:.72;background:#f3f1f7}
++.player strong{display:block;overflow-wrap:anywhere;font-size:14px}
++.player small{display:block;font-size:11px;color:#726780;margin:4px 0 0}
++.player .tag{display:inline-block;margin-left:5px;padding:1px 7px;border-radius:999px;background:#ffdc53;color:#5c3900;font-size:10px;vertical-align:2px}
++.player .state-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#39b36b;margin-right:5px;vertical-align:1px}
++.player.offline .state-dot{background:#b7adc7}
++.panel p.hint{font-size:12px;color:#8a6d3b;background:#fff8e5;border-radius:9px;padding:8px 10px}
++.panel kbd{padding:2px 4px;border:1px solid #ddd1ed;border-radius:4px;background:#f8f4ff;font-size:11px}
++.game{min-width:0}
++.stage{position:relative;margin:auto;max-width:100%;width:min(100%,800px);aspect-ratio:4/3;border:3px solid #fff;border-radius:15px;background:#171222;overflow:hidden;box-shadow:0 0 0 1px #cbbce8}
++canvas{width:100%;height:100%;display:block;background:#000;outline:none;image-rendering:auto}
++#pvz-soft-keyboard{position:fixed;top:0;left:0;width:1px;height:1px;padding:0;border:0;opacity:0;resize:none;pointer-events:none;font-size:16px}
++.bottom-note{min-height:18px;font-size:12px;text-align:center;color:#766183;margin-top:8px}
++[hidden]{display:none!important}
++.stage-banner{position:absolute;left:0;right:0;bottom:0;z-index:15;padding:10px 14px;background:rgba(23,18,34,.88);color:#ffe7a3;font-size:13px;text-align:center;line-height:1.5;border-top:1px solid rgba(255,255,255,.18);pointer-events:none}
++.stage-banner.top{top:0;bottom:auto;border-top:0;border-bottom:1px solid rgba(255,255,255,.18)}
++.stage-banner strong{color:#fff}
++
++/* ---- original upload flow (debug: ?assets=upload) ---- */
+ #upload-screen {
+     text-align: center; padding: 2em 1.25em;
+     max-width: 600px; width: min(600px, 100%);
+@@ -116,50 +146,89 @@ body.game-mode {
+ }
+ #upload-save-actions button:hover { background: rgba(78,204,163,0.12); }
+ #upload-save-actions button:disabled { opacity: 0.4; cursor: default; }
+-#canvas-container { display: none; width: 100vw; height: 100vh; position: fixed; inset: 0;
+-    justify-content: center; align-items: center; background: #000; overflow: hidden; }
+-#canvas-container:fullscreen {
+-    width: 100%; height: 100%;
+-}
+-canvas#canvas {
+-    display: block;
+-    background: #000; outline: none;
+-}
+-#pvz-soft-keyboard {
+-    position: fixed;
+-    top: 0;
+-    left: 0;
+-    width: 1px;
+-    height: 1px;
+-    padding: 0;
+-    border: 0;
+-    opacity: 0;
+-    resize: none;
+-    pointer-events: none;
+-    font-size: 16px;
+-}
+-#save-toolbar {
+-    position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; z-index: 10;
+-    flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 16px);
+-}
+-#save-toolbar button {
+-    background: rgba(30,30,50,0.75); color: #4ecca3; border: 1px solid #4ecca3;
+-    border-radius: 6px; padding: 0.35em 0.8em; font-size: 0.85em; cursor: pointer;
+-    backdrop-filter: blur(4px); transition: background 0.2s;
+-}
+-#save-toolbar button:hover { background: rgba(78,204,163,0.2); }
+-#save-toolbar button:disabled { opacity: 0.4; cursor: default; }
+-
+ @media (max-height: 760px), (max-width: 640px) {
+     body.upload-mode { justify-content: flex-start; }
+     #upload-screen { padding: 1.25em 1em 2em; justify-content: flex-start; }
+     #drop-zone { padding: 1.25em; margin: 1em 0; }
+     #resource-split-actions { grid-template-columns: 1fr; }
+ }
++
++/* overlay placement for the upload screen and production loading card */
++#upload-screen{position:absolute;inset:0;z-index:30;display:none;overflow:auto;flex-direction:column;align-items:center;max-width:100%;width:100%;min-height:100%;margin:0;padding:1.1em 1em;background:#1a1a2e;text-align:center;justify-content:flex-start}
++#upload-screen > *{max-width:600px;width:100%}
++html:not(.pvz-auto) #upload-screen{display:flex}
++body.game-mode #upload-screen{display:none!important}
++#upload-screen h1{font-size:1.3em}
++#upload-screen p{font-size:12px}
++
++#pvz-loading{display:none;position:absolute;inset:0;z-index:20;align-items:center;justify-content:center;padding:18px;background:radial-gradient(ellipse at 50% 0%,#1d4c34 0%,#0b1d14 62%,#06110b 100%);color:#f5f1dd;font-family:"Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif;overflow:auto}
++html.pvz-auto #pvz-loading{display:flex}
++body.game-mode #pvz-loading{display:none!important}
++#pvz-loading .pvz-card{width:min(520px,100%);display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px}
++#pvz-loading .pvz-cover{width:min(400px,100%);border-radius:14px;border:2px solid #ffffff2b;box-shadow:0 18px 50px #000b;display:block}
++#pvz-loading .pvz-title{margin-top:8px;font-size:clamp(22px,4vw,30px);font-weight:900;letter-spacing:3px;color:#ffe66d;text-shadow:0 3px 0 #2c1a05,0 0 26px #ffb90055}
++#pvz-loading .pvz-sub{font-size:13px;letter-spacing:4px;color:#a9d6b8}
++#pvz-loading .pvz-status{margin-top:8px;min-height:24px;font-size:15px;color:#eaf5e8}
++#pvz-loading .pvz-progress{width:100%;height:12px;border-radius:999px;background:#ffffff1c;border:1px solid #ffffff26;overflow:hidden}
++#pvz-loading .pvz-progress > div{width:0%;height:100%;border-radius:999px;background:linear-gradient(90deg,#5ecf83,#ffe66d);transition:width .18s ease}
++#pvz-loading .pvz-hint{margin-top:6px;font-size:12px;line-height:1.6;color:#9ab5a3;max-width:400px}
++#pvz-loading .pvz-error{display:none;margin-top:6px;padding:9px 14px;border-radius:10px;background:#4a1515d9;border:1px solid #ff7a6a66;color:#ffb4a8;font-size:13px;line-height:1.5}
++#pvz-loading .pvz-error.show{display:block}
++#pvz-loading .pvz-retry{display:none;margin-top:4px;padding:8px 28px;border:0;border-radius:999px;background:#ffd25e;color:#26321a;font:800 15px "Microsoft YaHei",system-ui,sans-serif;cursor:pointer}
++#pvz-loading .pvz-retry.show{display:inline-block}
++
++@media(max-width:1120px){.game-grid{grid-template-columns:155px minmax(0,1fr) 155px;gap:9px}.panel{padding:11px}main{padding:14px}}
++@media(max-width:780px){.game-grid{grid-template-columns:1fr 1fr}.game{grid-column:1/-1;grid-row:1}.panel{grid-row:2}header{padding:10px 12px}h1{font-size:22px}header p{max-width:240px}.panel p{font-size:12px}nav{justify-content:flex-end}nav button,nav a{font-size:11px;padding:5px 8px}}
++
+ </style>
+ </head>
+ <body class="upload-mode">
+-<div id="upload-screen">
++<script>
++(function () {
++    var q = new URLSearchParams(location.search);
++    if (q.get('assets') !== 'upload') document.documentElement.classList.add('pvz-auto');
++})();
++</script>
++<main id="pvz-shell">
++  <header>
++    <div>
++      <h1>植物大战僵尸</h1>
++      <p>原版 GOTY · 网页联机双人合作 <span id="room-name"></span></p>
++    </div>
++    <nav>
++      <button id="copy-invite" type="button">复制邀请</button>
++      <a id="return-lobby-btn" href="/">返回房间</a>
++      <button id="save-export-btn" type="button" hidden>导出存档</button>
++    </nav>
++  </header>
++  <div class="game-grid">
++    <aside class="panel">
++      <h2>房间玩家</h2>
++      <div id="players"></div>
++      <dl>
++        <div><dt>房间号</dt><dd id="room-code">—</dd></div>
++        <div><dt>连接</dt><dd id="ping">准备中</dd></div>
++        <div><dt>本局</dt><dd id="game-status">准备中</dd></div>
++      </dl>
++      <p id="connection" role="status">正在加载游戏…</p>
++    </aside>
++    <section class="game">
++      <div class="stage" id="canvas-container">
++        <canvas id="canvas" width="800" height="600" tabindex="0" aria-label="植物大战僵尸游戏画面"></canvas>
++        <div id="pvz-loading" role="status" aria-live="polite">
++          <div class="pvz-card">
++            <img class="pvz-cover" src="cover.webp" alt="植物大战僵尸">
++            <div class="pvz-title">植物大战僵尸</div>
++            <div class="pvz-sub">原版网页联机 · 双人合作</div>
++            <div class="pvz-status" id="pvz-loading-status">正在准备游戏…</div>
++            <div class="pvz-progress"><div id="pvz-progress-bar"></div></div>
++            <div class="pvz-error" id="pvz-loading-error"></div>
++            <button class="pvz-retry" id="pvz-loading-retry" type="button">重新加载</button>
++            <div class="pvz-hint" id="pvz-loading-hint">首次进入需要下载约 53 MB 原版游戏数据，之后会缓存在浏览器里，下次进入无需重新下载。</div>
++          </div>
++        </div>
++        <div id="upload-screen">
++
+     <h1><a href="https://github.com/wszqkzqk/PvZ-Portable" target="_blank" rel="noopener noreferrer">PvZ Portable | Play Anywhere</a></h1>
+     <p id="project-links">
+         <a href="https://github.com/wszqkzqk/PvZ-Portable" target="_blank" rel="noopener noreferrer">GitHub</a>
+@@ -203,14 +272,25 @@ canvas#canvas {
+     <p class="note">Your files stay in your browser and are never uploaded to any server.<br>Resources can be loaded from a ZIP package or a resource folder. Saves are stored locally in your browser via IndexedDB and can be imported from ZIP or folder.</p>
+     <p class="note">Starting the game indicates that you have read the notices above and acknowledge the no-warranty terms of the LGPL v3.0-or-later license for this code.</p>
+     <p class="note">Copyright (C) 2026 Zhou Qiankang &lt;<a href="mailto:wszqkzqk@qq.com" style="color:#4ecca3;text-decoration:underline;">wszqkzqk@qq.com</a>&gt;</p>
+-</div>
  
- <div id="canvas-container">
-     <div id="save-toolbar">
-+        <button id="return-lobby-btn" title="Save and return to the 肥鱼乐园 lobby">🏠 返回大厅</button>
-         <button id="save-export-btn" title="Export saves as ZIP">💾 Export Saves</button>
-     </div>
-     <canvas id="canvas" width="800" height="600" tabindex="0"></canvas>
-@@ -546,7 +547,21 @@ async function startGame() {
+-<div id="canvas-container">
+-    <div id="save-toolbar">
+-        <button id="save-export-btn" title="Export saves as ZIP">💾 Export Saves</button>
+-    </div>
+-    <canvas id="canvas" width="800" height="600" tabindex="0"></canvas>
+-</div>
++        </div>
++        <div id="conn-banner" class="stage-banner" role="alert" hidden></div>
++        <div id="hidden-banner" class="stage-banner top" role="status" hidden>页面在后台标签页时浏览器会暂停或降低游戏帧率，请切回本页继续游戏。</div>
++      </div>
++    </section>
++    <aside class="panel">
++      <h2>玩法</h2>
++      <p>双人合作保卫花园：房主挑选关卡并开始，队友会自动同步进入同一局。</p>
++      <p>两位玩家共享阳光、卡槽和战场：种下的植物、收集的阳光、铲除与僵尸波次两边实时一致。</p>
++      <p>掉线或刷新后重新进入同一房间会回到原席位；对局会暂停等待队友重新连接。</p>
++      <h2>操作</h2>
++      <p><kbd>鼠标左键</kbd> 选卡、种植、收集阳光</p>
++      <p><kbd>Esc</kbd> 或右上角 <kbd>MENU</kbd> 打开游戏内菜单</p>
++      <p class="hint">请保持本页在前台标签页：切到后台时浏览器会暂停/降低游戏帧率，队友会看到你卡住。</p>
++    </aside>
++  </div>
++  <p class="bottom-note" id="notice" role="status"></p>
++</main>
+ <textarea id="pvz-soft-keyboard" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></textarea>
+ 
+ <!-- Module must be defined BEFORE the Emscripten glue script -->
+@@ -536,9 +616,6 @@ async function startGame() {
+ 
+         document.body.classList.remove('upload-mode');
+         document.body.classList.add('game-mode');
+-        document.getElementById('upload-screen').style.display = 'none';
+-        document.getElementById('canvas-container').style.display = 'flex';
+-
+         resizeCanvas();
+         window.addEventListener('resize', resizeCanvas);
+ 
+@@ -546,18 +623,52 @@ async function startGame() {
          gameStarted = true;
          lastSaveSyncAt = Date.now();
          startSaveAutosync();
@@ -1325,18 +2156,52 @@ index 5146e8d..602ee70 100644
 +                + '/pvz-coop?token=' + encodeURIComponent(netToken));
 +        const netNames = (netParams.get('names') || '').split('|');
 +        const netName = (netNames[netSeat] || (netRole === 'guest' ? 'Guest' : 'Host')).slice(0, 24);
++        let netNonce = '';
++        try {
++            // Keep the same client nonce across reloads of this tab so the host
++            // reattaches us to the same seat/player id (sessionStorage lives for
++            // the tab session and survives refresh).
++            const nonceKey = 'pvz-coop-nonce:' + (netParams.get('room') || '') + ':' + netSeat;
++            netNonce = sessionStorage.getItem(nonceKey) || '';
++            if (!netNonce) {
++                const bytes = new Uint8Array(8);
++                crypto.getRandomValues(bytes);
++                let value = 0n;
++                for (const byteValue of bytes) value = (value << 8n) | BigInt(byteValue);
++                if (value === 0n) value = 1n;
++                netNonce = value.toString();
++                sessionStorage.setItem(nonceKey, netNonce);
++            }
++        } catch (e) { netNonce = ''; }
 +        if (typeof Module.ccall === 'function') {
-+            Module.ccall('pvzNetConfigure', null, ['string', 'string', 'string'], [netWs, netRole, netName]);
++            Module.ccall('pvzNetConfigure', null, ['string', 'string', 'string', 'string'], [netWs, netRole, netName, netNonce]);
 +        }
 +        Module.callMain(['-lan-' + (netRole === 'guest' ? 'join' : 'host')]);
      } catch (e) {
          console.error('Failed to start game:', e);
          loadStatus.textContent = 'Error: ' + (e.message || e);
-@@ -734,6 +749,15 @@ uploadSaveClearBtn.addEventListener('click', () => {
+         loadStatus.classList.add('has-error');
+-        document.getElementById('canvas-container').style.display = 'none';
+-        document.getElementById('upload-screen').style.display = '';
+         document.body.classList.remove('game-mode');
+         document.body.classList.add('upload-mode');
+         dropZone.classList.remove('loading');
+         dropZone.classList.add('ready');
+         dropZone.style.pointerEvents = '';
++        const loadingError = document.getElementById('pvz-loading-error');
++        if (loadingError) {
++            loadingError.textContent = '启动失败：' + (e && e.message ? e.message : e);
++            loadingError.classList.add('show');
++        }
+     }
+ }
+ 
+@@ -734,6 +845,16 @@ uploadSaveClearBtn.addEventListener('click', () => {
      void clearSaves(uploadSaveClearBtn);
  });
  
-+document.getElementById('return-lobby-btn').addEventListener('click', async () => {
++document.getElementById('return-lobby-btn').addEventListener('click', async event => {
++    if (event) event.preventDefault();
 +    const roomName = new URLSearchParams(location.search).get('room') || '';
 +    const target = roomName ? '/?room=' + encodeURIComponent(roomName) : '/';
 +    try {
@@ -1348,53 +2213,81 @@ index 5146e8d..602ee70 100644
  document.addEventListener('visibilitychange', () => {
      if (document.visibilityState === 'hidden') void syncSaves();
  });
-@@ -752,7 +776,53 @@ window.addEventListener('beforeunload', e => {
+@@ -752,37 +873,270 @@ window.addEventListener('beforeunload', e => {
      }
  });
  
 +
 +// ---- Server-hosted GOTY assets (private package) auto-loader ----------------
-+// Production page: reads assets/manifest.json and fetches main.pak + properties/
-+// before starting. Local transport tests can pass ?assets=upload to use the
-+// original file-picker flow.
++// Production page: styled loading screen, streams main.pak with progress, then
++// launches the game. ?assets=upload keeps the original file-picker flow for
++// local debugging.
 +(async function pvzAutoLoadAssets() {
 +    const params = new URLSearchParams(location.search);
 +    if (params.get('assets') === 'upload') return;
++    const statusEl = document.getElementById('pvz-loading-status');
++    const barEl = document.getElementById('pvz-progress-bar');
++    const errorEl = document.getElementById('pvz-loading-error');
++    const retryEl = document.getElementById('pvz-loading-retry');
++    const loadingEl = document.getElementById('pvz-loading');
++    const setProgress = (percent, text) => {
++        if (typeof text === 'string') statusEl.textContent = text;
++        if (typeof percent === 'number' && Number.isFinite(percent)) barEl.style.width = Math.max(0, Math.min(100, percent)).toFixed(1) + '%';
++    };
++    retryEl.addEventListener('click', () => location.reload());
 +    try {
-+        loadStatus.style.display = 'block';
-+        loadStatus.classList.remove('has-error');
-+        loadStatus.textContent = 'Downloading game data…';
-+        const manifestResponse = await fetch('assets/manifest.json', {cache: 'force-cache'});
-+        if (!manifestResponse.ok) throw new Error('assets/manifest.json HTTP ' + manifestResponse.status);
++        setProgress(0, '正在获取资源清单…');
++        const manifestResponse = await fetch('assets/manifest.json', {cache: 'no-cache'});
++        if (!manifestResponse.ok) throw new Error('资源清单 HTTP ' + manifestResponse.status);
 +        const manifest = await manifestResponse.json();
 +        const list = Array.isArray(manifest.files) ? manifest.files : [];
 +        if (!list.includes('main.pak') || !list.some(f => f.startsWith('properties/'))) {
-+            throw new Error('assets/manifest.json does not list main.pak and properties/');
++            throw new Error('资源清单不完整');
 +        }
-+        let loaded = 0;
-+        for (const rel of list) {
++        for (let i = 0; i < list.length; i++) {
++            const rel = list[i];
 +            if (typeof rel !== 'string' || rel.includes('..') || rel.startsWith('/') || rel.includes('\\')) {
-+                throw new Error('invalid asset path');
++                throw new Error('非法的资源路径');
 +            }
-+            loadStatus.textContent = 'Downloading game data… ' + rel;
++            const label = rel === 'main.pak' ? '原版游戏资源包' : rel;
++            setProgress(undefined, '正在下载 ' + label + '…');
 +            const response = await fetch('assets/' + rel, {cache: 'force-cache'});
 +            if (!response.ok) throw new Error(rel + ' HTTP ' + response.status);
-+            const blob = await response.blob();
-+            collectedFiles.set(rel, new File([blob], rel.split('/').pop()));
-+            loaded += 1;
-+            loadStatus.textContent = 'Downloading game data… ' + loaded + '/' + list.length + ' (' + rel + ')';
++            const length = Number(response.headers.get('content-length')) || 0;
++            let blob;
++            if (rel === 'main.pak' && response.body && typeof response.body.getReader === 'function') {
++                const reader = response.body.getReader();
++                const chunks = [];
++                let received = 0;
++                for (;;) {
++                    const {done, value} = await reader.read();
++                    if (done) break;
++                    chunks.push(value);
++                    received += value.length;
++                    if (length > 0) {
++                        const percent = Math.min(100, (received / length) * 100);
++                        setProgress(percent, '正在下载原版游戏资源包… ' + (received / 1048576).toFixed(1) + ' / ' + (length / 1048576).toFixed(1) + ' MB');
++                    } else {
++                        setProgress(undefined, '正在下载原版游戏资源包… ' + (received / 1048576).toFixed(1) + ' MB');
++                    }
++                }
++                blob = new Blob(chunks);
++            } else {
++                blob = await response.blob();
++            }
++            collectedFiles.set(rel, new File([blob], rel.split('/').pop(), {type: blob.type || 'application/octet-stream'}));
++            setProgress(100 * (i + 1) / list.length, '正在准备游戏数据…（' + (i + 1) + '/' + list.length + '）');
 +        }
++        setProgress(100, '正在加载游戏…');
 +        refreshUI();
-+        loadStatus.style.display = 'none';
 +        await startGame();
++        if (loadingEl) loadingEl.hidden = true;
 +    } catch (error) {
 +        console.error('Auto-load assets failed:', error);
-+        loadStatus.style.display = 'block';
-+        loadStatus.classList.add('has-error');
-+        loadStatus.textContent = 'Error loading game data: ' + (error && error.message ? error.message : error);
-+        document.getElementById('upload-screen').style.display = '';
-+        document.body.classList.remove('game-mode');
-+        document.body.classList.add('upload-mode');
++        statusEl.textContent = '游戏资源加载失败';
++        errorEl.textContent = '加载失败：' + (error && error.message ? error.message : error) + '。请检查网络连接后重试。';
++        errorEl.classList.add('show');
++        retryEl.classList.add('show');
 +    }
 +})();
  window.onGameExit = function() {
@@ -1402,3 +2295,213 @@ index 5146e8d..602ee70 100644
      gameStarted = false;
      if (saveSyncIntervalId !== null) {
          clearInterval(saveSyncIntervalId);
+         saveSyncIntervalId = null;
+     }
+-    if (document.fullscreenElement) {
+-        document.exitFullscreen().catch(function() {});
+-    }
+-    document.getElementById('canvas-container').style.display = 'none';
+-    document.getElementById('upload-screen').style.display = '';
+-    document.body.classList.remove('game-mode');
+-    document.body.classList.add('upload-mode');
+-    window.removeEventListener('resize', resizeCanvas);
+-    // Restore drop-zone to 'ready' state so the user can re-launch.
+-    dropZone.classList.remove('loading');
+-    dropZone.style.pointerEvents = '';
+-    loadStatus.style.display = 'none';
+-    collectedFiles.clear();
+-    fileInput.value = '';
+-    resourceZipInput.value = '';
+-    refreshUI();
+-
+     if (runtimeReloadScheduled) return;
+     runtimeReloadScheduled = true;
+-    loadStatus.textContent = 'Resetting WebAssembly runtime…';
+-    loadStatus.classList.remove('has-error');
+-    loadStatus.style.display = 'block';
+-
+     window.setTimeout(() => window.location.reload(), 0);
+ };
++
++
++// ---- standard page shell: player panel, connection state, invite, visibility ----
++(function () {
++    'use strict';
++    const params = new URLSearchParams(location.search);
++    const seatNumber = Number(params.get('seat') || 0) === 1 ? 1 : 0;
++    const playerNames = (params.get('names') || '').split('|').map(function (value) { return value.trim(); });
++    const roomName = params.get('room') || '';
++    const role = params.get('role') || (seatNumber === 1 ? 'guest' : 'host');
++    const playersEl = document.getElementById('players');
++    const roomNameEl = document.getElementById('room-name');
++    const roomCodeEl = document.getElementById('room-code');
++    const connectionEl = document.getElementById('connection');
++    const pingEl = document.getElementById('ping');
++    const gameStatusEl = document.getElementById('game-status');
++    const connBanner = document.getElementById('conn-banner');
++    const hiddenBanner = document.getElementById('hidden-banner');
++    const noticeEl = document.getElementById('notice');
++    const inviteBtn = document.getElementById('copy-invite');
++    if (roomNameEl) roomNameEl.textContent = roomName ? '· 房间 ' + roomName : '';
++    if (roomCodeEl) roomCodeEl.textContent = roomName || '—';
++
++    function playerNameAt(seat) {
++        return playerNames[seat] || (seat === 0 ? '房主' : '队友');
++    }
++
++    let lastNoticeTimer = null;
++    let lastConnected = null;
++    let everConnected = false;
++    let hiddenAt = 0;
++
++    function announce(text, ms) {
++        if (!noticeEl) return;
++        noticeEl.textContent = text;
++        if (lastNoticeTimer) clearTimeout(lastNoticeTimer);
++        lastNoticeTimer = setTimeout(function () { noticeEl.textContent = ''; }, ms || 4000);
++    }
++
++    function readUiState() {
++        try {
++            if (window.Module && typeof Module.ccall === 'function')
++                return Module.ccall('pvzNetUiState', 'number', [], []);
++        } catch (e) { /* module not ready */ }
++        return -1;
++    }
++
++    function renderPlayers(state) {
++        if (!playersEl) return;
++        const mode = state < 0 ? 0 : (state & 15);
++        const reconnecting = state < 0 ? false : !!(state & 16);
++        const bridge = state < 0 ? 0 : ((state >>> 6) & 15);
++        const wsOpen = !!(bridge & 1);
++        const peerConnected = !!(bridge & 8);
++        const hostHasGuest = state < 0 ? false : !!(state & 8192);
++        const othersOnline = role === 'host'
++            ? (wsOpen && peerConnected && hostHasGuest)
++            : (wsOpen && peerConnected && mode === 4 && !reconnecting);
++        const connected = role === 'host' ? (wsOpen && peerConnected && hostHasGuest) : (mode === 4 && !reconnecting && wsOpen && peerConnected);
++
++        playersEl.replaceChildren();
++        for (let seat = 0; seat < 2; seat++) {
++            const card = document.createElement('div');
++            card.className = 'player';
++            card.dataset.seat = String(seat);
++            const online = seat === seatNumber ? true : othersOnline;
++            if (!online) card.classList.add('offline');
++            const strong = document.createElement('strong');
++            strong.appendChild(document.createTextNode(playerNameAt(seat)));
++            if (seat === seatNumber) {
++                const tag = document.createElement('span');
++                tag.className = 'tag';
++                tag.textContent = '你';
++                strong.appendChild(tag);
++            }
++            const small = document.createElement('small');
++            const dot = document.createElement('span');
++            dot.className = 'state-dot';
++            small.appendChild(dot);
++            const roleLabel = seat === 0 ? '房主' : '队友';
++            let stateLabel;
++            if (seat === seatNumber) stateLabel = '在线';
++            else if (online) stateLabel = '在线';
++            else if (state < 0) stateLabel = '加载中';
++            else stateLabel = (mode === 1 && !role || role === 'host') ? '等待加入/重连' : '等待重连';
++            small.appendChild(document.createTextNode(roleLabel + ' · ' + stateLabel));
++            card.appendChild(strong);
++            card.appendChild(small);
++            playersEl.appendChild(card);
++        }
++        return {connected: connected, mode: mode, reconnecting: reconnecting, bridge: bridge, wsOpen: wsOpen,
++            peerConnected: peerConnected, hostHasGuest: hostHasGuest, hostWaiting: state < 0 ? false : !!(state & 32),
++            sessionStart: state < 0 ? false : !!(state & 1024), begun: state < 0 ? false : !!(state & 2048),
++            desync: state < 0 ? false : !!(state & 4096)};
++    }
++
++    function updateNet() {
++        const state = readUiState();
++        if (state < 0) return;
++        const info = renderPlayers(state);
++        const loading = !gameStarted;
++        let connText = '正在加载游戏…';
++        let pingText = '加载中';
++        let banner = '';
++        let statusText = '加载中';
++        if (info.begun) statusText = '对战中';
++        else if (info.sessionStart) statusText = '关卡同步中…';
++        else if (info.hostWaiting) statusText = '对局暂停 · 等待队友重连';
++        else if (!loading) statusText = '主菜单';
++
++        if (!loading) {
++            if (role === 'host') {
++                if (info.hostWaiting) { connText = '队友掉线，对局已暂停，等待队友重新连接…'; pingText = '重连中'; banner = '队友掉线了，对局已暂停并等待其重新连接。'; }
++                else if (info.connected && info.peerConnected) { connText = '已连接 · 队友在线'; pingText = '在线'; }
++                else if (info.wsOpen) { connText = '已连接中继，正在等待队友加入…'; pingText = '等待加入'; }
++                else if (info.bridge & 6) { connText = '与中继的连接中断，正在重新连接…'; pingText = '重连中'; banner = '与服务器的连接中断，正在自动重连…'; }
++                else { connText = '正在连接服务器…'; pingText = '连接中'; }
++            } else {
++                const lanStarted = info.mode === 3 || info.mode === 4 || info.mode === 5;
++                if (info.reconnecting || (info.bridge & 6) || (lanStarted && !info.wsOpen)) { connText = '与主机的连接中断，正在自动重连…'; pingText = '重连中'; banner = '与主机的连接中断，正在自动重连。对局已暂停等待你回来。'; }
++                else if (info.mode === 4 && info.peerConnected) { connText = '已连接 · 主机在线'; pingText = '在线'; }
++                else if (info.mode === 4) { connText = '已连接房间中继，正在等待主机重连…'; pingText = '等待主机'; banner = '主机已断开，正在等待主机重新连接…'; }
++                else if (info.mode === 5) { connText = '连接失败，请点击「返回房间」重试'; pingText = '失败'; banner = '连接失败，请返回房间重新进入。'; }
++                else if (info.mode === 3 || info.mode === 2) { connText = '正在连接主机…'; pingText = '连接中'; }
++                else { connText = '正在准备连接主机…'; pingText = '准备中'; }
++            }
++            if (info.desync) { banner = '检测到双方进度不一致，建议点击「返回房间」重新开始本局。'; connText = '同步异常（失步）'; pingText = '异常'; }
++            if (info.mode === 5 && role === 'host') { banner = '连接失败，请点击「返回房间」重试。'; }
++        }
++        if (connectionEl) connectionEl.textContent = connText;
++        if (pingEl) pingEl.textContent = pingText;
++        if (gameStatusEl) gameStatusEl.textContent = statusText;
++        if (connBanner) {
++            connBanner.hidden = !banner;
++            connBanner.textContent = banner;
++        }
++        if (!loading) {
++            if (info.connected) {
++                if (lastConnected === false && everConnected) announce('连接已恢复，游戏继续。', 4000);
++                everConnected = true;
++            } else if (lastConnected === true && info.begun) {
++                announce('连接中断，正在等待重新连接…', 3000);
++            }
++            lastConnected = info.connected;
++        }
++    }
++
++    renderPlayers(-1);
++    setInterval(updateNet, 500);
++    updateNet();
++
++    if (inviteBtn) inviteBtn.addEventListener('click', async function () {
++        const target = location.href;
++        try { await navigator.clipboard.writeText(target); announce('邀请链接已复制，发给队友即可加入同一房间。', 3500); }
++        catch (e) { announce('复制失败，请手动复制地址栏链接。', 3500); }
++    });
++
++    function updateVisibility() {
++        const hidden = document.visibilityState === 'hidden';
++        if (hiddenBanner) {
++            // The banner is visible as soon as the page paints while hidden (tab
++            // preview) and when the user comes back; a short leave shows a note.
++            hiddenBanner.hidden = !hidden;
++        }
++        if (hidden) {
++            hiddenAt = performance.now();
++            if (gameStarted) document.title = '⏸ 后台运行中 · 植物大战僵尸';
++        } else {
++            document.title = '植物大战僵尸 · 原版网页联机';
++            const away = hiddenAt ? (performance.now() - hiddenAt) : 0;
++            hiddenAt = 0;
++            if (away > 1500 && gameStarted) {
++                announce('已回到前台。切到后台期间浏览器会降低帧率，游戏正在追赶同步。', 5000);
++            }
++        }
++    }
++    document.addEventListener('visibilitychange', updateVisibility);
++    updateVisibility();
++})();
++
+ </script>
+ </body>
+ </html>
