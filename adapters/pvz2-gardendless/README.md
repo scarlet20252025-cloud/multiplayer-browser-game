@@ -38,3 +38,18 @@ node local/pvz2-gardendless/dev/platform-smoke.mjs --port 19633   # stub-coop pl
 Reports: `local/pvz2-gardendless/REPORT-INTEGRATION.md` (design),
 `REPORT-INTEGRATION-IMPL.md` (platform implementation),
 `REPORT-COOP.md` (in-page co-op protocol/implementation).
+
+## Verification & release notes (20261218-pvz2-c)
+
+- Co-op acceptance: `node local/pvz2-gardendless/dev/coop-verify.mjs` (47/47), `verify-reconnect.mjs` (13/13),
+  `verify-levels.mjs` (egypt2 14/14 + egypt3 14/14); platform `scripts/verify-pvz2-gardendless-room.mjs` PASS local,
+  candidate (19787) and public origin (`builds/verification/pvz2-gardendless-20261218-c.json`).
+- The mirror's `offline-shim.js` is patched by `scripts/provision-pvz2-gardendless.mjs` to allow **same-hostname
+  WebSockets** (`ws://` vs `http://` origin) and to keep the `WebSocket` static constants; without that patch the relay
+  WebSocket is blocked on public (non-localhost) origins.
+- `.ttf` files are served uncompressed: large gzip TTF bodies intermittently failed with
+  `ERR_CONTENT_LENGTH_MISMATCH` through the public FRP origin in Chromium; other scripts/JSON are gzipped.
+- Co-op model: host (seat 0) runs the real Cocos game; guest (seat 1) freezes update loops, mirrors plants/zombies/suns/
+  straight pea projectiles/mowers from ~12.5 Hz host snapshots, and forwards `select`/`cell`/`collectSun`/`mower` intents.
+  Levels: `0→egypt1`, `1→egypt2`, `2→egypt3`. Known limits: only straight pea projectiles are mirrored, animations are
+  approximate on the guest, no host migration (a reloaded host must re-enter the same level for the guest to resync).

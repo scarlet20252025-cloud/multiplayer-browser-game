@@ -1,3 +1,74 @@
+## 2026-12-18 PvZ2 Gardendless 网页版双人合作联机（发布 20261218-pvz2-c）
+
+### 结果
+
+PvZ2 Gardendless（0.16.31 / Cocos Creator 3.8.4 Web 构建）已接入肥鱼乐园大厅，作为 `pvz2-gardendless` runtime 上线公网
+`http://39.108.93.52:10011/`：两名玩家从大厅进同一房间，自动进入「古埃及 第 1/2/3 天」，主机权威模拟、客机镜像 + 意图转发。
+当前线上 release `20261218-pvz2-c`，`GameLobby-Lan`/`GameLobby-Public` Running；验收记录 `builds/verification/pvz2-gardendless-20261218-c.json`。
+代码提交 `5742161`（接入）、`8101128`（TTF/超时）、`0567ea5`（offline-shim WS + 验收过滤）。
+
+### 架构（主机权威 + 客机镜像）
+
+- 私有包：`local/pvz2-gardendless/site`（镜像 8340 文件 / 520,556,061 B）+ `coop.js`（70,149 B，sha256 `14922c17…`）+ `levels.json` + `cover.webp`；
+  `scripts/provision-pvz2-gardendless.mjs`（含 `--sync` 增量同步）组装到 `local/private-games/pvz2-gardendless`，不入 git。
+- 平台：新增 `adapters/pvz2-gardendless/{protocol.mjs,web/coop.js,web/levels.json,README.md}`、`config/games/pvz2-gardendless.json`、
+  `server/pvz2-match.mjs`（两席中继，文本/二进制转发、心跳、限流、背压、重连同席替换）、`public/lobby` 卡片/封面、
+  `room-lobby.mjs` PVZ2 分支（`PVZ2_SOCKET=/pvz2-gardendless`，`tokenInFragment`）、`html5-research-host.mjs` 专用静态托管
+  （Range 206 / 流式、弱 ETag 304、gzip LRU、内容寻址长缓存、壳文件 no-cache）。
+- 页面 `coop.js`：`mainScene` → `GoToWorldmap` → `goToLevel([levelId])`（`0→egypt1`、`1→egypt2`、`2→egypt3`）自动进关；
+  跳过开场旁白（NPC flow + 目标/关卡名浮层清理）；自动从 `seedChooser.CFs` 选卡并 `letsRock()` 到 `gameStarted`；客机等 host 的
+  `start` 帧后选相同卡并 `letsRock()`，随后冻结 `Character.prototype.update` 与 `levelController.prototype.update`（镜像阳光保留
+  `dropping.update` 以支持鼠标悬停收阳光，`collect()` 被拦截成意图）；`director.gameSpeed` 不动、不暂停渲染。
+- 主机快照 ~12.5Hz：`{t:'snapshot',seq,gt,wave,waves,started,won,lost,over,sun,pf,ui,lawn,plants,zombies,suns,projectiles,mowers,cards}`，
+  实体 `__netId` 对账；客机镜像创建：植物 `LnC.SpawnPlantByType`、僵尸 `LnC.SpawnZombieByZombieType`、阳光 `sunflower.produceSun` 助手、
+  直线豌豆 `PrjFunctions.shootOnePea`；销毁 `node.destroy()` 让游戏自身 `characterOnDisable` 清池。客机 UI 回写 `SunCount`、`PlantFoodCount`、
+  `UIInGame.index`、卡片 CD/affordable。
+- 意图（guest→host）：`select {index}`、`cell {l,c}`（主机按 `UIInGame.index` 调 `LnC.PlaceUIPlant`/铲子/能量豆）、`collectSun {id}`、`mower`；
+  主机校验 seq 递增/限频/坐标/索引/游戏状态。
+- 结算：host `gameWon/gameLost` 后发 `{t:'ended',result}`；客机显示 `#pvz2-ended-overlay`（胜利/失败，`#pvz2-return-lobby` 移入可点），
+  停止镜像与意图，不触发客机本地结算场景。重连：guest 刷新重进（同 host 继续），host 刷新后 guest 等 `peer-left`，新 host 同关卡 `start`（新 epoch）后清空旧镜像并重建；超时显示 `#pvz2-reenter`。
+- `window.__coop` 调试/验收入口：`role/seat/levelId/ready/frozen/state()/mirrorInfo()/mirrorEntities()/sendIntent()/send()/toggleDebug()/dismissDialogs()/returnToLobby()`，
+  新字段 `ended/hostEnded/introSkipped/resyncError/adoptedEpoch/peerLeftCount/startTs/hostName`。
+
+### 联机验收（全部 PASS）
+
+- `local/pvz2-gardendless/dev/coop-verify.mjs`：**47/47**（50.1s，dev relay + 两个 msedge，无平台）。含自动进关/清屏、客机冻结、向日葵/豌豆
+  双向种植、阳光同步、basic+自然 mummy 僵尸镜像、豌豆投射物镜像、host 真实鼠标点卡片/草坪、结算胜利遮挡层、HUD 不被挡、无 console error。
+- `verify-reconnect.mjs`：**13/13**（82.5s；guest 刷新、host 刷新采纳新 epoch、peerLeftCount=1）。
+- `verify-levels.mjs`：egypt2 **14/14** + egypt3 **14/14**（60.2s；egypt2 初始墓碑占格自动避开）。
+- `scripts/verify-pvz2-gardendless-room.mjs`：本机 PASS；候选 release（19787 隧道）PASS；**公网 PASS**（房间 `QA-pvz2-mxryeyam`）：
+  封面、3 关卡卡、URL/#token、WS 配对、镜像资源 host 735/guest 736、`__coop.ready`/`gameStarted`、HUD 中文昵称（向日葵队长/豌豆射手）、
+  host 向日葵 netId1（sun 500/500）、guest select+cell 意图→host 豌豆 netId2（sun 400/400）→客机镜像、basic 僵尸 netId3 镜像、
+  CDP 断网重连（快照 72→209、镜像 [1,2] 收敛、离线窗口 6 条音频网络错误另计）、结算呈现 win、返回房间；`errors/consoleErrors/badResponses` 均空。
+- 单测：`node --test tests/pvz2-match.test.mjs tests/pvz2-platform.test.mjs tests/game-adapter.test.mjs tests/game-catalog-manifests.test.mjs` → 24 pass；
+  `python scripts/check_utf8.py` → 699 files passed。
+
+### 踩坑（下次直接看）
+
+1. Gardendless 私有包由 `build-local.mjs` 生成离线 `offline-shim.js`，它按 `url.origin === location.origin` 判本地；**ws:// 与 http:// origin 不同**，
+   在非 localhost 公网域名下会把 coop.js 的中继 WebSocket 也拦掉（本地 127.0.0.1 被 localHosts 放行，所以本地验收发现不了）。
+   `scripts/provision-pvz2-gardendless.mjs` 的 `prepareShim()` 现在额外允许 `hostname === location.hostname` 的 WS，并补 `WebSocket` 静态常量。
+2. 公网 FRP 源下，**大体积 gzip TTF（2.5–3.7 MB 压缩体）在 Chromium 间歇 `ERR_CONTENT_LENGTH_MISMATCH`**（curl/Node 原始 TCP 均正常；
+   本地不出现）。已从 `PVZ2_GZIP_EXTENSIONS` 移除 `.ttf`，改为 raw 流式（immutable 缓存）；其余 JS/JSON gzip 正常。
+3. 公网大厅页面会探测 LAN 可达性 `http://10.13.24.1:8787/__lobby__/reachability`，在公网 origin 触发 CORS/混合内容 console 报错（与游戏无关）；
+   验收脚本已过滤该类 console error。公网首屏两页加载约 75s（首载约 735 请求/35MB 到主场景，其余缓存/懒加载），验收超时已放宽（WS 240s / 就绪 300s）。
+4. `KeyListener.goToLevel` 前必须先 `GoToWorldmap()`（`Levels.ts` 初始化），关卡开场有 IntroNarrative/Dave 对话与目标面板需跳过/收起；
+   选卡界面要等 `Cards.maxSlotCount>0 && laid`，`addCardByPlantTypeFromSeedbank` 后 `letsRock()`，等 `readySetPlant()` 约 4s 的
+   Ready/Set/Plant 提示后才 `gameStarted`；`CharacterManager` 在场景根 `cc.find('CharacterManager')`。
+5. 客机镜像：植物回放 `Shoot` 动画会在本地触发 `shootOnePea`（已加 dummy-shot 守护并只播 idle）；僵尸需手动调 `shouldMaterial()` 与恢复 alpha
+   （否则偏绿/透明）；镜像实体销毁走 `node.destroy()`。
+6. 上线前 release `20261218-pvz2-a` 的 rollback 目标应为 `20261217-pvz1-g`（上一线上版本），`switch-pvz2.ps1` 会记录 previous-release；
+   私有包首次部署无旧包可备份（之后 c 已备份 b）。
+
+### 发布与回滚
+
+- release 链：`20261218-pvz2-a`（首上）→ `20261218-pvz2-b`（TTF 不 gzip + 验收超时）→ `20261218-pvz2-c`（offline-shim WS 修复 + 大厅探测过滤）。
+- 私有包 8340 文件 / 520,556,061 B；zip 384,646,531 B（sha256 `46fad269…`）；overlay `pvz2-overlay.zip` 195,525 B。
+- 回滚：`local/pvz-deploy/rollback-pvz2.ps1`（默认回 `previous-release.txt`=`20261218-pvz2-b`）或 `switch-pvz2.ps1 -Release <name>`；
+  私有包备份 `assets/private-games/pvz2-gardendless.before-20261218-pvz2-*`；切换后重启 `GameLobby-Lan`/`GameLobby-Public`。
+- 已知缺口：平台自动验收只进 level 0（egypt2/3 由 coop verify-levels 覆盖）；投射物仅直线豌豆；客机植物仅 idle 动画、僵尸动画相位/受击死亡
+  不还原；无主机迁移（host 刷新需同关卡重进，guest 重新采纳）；公开首载较慢（~75s 双页）；全部资源仅放私有包、遵守版权。
+
 ## 2026-12-17 融合版 4.0 网页副机（实验）：桥接权威状态与生命周期回归
 
 - `experiments/fusion-web/bridge.mjs`：网页种植从"直接写 plants/扣费"改为 **pending → 房主快照确认**；`op` 编号去重（重复点击/重投不重复发）；同格竞争（已确认/待确认/房主同格）拒绝；余额不足、冷却中、未选卡拒绝；房主 `place_denied` 或超时（默认 3 s）只回滚一次阳光/冷却/格子；`publish()` 增加 `pending` 供页面显示 `…` 待确认格。

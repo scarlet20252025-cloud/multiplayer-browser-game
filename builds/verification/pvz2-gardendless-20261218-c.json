@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261218-pvz2-c",
+  "sourceCommit": "0567ea5",
+  "verifiedAt": "2026-12-17T19:32:00Z",
+  "game": "pvz2-gardendless",
+  "deployed": {
+    "release": "20261218-pvz2-c",
+    "releaseChain": [
+      "20261218-pvz2-a",
+      "20261218-pvz2-b",
+      "20261218-pvz2-c"
+    ],
+    "previousRelease": "20261217-pvz1-g",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "tasksAfterSwitch": [
+      "GameLobby-Lan:Running",
+      "GameLobby-Public:Running"
+    ],
+    "workerLogStartedRelease": "2026-12-17T19:30:05Z release=20261218-pvz2-c",
+    "privatePackage": {
+      "dir": "D:/GameLobby/assets/private-games/pvz2-gardendless",
+      "fileCount": 8340,
+      "bytes": 520556061,
+      "packageZipBytes": 384646531,
+      "packageZipSha256": "46fad2691c28782fdee7c9ea3299c1f016679a34b527055102d799a1128e5c9d",
+      "buildManifestBytes": 1512341,
+      "version": "0.16.31",
+      "cocosEngine": "3.8.4",
+      "coopSha256": "14922c1706f7205e092854a2fba0c2dd0d540f24e259bf13ebe34e7dfef1cdff",
+      "coopBytes": 70149,
+      "coopStub": false,
+      "offlineShimPatched": true,
+      "sourcePatch": "offline-shim.js allow same-host WebSocket (ws:// vs http:// origin); copy of local/pvz2-gardendless/site + coop.js"
+    },
+    "overlay": {
+      "file": "pvz2-overlay.zip",
+      "bytes": 195000,
+      "sha256": "660ec79e0c2b0db5523f0f089297b07c1e8e049434e1e021081e2f10590b48e1"
+    },
+    "rollback": "previous-release.txt = 20261218-pvz2-b; pointer backups current-release.pre-pvz2-*.bak; private package backups pvz2-gardendless.before-20261218-pvz2-*; rollback-pvz2.ps1; restart GameLobby-Lan/GameLobby-Public."
+  },
+  "architecture": {
+    "runtime": "pvz2-gardendless (adapter pvz2-gardendless, socket /pvz2-gardendless, 2 seats)",
+    "model": "host-authoritative in-page co-op: seat 0 host runs the real Cocos game; seat 1 guest loads the same level, freezes Character.prototype.update + levelController.prototype.update, mirrors host entities by __netId from ~12.5Hz JSON snapshots, and forwards semantic intents (select/cell/collectSun/mower) to the host.",
+    "mirrored": [
+      "plants (SpawnPlantByType)",
+      "zombies (SpawnZombieByZombieType)",
+      "suns (sunflower.produceSun helper + hover-collect intent)",
+      "straight pea projectiles (shootOnePea)",
+      "mowers",
+      "SunCount/PlantFoodCount/UIInGame.index/card cooldown+affordable"
+    ],
+    "protocol": "host->guest start/snapshot/ended; guest->host hello/guest-ready/intent; relay control frames peer-joined/peer-left/session-closed (server/pvz2-match.mjs forwards text/binary frames, heartbeat, rate limit, backpressure, reconnect replacement)",
+    "auto_entry": "coop.js auto-navigates mainScene -> GoToWorldmap -> goToLevel([egyptN]) without intro narration (NPC flow skipped, overlays cleared), auto-fills cards from seedChooser.CFs and calls letsRock() -> gameStarted, then host snapshots begin; guest waits for host start frame before choosing/same cards."
+  },
+  "verification": {
+    "runs": [
+      {
+        "name": "coop-verify (dev relay + two Edge pages, no lobby)",
+        "result": "PASS 47/47",
+        "seconds": 50.1,
+        "checks": [
+          "auto entry & clean screen",
+          "guest frozen (gamedTime stops) while host advances",
+          "host sunflower mirrored",
+          "guest select+cell intent plants peashooter on host and mirrors",
+          "sun sync 500->400",
+          "host spawns basic zombie and natural mummy wave zombies mirrored",
+          "projectile mirror (pea shoots/moves/expires)",
+          "host real mouse click card+lawn works and guest mirrors",
+          "settlement host victory -> guest victory overlay, intents disabled, mirroring stops",
+          "HUD names/buttons/no click interception",
+          "guest + host reload reconnects (adoptedEpoch=1, peerLeftCount=1)",
+          "no console errors"
+        ]
+      },
+      {
+        "name": "verify-reconnect.mjs",
+        "result": "PASS 13/13",
+        "seconds": 82.5
+      },
+      {
+        "name": "verify-levels.mjs",
+        "result": "PASS egypt2 14/14 + egypt3 14/14",
+        "seconds": 60.2
+      },
+      {
+        "name": "platform verify local (scripts/verify-pvz2-gardendless-room.mjs --port 19643)",
+        "result": "PASS",
+        "checks": [
+          "cover",
+          "3 level cards",
+          "URL/#token",
+          "WS pair",
+          "mirrored assets 735/736",
+          "__coop.ready/gameStarted",
+          "HUD nicknames 向日葵队长/豌豆射手",
+          "host sunflower netId1",
+          "guest intent peashooter netId2",
+          "basic zombie netId3 mirrored",
+          "CDP offline reconnect snapshots 72->209, mirror [1,2]",
+          "settlement overlay win",
+          "return-to-lobby"
+        ]
+      },
+      {
+        "name": "candidate release 20261218-pvz2-c via SSH tunnel http://127.0.0.1:19787/",
+        "result": "PASS",
+        "room": "QA-pvz2-mxrybgra"
+      },
+      {
+        "name": "public origin http://39.108.93.52:10011/ (release 20261218-pvz2-c)",
+        "result": "PASS",
+        "room": "QA-pvz2-mxryeyam",
+        "evidence": {
+          "assets": {
+            "host": 735,
+            "guest": 736
+          },
+          "hostPlant": {
+            "id": 1,
+            "type": "sunflower",
+            "hp": 300,
+            "l": 2,
+            "c": 2
+          },
+          "guestIntentPlant": {
+            "id": 2,
+            "type": "peashooter",
+            "hp": 300,
+            "l": 3,
+            "c": 2
+          },
+          "zombie": {
+            "id": 3,
+            "type": "basic",
+            "hp": 190
+          },
+          "sunSync": "500 -> 400 both",
+          "hud": [
+            "COOP HOST · room QA-pvz2-mxryeyam · 向日葵队长 · ws:open · paired",
+            "COOP GUEST · room QA-pvz2-mxryeyam · 豌豆射手 · ws:open · paired"
+          ],
+          "reconnect": "CDP offline: paired=false->true, guest snapshots 72->209, mirrored plants [1,2] converged; offline audio errors classified separately (6)",
+          "settlement": "ended=win; #pvz2-ended-overlay visible, title 胜利, #pvz2-return-lobby in overlay",
+          "returnToLobby": "/?room=QA-pvz2-mxryeyam&game=pvz2-gardendless",
+          "errors": [],
+          "consoleErrors": [],
+          "badResponses": []
+        }
+      }
+    ],
+    "unitTests": "node --test tests/pvz2-match.test.mjs tests/pvz2-platform.test.mjs tests/game-adapter.test.mjs tests/game-catalog-manifests.test.mjs -> 24 pass / 0 fail; python scripts/check_utf8.py -> 699 text files passed",
+    "releaseNotes": [
+      "20261218-pvz2-a: first public deployment (static mirror + pvz2 runtime/relay/lobby + coop.js 14922c17…).",
+      "20261218-pvz2-b: serve .ttf uncompressed (public FRP+Chromium intermittently failed large gzip TTF with ERR_CONTENT_LENGTH_MISMATCH); widened public verify deadlines.",
+      "20261218-pvz2-c: offline-shim allows same-hostname WebSocket (ws:// vs http:// origin previously blocked relay on non-local host); verify ignores lobby LAN reachability probe console noise."
+    ]
+  },
+  "scopeLimits": [
+    "Platform acceptance automates level 0 (egypt1); coop-core verify-levels covers egypt2/egypt3 basic mirror.",
+    "Projectiles mirrored only for straight pea shots (shootOnePea); lobbed/boomerang and special projectiles are not mirrored.",
+    "Guest plant animation is idle-only; zombie attack/eat/death animation phases and armour visuals are approximated by hp/armor state; guest mirror entities have minor onEnable side effects.",
+    "Host reload: guest waits and adopts a new host epoch if the new host enters the same level; no host migration or server-side state authority. Guest reload re-enters in ~26s (assets cached).",
+    "First public load measured ~75s for two fresh pages (735/736 requests, ~35MB preloaded to mainScene; 520MB full mirror cached immutable and loaded lazily).",
+    "GOTY/PvZ2 assets are copyrighted and live only in the private package; mirror based on play.pvzge.com 0.16.31 (release hash c7d373c6…)."
+  ]
+}
