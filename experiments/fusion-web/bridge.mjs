@@ -32,9 +32,11 @@ function readFrames(socket, receive) {
 }
 function round(phase='lobby', level=null) {
   return {phase,level,sun:0,wave:0,total:0,ready:[false,false],picked:[],hostCards:{},
-    plants:new Map(), enemies:new Map(), until:[0,0,0,0], synced:false, seq:0}
+    plants:new Map(), enemies:new Map(), until:[0,0,0,0], synced:false, seq:0,
+    // Web placements stay here until a host snapshot confirms them.
+    pending:new Map(), ops:new Set()}
 }
-export async function launch({tcpPort=27831, webPort=17841, bind='127.0.0.1'}={}) {
+export async function launch({tcpPort=27831, webPort=17841, bind='127.0.0.1', graceMs=20000, pendingMs=3000}={}) {
   const html = readFileSync(new URL('./index.html',import.meta.url))
   const key = randomBytes(18).toString('hex')
   const server = http.createServer((req,res)=>{
@@ -67,6 +69,7 @@ export async function launch({tcpPort=27831, webPort=17841, bind='127.0.0.1'}={}
     dirty=false
     if(!peer || peer.readyState!==1 || peer.bufferedAmount>131072) return
     peer.send(JSON.stringify({...r,room,name,note,deck,plants:[...r.plants.values()],
+      pending:[...r.pending.values()].map(({id,card,x,y,cost})=>({id,card,x,y,cost})),
       enemies:[...r.enemies.values()],until:r.until.map(t=>Math.max(0,t-Date.now()))}))
   }
   function ready(i) {
@@ -81,6 +84,32 @@ export async function launch({tcpPort=27831, webPort=17841, bind='127.0.0.1'}={}
     r.sun=Math.max(0,Math.min(999999,value))
     send('sun',{sun:r.sun})
     dirty=true
+  }
+  const cellOf = value => {
+    if (typeof value !== 'string') return null
+    const [x,y] = value.split(',').map(Number)
+    return int(x)&&int(y) ? [x,y] : null
+  }
+  const pendingAt = (x,y) => [...r.pending.values()].find(op=>op.x===x&&op.y===y) || null
+  const confirmedAt = (x,y) => [...r.plants.values()].some(a=>a[1]===x&&a[2]===y)
+  function confirmPending() {
+    for (const [opId,op] of [...r.pending]) {
+      const byId = r.plants.get(op.plantId)
+      const byCell = [...r.plants.values()].some(a=>a[1]===op.x&&a[2]===op.y&&a[3]===op.card)
+      if (byId || byCell) r.pending.delete(opId)
+    }
+  }
+  // Settle a web placement that the host did not accept. Every pending op is
+  // removed before touching sun/cooldown, so a second rejection (or an expiry
+  // after a rejection) is a no-op and cannot refund twice.
+  function rollbackPending(opId, note) {
+    const op = r.pending.get(opId)
+    if (!op) return
+    r.pending.delete(opId)
+    r.sun = Math.min(999999, r.sun + op.cost)
+    if (![...r.pending.values()].some(o=>o.card===op.card) && r.until[op.card]===op.until)
+      r.until[op.card] = op.prevUntil
+    publish(note)
   }
   function native(t,p) {
     if(t==='set_level' && (peer||grace)) {
@@ -103,19 +132,27 @@ export async function launch({tcpPort=27831, webPort=17841, bind='127.0.0.1'}={}
       if(t==='sun_set') {sun(p.sun); r.synced=true}
       if(t==='sun_delta') sun(r.sun+p.delta)
       if(t==='place') {
-        if(!int(p.cost)||p.cost<0||p.cost>r.sun) return send('place_denied',{id:p.id})
+        if(!int(p.cost)||p.cost<0||p.cost>r.sun)
+          return send('place_denied',{id:p.id,reason:'sun'})
+        const cell = cellOf(p.cell)
+        if (cell && (pendingAt(cell[0],cell[1]) || confirmedAt(cell[0],cell[1])))
+          return send('place_denied',{id:p.id,reason:'occupied'})
         r.sun-=p.cost
         send('placed',{...p,by:1,sun:r.sun})
       }
+      if(t==='place_denied' && typeof p.id==='string')
+        rollbackPending(p.id,'房主拒绝：'+(p.reason||'无法放置'))
       if(t==='state') {
         if(p.k===1) r.plants.clear()
         for(const a of p.p||[]) r.plants.set(a[0],a)
         r.wave=p.w??r.wave
         r.total=p.m??r.total
+        confirmPending()
       }
       if(t==='pl') {
         for(const a of p.d||[]) r.plants.delete(a[0])
         for(const a of [...p.c||[],...p.u||[]]) r.plants.set(a[0],a)
+        confirmPending()
       }
       if(t==='zombie_spawn') r.enemies.set(p.id,{id:p.id,row:p.row,x:p.x})
       if(t==='zombie_die') r.enemies.delete(p.id)
@@ -131,8 +168,17 @@ export async function launch({tcpPort=27831, webPort=17841, bind='127.0.0.1'}={}
     }
     dirty=true
   }
-  function browser({action,card,x,y}) {
-    if(!host || !room) return
+  function browser(socket, data) {
+    if (peer!==socket || !host || !room) return
+    const {action,card,x,y,op} = data || {}
+    if (action!=='ready' && action!=='pick' && action!=='plant') return
+    let opKey = typeof op==='string' && op ? op.slice(0,64) : ''
+    if (opKey) {
+      // Operation ids make a retried click (or a duplicated delivery) idempotent.
+      if (r.ops.has(opKey)) return
+      r.ops.add(opKey)
+      if (r.ops.size>512) r.ops.delete(r.ops.values().next().value)
+    }
     if(action==='ready') return ready(1)
     if(!int(card)||!deck[card]) return
     if(action==='pick' && r.phase==='selecting'&&!r.ready[1]) {
@@ -144,18 +190,22 @@ export async function launch({tcpPort=27831, webPort=17841, bind='127.0.0.1'}={}
     }
     if(action!=='plant'||r.phase!=='playing'||!r.synced||!r.picked.includes(card)) return
     if(!int(x)||!int(y)||x<0||y<0||x>=9||y>=5) return
+    if (pendingAt(x,y)) return publish('此格有待确认的种植')
+    if (confirmedAt(x,y)) return publish('此格已有植物')
     const {cost,cd}=deck[card]
-    if(r.sun<cost || r.until[card]>Date.now()) return publish('阳光不足或卡片还在冷却')
-    if([...r.plants.values()].some(a=>a[1]===x&&a[2]===y)) return publish('此格已有植物')
+    if (r.sun<cost) return publish('阳光不足')
+    const prevUntil=r.until[card]
+    if (prevUntil>Date.now()) return publish('卡片还在冷却')
     const id=r.seq+=2
-    r.sun-=cost
+    const opId='2p'+id
     r.until[card]=Date.now()+cd
+    r.sun-=cost
+    r.pending.set(opId,{id:opId,plantId:id,card,x,y,cost,at:Date.now(),prevUntil,until:r.until[card]})
     // Web seat uses even ids. Leave HP override off, let Unity apply defaults.
     const record=[id,x,y,card,0,0,0,0,0,-1,0,-1]
-    r.plants.set(id,record)
-    send('placed',{by:2,cell:x+','+y,plant:card,cost,id:'2p'+id,lv:0,sun:r.sun})
+    send('placed',{by:2,cell:x+','+y,plant:card,cost,id:opId,lv:0,sun:r.sun})
     send('pl',{by:2,c:[record]})
-    publish('已发送种植，等待房主快照校正')
+    publish('已发送种植，等待房主快照确认')
   }
   ws.on('connection',socket=>{
     if(peer) return socket.close(4001,'occupied')
@@ -167,9 +217,10 @@ export async function launch({tcpPort=27831, webPort=17841, bind='127.0.0.1'}={}
     publish()
     socket.on('error',()=>socket.terminate())
     socket.on('message',data=>{
+      if(peer!==socket) return
       if(Date.now()-since>=1000) {since=Date.now();count=0}
       if(++count>40) return socket.close(1008)
-      try{browser(JSON.parse(data))}catch{socket.close(1007)}
+      try{browser(socket,JSON.parse(data))}catch{socket.close(1007)}
     })
     socket.on('close',()=>{
       if(peer!==socket) return
@@ -182,7 +233,7 @@ export async function launch({tcpPort=27831, webPort=17841, bind='127.0.0.1'}={}
         grace=undefined
         r=round()
         send('players',players())
-      },20000).unref()
+      },graceMs).unref()
     })
   })
   const tcp=net.createServer(socket=>{
@@ -209,7 +260,14 @@ export async function launch({tcpPort=27831, webPort=17841, bind='127.0.0.1'}={}
       peer?.close(4002,'host left')
     })
   })
-  const tick=setInterval(()=>{if(dirty) publish()},80)
+  const tick=setInterval(()=>{
+    if (r.pending.size) {
+      const now=Date.now()
+      for (const [opId,op] of [...r.pending])
+        if (now-op.at>pendingMs) rollbackPending(opId,'房主未确认，已撤销本次种植')
+    }
+    if(dirty) publish()
+  },80)
   const ping=setInterval(()=>send('ping'),5000)
   const close=()=>{
     clearInterval(tick); clearInterval(ping); clearTimeout(grace)

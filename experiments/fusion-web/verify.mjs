@@ -53,9 +53,12 @@ try{
   host.write(Buffer.concat([frame('sun_set',{sun:250}),frame('state',{k:1,p:[[1,0,1,1]],w:2,m:8}),frame('zombie_spawn',{id:2,row:3,x:7})]))
   await page.locator('#field i').waitFor()
   await page.getByLabel('3行3列',{exact:true}).click()
-  await page.locator('#field').getByText('豌豆射手').waitFor()
+  // The placement is pending until a host snapshot confirms it.
+  await page.locator('#field button[title="等待电脑房主确认"]').waitFor()
   assert.deepEqual(messages.find(m=>m.t==='pl').p.c[0].slice(0,4),[2,2,2,0])
   assert.equal(messages.find(m=>m.t==='placed').p.sun,150)
+  host.write(frame('state',{k:1,p:[[1,0,1,1],[2,2,2,0]]}))
+  await page.locator('#field').getByText('豌豆射手').waitFor()
   if(process.argv.includes('--shots'))await page.screenshot({path:'local/fusion-p2.png'})
   await page.reload()
   await page.locator('#field').getByText('豌豆射手').waitFor()

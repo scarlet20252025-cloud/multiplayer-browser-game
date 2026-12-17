@@ -22,20 +22,21 @@ i{position:absolute;pointer-events:none;transform:translate(-50%,-50%);backgroun
 <script>
 const $=id=>document.getElementById(id)
 const ws=new WebSocket('ws://'+location.host+'/pair/'+location.hash.slice(1))
-let state,chosen,received,notice='',expires=0
+let state,chosen,received,notice='',expires=0,opSeq=0
+const nextOp=()=>'w'+(++opSeq)
 const send=data=>{if(ws.readyState===1)ws.send(JSON.stringify(data))}
-$('ready').onclick=()=>send({action:'ready'})
+$('ready').onclick=()=>send({action:'ready',op:nextOp()})
 const cells=Array.from({length:45},(_,n)=>{
   const b=document.createElement('button'),x=n%9,y=Math.floor(n/9)
   b.setAttribute('aria-label',(y+1)+'行'+(x+1)+'列')
-  b.onclick=()=>send({action:'plant',x,y,card:chosen})
+  b.onclick=()=>send({action:'plant',x,y,card:chosen,op:nextOp()})
   $('field').insertBefore(b,$('overlay'))
   return b
 })
 const cards=Array.from({length:4},(_,card)=>{
   const b=document.createElement('button')
   b.onclick=()=>{
-    if(state.phase==='selecting')send({action:'pick',card})
+    if(state.phase==='selecting')send({action:'pick',card,op:nextOp()})
     else {chosen=card;paint()}
   }
   $('cards').append(b)
@@ -60,10 +61,16 @@ function paint(){
   $('ready').disabled=!select||s.ready[1]
   $('ready').textContent=s.ready[1]?'已准备':s.picked.length?'准备':'仅观战准备'
   $('ready').hidden=!select
-  $('note').textContent=Date.now()<expires?notice:playing?(s.synced?'点击卡片，再选空地。红点为敌人估计位置。':'等待房主同步阳光'):select?'双方分别选卡，全部准备后开局。':'实验服务仅连接一台电脑和一个网页。'
-  const labels=Array(45).fill('')
+  const waiting=(s.pending||[]).length
+  $('note').textContent=Date.now()<expires?notice:playing?(s.synced?(waiting?'已发送种植，等待电脑房主快照确认（… 为待确认格）。':'点击卡片，再选空地。红点为敌人估计位置。'):'等待房主同步阳光'):select?'双方分别选卡，全部准备后开局。':'实验服务仅连接一台电脑和一个网页。'
+  const labels=Array(45).fill(''), pending=Array(45).fill(false)
   for(const [,x,y,type] of s.plants)if(x>=0&&x<9&&y>=0&&y<5)labels[y*9+x]=s.deck[type]?.name||'#'+type
-  cells.forEach((b,n)=>{b.disabled=!playing||!s.synced||!!labels[n];b.textContent=labels[n]})
+  for(const op of s.pending||[])if(op.x>=0&&op.x<9&&op.y>=0&&op.y<5)pending[op.y*9+op.x]=true
+  cells.forEach((b,n)=>{
+    b.disabled=!playing||!s.synced||!!labels[n]||pending[n]
+    b.textContent=labels[n]||(pending[n]?'…':'')
+    b.title=pending[n]?'等待电脑房主确认':''
+  })
   document.querySelectorAll('#field i').forEach(i=>i.remove())
   if(playing)for(const z of s.enemies){
     if(z.row<0||z.row>=5)continue
