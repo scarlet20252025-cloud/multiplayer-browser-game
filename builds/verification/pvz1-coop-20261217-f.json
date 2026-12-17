@@ -1,0 +1,166 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261217-pvz1-f",
+  "sourceCommit": "d2f688d44f187bab6946f349c12df29ce9484fbf",
+  "verifiedAt": "2026-12-17T04:40:20Z",
+  "game": "pvz-coop",
+  "deployed": {
+    "release": "20261217-pvz1-f",
+    "previousRelease": "20261217-pvz1-e",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "tasksAfterSwitch": [
+      "GameLobby-Lan:Running",
+      "GameLobby-Public:Running"
+    ],
+    "workerLogStartedRelease": true,
+    "candidate": {
+      "task": "GameLobby-Pvz1Candidate",
+      "viewerPort": 19787,
+      "lobbyPort": 19788,
+      "verified": true
+    },
+    "privatePackage": {
+      "fileCount": 13,
+      "bytes": 55952078,
+      "wasmBytes": 8070093,
+      "wasmSha256": "1542cca714b5e7433509f04226d9325485814e92802ba023bb2a59c154a37f9b",
+      "buildManifestSha256": "ea4fe4484356c485e1bd5eddf79ed9ddbb700a378e9b8a474d329b22f46bc471",
+      "sourcePatchSha256": "336ca2a8034e727c33e06097cd0fcdf2115bdd3495f90f0543c1aaf4dddf393b",
+      "indexHtmlSha256": "bb726b390a369ddcc3f6d6085e2fd75c1c4aa319a6211a2b840af759f29d32e7"
+    },
+    "cjkFont": {
+      "file": "local/pvz-research/pvz1-assets/fonts/fzse_gbk.ttf -> package assets/fonts/fzse_gbk.ttf",
+      "source": "SimHei GB2312 subset (ASCII + GB2312 hanzi/symbols, 7542 code points)",
+      "bytes": 2104924,
+      "sha256": "1e65e5e0cebfa54bc69eb0bd131bafac9273a5294e8eb7c8cb4d428d99ed21d2",
+      "publicUrl": "http://39.108.93.52:10011/pvz-coop/assets/fonts/fzse_gbk.ttf",
+      "publicStatus": 200,
+      "memfsPath": "/fonts/fzse_gbk.ttf"
+    },
+    "rollback": "current-release.txt <- 20261217-pvz1-e (backup current-release.pre-pvz1-f.bak); old package kept at assets/private-games/pvz-coop.before-f; restart GameLobby-Lan/GameLobby-Public."
+  },
+  "changes": [
+    "wasm/shell.html rebuilt as the repo-standard game page: header (title/room/copy-invite/return room), left room-player panel (two player cards with Chinese names + you badge + online state, room code, connection, game status), 4:3 stage with cover loading card and progress, right gameplay/controls panel, bottom notice. Legacy upload UI only appears with ?assets=upload.",
+    "In-game LAN menu removed on the web build (__EMSCRIPTEN__): Host LAN / Join Room / Auto Search / Ruleset buttons and LAN status text are no longer created or drawn; -lan-host / -lan-join auto-join the room and connection state moves to the page panel.",
+    "Guest frame pacing: host broadcasts TickSync every tick instead of every 5th; 2s board update advance measured local 201/201, public 200/201 (guest must stay >= 0.8x host). Shared cursor is published in menus too and stage banners are pointer-events:none so the 0.94 canvas click is never blocked.",
+    "Background-tab notice: visibilitychange toggles a stage-top banner explaining the browser pauses/lowers frame rate; returning to foreground announces the away time and catch-up sync; title shows a paused glyph while hidden.",
+    "CJK nicknames: WASM build enables -sUSE_FREETYPE=1; TrueTypeFontFallback loads /fonts/fzse_gbk.ttf written from assets/fonts/fzse_gbk.ttf via assets/manifest.json. Main-menu WELCOME BACK, LAN names and cursor labels render Chinese lobby names (zhWidth('你好')=46).",
+    "Disconnect detection / wait / resume: relay pings both seats every 10s (terminates silent peer and sends peer-left), drops stale frames buffered for a reconnecting seat before re-pairing; host keeps the lobby seat and pauses the simulation with mLanWaitingForPeer (page shows 队友掉线，对局已暂停…); guest keeps its frozen session and retries with the same clientNonce (persisted per room+seat in sessionStorage) every second; capability bit 0 distinguishes in-page resume (caps=1) from page reload (caps=0 -> host deterministically restarts the current level via BeginLanGame).",
+    "SocketEmscripten: peer sequence numbers persist across relay reconnects, host listener retries without a 10-attempt cap, stale WebSocket callbacks from superseded sockets are ignored via event->socket, guest peer-left closes the guest channel to trigger reconnect, connect retry budget resets per session.",
+    "HostSession no longer drops the lobby seat of a disconnected browser peer; Lobby refreshes capability bits on reconnect; SessionBarrier gains AddPlayer.",
+    "Standard cursor arrow and label unchanged from release e; LAN menu visibility and Chinese text width are exposed to acceptance via pvzDebugLanMenuVisible() and pvzDebugTextWidth()."
+  ],
+  "verification": {
+    "script": "scripts/verify-pvz-coop-room.mjs (extended: standard page/player cards/Chinese names/no LAN menu/font+width/visibility notice/guest tick advance/CDP offline wait+resume)",
+    "runs": [
+      {
+        "target": "local lobby 127.0.0.1:19623",
+        "result": "PASS",
+        "evidence": {
+          "advance2s": {
+            "host": 201,
+            "guest": 201
+          },
+          "hostName": "向日葵队长",
+          "guestName": "豌豆射手",
+          "zhWidth": 46
+        }
+      },
+      {
+        "target": "server candidate release 20261217-pvz1-f via SSH tunnel http://127.0.0.1:19787/",
+        "result": "PASS",
+        "evidence": {
+          "advance2s": {
+            "host": 201,
+            "guest": 201
+          },
+          "reconnect": "single clean reconnect; host log peer reconnected id=1 caps=1",
+          "boardPausedWhileWaiting": true
+        }
+      },
+      {
+        "target": "public origin http://39.108.93.52:10011/ (release f)",
+        "result": "PASS",
+        "evidence": {
+          "advance2s": {
+            "host": 200,
+            "guest": 201
+          },
+          "hostWaitingBanner": "队友掉线了，对局已暂停并等待其重新连接。",
+          "hostBoardPausedWhileWaiting": true,
+          "reconnect": "guest ws open -> peer-joined seq=2 -> host accepted player id=1 -> peer reconnected id=1 caps=1 -> client connected player id=1",
+          "afterReconnect": {
+            "host": [
+              3,
+              0,
+              1,
+              1,
+              2,
+              2,
+              2,
+              0,
+              4,
+              4827,
+              0,
+              1,
+              -1,
+              1,
+              2,
+              3
+            ],
+            "guest": [
+              3,
+              0,
+              1,
+              4,
+              -1,
+              1,
+              2,
+              0,
+              4,
+              2758,
+              0,
+              1,
+              3,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    ],
+    "checks": [
+      "lobby cover displayed in catalog (local + public)",
+      "lobby room create/join/propose/confirm with Chinese profiles (向日葵队长 / 豌豆射手)",
+      "standard page: h1 植物大战僵尸, room name in header, 2 player cards with 你 badge, left 房间玩家 panel, right 玩法+操作 panel, 4:3 stage canvas, 返回房间 link, loading overlay hidden",
+      "pvzDebugLanMenuVisible() == 0 on both web seats",
+      "MEMFS /fonts/fzse_gbk.ttf is 2,104,924 bytes; pvzDebugTextWidth('你好') == 46",
+      "background-tab banner toggles on emulated visibilitychange",
+      "auto-join: no LAN-menu clicks; title click reaches menu and ws open / host accepted player 1 / client connected player 1",
+      "in-game profile names equal Chinese lobby names (no NEW USER prompt)",
+      "2s board update advance guest >= 0.8x host",
+      "host START ADVENTURE broadcasts SESSION_START mode 0; both enter level 1-1 with matching state",
+      "host planting synced (plants 1, sun 50); host collects suns to 100; guest planting synced (plants 2, sun 0)",
+      "background music tune=1 disabled=0 paused=0",
+      "shared cursors visible both ways",
+      "CDP offline on guest: host enters waiting state, shows waiting banner, board counter stays constant while offline",
+      "network restored: guest reconnects once with same nonce (caps=1), host clears waiting, both sides have equal plant count and sun, guest leaves reconnecting state",
+      "return-to-room link navigates to /?room=<room>"
+    ],
+    "unexpectedPageErrors": 0,
+    "notes": [
+      "No active pvz-coop players on the public lobby before switching (checked /api/rooms).",
+      "Release f was staged next to e, verified through a tunnel against the candidate task on ports 19787/19788, then switched via current-release.txt and restarting GameLobby-Lan/GameLobby-Public.",
+      "Relay unit tests added: tests/pvz-match.test.mjs (pair, no stale frame replay on reconnect, guest-first Hello buffering, heartbeat eviction) — 4/4 pass.",
+      "python scripts/check_utf8.py passed (686 text files)."
+    ]
+  },
+  "scopeLimits": [
+    "Guest page-reload recovery (caps=0 -> BeginLanGame restarts the current level) is implemented and logged but not part of the automated acceptance; automated acceptance covers in-page offline reconnect (caps=1 resume).",
+    "Shovel remains unavailable in tutorial level 1-1 (mShowShovel=false) and multi-card seed chooser/higher levels are not automated.",
+    "Guest mBoardUpdateCounter tracks the host within the 2s window (201 vs 201 local, 201 vs 200 public) but the counter drifts from the host's counter over long sessions; sync correctness is asserted via shared plant/sun state and the game's periodic state-hash checks.",
+    "If both seats are disconnected longer than the relay EMPTY_END_MS (60s), or after returning to the lobby closes the room, a new room is required.",
+    "GOTY assets and the SimHei GB2312 subset font are distributed only in the private package per the project owner's authorization; the font covers GB2312 plus ASCII, not rare GBK extension glyphs."
+  ]
+}
