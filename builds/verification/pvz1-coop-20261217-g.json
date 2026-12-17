@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261217-pvz1-g",
+  "sourceCommit": "7b4ae8c1f790deb9d34739073cb56b8f97dd72ef",
+  "verifiedAt": "2026-12-17T07:25:00Z",
+  "game": "pvz-coop",
+  "deployed": {
+    "release": "20261217-pvz1-g",
+    "previousRelease": "20261217-pvz1-f",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "tasksAfterSwitch": [
+      "GameLobby-Lan:Running",
+      "GameLobby-Public:Running"
+    ],
+    "workerLogStartedRelease": "2026-12-17T06:44:37Z worker=105248",
+    "privatePackage": {
+      "fileCount": 16,
+      "bytes": 55953631,
+      "wasmBytes": 8070093,
+      "wasmSha256": "1542cca714b5e7433509f04226d9325485814e92802ba023bb2a59c154a37f9b",
+      "indexHtmlSha256": "29ca88ed52f9d9ffa3e4a77fd3622f4712c9834733bc5ddb3b68d388cf71f93a",
+      "buildManifestSha256": "a98cda1b4e129aa97957ef1e8232f2bb7a7c996fb935ca0a9710b429c8fb3e08",
+      "sourcePatchSha256": "cdce746077215ca25589274f4c9bc1beccc92af8b3bbcf4ebfba268a6abb34c2",
+      "mainPakParts": 4,
+      "mainPakPartBytes": 45453180,
+      "cjkFontBytes": 2104924
+    },
+    "rollback": "current-release.txt <- 20261217-pvz1-f (backup current-release.pre-pvz1-g.bak); old package kept at assets/private-games/pvz-coop.before-g; restart GameLobby-Lan/GameLobby-Public."
+  },
+  "changes": [
+    "Server (scripts/html5-research-host.mjs): PvZ package assets are served gzip-compressed with a per-file in-process compression cache and Vary/x-uncompressed-length headers: main.pak parts 45.45 MB raw -> 33.47 MB gzip total (10.73+8.30+5.89+8.52 MB), wasm 8.07 -> 2.51 MB, CJK font 2.10 -> 1.16 MB, js 0.22 -> 0.05 MB. index.html is no-cache and gzipped; parts/font/properties get 7-day public caching. New MIME mapping for .part files.",
+    "Package (scripts/provision-pvz-coop.mjs): main.pak is split into 4 parts (assets/main.pak.part0..3) and assets/manifest.json now carries parts {main.pak:[...]} and sizes. Package is 16 files / 55,953,631 bytes; main.pak is reassembled in the browser into MEMFS /main.pak.",
+    "Shell loader (wasm/shell.html): pvzAutoLoadAssets fetches the 4 main.pak parts concurrently plus font/properties, with up to 3 retries per part, progress computed from manifest sizes / x-uncompressed-length (uncompressed MB) and a live MB/s readout; hint text updated to ~35 MB compressed (~54 MB unpacked).",
+    "Acceptance script (scripts/verify-pvz-coop-room.mjs): browsers launched with --no-proxy-server because this host's system proxy (127.0.0.1:7897) intermittently returns 502 for the public LAN origin; seed-chooser phase polls up to 16x and stops clicking the host once it is in SCENE_PLAYING; state comparisons after planting/sun/guest-planting/reconnect wait for host/guest convergence (waitStateMatch) instead of fixed sleeps; guest planting retries with a longer selection delay for public-link latency."
+  ],
+  "verification": {
+    "local": {
+      "result": "PASS",
+      "log": "/tmp/pvz-verify-g-local2.log"
+    },
+    "public": {
+      "origin": "http://39.108.93.52:10011/",
+      "result": "PASS",
+      "room": "QA-pvz1-mxr8f9d8",
+      "evidence": {
+        "standardPageChecks": true,
+        "lanMenuHidden": 0,
+        "cjkFontMemfsBytes": 2104924,
+        "cjkTextWidth": 46,
+        "hostGuestNames": [
+          "向日葵队长",
+          "豌豆射手"
+        ],
+        "boardAdvance2s": {
+          "host": 201,
+          "guest": 200
+        },
+        "hostPlanting": {
+          "plants": 1,
+          "sun": 50
+        },
+        "sharedSunAfterHostCollection": 100,
+        "guestPlanting": {
+          "plants": 2,
+          "sun": 0
+        },
+        "music": {
+          "tune": 1,
+          "disabled": 0,
+          "paused": 0
+        },
+        "cursors": {
+          "hostOnGuest": 1,
+          "guestOnHost": 1
+        },
+        "disconnect": {
+          "hostWaiting": true,
+          "banner": "队友掉线了，对局已暂停并等待其重新连接。",
+          "boardPaused": true
+        },
+        "reconnect": "peer reconnected id=1 caps=1; client connected player id=1; both sides same plant count/sun",
+        "returnToLobby": "/?room=QA-pvz1-mxr8f9d8"
+      }
+    },
+    "loadMeasurement": {
+      "method": "Playwright Edge headless, 2 concurrent fresh pages on public origin, no proxy",
+      "beforeReleaseF": "13.1 s to both game-mode (wasm 8.07 MB + main.pak 45.45 MB raw)",
+      "afterReleaseG": "9.6 s to both game-mode; progress readout 19.3 MB/s on first page",
+      "wireTransferBytes": {
+        "mainPakPartsGzip": [
+          10730370,
+          8300230,
+          5894915,
+          8523527
+        ],
+        "wasmGzip": 2509575,
+        "fontGzip": 1167552,
+        "totalApprox": 37130000,
+        "beforeApprox": 54000000
+      }
+    },
+    "unexpectedPageErrors": 0,
+    "checks": [
+      "lobby cover, room create/join/propose/confirm",
+      "standard page: header room name, 2 player cards with Chinese names and 你 badge, 房间玩家/玩法+操作 panels, 4:3 canvas, 返回房间",
+      "pvzDebugLanMenuVisible() == 0 on both",
+      "/fonts/fzse_gbk.ttf in MEMFS 2,104,924 bytes; pvzDebugTextWidth('你好') == 46",
+      "background-tab banner toggles on visibilitychange",
+      "auto-join handshake without clicking LAN buttons",
+      "in-game profile names equal lobby names",
+      "2s board advance >= 0.8x host",
+      "SESSION_START -> level 1-1; host planting; shared sun; guest planting; music; cursors",
+      "CDP offline guest -> host waiting banner + paused board -> restore -> single caps=1 reconnect -> state match",
+      "return-to-room link",
+      "unit tests: tests/pvz-match.test.mjs 4/4; python scripts/check_utf8.py passed (686 files)"
+    ]
+  },
+  "scopeLimits": [
+    "First-visit download is still ~37 MB over the wire (gzip); subsequent visits are served from the browser cache (parts/font/properties 7-day max-age). Two tabs in one browser opened simultaneously each download their own copy on first visit because the HTTP cache is only populated after the first completes.",
+    "Guest on a high-latency public link can trail the host by ~1-2s (input round trip + host-assigned action tick); acceptance now waits for state convergence rather than fixed sleeps.",
+    "System proxy on this host intermittently returns 502 for the public origin; acceptance launches Edge with --no-proxy-server. User browsers under a proxy may experience different speed.",
+    "Page-reload recovery (caps=0 -> host restarts level) remains implemented but not automated; acceptance covers in-page disconnect reconnect (caps=1)."
+  ]
+}

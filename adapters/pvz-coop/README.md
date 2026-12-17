@@ -84,7 +84,7 @@ assets/manifest.json  cover.webp  levels.json  build-manifest.json  LICENSE-NOTE
 `/pvz-coop/assets/` 拉取（gzip；字体随 manifest 写入 `/fonts/fzse_gbk.ttf`）。游戏存档走浏览器 IndexedDB（shell 原有逻辑）。
 右上角「返回房间」先同步存档（最多等待 1.2 秒）再回到 `/?room=<房间名>`（大厅会按已保存的 token 重新进入房间）。
 
-## 已验收（2026-12-17 本机 / 候选 / 公网 `20261217-pvz1-f`）
+## 已验收（2026-12-17 本机 / 公网 `20261217-pvz1-g`；前一版 `-f` 也通过同套验收）
 
 `node scripts/verify-pvz-coop-room.mjs`（本机）与 `--origin http://39.108.93.52:10011/`（公网）覆盖：
 
