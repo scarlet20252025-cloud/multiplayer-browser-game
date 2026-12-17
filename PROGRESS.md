@@ -1,3 +1,10 @@
+## 2026-12-17 融合版 4.0 网页副机（实验）：桥接权威状态与生命周期回归
+
+- `experiments/fusion-web/bridge.mjs`：网页种植从"直接写 plants/扣费"改为 **pending → 房主快照确认**；`op` 编号去重（重复点击/重投不重复发）；同格竞争（已确认/待确认/房主同格）拒绝；余额不足、冷却中、未选卡拒绝；房主 `place_denied` 或超时（默认 3 s）只回滚一次阳光/冷却/格子；`publish()` 增加 `pending` 供页面显示 `…` 待确认格。
+- 生命周期：`launch({graceMs,pendingMs})` 可调（默认 20000/3000）；断线宽限内保留 round（重连后看到 selecting/ready 状态），超时 `r=round()` 并给房主发 1 人 `players`；房主退出 `close(4002)` 清空 round；`set_level`/`end_level` 清 plants/pending/enemies/ops；`peer!==socket` 拦截旧连接消息。
+- 测试：新增 `experiments/fusion-web/verify-authority.mjs`（无浏览器，模拟 TCP 房主 + `ws` 网页席）覆盖选卡互斥/就绪/start 一次、pending 不提前确认、重复 op、同格竞争、房主同格被拒、快照确认、冷却拒绝、余额不足、拒绝一次回滚、超时撤销、宽限续连、宽限超时移除、连续多关重置、房主退出 4002、第二席 4001——PASS。原 `verify.mjs`（真实 Edge 页面）适配待确认格并 PASS。
+- 仍未做：真实 Windows 房主（Unity+MelonLoader 融合版本体）进关与网页 P2 第一株植物回传验证；费用/冷却/卡库真实数据校准；融合/工具/掉落/特殊关卡；接入大厅与公网。真实房主验收第一步需要启动游戏并在游戏内「联机」填写 127.0.0.1:27831。
+
 ## 2026-12-17 PvZ1 原版网页联机：标准页面 / 自动加入 / 中文昵称 / 重连等待 / 首次加载加速（发布 `20261217-pvz1-f`、`-g`）
 
 ### 结果
