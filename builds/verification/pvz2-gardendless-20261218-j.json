@@ -1,0 +1,117 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261218-pvz2-j",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-18T14:34:00Z",
+  "summary": "Round 9+10 hotfix: guest planting fixed (guest own selection mirrored via gsel, cooling/unaffordable clicks blocked with toast, host validates & consumes guest selection); default music/SFX volume 50%; auto-start enters native chooser instead of skipping it — both players pick their own decks (same or different cards, no exclusivity), guest battle seed bank/cooldowns independent via guestDeck/gcards/SpawnPlantByType.",
+  "deployed": {
+    "release": "20261218-pvz2-j",
+    "previousRelease": "20261218-pvz2-i",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520775575,
+      "packageZipBytes": 384704817,
+      "packageZipSha256": "65a519d4bf239c2091bfb19b7669582d6c99808fb3b8fb5e30ae43e6751c7b2e",
+      "coopBytes": 269581,
+      "coopSha256": "672ba48f36b01abddc68ce86e1605f45eacace54a61b0b651d0926ce0707d80f",
+      "entryIndexSha256": "fa697b35d078bb657badae97d3e1668e2b9679d5d4858834ecce08ae0e1c3653"
+    },
+    "overlay": {
+      "bytes": 301174,
+      "entries": 39,
+      "sha256": "27f506149a26cf41c903b0035fdda1e74a51f2cc0b7b30806889bddb7fcfb420"
+    },
+    "rollback": "previous-release.txt=20261218-pvz2-i; rollback-pvz2.ps1; package backup pvz2-gardendless.before-20261218-pvz2-j; restart GameLobby-Lan/Public.",
+    "afterDeploy": {
+      "current-release.txt": "20261218-pvz2-j",
+      "publicRoot": 200,
+      "publicCoopJs": {
+        "status": 200,
+        "bytes": 269581
+      },
+      "qaCleanup": "rooms-public.json removed 1 qa room + 1 blob, roomsLeft 9; rooms-lan 0; /api/rooms no qa-*"
+    }
+  },
+  "changes": {
+    "guest_planting": [
+      "Host snapshot carries gsel/gconv (hostGuestSel = guest's own held card) instead of guest mirroring host's ui.index; guest applyCardsAndUi mirrors gsel (no longer overwritten by host snap.ui).",
+      "Guest UI selection patch only forwards a card if locally selectable (mirror ca.getSelectable), shows toast 卡片冷却中（与队友共享冷却）/阳光不足（与队友共享阳光）/该卡片暂时不可用 for unavailable cards, and never forwards internal -1 deselect (which cleared hostGuestSel before the cell intent).",
+      "Host select intent validates guestDeck slot / cooldown+sun; invalid pick clears hostGuestSel. hostApplyGuestCell consumes guest selection after a successful placement; snapshot gsel=-1 clears guest UI highlight."
+    ],
+    "independent_decks": [
+      "hostAutoStart enters chooser levels but stops at native SeedChooser: no auto-pick, no auto-rock; toast 请双方各自选择卡组，选好后由房主点击「一起摇滚吧！」; no-chooser levels still auto-start.",
+      "Guest chooser is native/local: guestForwardClicks returns false in inGameScene before gameStarted; guest input patches (UI.tryChangingIndex, LnC.onMouseDown) only intercept after guest gameStarted; snapshots no longer mirror host chosen cards onto guest.",
+      "Guest publishes {t:'guestDeck', cards:[{type,suncost,cooldown}], ready,max} whenever its chooser Cards.CFs change; host stores deckState.guestDeck/guestCooldownUntil. Guest pressing native Let's Rock sends guestReady/guestDeck (host toast 队友已选好卡) instead of starting; host remains authority.",
+      "guestFinalizeStart uses the guest's OWN deck (top-up from guest's own available seed list only if host starts early), publishes final deck, letsRock, freezes. Host snapshot includes gdeck/gcards/gready; guest applyCardsAndUi mirrors gcards (its own cd/affordable). HostApplyGuestCell spawns guest deck card type via LnC.SpawnPlantByType(type,false,true,true,true,false,true), pays shared sun via sunComp().setSunCount, starts guest cooldown, consumes selection; host's own native Cards deck/cooldowns unaffected.",
+      "Availability is not exclusive: both seats see the same unlocked seed pool; both may pick the same cards; order/cards may differ. Known cosmetic note: PvZ2 marks cooldowns per plant type in Cards, so planting a guest card type that also exists in a host slot may show that host CardUI cooling via the game's own type cooldown; host other cards stay usable."
+    ],
+    "volume": "applyDefaultVolume50() after loadModules: MusicController.MusicVolume=0.5, SoundFXController.SoundFXVolume=0.5, Setting.currentSetting + saveSettings(), PvZ2_Settings JSON updated; one-time marker PvZ2_Coop_Volume50_Applied keeps later manual slider changes.",
+    "tests_adapted": "verify-round7/8/9/10 and platform verify pick cards on both seats in the native chooser before host Let's Rock; round4/5/6 dev menu flows unchanged (guest auto-tops-up own deck when host starts early)."
+  },
+  "verification": {
+    "round10": {
+      "result": "PASS 14/14",
+      "checks": [
+        "auto-start enters native chooser (not started, no auto-pick)",
+        "host classic order & guest reverse-order deck picked independently",
+        "host receives guestDeck/gcards",
+        "guest local seed bank keeps own order before/after start",
+        "host Let's Rock starts both, guest frozen",
+        "availability not exclusive (same pool both)",
+        "host sunflower plant mirrored",
+        "per-player cooldowns (host sunflower cooling, guest potatomine selectable)",
+        "guest selects own slot0 potatomine -> host guestIndex=0, guest UI potatomine",
+        "guest cell click -> host spawns potatomine at (2,4) not sunflower; guest mirror; shared sun pays; selection consumed",
+        "guest slot0 cooling while host can still select/plant its own deck card",
+        "default volume 0.5 both",
+        "no page errors"
+      ]
+    },
+    "round9": {
+      "result": "PASS 12/12"
+    },
+    "round7": {
+      "result": "PASS 8/8"
+    },
+    "round8_late_guest": {
+      "result": "PASS 5/5",
+      "lateSecs": 17.6
+    },
+    "round6": {
+      "result": "PASS 19/19",
+      "seconds": 95.6
+    },
+    "round5": {
+      "result": "PASS 29/29",
+      "seconds": 150.9
+    },
+    "round4": {
+      "result": "PASS 36/36",
+      "seconds": 180.0
+    },
+    "platform": [
+      {
+        "target": "local --port 19653",
+        "result": "PASS",
+        "note": "8d auto-entered chooser; both picked classic deck; host Let's Rock started both; guest battle keeps own deck; btn hidden"
+      },
+      {
+        "target": "candidate release j via tunnel 127.0.0.1:19787",
+        "result": "PASS"
+      },
+      {
+        "target": "public http://39.108.93.52:10011/ release j",
+        "result": "PASS",
+        "note": "8d auto chooser & picks, 9f settlement, EXIT=0; QA rooms cleaned (1 removed, 9 left); coop.js 200/269581B"
+      }
+    ],
+    "unitTests": "36 pass / 0 fail (5 files)",
+    "utf8": "707 text files passed"
+  },
+  "knownLimits": [
+    "Same-browser hidden-tab keepalive validated via deterministic simulated document.hidden as before.",
+    "In Egypt1 fresh normal save only 4 seed types are unlocked and max slots=4, so verify-round10 tests independent decks via a different deck order (same cards); different card sets become possible on levels/saves with more unlocked seeds and are supported by the guestDeck/gcards mechanism.",
+    "Shared sun remains by design; card cooldowns are per player (host native Cards, guest guestCooldownUntil)."
+  ]
+}

@@ -202,6 +202,33 @@ const mirror = { plants: new Map(), zombies: new Map(), suns: new Map(), project
 // separate from the host UIInGame selection so neither player can steal, cancel
 // or place the other's held card.
 const hostGuestSel = { index: -1, conveyorType: null };
+// Round 10: independent seed decks per player. The guest picks its own cards in its native
+// chooser and reports the deck + card metadata to the host; the host mirrors the guest's
+// card cooldowns/affordability back in snapshots (gcards) and spawns the guest's cards by
+// type from the guest deck. Host keeps using its own native Cards seed bank.
+const deckState = { guestDeck: [], guestSig: '', guestCooldownUntil: [], guestReady: false, sentSig: '' };
+function guestCardsView() {
+  const now = Date.now(); const sun = Number(sunComp()?.CurrentValue) || 0;
+  return (deckState.guestDeck || []).map((d, i) => {
+    const cd = Math.max(0, ((deckState.guestCooldownUntil[i] || 0) - now) / 1000);
+    const cooling = cd > 0.001;
+    const aff = sun >= (Number(d.suncost) || 0);
+    return { type: d.type, suncost: Number(d.suncost) || 0, cd: round2(cd), cooling, aff, sel: !cooling && aff };
+  });
+}
+function guestDeckListFromCards(cards) {
+  return (cards && cards.CFs || []).map(cf => ({ type: cf.isImitater ? 'imitater' : cf.Type, suncost: Number(cf.SUNCOST) || 0, cooldown: Number(cf.Cooldown) || 0 }));
+}
+function handleGuestDeck(m) {
+  try {
+    const list = Array.isArray(m.cards) ? m.cards.filter(x => x && typeof x.type === 'string').slice(0, 12).map(x => ({ type: x.type, suncost: Number(x.suncost) || 0, cooldown: Number(x.cooldown) || 0 })) : [];
+    const oldSig = (deckState.guestDeck || []).map(x => x.type).join('|');
+    const newSig = list.map(x => x.type).join('|');
+    deckState.guestDeck = list;
+    deckState.guestSig = newSig;
+    if (oldSig !== newSig) { deckState.guestCooldownUntil = []; pushLog('deck', 'host got guest deck [' + newSig + ']'); }
+  } catch (e) { /* ignore */ }
+}
 function hostGuestDescribe() {
   const ui = uiComp();
   return { hostIndex: ui ? ui.index : null, guestIndex: hostGuestSel.index, guestConveyor: hostGuestSel.conveyorType || null };
@@ -287,6 +314,10 @@ function dumpState() {
     },
     resync: { count: resyncState.hostCount || resyncState.guestCount, hostCount: resyncState.hostCount, guestCount: resyncState.guestCount, reqCount: resyncState.reqCount, epoch: resyncState.hostEpoch || resyncState.guestEpoch, lastReason: resyncState.lastReason || null },
     hash: state.lastHash || null,
+    // Round 10: independent decks / guest card state (test + HUD diagnostics)
+    guestDeck: (deckState.guestDeck || []).map(d => d.type), guestReady: !!deckState.guestReady,
+    guestCards: ROLE === 'host' ? guestCardsView() : undefined,
+    guestChooserReady: !!state.guestChooserReady,
     guestReadyAt: sceneState.lastAckSeq, hostLevelEpoch: sceneState.hostLevelEpoch, peerLeftAt: state.peerLeftAt || 0,
     // ---- Round 5 (fidelity) ----
     guestHoldSim: !!co._guestHoldSim,
@@ -1156,6 +1187,29 @@ function installSaveHooks() {
   APP.__coopSaveWrapped = true;
   pushLog('patch', 'AllPlayerProperties.savePP wrapped (host -> room-save; guest suppressed)');
 }
+// Round 9: default game audio volume 50% (music + SFX). PvZ2 settings default to 100%;
+// apply once per browser storage namespace after the game modules are loaded, then leave
+// the player's own in-game volume slider changes alone (marker stays set).
+async function applyDefaultVolume50() {
+  try {
+    if (localStorage.getItem('PvZ2_Coop_Volume50_Applied') === '1') return;
+    const SC = await imp('SoundsController');
+    const SW = await imp('SettingWindow');
+    if (SC && SC.MusicController) { try { SC.MusicController.MusicVolume = 0.5; if (typeof SC.MusicController.setMusicVolume === 'function') SC.MusicController.setMusicVolume(0.5); } catch (e) { /* ignore */ } }
+    if (SC && SC.SoundFXController) { try { SC.SoundFXController.SoundFXVolume = 0.5; if (typeof SC.SoundFXController.setSoundFxVolume === 'function') SC.SoundFXController.setSoundFxVolume(0.5); } catch (e) { /* ignore */ } }
+    const SettingCls = SW && SW.Setting;
+    let cs = null;
+    try { cs = SettingCls && SettingCls.currentSetting; } catch (e) { cs = null; }
+    if (cs) { cs.MusicVolume = 0.5; cs.SFXVolume = 0.5; }
+    if (SettingCls && typeof SettingCls.saveSettings === 'function') { try { SettingCls.saveSettings(); } catch (e) { /* ignore */ } }
+    const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {};
+    s.MusicVolume = 0.5; s.SFXVolume = 0.5;
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    localStorage.setItem('PvZ2_Coop_Volume50_Applied', '1');
+    state.volume = 0.5;
+    pushLog('audio', 'default volume set to 50% (music + sfx)');
+  } catch (e) { pushWarn('applyDefaultVolume50: ' + (e.message || e)); }
+}
 function ensureSettingsChinese() {
   try {
     const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
@@ -1611,7 +1665,7 @@ function guestForwardClicks() {
     if (sc !== 'inGameScene') return sc !== 'splashScene' && sc !== 'preSplashScene';
     const ui = uiComp(); const c = lc();
     if (!c) return true;
-    if (!c.gameStarted) return true; // chooser / startup: forward clicks (host validates)
+    if (!c.gameStarted) return false; // Round 10: guest picks its own chooser deck natively; do not forward clicks to host
     if (ui && (ui.paused || (ui.pauseScreen && ui.pauseScreen.node && ui.pauseScreen.node.active))) return true;
     return false;
   } catch { return false; }
@@ -2531,6 +2585,31 @@ function installGuards() {
     pushLog('patch', 'Character.prototype.update guard installed');
   }
   const LCp = M.levelController && M.levelController.prototype;
+  if (LCp && !LCp.__coopLetsRockPatch) {
+    const origRock = LCp.letsRock;
+    LCp.letsRock = function () {
+      try {
+        const w = window.__coop;
+        if (w && w.role === 'guest' && !co._guestLetsRock) {
+          const c = M.LevelPlay && M.LevelPlay.component;
+          if (c && !c.gameStarted) {
+            // Guest pressed the native Let's Rock button in the chooser: announce readiness;
+            // the host is the one who actually starts the session.
+            const list = guestDeckListFromCards(cardsComp());
+            deckState.guestDeck = list; deckState.guestSig = list.map(x => x.type).join('|');
+            try { sendFrame({ t: 'guestDeck', cards: list, ready: true, max: Number(cardsComp()?.maxSlotCount) || 0 }); } catch (e) { /* ignore */ }
+            try { sendFrame({ t: 'guestReady', cards: list.map(x => x.type) }); } catch (e) { /* ignore */ }
+            state.guestChooserReady = true;
+            showToast('已选好卡，等待房主点击「一起摇滚吧！」…', 2400);
+            pushLog('deck', 'guest pressed Let\'s Rock -> ready ' + JSON.stringify(list.map(x => x.type)));
+            return undefined;
+          }
+        }
+      } catch (e) { /* ignore */ }
+      return origRock.apply(this, arguments);
+    };
+    LCp.__coopLetsRockPatch = true;
+  }
   if (LCp && !LCp.__coopGuard) {
     const orig = LCp.update;
     LCp.update = function (dt) {
@@ -2542,17 +2621,36 @@ function installGuards() {
     pushLog('patch', 'levelController.prototype.update guard installed');
   }
 }
+function guestBattleActive() { try { const c = lc(); return !!(c && c.gameStarted); } catch (e) { return false; } }
 function installInputPatches() {
   const uiProto = M.UI && M.UI.prototype;
   if (uiProto && !uiProto.__coopPatch) {
     const orig = uiProto.tryChangingIndex;
     uiProto.tryChangingIndex = function (i, t) {
       const w = window.__coop;
-      if (w && w.role === 'guest' && w.frozen && !w._applyingUi) {
-        // Round 6: per-player selection. Keep the highlight local to the guest
+      if (w && w.role === 'guest' && w.frozen && !w._applyingUi && guestBattleActive()) {
+        // Round 6/9: per-player selection. Keep the highlight local to the guest
         // (visual only; guest LnC.onMouseDown never places locally) and send the
         // chosen slot/tool to the host so the host records it for this player.
-        try { w.sendIntent('select', { index: Number(i) | 0 }); } catch { /* ignore */ }
+        // Only forward a real, currently selectable card/tool: forwarding a click on a
+        // cooling/locked/unaffordable card (or a UI-internal deselect -1) made the
+        // host's guest-selection bounce to "card not selectable"/-1, so the guest's
+        // next cell click was rejected ("P2 can't plant").
+        const idx = Number(i) | 0;
+        if (idx === -1) return orig.call(this, i, t);
+        if (idx >= 0 && idx <= 9) {
+          let sel = true, cf = null;
+          try { cf = this.cards && this.cards.CFs ? this.cards.CFs[idx] : null; if (cf && cf.ca && cf.ca.getSelectable) sel = !!cf.ca.getSelectable(); } catch (e) { /* ignore */ }
+          if (!sel) {
+            try {
+              const why = (cf && cf.ca && cf.ca.cooling) ? '卡片冷却中（与队友共享冷却）'
+                : ((cf && cf.ca && cf.ca.affordable === false) ? '阳光不足（与队友共享阳光）' : '该卡片暂时不可用');
+              showToast(why, 1300);
+            } catch (e) { /* ignore */ }
+            return;
+          }
+        }
+        try { w.sendIntent('select', { index: idx }); } catch (e) { /* ignore */ }
         return orig.call(this, i, t);
       }
       return orig.call(this, i, t);
@@ -2564,7 +2662,7 @@ function installInputPatches() {
     const orig = lncProto.onMouseDown;
     lncProto.onMouseDown = function (e, flag) {
       const w = window.__coop;
-      if (w && w.role === 'guest' && w.frozen) {
+      if (w && w.role === 'guest' && w.frozen && guestBattleActive()) {
         let btn = -1;
         try { btn = e && e.getButton ? e.getButton() : -1; } catch { btn = -1; }
         if (btn === 0 && typeof this.isInLawn === 'function' && this.isInLawn()) {
@@ -3024,7 +3122,14 @@ function buildSnapshot() {
         aff: !!(cf.ca && cf.ca.affordable), sel: !!(cf.ca && cf.ca.getSelectable && cf.ca.getSelectable()) };
     });
   } catch { /* ignore */ }
-  const chosen = chooserMode ? (cards?.CFs || []).map(cf => cf.isImitater ? 'imitater' : cf.Type) : [];
+  // After the level starts the game empties Cards.CFs (seed bank moves to CUs), so a late
+  // guest joining a running battle used to receive chosen=[] -> paired with gameStarted it
+  // mirrored 0 cards and could not play cards. Keep broadcasting the cards captured at start.
+  const chosen = chooserMode
+    ? ((cards?.CFs || []).length
+        ? (cards.CFs || []).map(cf => cf.isImitater ? 'imitater' : cf.Type)
+        : (c.gameStarted && Array.isArray(state.startCards) ? state.startCards.slice() : []))
+    : [];
   let prog = 0; try { prog = round2(Number(c.levelProgressPercentage) || 0); } catch { /* ignore */ }
   // Round 5: dying zombies (dead but still animating in lane zombieLayers), conveyor, drops, graves.
   let dyingZombies = []; try { dyingZombies = hostDyingZombies(aliveZIds); } catch { dyingZombies = []; }
@@ -3040,6 +3145,11 @@ function buildSnapshot() {
     sun: sunC?.CurrentValue ?? 0, pf: pfC?.plantFoodNum ?? 0, ui: ui?.index ?? -1,
     plants, zombies, suns, projectiles, mowers, cards: cardList, prog,
     chosen, chooser: chooserMode ? { max: cards?.maxSlotCount || 0, laid: !!cards?.laid, picked: (cards?.CFs || []).length, avail: (cards?.seedChooser?.CFs || []).map(cf => cf.Type) } : null,
+    // Round 9: the host is the authority for the guest's own card/tool selection
+    // (hostGuestSel). Mirrored to the guest so its local UI highlight/held card follows
+    // what the guest holds, independent of the host's own ui.index.
+    gsel: hostGuestSel.index, gconv: hostGuestSel.conveyorType || null,
+    gdeck: (deckState.guestDeck || []).map(d => d.type), gcards: guestCardsView(), gready: !!deckState.guestReady,
     lawn: M.FrontYard?.CurrentLawnID ?? null,
     dyingZombies, conveyor, drops, graves,
   };
@@ -3090,6 +3200,13 @@ function startHostSnapshots() {
 }
 function onHostData(m) {
   if (m.t === 'intent') { Promise.resolve(handleIntent(m)).catch((e) => pushWarn('intent handler: ' + (e && e.message || e))); return; }
+  if (m.t === 'guestDeck') { handleGuestDeck(m); return; }
+  if (m.t === 'guestReady') {
+    deckState.guestReady = true;
+    pushLog('deck', 'guest pressed Let\'s Rock (ready) ' + JSON.stringify(m.cards || []));
+    showToast('队友已选好卡，可以点击「一起摇滚吧！」', 2400);
+    return;
+  }
   if (m.t === 'hello' || m.t === 'status' || m.t === 'scene-ack') {
     if (m.name) connState.peerName = String(m.name).slice(0, 24);
     if (m.t === 'scene-ack') state.guestSceneAck = { scene: m.scene, worldWM: m.worldWM, levelId: m.levelId, levelEpoch: m.levelEpoch, seq: m.seq, at: Date.now() };
@@ -3124,6 +3241,33 @@ async function hostApplyGuestCell(l, col, rec) {
   const lnc = M.Square.getLnC(l, col); if (!lnc) { if (rec) rec.err = 'no lnc'; return false; }
   const gi = hostGuestSel.index;
   if (!(gi >= -5 && gi <= 9) || gi === -4 || gi === -5) { if (rec) rec.err = 'no tool selected'; return false; }
+  // Round 10: independent guest deck — spawn the guest's own card type directly (the host's
+  // seed bank may hold a different deck), pay shared sun and start the guest card cooldown.
+  if (deckState.guestDeck && deckState.guestDeck.length > 0 && gi >= 0 && gi <= 9 && gi !== 8) {
+    const gd = deckState.guestDeck[gi];
+    if (!gd) { if (rec) rec.err = 'no guest deck slot'; return false; }
+    const now = Date.now();
+    const cdLeft = (deckState.guestCooldownUntil[gi] || 0) - now;
+    const sunNow = Number(sunComp()?.CurrentValue) || 0;
+    const cost = Number(gd.suncost) || 0;
+    if (cdLeft > 0) { if (rec) rec.err = 'guest card cooling'; return false; }
+    if (sunNow < cost) { if (rec) rec.err = 'not enough sun'; return false; }
+    const cellBefore = (() => { try { return (lnc.getAllPlants ? lnc.getAllPlants() : []).slice(); } catch (e) { return []; } })();
+    let spawnErr = null;
+    try {
+      if (typeof lnc.SpawnPlantByType !== 'function') throw new Error('SpawnPlantByType missing');
+      const sp0 = lnc.SpawnPlantByType(gd.type, false, true, true, true, false, true);
+      if (sp0 && typeof sp0.then === 'function') await sp0;
+    } catch (e) { spawnErr = String(e && e.message || e); }
+    await sleep(320);
+    let placed = false;
+    try { const cellAfter = lnc.getAllPlants ? lnc.getAllPlants() : []; placed = cellAfter.some(p => p && !cellBefore.includes(p)); } catch (e) { placed = false; }
+    if (!placed) { if (rec) rec.err = spawnErr || 'placement rejected'; return false; }
+    try { const sc = sunComp(); if (sc && typeof sc.setSunCount === 'function') sc.setSunCount(Math.max(0, (Number(sc.CurrentValue) || 0) - cost)); } catch (e) { /* ignore */ }
+    deckState.guestCooldownUntil[gi] = Date.now() + Math.max(0, Number(gd.cooldown) || 0) * 1000;
+    hostGuestSel.index = -1; hostGuestSel.conveyorType = null;
+    return true;
+  }
   const prev = { index: ui.index, currentCF: ui.currentCF || null, currentFreeCF: ui.currentFreeCF || null, willCostSun: ui.willCostSun };
   let guestCF = null, conv = null;
   if (gi === 8) {
@@ -3180,6 +3324,10 @@ async function hostApplyGuestCell(l, col, rec) {
     else if (gi === -3) ok = (Number(pfComp()?.plantFoodNum) || 0) < pfBefore || cellAfter.some(p => p && (p.fooding || p.food > 0 || p.plantFoodNum > 0 || p.PF > 0));
   } catch { ok = false; }
   if (!ok) { if (rec) rec.err = placeErr || (rec.err || 'placement rejected'); return false; }
+  // Consume the guest's held card/tool after a successful placement (host is the
+  // authority for the guest's selection; the next snapshot carries gsel=-1 so the guest
+  // UI clears its highlight too).
+  if (gi >= 0 && gi <= 9) { hostGuestSel.index = -1; hostGuestSel.conveyorType = null; }
   return true;
 }
 async function handleIntent(m) {
@@ -3246,12 +3394,34 @@ async function handleIntent(m) {
       return;
     }
     if (kind === 'select') {
-      // Round 6: remember the guest slot/tool only; the host's own UI selection
-      // is never modified by the guest.
+      // Round 6/9: remember the guest slot/tool only; the host's own UI selection
+      // is never modified by the guest. Validate card slots against the host's
+      // authoritative seed bank / cooldowns; an invalid pick clears the guest
+      // selection instead of leaving a poison index behind.
       const idx = Number(m.index) | 0;
       if (idx < -5 || idx > 9) { rec.err = 'bad index'; return; }
-      hostGuestSel.index = idx; hostGuestSel.conveyorType = null;
       rec.index = idx;
+      if (idx >= 0 && idx <= 9 && idx !== 8) {
+        let sel0 = true, valErr = 'card not selectable';
+        if (deckState.guestDeck && deckState.guestDeck.length > 0) {
+          const gd0 = deckState.guestDeck[idx];
+          const cdLeft0 = (deckState.guestCooldownUntil[idx] || 0) - Date.now();
+          const sun0 = Number(sunComp()?.CurrentValue) || 0;
+          sel0 = !!gd0 && cdLeft0 <= 0 && sun0 >= (Number(gd0.suncost) || 0);
+          valErr = !gd0 ? 'no guest deck slot' : (cdLeft0 > 0 ? 'guest card cooling' : 'not enough sun');
+        } else {
+          const ui0 = uiComp(); const cf0 = ui0 && ui0.cards && ui0.cards.CFs ? ui0.cards.CFs[idx] : null;
+          sel0 = !!cf0;
+          try { if (cf0 && cf0.ca && cf0.ca.getSelectable) sel0 = !!cf0.ca.getSelectable(); } catch (e) { sel0 = true; }
+        }
+        if (!sel0) {
+          hostGuestSel.index = -1; hostGuestSel.conveyorType = null;
+          rec.err = valErr; rec.ok = false;
+          pushLog('intent', JSON.stringify(rec));
+          return;
+        }
+      }
+      hostGuestSel.index = idx; hostGuestSel.conveyorType = null;
       rec.ok = true; state.intentsApplied++;
     } else if (kind === 'cell') {
       const l = Number(m.l) | 0, col = Number(m.c) | 0;
@@ -3427,6 +3597,16 @@ async function hostAutoStart() {
     while (Date.now() - t0 < 150000) {
       const c = lc(); const cd = cardsComp();
       if (c && c.gameStarted) { pushLog('auto', 'auto-start: host gameStarted after ' + Math.round((Date.now() - t0) / 100) / 10 + 's'); break; }
+      // Round 10: chooser levels are picked by BOTH players natively (same or different decks).
+      // Enter the chooser directly, do not auto-pick/auto-rock; the host chooses cards and
+      // clicks the native Let's Rock button when ready (guest may also press it to signal ready).
+      if (c && cd && sceneName() === 'inGameScene' && !c.gameStarted && state.phase === 'chooser'
+          && (M.LevelPlay && M.LevelPlay.chooseCardMode) && cd.maxSlotCount > 0 && cd.laid && Date.now() - t0 > 1200) {
+        state.autoStarting = false; hostAutoStartBusy = false;
+        try { showToast('请双方各自选择卡组，选好后由房主点击「一起摇滚吧！」', 3200); } catch (e) { /* ignore */ }
+        pushLog('auto', 'auto-start: chooser open (waiting for both players to pick cards & host Let\'s Rock)');
+        return;
+      }
       // Only pick/rock after hostLevelCycle's own waitChooserReady finished (phase 'chooser',
       // chooser entrance + objective fade twens done); rocking earlier leaves the seed
       // chooser screen stuck on top even though gameStarted becomes true.
@@ -3568,6 +3748,21 @@ async function sceneWatcherTick() {
     hostSavePollTick();
     hideStartButtonWhilePlaying();
     const sc = sceneName();
+    // Round 10: guest publishes its independent chooser deck as it picks cards.
+    if (ROLE === 'guest' && sc === 'inGameScene') {
+      try {
+        const c0 = lc(); const cd0 = cardsComp();
+        if (c0 && cd0 && !c0.gameStarted) {
+          const list = guestDeckListFromCards(cd0);
+          const sig = list.map(x => x.type).join('|');
+          if (sig !== deckState.sentSig) {
+            deckState.sentSig = sig; deckState.guestDeck = list; deckState.guestSig = sig;
+            sendFrame({ t: 'guestDeck', cards: list, ready: list.length >= (Number(cd0.maxSlotCount) || 0), max: Number(cd0.maxSlotCount) || 0 });
+            pushLog('deck', 'guest deck -> [' + sig + ']');
+          }
+        }
+      } catch (e) { /* ignore */ }
+    }
     if (ROLE === 'host') {
       sendSceneBroadcast(false);
       if (sc === 'inGameScene') {
@@ -3918,13 +4113,15 @@ function reconcileMowers(list) {
 function applyCardsAndUi(snap) {
   const cards = cardsComp(); const ui = uiComp();
   if (cards) {
-    const list = snap.cards || [];
+    // Round 10: guest mirrors its OWN deck's card cooldowns/affordability (gcards from host);
+    // the host's own card list (snap.cards) no longer drives the guest's seed bank.
+    const list = (ROLE === 'guest' && Array.isArray(snap.gcards) && snap.gcards.length) ? snap.gcards : (snap.cards || []);
     for (let i = 0; i < list.length && i < (cards.CFs?.length || 0); i++) {
       const cf = cards.CFs[i], c = list[i] || {};
       try {
         if (cf && cf.ca) {
-          cf.ca.affordable = !!c.aff;
-          cf.ca.cooling = (c.cd || 0) > 0;
+          cf.ca.affordable = c.aff != null ? !!c.aff : !!c.affordable;
+          cf.ca.cooling = c.cooling != null ? !!c.cooling : ((c.cd || 0) > 0);
         }
       } catch { /* ignore */ }
       const cu = cards.cardsUIUpper?.[i];
@@ -3934,8 +4131,8 @@ function applyCardsAndUi(snap) {
       }
     }
   }
-  if (ui && typeof snap.ui === 'number') {
-    const target = snap.ui | 0;
+  if (ui && (ROLE === 'guest' ? typeof snap.gsel === 'number' : typeof snap.ui === 'number')) {
+    const target = (ROLE === 'guest' ? snap.gsel : snap.ui) | 0;
     if (ui.index !== target) {
       co._applyingUi = true;
       try { M.UI.prototype.tryChangingIndex.call(ui, target); } catch { /* ignore */ }
@@ -4068,9 +4265,12 @@ function maybeMirrorChooserSnapshot(snap) {
     if (snap.levelEpoch != null && Number(snap.levelEpoch) !== sceneState.guestLevelEpoch) return;
     if (state.phase === 'menu' || state.phase === 'transition') return;
     if (snap.phase === 'choosing' || (snap.chooser && !snap.started)) {
+      // Round 10: both players pick their own decks; only update chooser metadata, never
+      // overwrite the guest's locally chosen cards with the host's list.
       state.chooser = snap.chooser || null;
       if (state.phase !== 'choosing') setPhase('choosing');
-      mirrorGuestChosenCards(snap.chosen || []);
+      // If the guest's local chooser is not laid out yet, make sure slots exist so it can pick.
+      try { ensureCardSlots(); } catch (e) { /* ignore */ }
     }
     if (snap.started && !state.guestStarting) {
       // Decide from the HOST's start metadata / snapshot, not our own chooseCardMode: a late
@@ -4110,10 +4310,34 @@ async function guestFinalizeStart(snap) {
         } catch (e) { return false; }
       }, 30000, 'guest local chooser ready (late join)', 120);
     } catch (e) { pushWarn('guestFinalizeStart local chooser: ' + (e.message || e)); }
-    const target = (snap && Array.isArray(snap.chosen)) ? snap.chosen : (cards.CFs || []).map(cf => cf.Type);
+    // Round 10: the guest keeps its OWN chooser deck (picked locally, same or different cards
+    // from the host's). Only if the host started before the guest finished picking, top up
+    // the remaining slots from the guest's own available seed list.
     ensureCardSlots();
-    mirrorGuestChosenCards(target);
-    await sleep(120);
+    try {
+      const cd0 = cardsComp();
+      const max0 = Number(cd0?.maxSlotCount) || 0;
+      if (cd0 && max0 > 0 && (cd0.CFs || []).length < max0) {
+        const avail = (cd0.seedChooser?.CFs || []).map(x => x.Type).filter(Boolean);
+        const cur = new Set((cd0.CFs || []).map(cf => cf.Type));
+        for (const tp of avail) {
+          if ((cd0.CFs || []).length >= max0) break;
+          if (cur.has(tp)) continue;
+          try { cd0.addCardByPlantTypeFromSeedbank(tp); cur.add(tp); } catch (e) { /* ignore */ }
+          await sleep(140);
+        }
+      }
+    } catch (e) { pushWarn('guest chooser top-up: ' + (e.message || e)); }
+    // Publish the final guest deck to the host (needed for guest card cooldowns/spawning).
+    try {
+      const finalCards = cardsComp();
+      const list = guestDeckListFromCards(finalCards);
+      if (list.length) {
+        deckState.guestDeck = list; deckState.guestSig = list.map(x => x.type).join('|');
+        sendFrame({ t: 'guestDeck', cards: list, ready: true, max: Number(finalCards?.maxSlotCount) || 0 });
+      }
+    } catch (e) { /* ignore */ }
+    await sleep(140);
     ensureCardSlots();
     co._guestLetsRock = true;
     try { if (!c.rocked) c.letsRock(); } catch (e) { pushWarn('guest letsRock: ' + (e.message || e)); }
@@ -4634,6 +4858,7 @@ async function main() {
     ccRef = window.cc;
     setPhase('modules');
     await loadModules();
+    await applyDefaultVolume50();
     installGuards();
     installInputPatches();
     installPauseRestartPatch();

@@ -264,6 +264,7 @@ const PVZ2_STORAGE_SHIM = `<script id="pvz2-seat-storage-shim">
     Object.defineProperty(shim, 'length', { get: function(){ try { var n = 0; for (var j = 0; j < real.length; j++) { var key = real.key(j); if (key && key.indexOf(prefix) === 0) n++; } return n; } catch(e){ return 0; } } });
     Object.defineProperty(window, 'localStorage', { configurable: true, get: function(){ return shim; } });
     window.__pvz2SeatStorage = { prefix: prefix, room: room, seat: seat };
+
   } catch (e) { /* fall back to the shared localStorage */ }
 })();
 </script>`;
