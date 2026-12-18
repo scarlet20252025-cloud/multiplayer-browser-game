@@ -4304,11 +4304,13 @@ async function guestFinalizeStart(snap) {
           const c0 = lc(); const cd0 = cardsComp();
           if (!c0 || !cd0 || sceneName() !== 'inGameScene' || !c0.levelNameString) return false;
           if (!(M.LevelPlay && M.LevelPlay.chooseCardMode)) return true;
-          if (cd0.maxSlotCount > 0 && cd0.laid === true && (cd0.CUs || []).length >= cd0.maxSlotCount) return true;
+          // Only require the parsed chooser mode/maxSlotCount + laid; a strict CUs-count gate
+          // could wait 30s if the local slot UIs are mid-animation while the host already
+          // started (guest appeared stuck on the chooser). ensureCardSlots() below fills slots.
           ensureCardSlots();
-          return false;
+          return Number(cd0.maxSlotCount) > 0 && cd0.laid === true;
         } catch (e) { return false; }
-      }, 30000, 'guest local chooser ready (late join)', 120);
+      }, 15000, 'guest local chooser ready (late join)', 120);
     } catch (e) { pushWarn('guestFinalizeStart local chooser: ' + (e.message || e)); }
     // Round 10: the guest keeps its OWN chooser deck (picked locally, same or different cards
     // from the host's). Only if the host started before the guest finished picking, top up
@@ -4320,10 +4322,11 @@ async function guestFinalizeStart(snap) {
       if (cd0 && max0 > 0 && (cd0.CFs || []).length < max0) {
         const avail = (cd0.seedChooser?.CFs || []).map(x => x.Type).filter(Boolean);
         const cur = new Set((cd0.CFs || []).map(cf => cf.Type));
-        for (const tp of avail) {
+        const fallback = ['sunflower', 'peashooter', 'wallnut', 'potatomine'];
+        for (const tp of [...avail, ...fallback]) {
           if ((cd0.CFs || []).length >= max0) break;
           if (cur.has(tp)) continue;
-          try { cd0.addCardByPlantTypeFromSeedbank(tp); cur.add(tp); } catch (e) { /* ignore */ }
+          try { const before = (cd0.CFs || []).length; cd0.addCardByPlantTypeFromSeedbank(tp); if ((cd0.CFs || []).length > before) cur.add(tp); } catch (e) { /* ignore */ }
           await sleep(140);
         }
       }
@@ -4340,8 +4343,27 @@ async function guestFinalizeStart(snap) {
     await sleep(140);
     ensureCardSlots();
     co._guestLetsRock = true;
-    try { if (!c.rocked) c.letsRock(); } catch (e) { pushWarn('guest letsRock: ' + (e.message || e)); }
-    await waitUntil(() => lc()?.gameStarted === true, 30000, 'guest gameStarted', 60);
+    let started = false;
+    for (let attempt = 0; attempt < 3 && !started; attempt++) {
+      try {
+        if (attempt > 0) {
+          // Previous Let's Rock didn't lead to gameStarted (e.g. chooser tween/detail state
+          // on the guest): make sure the deck is full, clear the game's 'rocked' flag and
+          // retry; host snapshots keep arriving so the state cannot stay stuck.
+          ensureCardSlots();
+          const cd1 = cardsComp(); const max1 = Number(cd1?.maxSlotCount) || 0;
+          if (cd1 && max1 > 0 && (cd1.CFs || []).length < max1) {
+            const cur1 = new Set((cd1.CFs || []).map(cf => cf.Type));
+            for (const tp of ['sunflower', 'peashooter', 'wallnut', 'potatomine']) { if ((cd1.CFs || []).length >= max1) break; if (cur1.has(tp)) continue; try { cd1.addCardByPlantTypeFromSeedbank(tp); cur1.add(tp); } catch (e) { /* ignore */ } await sleep(120); }
+          }
+          try { c.rocked = false; } catch (e) { /* ignore */ }
+          pushLog('guest', 'guestFinalizeStart retry letsRock #' + attempt);
+        }
+        if (!c.rocked) c.letsRock();
+      } catch (e) { pushWarn('guest letsRock[' + attempt + ']: ' + (e.message || e)); }
+      try { await waitUntil(() => lc()?.gameStarted === true, attempt === 0 ? 15000 : 12000, 'guest gameStarted#' + attempt, 80); started = true; } catch (e) { pushWarn('guest gameStarted attempt ' + attempt + ': ' + (e.message || e)); }
+    }
+    if (!started) throw new Error('guest gameStarted timeout after retries');
     guestOnGameStarted();
   } catch (e) { pushWarn('guestFinalizeStart: ' + (e.message || e)); }
   finally { state.guestStarting = false; guestStartBusy = false; }

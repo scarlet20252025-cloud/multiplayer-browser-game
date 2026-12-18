@@ -231,8 +231,23 @@ const PVZ2_SHELL_SCRIPT = `<script>
       });
       var exitFull = document.getElementById('pz-exit-fullscreen');
       if (exitFull) exitFull.addEventListener('click', function(e){ e.stopPropagation(); try { var ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); } catch (err) {} });
-      document.addEventListener('fullscreenchange', function(){ update(); setTimeout(function(){ try{ window.dispatchEvent(new Event('resize')); }catch(e){} }, 80); });
-      document.addEventListener('webkitfullscreenchange', function(){ update(); setTimeout(function(){ try{ window.dispatchEvent(new Event('resize')); }catch(e){} }, 80); });
+      // Round 11: the shell CSS forces #GameDiv/#Cocos3dGameContainer to 100%, so on a
+      // window resize the engine's SubFrame adapter sees unchanged cached styles and does
+      // not emit its own window-resize -> cc.view keeps the OLD scale/visibleSize (e.g.
+      // scaleX 0.8016 from the initial frame while the frame is now 644x403), making host
+      // mouse clicks land at the wrong place in a resized/small window until maximized
+      // again. Force the engine's own adapt step whenever the window/fullscreen size settles.
+      function syncCocosView() {
+        try {
+          var c = window.cc; if (!c || !c.view || typeof c.view._updateAdaptResult !== 'function') return;
+          var f = c.view.getFrameSize(); var d = (c.screen && c.screen.devicePixelRatio) || window.devicePixelRatio || 1;
+          if (f && f.width > 0 && f.height > 0) c.view._updateAdaptResult(f.width * d, f.height * d);
+        } catch (e) {}
+      }
+      window.addEventListener('resize', function(){ setTimeout(syncCocosView, 0); setTimeout(syncCocosView, 180); });
+      window.addEventListener('orientationchange', function(){ setTimeout(syncCocosView, 220); });
+      document.addEventListener('fullscreenchange', function(){ update(); setTimeout(syncCocosView, 60); setTimeout(syncCocosView, 300); setTimeout(function(){ try{ window.dispatchEvent(new Event('resize')); }catch(e){} }, 100); });
+      document.addEventListener('webkitfullscreenchange', function(){ update(); setTimeout(syncCocosView, 60); setTimeout(syncCocosView, 300); });
       update();
     }
   });

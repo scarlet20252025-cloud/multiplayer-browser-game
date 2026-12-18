@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261218-pvz2-k",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-18T15:40:00Z",
+  "summary": "Round 11 hotfix: host mouse click offset in resized/small window fixed by forcing cc.view adapt on window resize/fullscreen; guest chooser finalize hardened (relaxed local-ready wait, deck top-up fallback, up to 3 letsRock retries with rocked reset) so guest does not stay on SeedChooser/准备中 while host plays.",
+  "deployed": {
+    "release": "20261218-pvz2-k",
+    "previousRelease": "20261218-pvz2-j",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520778484,
+      "packageZipBytes": 384705815,
+      "packageZipSha256": "372e2e0017fe969006c537c3e2944627c4da32edf7417e4a8a5ffdce91874299",
+      "coopBytes": 271286,
+      "coopSha256": "498056a5878ec427051fda93275b44579eb8cb43b0aa3849744191725e7f28a9",
+      "entryIndexSha256": "0475eb7437961c289047c94e68cc8e38b411f4da66c7ee8bdf01107a993d3fec"
+    },
+    "overlay": {
+      "bytes": 303678,
+      "entries": 39,
+      "sha256": "5cb0f76b28f3196ec575361765ff1e4d5e00df8591d08925badc32eb64ae71a0"
+    },
+    "rollback": "previous-release.txt=20261218-pvz2-j; rollback-pvz2.ps1; package backup pvz2-gardendless.before-20261218-pvz2-k; restart GameLobby-Lan/Public.",
+    "afterDeploy": {
+      "current-release.txt": "20261218-pvz2-k",
+      "publicRoot": 200,
+      "publicCoopJs": {
+        "status": 200,
+        "bytes": 271286
+      },
+      "qaCleanup": "rooms-public.json removed 1 qa room + 1 blob, roomsLeft 9; rooms-lan 0; /api/rooms no qa-*"
+    }
+  },
+  "rootCauses": {
+    "host_small_window_click_offset": "Shell CSS forces #GameDiv/#Cocos3dGameContainer/#GameCanvas to 100%!important, so on window resize the engine's SubFrame adapter (_updateContainer) sees unchanged cached frame/container styles and never emits window-resize. cc.view kept the old _scaleX/_viewportRect (measured after 1280x860->1000x700 resize: frame 644x403 but scaleX=0.8016 & viewportRect 821x513) while input _getLocation returns frame-pixel coords; _convertToUISpace divides by the stale scale -> host physical clicks land at wrong design position. Maximizing returns frame to 1024x640 == design (scale 1) so it 'works' then. Guest was unaffected for planting because guest intents use screen fractions computed from guest's own (correctly initialised) view.",
+    "guest_stuck_on_chooser": "guestFinalizeStart had a strict local-chooser-ready gate (CUs.length>=maxSlotCount, 30s) and a single letsRock attempt; if the local slot UIs/chooser tween/detail state was not ready at the first attempt the guest remained on SeedChooser (HUD 准备中, 一起摇滚吧! visible) while host played. Also verified real-mouse chooser flow: seed clicks are only registered after the chooser is fully shown (cardChooseOn listeners attach after the 0.4s tween); before that first click can be ignored."
+  },
+  "fixes": {
+    "shell_resize_sync": "provision PVZ2_SHELL_SCRIPT adds syncCocosView(): calls cc.view._updateAdaptResult(frame.width*dpr, frame.height*dpr) on window resize (0/180ms), orientationchange, fullscreenchange (60/300ms + resize event). Verified probe-small-window: after resize small view auto-updates to scaleX 0.6289 / viewport 644x403 and host real click selects the intended card; initial/max layouts unchanged.",
+    "guest_finalize_hardening": "guestFinalizeStart local-ready wait only requires chooseCardMode + maxSlotCount>0 + laid (ensureCardSlots each poll, 15s timeout); deck top-up uses guest's available seed list plus classic fallback ['sunflower','peashooter','wallnut','potatomine']; letsRock loop up to 3 attempts (wait 15s then 12s; re-ensure slots, re-fill missing deck cards and clear c.rocked before retry); host snapshots keep arriving so guest recovers automatically. probe-topup: guest picked 0 cards -> host picked 4 & clicked Let's Rock -> guest auto-filled 4-card classic deck and entered frozen battle."
+  },
+  "verification": {
+    "round10": "PASS 14/14 (independent decks, chooser not skipped, per-player cooldowns, guest planting, volume 0.5)",
+    "round9": "PASS 12/12",
+    "round8_late_guest": {
+      "result": "PASS 5/5",
+      "lateSecs": 18
+    },
+    "round7": "PASS 8/8",
+    "round6": {
+      "result": "PASS 19/19",
+      "seconds": 95.2
+    },
+    "round5": {
+      "result": "PASS 29/29",
+      "seconds": 150.1
+    },
+    "round4": {
+      "result": "PASS 36/36",
+      "seconds": 186.9
+    },
+    "platform": [
+      {
+        "target": "local --port 19653",
+        "result": "PASS"
+      },
+      {
+        "target": "candidate release k via tunnel 127.0.0.1:19787",
+        "result": "PASS"
+      },
+      {
+        "target": "public http://39.108.93.52:10011/ release k",
+        "result": "PASS",
+        "notes": "8d auto-entered chooser, both picked classic deck, host Let's Rock started both; EXIT=0; QA rooms cleaned 1 removed, 9 left; coop.js 200/271286B"
+      }
+    ],
+    "probes": [
+      "probe-small-window.mjs: initial click selects card (ui.index=0); after resize to 1000x700 view auto-synced -> card click selects peashooter slot1; before fix stale scale 0.8016/821x513 made click fail",
+      "probe-chooser-click.mjs: real-mouse chooser picking on both seats (host classic, guest reverse order), guest presses native Let's Rock first -> guestReady only, host presses native Let's Rock -> host gameStarted, guest frozen with own deck (guest logs show mirrored own deck; chooser closed, button hidden)",
+      "probe-topup.mjs: guest 0 cards -> host starts -> guest top-up to 4 classic cards, frozen"
+    ],
+    "unitTests": "36 pass / 0 fail (5 files)",
+    "utf8": "708 text files passed"
+  },
+  "knownLimits": [
+    "Host click mapping test cell clicks use naive world-position fractions ignoring board camera, so plants land in different cells in probes; engine/card click mapping itself verified by card selection & user-visible clicks follow camera.",
+    "Real Chrome background-tab throttling still validated via deterministic hidden simulation as before.",
+    "Chooser start sequence in-game takes several seconds (Let's Rock button -> camera/intro -> gameStarted); during that delay the other window may briefly show 准备中 while the host already entered battle."
+  ]
+}
