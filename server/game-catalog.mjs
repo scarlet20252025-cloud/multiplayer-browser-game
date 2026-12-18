@@ -62,7 +62,12 @@ function flashLevels(raw){
     if(!Number.isInteger(id)||id<0)continue;
     const type=typeof entry?.type==='string'?entry.type.slice(0,24):'general';
     const time=Number(entry?.time);
-    output.push({id,order:output.length,type,time:Number.isFinite(time)?time:null});
+    // Optional lobby labels (pvz2-gardendless uses them for its 15 level cards);
+    // older levels.json files have neither, so their public shape stays unchanged.
+    const title=typeof entry?.title==='string'&&entry.title.trim()?entry.title.trim().slice(0,60):null;
+    const name=typeof entry?.name==='string'&&entry.name.trim()?entry.name.trim().slice(0,40):null;
+    output.push({id,order:output.length,type,time:Number.isFinite(time)?time:null,
+      ...(title?{title}:{}),...(name?{name}:{})});
   }
   return output;
 }

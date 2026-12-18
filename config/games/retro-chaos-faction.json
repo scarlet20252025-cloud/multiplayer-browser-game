@@ -5,7 +5,7 @@
   "subtitle": "Gun Mayhem Redux · 中文版双人对战",
   "runtime": "browser-lockstep",
   "adapter": "frame-lockstep",
-  "order": 24,
+  "order": 23,
   "seats": 2,
   "online": true,
   "capabilities": {

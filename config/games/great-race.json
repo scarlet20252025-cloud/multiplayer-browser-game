@@ -7,7 +7,7 @@
   "adapter": "typing-race",
   "online": true,
   "listed": true,
-  "order": 25,
+  "order": 26,
   "seats": 2,
   "capabilities": {
     "authority": true,

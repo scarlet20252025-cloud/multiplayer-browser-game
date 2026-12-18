@@ -5,7 +5,7 @@
   "subtitle": "Double Edged · 双人闯关",
   "runtime": "browser-lockstep",
   "adapter": "frame-lockstep",
-  "order": 21,
+  "order": 20,
   "seats": 2,
   "online": true,
   "capabilities": {

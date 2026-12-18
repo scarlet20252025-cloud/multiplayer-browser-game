@@ -6,6 +6,7 @@
   "runtime": "browser-lockstep",
   "adapter": "frame-lockstep",
   "online": true,
+  "order": 28,
   "seats": 2,
   "capabilities": {
     "lockstep": true,

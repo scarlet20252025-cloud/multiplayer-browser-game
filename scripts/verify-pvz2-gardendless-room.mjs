@@ -7,7 +7,8 @@
 // Options: --port 19643 (local viewer port; lobby = port+1), --headed, --no-game
 //
 // Scope of this script (full platform + co-op acceptance):
-//   lobby cover -> create room -> guest joins -> pick 古埃及 第 1 天 -> confirm
+//   lobby cover -> create room -> guest joins -> 15 level cards (Egypt 1-3 + each other world day 1)
+//   -> pick 神秘埃及 第 1 天 -> confirm
 //   -> both navigate to /pvz2-gardendless/index.html with #token -> mirrored
 //   Cocos build assets load -> same-origin /pvz2-gardendless?token= WebSocket
 //   opens on both seats and peer-joined arrives -> window.__coop.ready ->
@@ -274,8 +275,21 @@ try {
   await host.locator('[data-action="level"][data-game="pvz2-gardendless"]').first().waitFor({timeout: 20000});
   const levelCards = await host.evaluate(() => [...document.querySelectorAll('[data-action="level"][data-game="pvz2-gardendless"]')]
     .map(el => ({level: el.dataset.level, text: el.innerText.replace(/\s+/g, ' ').trim()})));
-  assert.deepEqual(levelCards.map(c => c.level), ['0', '1', '2'], 'three Egypt level entries expected: ' + JSON.stringify(levelCards));
-  assert.ok(levelCards[0].text.includes('古埃及 第 1 天'), 'level 0 label: ' + levelCards[0].text);
+  // 15 lobby entries: Egypt days 1-3 + day 1 of every other world (see
+  // adapters/pvz2-gardendless/web/levels.json); titles come from catalog
+  // game.levels[].title (server/game-catalog.mjs passes title/name through).
+  const expectedLevels = [
+    [0, '神秘埃及 第 1 天'], [1, '神秘埃及 第 2 天'], [2, '神秘埃及 第 3 天'],
+    [3, '海盗港湾 第 1 天'], [4, '狂野西部 第 1 天'], [5, '功夫世界 第 1 天'], [6, '未来世界 第 1 天'],
+    [7, '黑暗时代 第 1 天'], [8, '巨浪沙滩 第 1 天'], [9, '冰河世界 第 1 天'], [10, '失落之城 第 1 天'],
+    [11, '天空之城 第 1 天'], [12, '恐龙危机 第 1 天'], [13, '摩登世界 第 1 天'], [14, '摇滚年代 第 1 天'],
+  ];
+  assert.deepEqual(levelCards.map(c => c.level), expectedLevels.map(([id]) => String(id)),
+    'fifteen world/day level entries expected: ' + JSON.stringify(levelCards));
+  for (const [id, title] of expectedLevels) {
+    assert.ok(levelCards[id].text.includes(title), `level ${id} card should show 「${title}」: ` + levelCards[id].text);
+    assert.ok(levelCards[id].text.includes('双人合作'), `level ${id} should be labelled 双人合作: ` + levelCards[id].text);
+  }
   result.checks.levelCards = levelCards;
   result.roomName = roomName;
   console.log('2. room created:', roomName, JSON.stringify(levelCards));
@@ -294,7 +308,7 @@ try {
   }, null, {timeout: 15000});
   console.log('3. guest joined; level card enabled');
 
-  // 3. propose 古埃及 第 1 天 and confirm on the guest
+  // 3. propose 神秘埃及 第 1 天 and confirm on the guest
   let confirmVisible = false;
   for (let attempt = 0; attempt < 5 && !confirmVisible; attempt++) {
     await click(host, '[data-action="level"][data-game="pvz2-gardendless"][data-level="0"]');
@@ -378,6 +392,23 @@ try {
   result.checks.assets = {host: new Set(responses.host).size, guest: new Set(responses.guest).size};
   console.log('8. mirrored assets loaded:', JSON.stringify(result.checks.assets));
 
+  // 8b. levels-catalog.json (13 worlds / 499 days) is served from the private
+  // package for the in-page level picker; the lobby still uses levels.json.
+  const catalog = await host.evaluate(async () => {
+    const response = await fetch('/pvz2-gardendless/levels-catalog.json');
+    if (!response.ok) return {status: response.status};
+    return {status: response.status, body: await response.json()};
+  });
+  assert.equal(catalog.status, 200, 'levels-catalog.json should be served');
+  assert.equal(catalog.body.worlds.length, 13, 'worlds in levels-catalog');
+  assert.deepEqual(catalog.body.worlds.map(world => world.id),
+    ['egypt', 'pirate', 'cowboy', 'kongfu', 'future', 'dark', 'beach', 'iceage', 'lostcity', 'sky', 'dino', 'modern', 'eighties']);
+  const catalogDays = catalog.body.worlds.reduce((sum, world) => sum + world.days.length, 0);
+  assert.equal(catalogDays, 499, 'total days in levels-catalog');
+  result.checks.levelsCatalog = {worlds: catalog.body.worlds.length, levels: catalogDays,
+    perWorld: Object.fromEntries(catalog.body.worlds.map(world => [world.id, world.days.length]))};
+  console.log('8b. levels-catalog.json ok:', JSON.stringify(result.checks.levelsCatalog));
+
   // 8. mainScene / gameStarted (coop-core contract; --no-game skips the wait)
   if (!skipGame) {
     await Promise.all([
@@ -411,6 +442,50 @@ try {
     }, 8000, 'guest HUD nickname');
     result.checks.hud = {host: hostHudInfo, guest: guestHudInfo};
     console.log('9a. HUD nicknames:', JSON.stringify({host: hostHudInfo.text.split('\n')[0], guest: guestHudInfo.text.split('\n')[0]}));
+
+    // 9a2. round-3 adapter surface (non-blocking probe): restart/level buttons,
+    // levels-catalog driven #coop-level-panel, remote cursor DOM, and the new
+    // state fields (lang/currentLevelId/restartCount/...). Recorded, never asserted.
+    const round3 = {dom: {}, state: {}, levelPanel: null};
+    try {
+      round3.dom = await hostEval(() => {
+        const ids = ['coop-hud', 'coop-debug', 'coop-debug-btn', 'pvz2-return-lobby', 'coop-restart-btn', 'coop-level-btn',
+          'coop-level-panel', 'coop-cursor-layer', 'coop-remote-cursor', 'coop-remote-cursor-label'];
+        const out = {};
+        for (const id of ids) {
+          const el = document.getElementById(id);
+          out[id] = el ? {pointerEvents: getComputedStyle(el).pointerEvents, display: getComputedStyle(el).display} : null;
+        }
+        return out;
+      });
+      round3.state = await hostEval(() => {
+        const s = window.__coop?.state?.() ?? {};
+        return {lang: s.lang ?? null, currentLevelId: s.currentLevelId ?? null, awaitingNewLc: s.awaitingNewLc ?? null,
+          restartCount: s.restartCount ?? null, switchCount: s.switchCount ?? null,
+          remoteCursor: typeof window.__coop?.remoteCursor === 'function',
+          switchLevelFn: typeof window.__coop?.switchLevel === 'function',
+          restartLevelFn: typeof window.__coop?.restartLevel === 'function'};
+      });
+      await hostEval(() => { const b = document.getElementById('coop-level-btn'); if (b) b.click(); });
+      round3.levelPanel = await waitNode(() => hostEval(() => {
+        const p = document.getElementById('coop-level-panel');
+        if (!p) return null;
+        const style = getComputedStyle(p);
+        if (style.display === 'none') return null;
+        const days = [...p.querySelectorAll('.coop-level-day')].map(el => el.dataset.level);
+        return {display: style.display, pointerEvents: style.pointerEvents, dayButtons: days.length,
+          hasEgypt1: days.includes('egypt1'), hasPirate1: days.includes('pirate1'), hasLostcity5: days.includes('lostcity5')};
+      }), 5000, 'round3 level panel', 150).catch(() => null);
+      await hostEval(() => {
+        const close = document.getElementById('coop-level-close');
+        if (close) close.click();
+        else { const b = document.getElementById('coop-level-btn'); if (b) b.click(); }
+      });
+    } catch (error) {
+      round3.error = String(error && error.message || error);
+    }
+    result.checks.round3 = round3;
+    console.log('9a2. round-3 surface probe:', JSON.stringify(round3));
 
     // 9b. host plants a sunflower (game call) -> guest mirror has the same netId
     const sunBefore = await waitSunSync('initial sun');
@@ -647,7 +722,7 @@ try {
   console.log('PASS: lobby room -> pvz2-gardendless page -> relay pair -> mirrored Cocos assets -> window.__coop.ready',
     skipGame ? '(gameStarted + semantics/reconnect skipped)' : '-> gameStarted -> HUD names -> host sunflower -> guest intent peashooter -> sun sync -> zombie mirror -> reconnect -> guest mirror converged -> settlement presentation',
     returnedTo ? '-> return-to-lobby' : '');
-  console.log('SKIPPED: levels 1/2 (egypt2/egypt3) are mapped but not started by this script (verified by coop-core verify-levels)');
+  console.log('SKIPPED: only level=0 (神秘埃及 第 1 天) is auto-started by this script; lobby levels 1..14 and levels-catalog.json (13 worlds / 499 days) are mapped and served, in-page level switching is covered by coop-core verify-levels');
   if (externalOrigin) {
     await mkdir(evidenceDir, {recursive: true});
     await writeFile(path.join(evidenceDir, 'pvz2-origin-result.json'), JSON.stringify({

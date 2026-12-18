@@ -7,7 +7,7 @@
   "adapter": "pvz-coop",
   "online": true,
   "listed": true,
-  "order": 12,
+  "order": 10,
   "seats": 2,
   "minSeats": 2,
   "capabilities": {

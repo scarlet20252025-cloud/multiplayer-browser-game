@@ -5,7 +5,7 @@
   "subtitle": "Flipside · 分屏竞速",
   "runtime": "browser-lockstep",
   "adapter": "frame-lockstep",
-  "order": 23,
+  "order": 22,
   "seats": 2,
   "online": true,
   "capabilities": {

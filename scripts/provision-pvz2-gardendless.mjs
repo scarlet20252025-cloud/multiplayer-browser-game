@@ -79,6 +79,43 @@ const levelsBytes = await readFile(levelsJson);
 const coverBytes = await readFile(cover);
 const appInfo = JSON.parse(await readFile(path.join(siteRoot, 'app-info.json'), 'utf8').catch(() => '{}'));
 const settings = JSON.parse(await readFile(path.join(siteRoot, 'src', 'settings.json'), 'utf8').catch(() => '{}'));
+
+// ---- levels-catalog.json: full world/day catalog for the in-page level picker ----
+// Scanned from the resources bundle config.paths (paths like "levels/egypt1");
+// only pure numeric days count (cowboy22_1, lod_*, dangerroom etc. are skipped).
+// Not the lobby list (that stays adapters/pvz2-gardendless/web/levels.json).
+const LEVEL_WORLDS = [
+  ['egypt', '神秘埃及'], ['pirate', '海盗港湾'], ['cowboy', '狂野西部'], ['kongfu', '功夫世界'],
+  ['future', '未来世界'], ['dark', '黑暗时代'], ['beach', '巨浪沙滩'], ['iceage', '冰河世界'],
+  ['lostcity', '失落之城'], ['sky', '天空之城'], ['dino', '恐龙危机'], ['modern', '摩登世界'],
+  ['eighties', '摇滚年代'],
+];
+function buildLevelsCatalog(config) {
+  const days = new Map(LEVEL_WORLDS.map(([id]) => [id, new Set()]));
+  for (const value of Object.values(config?.paths ?? {})) {
+    const levelPath = Array.isArray(value) ? value[0] : null;
+    if (typeof levelPath !== 'string') continue;
+    const match = /^levels\/([a-z]+)(\d+)$/.exec(levelPath);
+    if (!match || !days.has(match[1])) continue;
+    days.get(match[1]).add(Number(match[2]));
+  }
+  const worlds = [];
+  for (const [id, name] of LEVEL_WORLDS) {
+    const list = [...days.get(id)].sort((a, b) => a - b);
+    if (list.length) worlds.push({id, name, days: list});
+  }
+  return {worlds};
+}
+const resourcesConfig = JSON.parse(await readFile(path.join(siteRoot, 'assets', 'resources', 'config.json'), 'utf8').catch(() => '{}'));
+const levelsCatalog = buildLevelsCatalog(resourcesConfig);
+if (!levelsCatalog.worlds.length)
+  fail('levels-catalog: no levels/<world><day> paths found in assets/resources/config.json');
+const levelsCatalogBytes = Buffer.from(JSON.stringify(levelsCatalog, null, 2) + '\n', 'utf8');
+const levelsCatalogStats = {
+  worlds: levelsCatalog.worlds.length,
+  levels: levelsCatalog.worlds.reduce((sum, world) => sum + world.days.length, 0),
+  perWorld: Object.fromEntries(levelsCatalog.worlds.map(world => [world.id, world.days.length])),
+};
 const version = appInfo?.Version ?? null;
 const cocosEngine = settings?.CocosEngine ?? null;
 const coopStub = /stand-in for adapters\/pvz2-gardendless\/web\/coop\.js/i.test(coopBytes.toString('utf8'));
@@ -142,6 +179,7 @@ const generated = new Map([
   ['coop.js', coopBytes],
   ['levels.json', levelsBytes],
   ['cover.webp', coverBytes],
+  ['levels-catalog.json', levelsCatalogBytes],
   ['LICENSE-NOTE.txt', Buffer.from(LICENSE_NOTE, 'utf8')],
   ...(preparedShim !== null ? [['offline-shim.js', Buffer.from(preparedShim, 'utf8')]] : []),
 ]);
@@ -150,7 +188,7 @@ const copyRels = allSiteFiles.filter(rel => !generated.has(rel));
 const expectedSet = new Set([...copyRels, ...generated.keys(), 'build-manifest.json']);
 const excludedList = keepExtra ? [] : [...EXCLUDED];
 const meta = {
-  version, cocosEngine, coopSha256, coopSource, coopStub,
+  version, cocosEngine, coopSha256, coopSource, coopStub, levelsCatalogStats,
   coopScriptPresent: /<script[^>]+src=["']\.\/coop\.js["']/.test(preparedIndex.html),
   baseInjected: preparedIndex.baseInjected,
   faviconInjected: preparedIndex.faviconInjected,
@@ -184,6 +222,14 @@ async function buildManifest(root) {
     coop: {file: 'coop.js', sha256: files['coop.js']?.sha256 ?? coopSha256, bytes: files['coop.js']?.bytes ?? coopBytes.length,
       source: coopSource, stub: coopStub},
     coopStub,
+    levelsCatalog: {
+      file: 'levels-catalog.json',
+      worlds: levelsCatalogStats.worlds,
+      levels: levelsCatalogStats.levels,
+      perWorld: levelsCatalogStats.perWorld,
+      sha256: files['levels-catalog.json']?.sha256 ?? null,
+      bytes: files['levels-catalog.json']?.bytes ?? null,
+    },
     coopInjected: meta.coopScriptPresent,
     baseInjected: meta.baseInjected,
     faviconInjected: meta.faviconInjected,
@@ -276,4 +322,4 @@ async function provisionSync() {
 
 const summary = syncMode ? await provisionSync() : await provisionFull();
 console.log(JSON.stringify({ok: true, game: 'pvz2-gardendless', output, version, cocosEngine, coop: coopSource,
-  coopSha256, coopStub, ...summary}));
+  coopSha256, coopStub, levelsCatalog: levelsCatalogStats, ...summary}));

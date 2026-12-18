@@ -31,6 +31,19 @@ const ROOM = params.get('room') || 'dev';
 const LEVEL_MAP = { '0': 'egypt1', '1': 'egypt2', '2': 'egypt3', egypt1: 'egypt1', egypt2: 'egypt2', egypt3: 'egypt3' };
 const LEVEL_PARAM = params.get('level') || '0';
 const LEVEL_ID = LEVEL_MAP[LEVEL_PARAM] || LEVEL_PARAM || 'egypt1';
+// Current level id; may be resolved asynchronously from ./levels.json (numeric level) or
+// changed at runtime by the free level-select flow.
+let CURRENT_LEVEL = LEVEL_ID;
+const WORLD_NAMES = {
+  egypt: '神秘埃及', pirate: '海盗港湾', cowboy: '狂野西部', kongfu: '功夫世界', future: '未来世界',
+  dark: '黑暗时代', beach: '巨浪沙滩', iceage: '冰河世界', lostcity: '失落之城', sky: '天空之城',
+  dino: '恐龙危机', modern: '摩登世界', eighties: '摇滚年代',
+};
+const FALLBACK_CATALOG = { worlds: [
+  { id: 'egypt', name: '神秘埃及', days: [1, 2, 3] },
+  { id: 'pirate', name: '海盗港湾', days: [1] },
+  { id: 'lostcity', name: '失落之城', days: [1, 2, 3, 4, 5] },
+] };
 const NAMES = (params.get('names') || 'A|B').split('|').map(s => s.trim());
 const NAME = NAMES[SEAT] || (ROLE === 'host' ? 'Host' : 'Guest');
 const TOKEN = hashParams.get('token') || params.get('token') || '';
@@ -51,7 +64,17 @@ const state = {
   hostStarted: false, guestGameStarted: false,
   ended: null, hostEnded: null, hostEndedSentAt: 0, hostStartTs: null, adoptedEpoch: 0,
   resyncError: null, peerLeftAt: 0, peerLeftCount: 0, introSkipped: false, mowerRespawn: {},
+  currentLevelId: LEVEL_ID, pendingLevelId: null, awaitingNewLc: false, langChanges: 0,
+  restartCount: 0, switchCount: 0,
 };
+const cursor = {
+  remote: { x: 0, y: 0, vis: false, name: '', seat: 1 - SEAT, updatedAt: 0, movedAt: 0 },
+  local: { x: 0, y: 0, vis: false },
+  lastSentAt: 0, timer: null, pending: null, inited: false,
+};
+let levelCatalog = null;
+let catalogPromise = null;
+let currentWorld = 'egypt';
 const logs = [];
 function pushLog(tag, msg) {
   const line = `${new Date().toISOString().slice(11, 23)} ${tag} ${msg}`;
@@ -94,6 +117,9 @@ const co = {
   toggleDebug: () => toggleDebug(),
   dismissDialogs: () => dismissDialogs(),
   returnToLobby: () => returnToLobby(),
+  remoteCursor: () => remoteCursorInfo(),
+  switchLevel: (id) => { if (ROLE === 'host') hostSwitchLevel(String(id), 'api'); else sendIntent('switchLevel', { levelId: String(id) }); },
+  restartLevel: () => { if (ROLE === 'host') hostRestart('api'); else sendIntent('restart', {}); },
   _applyingUi: false,
   _patches: {},
 };
@@ -122,8 +148,19 @@ function dumpState() {
     seq: state.seq, snapshots: state.snapshots, snapAgeMs: state.snapAt ? Date.now() - state.snapAt : null,
     intentsSent: state.intentsSent, intentsApplied: state.intentsApplied,
     startCards: state.startCards, pendingStart: !!pendingStart,
+    currentLevelId: CURRENT_LEVEL, awaitingNewLc: !!state.awaitingNewLc,
+    restartCount: state.restartCount || 0, switchCount: state.switchCount || 0,
+    transitionError: state.transitionError || null,
+    lang: (() => { try { return M.MultiLanguage ? M.MultiLanguage.currentLanguage : null; } catch { return null; } })(),
+    cursor: { x: round2(cursor.remote.x * 1000) / 1000, y: round2(cursor.remote.y * 1000) / 1000, vis: !!cursor.remote.vis, name: cursor.remote.name || '', seat: cursor.remote.seat },
     mirror: mirrorInfo(),
   };
+}
+function remoteCursorInfo() {
+  const c = cursor.remote;
+  let rect = null;
+  try { const el = document.getElementById('coop-remote-cursor'); const r = el && el.getBoundingClientRect(); if (r) rect = { left: r.left, top: r.top, width: r.width, height: r.height, display: el.style.display }; } catch { /* ignore */ }
+  return { x: c.x, y: c.y, vis: !!c.vis, name: c.name || '', seat: c.seat, color: c.seat === 0 ? '#4caf50' : '#ff9800', updatedAt: c.updatedAt, screenX: c.x * window.innerWidth, screenY: c.y * window.innerHeight, rect };
 }
 function mirrorInfo() {
   const view = (map) => {
@@ -176,11 +213,26 @@ function hudInit() {
   reenter.style.cssText = 'position:fixed;right:6px;bottom:54px;z-index:99991;pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:5px;border:1px solid #fc6;background:rgba(0,0,0,.55);color:#fc6;cursor:pointer;opacity:.85;display:none;';
   reenter.addEventListener('click', (e) => { e.stopPropagation(); try { location.reload(); } catch { /* ignore */ } });
   reenter.addEventListener('mousedown', (e) => e.stopPropagation());
+  // Co-op HUD buttons: restart current level / open free level selector (host acts, guest sends intent).
+  const mkBtn = (id, text, bottom, border, color, onClick) => {
+    const b = document.createElement('button');
+    b.id = id; b.type = 'button'; b.textContent = text;
+    b.style.cssText = `position:fixed;right:6px;bottom:${bottom}px;z-index:99991;pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:5px;border:1px solid ${border};background:rgba(0,0,0,.55);color:${color};cursor:pointer;opacity:.85;`;
+    b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
+    b.addEventListener('mousedown', (e) => e.stopPropagation());
+    return b;
+  };
+  const restartBtn = mkBtn('coop-restart-btn', '重启本关', 78, '#f99', '#fcc', () => requestRestart('hud'));
+  const levelBtn = mkBtn('coop-level-btn', '选关', 102, '#9cf', '#cdf', () => toggleLevelPanel());
   document.body.appendChild(hudEl);
   document.body.appendChild(debugEl);
   document.body.appendChild(btn);
   document.body.appendChild(back);
   document.body.appendChild(reenter);
+  document.body.appendChild(restartBtn);
+  document.body.appendChild(levelBtn);
+  buildLevelPanel();
+  buildCursorLayer();
   // Backquote toggles the debug panel without touching game hotkeys.
   window.addEventListener('keydown', (e) => { if (e.code === 'Backquote') toggleDebug(); }, true);
   updateHud();
@@ -200,6 +252,248 @@ function showReenterButton() {
 }
 function hideReenterButton() {
   try { const b = document.getElementById('pvz2-reenter'); if (b) b.style.display = 'none'; } catch { /* ignore */ }
+}
+
+// ---------------------------------------------------------------------------
+// Default language (Chinese), level catalog & free level select, cursor sync
+// ---------------------------------------------------------------------------
+function forceChinese(save) {
+  try {
+    const ML = M.MultiLanguage;
+    if (!ML) return false;
+    if (ML.currentLanguage !== 1) {
+      ML.currentLanguage = 1;
+      state.langChanges++;
+      pushLog('lang', 'MultiLanguage.currentLanguage -> 1 (ZH)');
+    }
+    if (save && M.Setting && typeof M.Setting.saveSettings === 'function') {
+      try { M.Setting.saveSettings(); } catch { /* ignore */ }
+    }
+    return ML.currentLanguage === 1;
+  } catch { return false; }
+}
+function normalizeLevelsJson(j) {
+  const arr = Array.isArray(j) ? j : (j && Array.isArray(j.levels) ? j.levels : []);
+  return arr;
+}
+async function resolveLevelId() {
+  const raw = String(LEVEL_PARAM == null ? '0' : LEVEL_PARAM).trim();
+  if (!/^\d+$/.test(raw)) return raw || 'egypt1';
+  try {
+    const r = await fetch('./levels.json', { cache: 'no-store' });
+    if (r.ok) {
+      const arr = normalizeLevelsJson(await r.json());
+      const byId = arr.find(x => x && String(x.id) === raw);
+      const hit = byId || arr[Number(raw)];
+      if (hit && hit.name) return String(hit.name);
+    }
+  } catch { /* fall through */ }
+  return LEVEL_MAP[raw] || 'egypt1';
+}
+function loadCatalog() {
+  if (catalogPromise) return catalogPromise;
+  catalogPromise = (async () => {
+    try {
+      const r = await fetch('./levels-catalog.json', { cache: 'no-store' });
+      if (r.ok) {
+        const j = await r.json();
+        if (j && Array.isArray(j.worlds) && j.worlds.length) {
+          levelCatalog = { worlds: j.worlds.map(w => ({
+            id: String(w.id), name: String(w.name || WORLD_NAMES[w.id] || w.id),
+            days: Array.isArray(w.days) ? w.days.map(Number).filter(n => Number.isFinite(n)) : [],
+          })).filter(w => w.id && w.days.length) };
+          pushLog('catalog', 'loaded levels-catalog.json worlds=' + levelCatalog.worlds.length);
+        }
+      }
+    } catch (e) { pushWarn('levels-catalog.json fetch failed: ' + (e.message || e) + ' (builtin fallback)'); }
+    if (!levelCatalog) levelCatalog = { worlds: FALLBACK_CATALOG.worlds.map(w => ({ ...w, days: w.days.slice() })) };
+    renderLevelPanel();
+    return levelCatalog;
+  })();
+  return catalogPromise;
+}
+function isValidLevelId(levelId) {
+  const s = String(levelId || '');
+  if (!/^[a-z][a-z0-9]*\d+$/.test(s)) return false;
+  const m = s.match(/^([a-z]+)(\d+)$/); if (!m) return false;
+  const world = m[1];
+  const cat = levelCatalog && levelCatalog.worlds ? levelCatalog.worlds : null;
+  if (cat && cat.length) {
+    const w = cat.find(x => x.id === world);
+    if (w) {
+      const d = Number(m[2]);
+      return !w.days || !w.days.length || w.days.includes(d);
+    }
+  }
+  return Object.prototype.hasOwnProperty.call(WORLD_NAMES, world);
+}
+function buildLevelPanel() {
+  if (document.getElementById('coop-level-panel')) return;
+  const p = document.createElement('div');
+  p.id = 'coop-level-panel';
+  p.style.cssText = 'position:fixed;inset:0;z-index:99996;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.58);pointer-events:auto;font-family:system-ui,Segoe UI,sans-serif;';
+  const box = document.createElement('div');
+  box.style.cssText = 'width:min(820px,88vw);max-height:82vh;overflow:auto;background:#17222e;border:1px solid #6cf;border-radius:12px;padding:14px 16px;color:#e8f4ff;box-shadow:0 12px 40px rgba(0,0,0,.6);';
+  const head = document.createElement('div');
+  head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;';
+  const title = document.createElement('div');
+  title.id = 'coop-level-title';
+  title.style.cssText = 'font-size:16px;font-weight:700;';
+  title.textContent = '合作选关（房主选择后双方切换）';
+  const close = document.createElement('button');
+  close.id = 'coop-level-close'; close.type = 'button'; close.textContent = '关闭';
+  close.style.cssText = 'pointer-events:auto;font:12px system-ui;padding:4px 12px;border-radius:6px;border:1px solid #9cf;background:#243447;color:#cdf;cursor:pointer;';
+  close.addEventListener('click', (e) => { e.stopPropagation(); closeLevelPanel(); });
+  close.addEventListener('mousedown', (e) => e.stopPropagation());
+  head.appendChild(title); head.appendChild(close);
+  const note = document.createElement('div');
+  note.id = 'coop-level-note';
+  note.style.cssText = 'font-size:11px;opacity:.75;margin-bottom:10px;';
+  note.textContent = ROLE === 'host' ? '你是房主：点击关卡立即切换，客机会自动跟随。' : '你是客机：点击关卡会发送给房主，由房主切换后你自动跟随。';
+  const list = document.createElement('div');
+  list.id = 'coop-level-worlds';
+  box.appendChild(head); box.appendChild(note); box.appendChild(list);
+  p.appendChild(box);
+  p.addEventListener('mousedown', (e) => e.stopPropagation());
+  p.addEventListener('click', (e) => { if (e.target === p) closeLevelPanel(); });
+  document.body.appendChild(p);
+  renderLevelPanel();
+}
+function renderLevelPanel() {
+  const list = document.getElementById('coop-level-worlds');
+  if (!list) return;
+  const worlds = (levelCatalog && levelCatalog.worlds) || FALLBACK_CATALOG.worlds;
+  list.textContent = '';
+  for (const w of worlds) {
+    const section = document.createElement('div');
+    section.style.cssText = 'margin:8px 0 10px;';
+    const h = document.createElement('div');
+    h.textContent = `${w.name}（${w.id}）`;
+    h.style.cssText = 'font-size:13px;font-weight:600;color:#ffe66d;margin-bottom:4px;';
+    section.appendChild(h);
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;';
+    for (const d of (w.days || [])) {
+      const id = `${w.id}${d}`;
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'coop-level-day'; b.dataset.level = id; b.textContent = String(d);
+      const cur = id === CURRENT_LEVEL;
+      b.style.cssText = `pointer-events:auto;min-width:30px;font:12px system-ui;padding:3px 7px;border-radius:5px;border:1px solid ${cur ? '#ffe66d' : '#456'};background:${cur ? '#4a4320' : '#223244'};color:${cur ? '#ffe66d' : '#cde'};cursor:pointer;`;
+      b.addEventListener('click', (e) => { e.stopPropagation(); requestSwitchLevel(id); });
+      b.addEventListener('mousedown', (e) => e.stopPropagation());
+      row.appendChild(b);
+    }
+    section.appendChild(row);
+    list.appendChild(section);
+  }
+}
+function toggleLevelPanel() {
+  const p = document.getElementById('coop-level-panel'); if (!p) return;
+  if (p.style.display === 'flex') { closeLevelPanel(); return; }
+  loadCatalog().then(renderLevelPanel).catch(() => {});
+  p.style.display = 'flex';
+}
+function closeLevelPanel() {
+  const p = document.getElementById('coop-level-panel'); if (p) p.style.display = 'none';
+}
+function requestSwitchLevel(levelId) {
+  const id = String(levelId || '');
+  if (!id) return;
+  closeLevelPanel();
+  pushLog('level', 'request switch -> ' + id + ' (' + ROLE + ')');
+  if (ROLE === 'host') hostSwitchLevel(id, 'hud');
+  else sendIntent('switchLevel', { levelId: id });
+}
+function requestRestart(reason) {
+  pushLog('restart', 'request (' + (reason || 'hud') + ', ' + ROLE + ')');
+  if (ROLE === 'host') hostRestart(reason || 'hud');
+  else sendIntent('restart', {});
+}
+
+function buildCursorLayer() {
+  if (document.getElementById('coop-cursor-layer')) return;
+  const layer = document.createElement('div');
+  layer.id = 'coop-cursor-layer';
+  layer.style.cssText = 'position:fixed;inset:0;z-index:99992;pointer-events:none;overflow:hidden;';
+  const el = document.createElement('div');
+  el.id = 'coop-remote-cursor';
+  el.style.cssText = 'position:fixed;left:0;top:0;display:none;pointer-events:none;will-change:left,top;';
+  el.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" style="display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8))"><path id="coop-remote-cursor-arrow" d="M3 2 L21 11 L12 13 L8 21 Z" fill="#ff9800" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/></svg>'
+    + '<span id="coop-remote-cursor-label" style="position:absolute;left:17px;top:15px;padding:1px 6px;border-radius:4px;font:11px/1.5 system-ui,Segoe UI,sans-serif;color:#fff;background:#ff9800;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.6);"></span>';
+  layer.appendChild(el);
+  document.body.appendChild(layer);
+}
+function cursorInit() {
+  if (cursor.inited) return; cursor.inited = true;
+  try {
+    window.addEventListener('pointermove', onLocalPointerMove, { capture: true, passive: true });
+    window.addEventListener('mousemove', onLocalPointerMove, { capture: true, passive: true });
+    const hide = () => { try { if (cursor.local.vis) { cursor.local.vis = false; cursor.pending = null; sendCursorFrame(false); } } catch { /* ignore */ } };
+    document.addEventListener('mouseleave', hide, true);
+    window.addEventListener('blur', hide);
+    window.addEventListener('mouseout', (ev) => { if (!ev.relatedTarget) hide(); }, true);
+    window.addEventListener('resize', () => { renderRemoteCursor(); });
+  } catch (e) { pushWarn('cursorInit: ' + (e.message || e)); }
+}
+function onLocalPointerMove(ev) {
+  try {
+    const canvas = document.querySelector('canvas');
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    if (!(rect.width > 0 && rect.height > 0)) return;
+    const inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
+    if (!inside) {
+      if (cursor.local.vis) { cursor.local.vis = false; cursor.pending = null; sendCursorFrame(false); }
+      return;
+    }
+    let x = (ev.clientX - rect.left) / rect.width, y = (ev.clientY - rect.top) / rect.height;
+    x = Math.max(0, Math.min(1, x)); y = Math.max(0, Math.min(1, y));
+    cursor.local.x = x; cursor.local.y = y; cursor.local.vis = true;
+    cursor.pending = { x, y, vis: true };
+    scheduleCursorFlush();
+  } catch { /* ignore */ }
+}
+function scheduleCursorFlush() {
+  if (cursor.timer) return;
+  const wait = Math.max(0, 33 - (Date.now() - cursor.lastSentAt));
+  cursor.timer = setTimeout(() => {
+    cursor.timer = null;
+    const p = cursor.pending; if (!p) return;
+    cursor.pending = null; cursor.lastSentAt = Date.now();
+    sendCursorFrame(true, p.x, p.y);
+    if (cursor.pending) scheduleCursorFlush();
+  }, wait);
+}
+function sendCursorFrame(vis, x, y) {
+  try {
+    const msg = { t: 'cursor', vis: !!vis, x: x != null ? round2(x * 1000) / 1000 : round2(cursor.local.x * 1000) / 1000, y: y != null ? round2(y * 1000) / 1000 : round2(cursor.local.y * 1000) / 1000, name: NAME };
+    sendFrame(msg);
+  } catch { /* ignore */ }
+}
+function onRemoteCursor(m) {
+  try {
+    if (!m || typeof m !== 'object') return;
+    const x = Number(m.x), y = Number(m.y);
+    cursor.remote.x = Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0;
+    cursor.remote.y = Number.isFinite(y) ? Math.max(0, Math.min(1, y)) : 0;
+    cursor.remote.vis = !!m.vis && Number.isFinite(x) && Number.isFinite(y);
+    cursor.remote.name = String(m.name || NAMES[1 - SEAT] || ('P' + (1 - SEAT))).slice(0, 24);
+    cursor.remote.seat = 1 - SEAT;
+    cursor.remote.updatedAt = Date.now();
+    renderRemoteCursor();
+  } catch { /* ignore */ }
+}
+function renderRemoteCursor() {
+  const el = document.getElementById('coop-remote-cursor'); if (!el) return;
+  const c = cursor.remote;
+  if (!c.vis) { el.style.display = 'none'; return; }
+  const color = c.seat === 0 ? '#4caf50' : '#ff9800';
+  el.style.display = 'block';
+  el.style.left = Math.round(c.x * window.innerWidth) + 'px';
+  el.style.top = Math.round(c.y * window.innerHeight) + 'px';
+  const arrow = document.getElementById('coop-remote-cursor-arrow'); if (arrow) arrow.setAttribute('fill', color);
+  const label = document.getElementById('coop-remote-cursor-label');
+  if (label) { label.textContent = c.name || ('P' + c.seat); label.style.background = color; }
 }
 let endOverlayEl = null;
 function showEndOverlay(result) {
@@ -311,7 +605,9 @@ function sendFrame(obj) {
   try { ws.send(JSON.stringify(obj)); return true; } catch (e) { pushWarn('ws send: ' + e.message); return false; }
 }
 function sendIntent(kind, payload) {
-  if (ROLE !== 'guest' || state.ended) return 0;
+  if (ROLE !== 'guest' || co._guestTransitioning) return 0;
+  // After a win/loss only session-level control intents (restart / switchLevel) are allowed.
+  if (state.ended && kind !== 'restart' && kind !== 'switchLevel') return 0;
   const msg = Object.assign({ t: 'intent', seq: ++intentSeq, kind: String(kind) }, payload || {});
   state.intentsSent++;
   const rec = Object.assign({ at: Date.now() }, msg);
@@ -392,7 +688,7 @@ async function imp(name) {
 async function loadModules() {
   const names = ['KeyListener', 'levelController', 'Square', 'LnC', 'Lane', 'Character', 'CharacterManager', 'Plant', 'Zombie', 'Zombies',
     'UI', 'Cards', 'SunCount', 'PlantFoodCount', 'FrontYard', 'Droppings', 'dropping', 'sun', 'Sunflower', 'LawnMower', 'CardUIUpper', 'Mouse',
-    'ProjectileManager', 'Projectiles', 'NPC_Controller', 'commonShot'];
+    'ProjectileManager', 'Projectiles', 'NPC_Controller', 'commonShot', 'PauseScreen', 'SettingWindow', 'MultiLanguage', 'Levels'];
   const ns = {};
   for (const n of names) {
     try { ns[n] = await imp(n); } catch (e) { pushWarn('import ' + n + ': ' + (e.message || e)); }
@@ -430,6 +726,11 @@ async function loadModules() {
   M.projectileHelper = ns.Projectiles?.projectile;
   M.commonShot = ns.commonShot?.commonShot || null;
   M.NPCNs = ns.NPC_Controller || null;
+  M.PauseScreen = ns.PauseScreen?.PauseScreen || null;
+  M.Setting = ns.SettingWindow?.Setting || null;
+  M.MultiLanguage = ns.MultiLanguage?.MultiLanguage || null;
+  M.LanguageEnum = ns.MultiLanguage?.LanguageEnum || null;
+  M.LevelJsonAssets = ns.Levels?.LevelJsonAssets || null;
   const missing = Object.entries(M).filter(([, v]) => !v).map(([k]) => k);
   if (missing.length) pushWarn('unresolved modules: ' + missing.join(','));
   if (!M.CharacterManager) { try { M.CharacterManager = ccRef.js.getClassByName('CharacterManager'); } catch { /* ignore */ } }
@@ -542,6 +843,29 @@ function installInputPatches() {
     dropProto.__coopPatch = true;
   }
   pushLog('patch', 'input patches installed');
+}
+
+// Guest PauseScreen restart: never restart locally; forward {kind:'restart'} to the host.
+// `restart` opens the in-game confirm window when LevelPlay.gaming is true (which then calls
+// restartSure) or calls restartSure directly; the confirm button handler resolves
+// `pauseScreen.restartSure` on the component instance, so patching the prototype covers both.
+// (The host keeps the original implementation; host restarts restart the whole session.)
+function installPauseRestartPatch() {
+  const P = M.PauseScreen;
+  if (!P || !P.prototype || P.prototype.__coopRestartPatch) return;
+  const origSure = P.prototype.restartSure;
+  P.prototype.restartSure = function () {
+    const w = window.__coop;
+    if (w && w.role === 'guest' && (w.frozen || co._guestTransitioning || state.guestGameStarted)) {
+      try { if (this.RestartWindow) this.RestartWindow.active = false; } catch { /* ignore */ }
+      pushLog('guest', 'PauseScreen.restartSure intercepted -> intent restart');
+      w.sendIntent('restart', {});
+      return;
+    }
+    return origSure.apply(this, arguments);
+  };
+  P.prototype.__coopRestartPatch = true;
+  pushLog('patch', 'PauseScreen.restartSure guest intercept installed');
 }
 
 // Tag every projectile created through projectileRes.getProjectile with its type id
@@ -682,14 +1006,26 @@ async function enterLevel() {
     }
   } catch (e) { pushWarn('LevelJsonAssets wait: ' + (e.message || e)); }
   await sleep(1100);
-  await K.goToLevel([LEVEL_ID], [], false, false);
+  await K.goToLevel([CURRENT_LEVEL], [], false, false);
   await waitUntil(() => sceneName() === 'inGameScene', 30000, 'inGameScene', 200);
+  const c0 = lc();
   setPhase('level');
   await sleep(1800);
-  // Skip Dave's intro dialog flow before touching the camera/objective panel.
+  await waitChooserReady();
+  if (ROLE === 'guest') guestLastLc = lc(); // baseline for the scene watcher
+  void c0;
+}
+
+// Wait for the in-game seed chooser / ready-to-start state of whatever level is currently
+// loading: skip Dave's intro narrative, dismiss the objective screen, then wait for
+// Cards.maxSlotCount>0 && laid===true and the objective panel to fade out.
+async function waitChooserReady() {
   await skipIntroNarrative(15000);
   await sleep(200);
   let first = true;
+  // Some levels have no seed chooser (chooseCardMode=false: preset plants / conveyor / special
+  // levels such as lostcity5): the game auto-starts after the intro & objective screen.
+  const chooserMode = () => !!(M.LevelPlay && M.LevelPlay.chooseCardMode);
   await waitUntil(async () => {
     const c = lc(); const cd = cardsComp();
     if (!c || !cd) return false;
@@ -699,9 +1035,14 @@ async function enterLevel() {
     } catch { /* ignore */ }
     const nc = M.NPCNs && M.NPCNs.npc_controller;
     const narrating = !!c.isIntroNarrating || !!(nc && nc.HasFlow && nc.HasFlow());
-    if (first && !narrating && !(c.levelObjectiveShower && c.levelObjectiveShower.node && c.levelObjectiveShower.node.active) && !c.levelDescriptionLabel?.string) {
+    const objActive = !!(c.levelObjectiveShower && c.levelObjectiveShower.node && c.levelObjectiveShower.node.active);
+    if (first && !narrating && !objActive && !c.levelDescriptionLabel?.string) {
       first = false;
       try { c.judgeMoveCamera(); } catch (e) { pushWarn('judgeMoveCamera: ' + (e.message || e)); }
+    }
+    if (!chooserMode()) {
+      // no seed chooser: ready as soon as the objective panel is gone (judgeReadySetPlant runs on its own)
+      return !narrating && !objActive && !(c.levelDescriptionLabel?.string && !first);
     }
     return cd.maxSlotCount > 0 && cd.laid === true;
   }, 45000, 'seed chooser ready (maxSlotCount>0 && laid)', 250);
@@ -736,24 +1077,31 @@ function startHostSession() {
   if (!c || !cards) throw new Error('host: level/cards not ready');
   let types = (cards.seedChooser?.CFs || []).map(cf => cf.Type).filter(Boolean);
   if (!types.length) types = cards.CFs.map(cf => cf.Type);
+  const chooserMode = !!(M.LevelPlay && M.LevelPlay.chooseCardMode);
+  if (!chooserMode) types = [];
   hostStartInfo = {
-    t: 'start', levelId: LEVEL_ID, cards: types,
+    t: 'start', levelId: CURRENT_LEVEL, cards: types, noChooser: !chooserMode,
     lawn: M.FrontYard?.CurrentLawnID ?? null,
     sun: sunComp()?.CurrentValue ?? 0, pf: pfComp()?.plantFoodNum ?? 0,
     hostName: NAMES[0] || 'Host', ts: Date.now(),
   };
   state.startInfo = hostStartInfo; state.startCards = types; state.hostStartTs = hostStartInfo.ts;
-  pushLog('start', 'send start cards=' + JSON.stringify(types));
+  pushLog('start', 'send start level=' + CURRENT_LEVEL + ' cards=' + JSON.stringify(types) + ' chooserMode=' + chooserMode);
   sendHostStart(false); sendHostStart(false); sendHostStart(false);
-  // Host picks every seed chooser card (egypt1 has exactly 4 for the 4 slots).
-  const chooser = [...(cards.seedChooser?.CFs || [])];
-  for (const cf of chooser) {
-    if (cards.CFs.length >= cards.maxSlotCount) break;
-    try { cards.addCardByPlantTypeFromSeedbank(cf.Type); } catch (e) { pushWarn('host addCard ' + cf.Type + ': ' + (e.message || e)); }
+  if (chooserMode) {
+    // Host picks every seed chooser card (egypt1 has exactly 4 for the 4 slots).
+    const chooser = [...(cards.seedChooser?.CFs || [])];
+    for (const cf of chooser) {
+      if (cards.CFs.length >= cards.maxSlotCount) break;
+      try { cards.addCardByPlantTypeFromSeedbank(cf.Type); } catch (e) { pushWarn('host addCard ' + cf.Type + ': ' + (e.message || e)); }
+    }
+    state.startCards = cards.CFs.map(cf => cf.Type);
+    pushLog('start', 'host cards=' + JSON.stringify(state.startCards));
+    c.letsRock();
+  } else {
+    pushLog('start', 'host no-chooser level: cards preset by game, waiting for auto gameStart');
+    try { if (!c.rocked) c.letsRock(); } catch { /* ignore */ }
   }
-  state.startCards = cards.CFs.map(cf => cf.Type);
-  pushLog('start', 'host cards=' + JSON.stringify(state.startCards));
-  c.letsRock();
 }
 function animNameOf(e) {
   try {
@@ -850,7 +1198,11 @@ function buildSnapshot() {
 function hostTickSnapshot(force) {
   if (ROLE !== 'host') return;
   if (!wsOpen() || !state.paired) return;
+  if (state.awaitingNewLc || !state.hostStarted) return; // level is reloading/switching
   try {
+    const cNow = lc();
+    if (!cNow || sceneName() !== 'inGameScene') return;
+    if (cNow !== hostLastLc && hostLastLc) return; // old levelController while new scene loads
     // Win/lose: emit {t:'ended'} on the first observation (and repeat ~700ms while paired
     // so a guest that missed the first frame still sees it). Snapshots also carry won/lost/over.
     const c0 = lc();
@@ -893,8 +1245,6 @@ function onHostData(m) {
   }
 }
 function handleIntent(m) {
-  const c = lc();
-  if (!c || !c.gameStarted) { return; }
   const seq = Number(m.seq) || 0;
   if (seq <= hostIntentState.lastSeq) return; // ordered + dedupe
   hostIntentState.lastSeq = seq;
@@ -906,6 +1256,26 @@ function handleIntent(m) {
   co.intents.push(rec); if (co.intents.length > 120) co.intents.shift();
   if (hostIntentState.count > 30) { rec.err = 'rate-limit'; pushWarn('intent rate limited'); return; }
   try {
+    if (kind === 'restart') {
+      // Session-level control intents are allowed whenever the host is in a level, even if the
+      // previous match already ended (guest overlay stays until the host restarts).
+      rec.ok = hostRestart('guest intent');
+      if (rec.ok) state.intentsApplied++; else rec.err = 'restart rejected';
+      pushLog('intent', JSON.stringify(rec));
+      return;
+    }
+    if (kind === 'switchLevel') {
+      const lv = String(m.levelId || '');
+      rec.levelId = lv;
+      if (!isValidLevelId(lv)) rec.err = 'bad levelId';
+      else { rec.ok = hostSwitchLevel(lv, 'guest intent'); if (rec.ok) state.intentsApplied++; else rec.err = 'switch rejected'; }
+      pushLog('intent', JSON.stringify(rec));
+      return;
+    }
+    {
+      const c = lc();
+      if (!c || !c.gameStarted) { rec.err = 'not started'; pushLog('intent', JSON.stringify(rec)); return; }
+    }
     if (kind === 'select') {
       const idx = Number(m.index) | 0;
       if (idx < -5 || idx > 9) { rec.err = 'bad index'; return; }
@@ -921,7 +1291,7 @@ function handleIntent(m) {
       rec.index = idx;
       if (idx >= 0 && idx <= 9) { lnc.PlaceUIPlant(); rec.ok = true; }
       else if (idx === -2) { lnc.removePlant(); rec.ok = true; }
-      else if (idx === -3) { if (c.gameStarted) { lnc.plantfood(); rec.ok = true; } }
+      else if (idx === -3) { lnc.plantfood(); rec.ok = true; }
       else { rec.err = 'no tool selected'; }
       if (rec.ok) state.intentsApplied++;
     } else if (kind === 'collectSun') {
@@ -946,29 +1316,172 @@ function handleIntent(m) {
   else if (kind === 'select') pushLog('intent', JSON.stringify({ seq, kind, ok: true, hostUiIndex: uiComp()?.index }));
 }
 
+// Track level instances so restarts / level switches (new inGameScene + new LevelPlay) are noticed.
+let hostLastLc = null, guestLastLc = null, watcherTimer = null, watcherBusy = false;
+let hostCycleRunning = false;
+
+// Start a host session for the freshly loaded level instance: wait peer (first time only),
+// resolve the level id, send start, pick cards, letsRock, wait gameStarted, clean overlays,
+// resume snapshots. Used both for the initial level and after restart / level switch.
+async function hostStartCycle(isFirst, waitPeer) {
+  if (hostCycleRunning) return;
+  hostCycleRunning = true;
+  try {
+    const c0 = lc();
+    if (!c0) throw new Error('hostStartCycle: no LevelPlay');
+    hostLastLc = c0;
+    state.hostStarted = false; state.ready = false; co.ready = false;
+    state.hostEnded = null; state.hostEndedSentAt = 0;
+    state.phase = 'chooser';
+    if (waitPeer) {
+      try {
+        await waitUntil(() => state.paired, 45000, 'host wait peer-joined', 150);
+      } catch (e) {
+        pushWarn('host: guest not paired after 45s; starting solo (guest may join later)');
+        setError('guest not connected yet (will resync on join)');
+      }
+    }
+    // Resolve which level this instance is (pending selection or keep current).
+    if (state.pendingLevelId) { CURRENT_LEVEL = state.pendingLevelId; state.pendingLevelId = null; }
+    co.levelId = CURRENT_LEVEL; state.levelId = CURRENT_LEVEL; state.currentLevelId = CURRENT_LEVEL;
+    forceChinese(true);
+    startHostSession();
+    await waitUntil(() => lc()?.gameStarted === true, 30000, 'host gameStarted', 100);
+    state.hostStarted = true;
+    state.awaitingNewLc = false;
+    hostLastLc = lc();
+    clearGameplayOverlays();
+    setPhase('started');
+    pushLog('host', 'gameStarted level=' + CURRENT_LEVEL + ' ts=' + (hostStartInfo && hostStartInfo.ts) + '; snapshots live');
+    if (state.error && state.error.startsWith('guest not connected')) { state.error = null; }
+    startHostSnapshots();
+    if (state.paired) sendHostStart(true);
+    state.ready = true; co.ready = true;
+    state.restartCount = (state.restartCount || 0) + 0; // counters bumped at trigger time
+  } finally {
+    hostCycleRunning = false;
+  }
+}
 async function hostRun() {
   await enterLevel();
-  state.phase = 'chooser';
-  // Wait for the guest to pair (relay peer-joined) before starting; never hang forever.
-  let paired = true;
-  try {
-    await waitUntil(() => state.paired, 45000, 'host wait peer-joined', 150);
-  } catch (e) {
-    paired = false;
-    pushWarn('host: guest not paired after 45s; starting solo (guest may join later)');
-    setError('guest not connected yet (will resync on join)');
+  hostLastLc = lc();
+  await hostStartCycle(true, true);
+  startSceneWatcher();
+}
+
+function hostNewLcWatchdog(oldLc, targetLevel) {
+  setTimeout(() => {
+    if (!state.awaitingNewLc) return;
+    if (lc() === oldLc && sceneName() === 'inGameScene') {
+      pushWarn('host level transition produced no new levelController; fallback direct goToLevel(' + targetLevel + ')');
+      try {
+        if (M.KeyListener && M.KeyListener.restartRelease) M.KeyListener.restartRelease();
+        if (M.KeyListener) Promise.resolve(M.KeyListener.goToLevel([targetLevel], [], false, false)).catch(() => {});
+      } catch { /* ignore */ }
+    }
+  }, 6000);
+  setTimeout(() => {
+    if (state.awaitingNewLc && !hostCycleRunning) {
+      state.awaitingNewLc = false; state.hostStarted = false; state.ready = false; co.ready = false;
+      state.transitionError = 'host level transition timed out';
+      setError(state.transitionError);
+      pushWarn(state.transitionError);
+    }
+  }, 40000);
+}
+function hostRestart(reason) {
+  if (ROLE !== 'host') return false;
+  if (state.awaitingNewLc || hostCycleRunning) { pushWarn('host restart ignored: transition already running'); return false; }
+  const c = lc(); const ui = uiComp();
+  if (!c || !ui || sceneName() !== 'inGameScene') { pushWarn('host restart ignored: not in level'); return false; }
+  const oldLc = c;
+  state.pendingLevelId = CURRENT_LEVEL;
+  state.awaitingNewLc = true; state.hostStarted = false; state.ready = false; co.ready = false;
+  state.hostEnded = null; state.hostEndedSentAt = 0; state.ended = null;
+  state.restartCount = (state.restartCount || 0) + 1;
+  pushLog('host', 'restart requested (' + (reason || '') + ') level=' + CURRENT_LEVEL + ' -> native restartNextTick');
+  try { ui.restartNextTick = true; }
+  catch (e) {
+    pushWarn('host restartNextTick failed: ' + (e.message || e) + '; fallback gotoNextLevel');
+    try { Promise.resolve(ui.gotoNextLevel(CURRENT_LEVEL)).catch(() => {}); } catch { /* ignore */ }
   }
-  if (!paired) { /* continue: guest connecting later triggers sendHostStart(true) via peer-joined */ }
-  startHostSession();
-  await waitUntil(() => lc()?.gameStarted === true, 30000, 'host gameStarted', 100);
-  state.hostStarted = true;
-  clearGameplayOverlays();
-  setPhase('started');
-  pushLog('host', 'gameStarted; snapshots begin');
-  if (state.error && state.error.startsWith('guest not connected')) { state.error = null; }
-  startHostSnapshots();
-  if (state.paired) sendHostStart(true);
-  state.ready = true; co.ready = true;
+  hostNewLcWatchdog(oldLc, CURRENT_LEVEL);
+  return true;
+}
+function hostSwitchLevel(levelId, reason) {
+  if (ROLE !== 'host') return false;
+  const id = String(levelId || '');
+  if (!isValidLevelId(id)) { pushWarn('host switch rejected: invalid levelId ' + id); return false; }
+  if (state.awaitingNewLc || hostCycleRunning) { pushWarn('host switch ignored: transition already running'); return false; }
+  const c = lc(); const ui = uiComp();
+  if (!c || sceneName() !== 'inGameScene') { pushWarn('host switch ignored: not in level'); return false; }
+  const oldLc = c;
+  state.pendingLevelId = id;
+  state.awaitingNewLc = true; state.hostStarted = false; state.ready = false; co.ready = false;
+  state.hostEnded = null; state.hostEndedSentAt = 0; state.ended = null;
+  state.switchCount = (state.switchCount || 0) + 1;
+  pushLog('host', 'switch level ' + CURRENT_LEVEL + ' -> ' + id + ' (' + (reason || '') + ') -> native gotoNextLevel');
+  const fallback = () => {
+    try {
+      if (M.KeyListener && M.KeyListener.restartRelease) M.KeyListener.restartRelease();
+      if (M.KeyListener) return Promise.resolve(M.KeyListener.goToLevel([id], [], false, false));
+    } catch (e) { pushWarn('host switch fallback failed: ' + (e.message || e)); }
+    return Promise.resolve();
+  };
+  try {
+    if (ui && typeof ui.gotoNextLevel === 'function') {
+      Promise.resolve(ui.gotoNextLevel(id)).catch((e) => { pushWarn('host gotoNextLevel failed: ' + (e.message || e) + '; fallback'); fallback(); });
+    } else fallback();
+  } catch (e) { pushWarn('host gotoNextLevel threw: ' + (e.message || e) + '; fallback'); fallback(); }
+  hostNewLcWatchdog(oldLc, id);
+  return true;
+}
+
+// Watcher: detects a new inGameScene level instance on either side and (re)runs the level
+// start / chooser flow. Also keeps the Chinese language enforced once per tick.
+async function sceneWatcherTick() {
+  if (watcherBusy) return;
+  try {
+    if (M.MultiLanguage && M.MultiLanguage.currentLanguage !== 1) forceChinese(true);
+    const sc = sceneName();
+    if (sc !== 'inGameScene') return;
+    const c = lc(); if (!c) return;
+    if (ROLE === 'host') {
+      if (hostCycleRunning || state.awaitingNewLc && hostLastLc && c === hostLastLc) return;
+      if (c !== hostLastLc && !hostCycleRunning) {
+        watcherBusy = true;
+        try {
+          pushLog('scene', 'new inGameScene levelController detected on host -> new host cycle');
+          hostLastLc = c;
+          setPhase('transition');
+          state.guestGameStarted = state.guestGameStarted;
+          await sleep(400);
+          await waitChooserReady();
+          await hostStartCycle(false, false);
+        } catch (e) {
+          pushWarn('host new-level cycle: ' + (e.message || e));
+          state.awaitingNewLc = false;
+          setPhase('error');
+        } finally { watcherBusy = false; }
+      }
+    } else {
+      if (c !== guestLastLc && !watcherBusy) {
+        watcherBusy = true;
+        try {
+          pushLog('scene', 'new inGameScene levelController detected on guest -> guest new-level flow');
+          await guestOnNewLevelInstance(c);
+        } catch (e) {
+          pushWarn('guest new-level flow: ' + (e.message || e));
+          setPhase('error');
+        } finally { watcherBusy = false; }
+      }
+    }
+  } catch (e) { /* ignore */ }
+}
+function startSceneWatcher() {
+  if (watcherTimer) return;
+  watcherTimer = setInterval(sceneWatcherTick, 250);
+  pushLog('scene', 'watcher started');
 }
 
 // ---------------------------------------------------------------------------
@@ -1277,18 +1790,20 @@ function onGuestData(m) {
     return;
   }
   if (m.t === 'start') {
-    if (state.guestGameStarted) {
-      // Already frozen in the level. Same host ts -> resync notification, snapshots keep flowing.
-      // Different ts -> a NEW host session (host page refreshed): adopt it.
-      if (state.hostStartTs != null && m.ts != null && m.ts !== state.hostStartTs) {
-        void guestAdoptNewHost(m);
-      } else if (state.hostStartTs == null) {
-        state.hostStartTs = m.ts || null;
-      }
+    const mTs = m.ts != null ? m.ts : null;
+    if (state.guestGameStarted || co._guestTransitioning || state.phase === 'transition' || state.phase === 'error') {
+      if (mTs == null || state.hostStartTs == null) { pendingStart = m; return; }
+      if (mTs === state.hostStartTs) { pendingStart = m; return; } // resync of the same host session
+      // New host ts: host restart, host level switch, or a refreshed host page. The guest must
+      // enter a fresh level instance (same level for restart, target levelId for a switch) and
+      // then follow the new start in the chooser.
+      pendingStart = m;
+      void guestBeginTransition(m);
       return;
     }
     pendingStart = m;
-    pushLog('guest', 'start received cards=' + JSON.stringify(m.cards || []) + ' resync=' + !!m.resync + ' ts=' + m.ts);
+    if (mTs != null) state.hostStartTs = mTs;
+    pushLog('guest', 'start received level=' + (m.levelId || '') + ' cards=' + JSON.stringify(m.cards || []) + ' resync=' + !!m.resync + ' ts=' + m.ts);
     if (state.phase === 'chooser' || state.phase === 'starting') void tryGuestStart();
     return;
   }
@@ -1305,37 +1820,48 @@ async function tryGuestStart() {
   guestStartBusy = true;
   try {
     setPhase('starting');
-    state.startInfo = { levelId: m.levelId || LEVEL_ID, cards: m.cards || [], lawn: m.lawn ?? null, hostName: m.hostName || null, ts: m.ts ?? null };
+    setFrozen(false); // new level instance is unfrozen until gameStarted
+    if (m.levelId) { CURRENT_LEVEL = String(m.levelId); co.levelId = CURRENT_LEVEL; state.currentLevelId = CURRENT_LEVEL; }
+    state.startInfo = { levelId: CURRENT_LEVEL, cards: m.cards || [], lawn: m.lawn ?? null, hostName: m.hostName || null, ts: m.ts ?? null };
     state.hostStartTs = m.ts ?? null;
+    // Fresh mirror tables for this level instance / session.
+    clearMirrors(); resetGuestEnded(); hideEndOverlay(); pendingSnapshot = null;
     const cards = cardsComp(); const c = lc();
     if (!cards || !c) throw new Error('guest: cards/levelController missing');
-    const want = Array.isArray(m.cards) ? m.cards.slice() : [];
-    for (const type of want) {
-      if (cards.CFs.length >= cards.maxSlotCount) break;
-      try { cards.addCardByPlantTypeFromSeedbank(type); }
-      catch (e) { pushWarn('guest addCard ' + type + ': ' + (e.message || e)); }
-    }
-    if (cards.CFs.length < cards.maxSlotCount) {
-      for (const cf of [...(cards.seedChooser?.CFs || [])]) {
+    const chooserMode = !!(M.LevelPlay && M.LevelPlay.chooseCardMode) && !m.noChooser;
+    if (chooserMode) {
+      const want = Array.isArray(m.cards) ? m.cards.slice() : [];
+      for (const type of want) {
         if (cards.CFs.length >= cards.maxSlotCount) break;
-        if (cards.CFs.some(x => x.Type === cf.Type)) continue;
-        try { cards.addCardByPlantTypeFromSeedbank(cf.Type); } catch { /* ignore */ }
+        try { cards.addCardByPlantTypeFromSeedbank(type); }
+        catch (e) { pushWarn('guest addCard ' + type + ': ' + (e.message || e)); }
       }
+      if (cards.CFs.length < cards.maxSlotCount) {
+        for (const cf of [...(cards.seedChooser?.CFs || [])]) {
+          if (cards.CFs.length >= cards.maxSlotCount) break;
+          if (cards.CFs.some(x => x.Type === cf.Type)) continue;
+          try { cards.addCardByPlantTypeFromSeedbank(cf.Type); } catch { /* ignore */ }
+        }
+      }
+      state.startCards = cards.CFs.map(cf => cf.Type);
+      pushLog('guest', 'cards chosen=' + JSON.stringify(state.startCards));
+    } else {
+      state.startCards = []; pushLog('guest', 'no-chooser level: cards preset by game');
     }
-    state.startCards = cards.CFs.map(cf => cf.Type);
-    pushLog('guest', 'cards chosen=' + JSON.stringify(state.startCards));
     if (typeof m.sun === 'number' && sunComp()) { try { sunComp().setSunCount(m.sun); } catch { /* ignore */ } }
     // Guest clicks are ignored from here on (no local logic); but stay unfrozen until
     // gameStarted so letsRock's own internal calls and camera tween run normally.
     co._guestLetsRock = true;
-    c.letsRock();
+    if (chooserMode) c.letsRock();
+    else { try { if (!c.rocked) c.letsRock(); } catch { /* ignore */ } }
     await waitUntil(() => lc()?.gameStarted === true, 30000, 'guest gameStarted', 60);
     // Freeze guest simulation immediately after gameStarted: no waves/timers/animation logic.
     setFrozen(true);
     state.guestGameStarted = true;
     clearGameplayOverlays();
+    guestLastLc = lc();
     setPhase('frozen');
-    sendFrame({ t: 'guest-ready', seat: 1, room: ROOM, levelId: LEVEL_ID, frozen: true });
+    sendFrame({ t: 'guest-ready', seat: 1, room: ROOM, levelId: CURRENT_LEVEL, frozen: true });
     if (pendingSnapshot) { const s = pendingSnapshot; pendingSnapshot = null; applySnapshot(s); }
     if (pendingEnded) { const pe = pendingEnded; pendingEnded = null; finishGuestGame(pe); }
     await waitUntil(() => state.snapshots > 0, 20000, 'guest first snapshot', 100).catch((e) => {
@@ -1347,6 +1873,83 @@ async function tryGuestStart() {
     setError('guest start failed: ' + (e && e.message || e));
   } finally {
     guestStartBusy = false;
+  }
+}
+
+// Guest runtime transition after receiving a new host session start (host restart / host level
+// switch / host page refresh): keep the frozen frame, ask the game's native level loader to
+// enter `m.levelId` (same level for restart), then let the scene watcher reset the guest for
+// the new level instance and run tryGuestStart against the new start.
+async function guestBeginTransition(m) {
+  if (ROLE !== 'guest') return;
+  const target = String(m.levelId || CURRENT_LEVEL || 'egypt1');
+  const mTs = m.ts != null ? m.ts : Date.now();
+  if (co._guestTransitioning) { pendingStart = m; return; }
+  const wasInLevel = state.guestGameStarted;
+  co._guestTransitioning = true;
+  pendingStart = m;
+  state.hostStartTs = mTs;
+  if (wasInLevel) state.adoptedEpoch++; // new host session epoch adopted (host restart/switch/refresh)
+  state.hostEnded = null; pendingEnded = null; pendingSnapshot = null;
+  resetGuestEnded(); hideEndOverlay(); hideReenterButton();
+  state.guestGameStarted = false; state.ready = false; co.ready = false;
+  state.resyncError = null;
+  state.startInfo = { levelId: target, cards: m.cards || [], lawn: m.lawn ?? null, hostName: m.hostName || null, ts: mTs };
+  state.startCards = Array.isArray(m.cards) ? m.cards.slice() : [];
+  CURRENT_LEVEL = target; co.levelId = target; state.currentLevelId = target;
+  state.phase = 'transition';
+  updateHud(); renderLevelPanel();
+  pushLog('guest', 'NEW SESSION start ts=' + mTs + ' level=' + target + ' -> native gotoNextLevel (from ' + sceneName() + ')');
+  const ui = uiComp();
+  const fallback = async () => {
+    try { if (M.KeyListener && M.KeyListener.restartRelease) M.KeyListener.restartRelease(); } catch { /* ignore */ }
+    if (M.KeyListener) await M.KeyListener.goToLevel([target], [], false, false);
+  };
+  try {
+    if (ui && typeof ui.gotoNextLevel === 'function') {
+      Promise.resolve(ui.gotoNextLevel(target)).catch((e) => {
+        pushWarn('guest gotoNextLevel failed: ' + (e.message || e) + '; fallback direct goToLevel');
+        fallback().catch((e2) => pushWarn('guest fallback failed: ' + (e2.message || e2)));
+      });
+    } else await fallback();
+  } catch (e) {
+    pushWarn('guest gotoNextLevel threw: ' + (e.message || e) + '; fallback direct goToLevel');
+    try { await fallback(); } catch (e2) { pushWarn('guest fallback failed: ' + (e2.message || e2)); }
+  }
+  setTimeout(() => {
+    if (co._guestTransitioning && !state.guestGameStarted) {
+      state.resyncError = 'guest level transition timeout';
+      pushWarn(state.resyncError); showReenterButton();
+    }
+  }, 30000);
+}
+
+// Scene watcher callback on the guest: a fresh LevelPlay instance exists (initial load is
+// handled by guestRun; this covers restart / level switch). Reset per-instance state, wait
+// for the seed chooser, then start immediately if a start frame for this level is queued.
+async function guestOnNewLevelInstance(c) {
+  guestLastLc = c;
+  pushLog('guest', 'new level instance detected: level=' + CURRENT_LEVEL + ' -> reset & wait chooser');
+  setFrozen(false);
+  state.guestGameStarted = false; state.ready = false; co.ready = false;
+  state.snapshots = 0; state.snapAt = 0; state.seq = 0; state.snapshot = null; co.snapshot = null; co.lastSnapshot = null;
+  pendingSnapshot = null; pendingEnded = null; state.hostEnded = null;
+  resetGuestEnded(); hideEndOverlay();
+  clearMirrors();
+  state.phase = 'level';
+  await sleep(400);
+  await waitChooserReady();
+  co._guestTransitioning = false;
+  setPhase('chooser');
+  renderLevelPanel();
+  sendFrame({ t: 'status', seat: 1, phase: 'chooser', levelId: CURRENT_LEVEL });
+  pushLog('guest', 'chooser ready level=' + CURRENT_LEVEL + ' pendingStart=' + !!pendingStart + ' ts=' + (pendingStart && pendingStart.ts));
+  guard_guest_pending: {
+    if (!pendingStart) break guard_guest_pending;
+    if (pendingStart.levelId && String(pendingStart.levelId) !== CURRENT_LEVEL) {
+      const m = pendingStart; pendingStart = null; void guestBeginTransition(m); break guard_guest_pending;
+    }
+    void tryGuestStart();
   }
 }
 
@@ -1414,32 +2017,46 @@ async function guestRun() {
     pushWarn('guest: still waiting for host start (' + e.message + ')');
   });
   if (pendingStart) await tryGuestStart();
+  startSceneWatcher();
 }
 
 // ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
 function onDataMessage(m) {
+  if (m.t === 'cursor') { onRemoteCursor(m); return; }
+  if (m.t === 'guest-ended' || m.t === 'hello' || m.t === 'status') { /* logged on host only */ }
   if (ROLE === 'host') onHostData(m); else onGuestData(m);
 }
 
 async function main() {
   hudInit();
-  pushLog('boot', `role=${ROLE} seat=${SEAT} room=${ROOM} level=${LEVEL_ID} names=${NAMES.join('|')}`);
+  cursorInit();
+  loadCatalog().catch(() => {});
+  pushLog('boot', `role=${ROLE} seat=${SEAT} room=${ROOM} level=${LEVEL_PARAM}(${LEVEL_ID}) names=${NAMES.join('|')}`);
   connectWS();
   // Close the "About This Update" dialog whenever it shows up; it would block real mouse clicks.
   setInterval(() => { if (sceneName() === 'mainScene' || sceneName() === 'splashScene') dismissDialogs(); }, 400);
   // Wait for the game bundle, then load + patch modules while the scenes are still loading.
   try {
     await waitUntil(() => !!window.cc && window.cc.director && window.System && window.System.has && window.System.has('chunks:///_virtual/KeyListener.ts'), 120000, 'game modules registered (pre-boot)', 250);
+    // Set Chinese as early as possible (MultiLanguage module is registered in the same bundle),
+    // then persist it so splashScene/settings keep reading ZH on later reloads.
+    try { if (window.System.has('chunks:///_virtual/MultiLanguage.ts')) { const ml = await imp('MultiLanguage'); if (ml.MultiLanguage) { M.MultiLanguage = ml.MultiLanguage; M.LanguageEnum = ml.LanguageEnum; forceChinese(false); } } } catch { /* ignore */ }
     ccRef = window.cc;
     setPhase('modules');
     await loadModules();
     installGuards();
     installInputPatches();
+    installPauseRestartPatch();
     installProjectileTagging();
     installMiscHooks();
+    forceChinese(true);
+    CURRENT_LEVEL = await resolveLevelId();
+    co.levelId = CURRENT_LEVEL; state.levelId = CURRENT_LEVEL; state.currentLevelId = CURRENT_LEVEL;
+    pushLog('boot', 'resolved level=' + CURRENT_LEVEL + ' lang=' + (M.MultiLanguage ? M.MultiLanguage.currentLanguage : 'n/a'));
     if (ROLE === 'host') await hostRun(); else await guestRun();
+    startSceneWatcher();
   } catch (e) {
     setError('boot failed: ' + (e && e.message || e) + (e && e.stack ? ' | ' + String(e.stack).split('\n').slice(0, 3).join(' ') : ''));
     state.phase = 'error';

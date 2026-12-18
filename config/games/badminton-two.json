@@ -5,7 +5,7 @@
   "subtitle": "双人比赛",
   "runtime": "browser-lockstep",
   "adapter": "frame-lockstep",
-  "order": 51,
+  "order": 31,
   "seats": 2,
   "online": true,
   "capabilities": {

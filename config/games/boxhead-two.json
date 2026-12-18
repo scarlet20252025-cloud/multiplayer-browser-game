@@ -5,7 +5,7 @@
   "subtitle": "双人合作 · 双人对战",
   "runtime": "browser-lockstep",
   "adapter": "frame-lockstep",
-  "order": 52,
+  "order": 32,
   "seats": 2,
   "online": true,
   "capabilities": {

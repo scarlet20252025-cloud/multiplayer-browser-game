@@ -5,7 +5,7 @@
   "subtitle": "Bad Ice Cream · 双人合作",
   "runtime": "browser-lockstep",
   "adapter": "frame-lockstep",
-  "order": 22,
+  "order": 21,
   "seats": 2,
   "online": true,
   "capabilities": {

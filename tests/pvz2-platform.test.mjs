@@ -42,11 +42,31 @@ test('pvz2-gardendless rejects mismatched adapter and non-two-seat manifests', a
   assert.throws(() => validateGameManifest({...base, capabilities: {authority: true, levelVote: true, spectator: true}}), /unknown capability spectator/);
 });
 
-test('pvz2-gardendless levels.json entries are numeric indexes mapped to Egypt level names', async () => {
+const EXPECTED_LEVELS = [
+  [0, 'egypt1', '神秘埃及 第 1 天'],
+  [1, 'egypt2', '神秘埃及 第 2 天'],
+  [2, 'egypt3', '神秘埃及 第 3 天'],
+  [3, 'pirate1', '海盗港湾 第 1 天'],
+  [4, 'cowboy1', '狂野西部 第 1 天'],
+  [5, 'kongfu1', '功夫世界 第 1 天'],
+  [6, 'future1', '未来世界 第 1 天'],
+  [7, 'dark1', '黑暗时代 第 1 天'],
+  [8, 'beach1', '巨浪沙滩 第 1 天'],
+  [9, 'iceage1', '冰河世界 第 1 天'],
+  [10, 'lostcity1', '失落之城 第 1 天'],
+  [11, 'sky1', '天空之城 第 1 天'],
+  [12, 'dino1', '恐龙危机 第 1 天'],
+  [13, 'modern1', '摩登世界 第 1 天'],
+  [14, 'eighties1', '摇滚年代 第 1 天'],
+];
+
+test('pvz2-gardendless levels.json has 15 lobby entries: Egypt 1-3 + day 1 of each other world', async () => {
   const levels = JSON.parse(await readFile(levelsPath, 'utf8')).levels;
-  assert.deepEqual(levels.map(level => level.id), [0, 1, 2]);
-  assert.deepEqual(levels.map(level => level.name), ['egypt1', 'egypt2', 'egypt3']);
-  assert.ok(levels.every(level => typeof level.title === 'string' && level.title.length > 0));
+  assert.equal(levels.length, 15);
+  assert.deepEqual(levels.map(level => level.id), EXPECTED_LEVELS.map(([id]) => id));
+  assert.deepEqual(levels.map(level => level.name), EXPECTED_LEVELS.map(([, name]) => name));
+  assert.deepEqual(levels.map(level => level.title), EXPECTED_LEVELS.map(([, , title]) => title));
+  assert.ok(levels.every(level => level.type === 'coop'));
 });
 
 test('pvz2-gardendless loads through the catalog from extraRoots and exposes its levels', async t => {
@@ -62,10 +82,33 @@ test('pvz2-gardendless loads through the catalog from extraRoots and exposes its
   assert.equal(game.runtime, PVZ2_RUNTIME);
   assert.equal(game.entryPath, '/pvz2-gardendless/index.html');
   assert.equal(game.serveRoot, root);
-  assert.deepEqual(game.levels.map(level => level.id), [0, 1, 2]);
+  assert.deepEqual(game.levels.map(level => level.id), EXPECTED_LEVELS.map(([id]) => id));
+  assert.deepEqual(game.levels.map(level => level.title), EXPECTED_LEVELS.map(([, , title]) => title));
+  assert.deepEqual(game.levels.map(level => level.name), EXPECTED_LEVELS.map(([, name]) => name));
+  assert.deepEqual(game.levels[0], {id: 0, order: 0, type: 'coop', time: null, title: '神秘埃及 第 1 天', name: 'egypt1'});
   assert.equal(game.capabilities.authority, true);
   assert.equal(game.capabilities.levelVote, true);
   const listed = publicCatalog(catalog);
   assert.equal(listed[0].runtime, PVZ2_RUNTIME);
-  assert.equal(listed[0].levels.length, 3);
+  assert.equal(listed[0].levels.length, 15);
+  assert.equal(listed[0].levels[14].title, '摇滚年代 第 1 天');
+});
+
+test('catalog keeps flash level titles optional so old levels.json shapes do not change', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pvz2-catalog-flash-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  // pvz-coop manifest + a bare levels.json without title/name: the public level
+  // object must stay exactly {id, order, type, time}.
+  await mkdir(path.join(root, 'pvz-coop'), {recursive: true});
+  await writeFile(path.join(root, 'pvz-coop', 'levels.json'), JSON.stringify({levels: [{id: 0, type: 'coop'}]}));
+  const coopManifest = validateGameManifest(JSON.parse(await readFile(path.join(REPO, 'config', 'games', 'pvz-coop.json'), 'utf8')), {file: 'pvz-coop.json'});
+  const catalog = await loadGameCatalog({root, manifests: [coopManifest], extraRoots: {'pvz-coop': root}});
+  assert.deepEqual(catalog[0].levels, [{id: 0, order: 0, type: 'coop', time: null}]);
+  // The real pvz-coop levels.json carries a title; it is now passed through and
+  // the lobby still renders 原版冒险 via its pvz-coop rule.
+  const realCoopLevels = JSON.parse(await readFile(path.join(REPO, 'adapters', 'pvz-coop', 'web', 'levels.json'), 'utf8'));
+  await writeFile(path.join(root, 'pvz-coop', 'levels.json'), JSON.stringify(realCoopLevels));
+  const catalog2 = await loadGameCatalog({root, manifests: [coopManifest], extraRoots: {'pvz-coop': root}});
+  assert.equal(catalog2[0].levels[0].title, '原版冒险');
+  assert.equal(catalog2[0].levels[0].order, 0);
 });

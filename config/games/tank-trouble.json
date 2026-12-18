@@ -6,7 +6,7 @@
   "runtime": "tank-arena",
   "adapter": "tank-arena",
   "online": true,
-  "order": 200,
+  "order": 40,
   "seats": 6,
   "minSeats": 2,
   "capabilities": {

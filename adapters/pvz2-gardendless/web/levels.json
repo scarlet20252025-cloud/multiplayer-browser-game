@@ -1,7 +1,19 @@
 {
   "levels": [
-    {"id": 0, "name": "egypt1", "title": "古埃及 第 1 天", "type": "coop"},
-    {"id": 1, "name": "egypt2", "title": "古埃及 第 2 天", "type": "coop"},
-    {"id": 2, "name": "egypt3", "title": "古埃及 第 3 天", "type": "coop"}
+    {"id": 0, "name": "egypt1", "title": "神秘埃及 第 1 天", "type": "coop"},
+    {"id": 1, "name": "egypt2", "title": "神秘埃及 第 2 天", "type": "coop"},
+    {"id": 2, "name": "egypt3", "title": "神秘埃及 第 3 天", "type": "coop"},
+    {"id": 3, "name": "pirate1", "title": "海盗港湾 第 1 天", "type": "coop"},
+    {"id": 4, "name": "cowboy1", "title": "狂野西部 第 1 天", "type": "coop"},
+    {"id": 5, "name": "kongfu1", "title": "功夫世界 第 1 天", "type": "coop"},
+    {"id": 6, "name": "future1", "title": "未来世界 第 1 天", "type": "coop"},
+    {"id": 7, "name": "dark1", "title": "黑暗时代 第 1 天", "type": "coop"},
+    {"id": 8, "name": "beach1", "title": "巨浪沙滩 第 1 天", "type": "coop"},
+    {"id": 9, "name": "iceage1", "title": "冰河世界 第 1 天", "type": "coop"},
+    {"id": 10, "name": "lostcity1", "title": "失落之城 第 1 天", "type": "coop"},
+    {"id": 11, "name": "sky1", "title": "天空之城 第 1 天", "type": "coop"},
+    {"id": 12, "name": "dino1", "title": "恐龙危机 第 1 天", "type": "coop"},
+    {"id": 13, "name": "modern1", "title": "摩登世界 第 1 天", "type": "coop"},
+    {"id": 14, "name": "eighties1", "title": "摇滚年代 第 1 天", "type": "coop"}
   ]
 }

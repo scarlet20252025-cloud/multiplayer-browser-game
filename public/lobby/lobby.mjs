@@ -47,12 +47,21 @@ const cooperativeRetroGames=new Set(['retro-magic-monster','retro-double-edged',
 const isVersusGame=game=>!cooperativeRetroGames.has(game?.id)&&versusRuntimes.has(game?.runtime);
 const pvzLevelNames={0:'原版冒险'};
 const pvzLevelLabel=id=>pvzLevelNames[id]??String(id);
-// pvz2-gardendless levels.json 的 id 是数值索引，coop.js 按索引映射到 egypt1/egypt2/egypt3。
-const pvz2LevelNames={0:'古埃及 第 1 天',1:'古埃及 第 2 天',2:'古埃及 第 3 天'};
-const pvz2LevelLabel=id=>pvz2LevelNames[id]??('古埃及 第 '+(Number(id)+1)+' 天');
-const cooperativeLevelName=(game,id)=>game?.runtime==='pvz-coop'?pvzLevelLabel(id)
-  :game?.runtime==='pvz2-gardendless'?pvz2LevelLabel(id)
-  :cooperativeRetroGames.has(game?.id)?'第 '+(Number(id)+1)+' 关':levelName(id);
+// pvz2-gardendless: levels.json 的 id 是数值索引，name 是关卡 id（egypt1/pirate1/...）。
+// 大厅优先显示 game.levels 里的中文 title（catalog 透传），fallback 用 name，再退回旧映射。
+const pvz2LevelNames={0:'神秘埃及 第 1 天',1:'神秘埃及 第 2 天',2:'神秘埃及 第 3 天'};
+const pvz2LevelLabel=value=>{
+  if(typeof value==='string'&&!/^\d+$/.test(value))return value;
+  return pvz2LevelNames[value]??('第 '+(Number(value)+1)+' 关');
+};
+const cooperativeLevelName=(game,id)=>{
+  if(game?.runtime==='pvz-coop')return pvzLevelLabel(id);
+  if(game?.runtime==='pvz2-gardendless'){
+    const level=Array.isArray(game.levels)?game.levels.find(item=>item.id===id):null;
+    return level?.title||pvz2LevelLabel(level?.name??id);
+  }
+  return cooperativeRetroGames.has(game?.id)?'第 '+(Number(id)+1)+' 关':levelName(id);
+};
 function versusModeName(game,level){
   if(game?.runtime==='typing-race')return '进入准备';
   if(level?.type&&level.type!=='general')return level.type;
