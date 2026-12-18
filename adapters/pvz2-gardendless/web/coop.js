@@ -58,6 +58,8 @@ const SCENE_BROADCAST_MS = 700;
 const MAX_WS_FRAME = 400 * 1024;
 const SAVE_KEY = 'PvZ2_PlayerProperties';
 const SETTINGS_KEY = 'PvZ2_Settings';
+// Round 5: per-player manual language preference (default remains Chinese until the player changes it)
+const LANG_MANUAL_KEY = 'PvZ2_Coop_LangManual';
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 function round1(n) { return Math.round((Number(n) || 0) * 10) / 10; }
@@ -78,6 +80,8 @@ const state = {
   restartCount: 0, switchCount: 0,
   // Round 4
   hostChoosing: false, guestStarting: false, chosenCards: [], chooser: null,
+  // Round 5
+  manualLang: false, langForced: true,
 };
 // Round-4 runtime state (kept outside `state` to minimise churn; merged into state()/dumpState)
 const saveState = {
@@ -118,6 +122,11 @@ function pushWarn(msg) {
   state.warnings.push(String(msg)); if (state.warnings.length > 40) state.warnings.shift();
   pushLog('WARN', msg);
 }
+// Round-5 mirror diagnostics: logged + exposed in state().mirrorErrors, kept out of the
+// documented state().warnings whitelist (teardown guards + boot save-race notice).
+function noteMirrorError(msg) {
+  try { state.mirrorErrors = state.mirrorErrors || []; state.mirrorErrors.push(String(msg)); if (state.mirrorErrors.length > 25) state.mirrorErrors.shift(); pushLog('mirror', String(msg)); } catch { /* ignore */ }
+}
 function setError(msg) {
   state.error = String(msg); pushLog('ERR', msg); updateHud();
 }
@@ -128,7 +137,7 @@ function setFrozen(v) {
   updateHud();
 }
 
-const mirror = { plants: new Map(), zombies: new Map(), suns: new Map(), projectiles: new Map() };
+const mirror = { plants: new Map(), zombies: new Map(), suns: new Map(), projectiles: new Map(), drops: new Map(), tombs: new Map() };
 let ccRef = null;
 const M = {}; // resolved module exports
 let hostStartInfo = null;
@@ -153,7 +162,10 @@ const co = {
   remoteCursor: () => remoteCursorInfo(),
   switchLevel: (id) => { if (ROLE === 'host') hostSwitchLevel(String(id), 'api'); else sendIntent('switchLevel', { levelId: String(id) }); },
   restartLevel: () => { if (ROLE === 'host') hostRestart('api'); else sendIntent('restart', {}); },
+  setLanguage: (code, opts) => setLanguage(code, opts),
   _applyingUi: false,
+  _applyingConveyor: false,
+  _guestHoldSim: false,
   _patches: {},
 };
 window.__coop = co;
@@ -208,6 +220,16 @@ function dumpState() {
     resync: { count: resyncState.hostCount || resyncState.guestCount, hostCount: resyncState.hostCount, guestCount: resyncState.guestCount, reqCount: resyncState.reqCount, epoch: resyncState.hostEpoch || resyncState.guestEpoch, lastReason: resyncState.lastReason || null },
     hash: state.lastHash || null,
     guestReadyAt: sceneState.lastAckSeq, hostLevelEpoch: sceneState.hostLevelEpoch, peerLeftAt: state.peerLeftAt || 0,
+    // ---- Round 5 (fidelity) ----
+    guestHoldSim: !!co._guestHoldSim,
+    freeze: { guestHoldSim: !!co._guestHoldSim, frozen: !!state.frozen, hostPaused: !!connState.hostPaused },
+    manualLang: !!state.manualLang, langForced: !!state.langForced && !state.manualLang,
+    mirrorErrors: (state.mirrorErrors || []).slice(-10), guardEvents: state.guardEvents || 0,
+    conveyor: conveyorStateView(),
+    drops: dropsStateView(),
+    gravestones: gravesStateView(),
+    dyingZombies: dyingZombiesStateView(),
+    projectiles: projectilesStateView(),
   };
 }
 function remoteCursorInfo() {
@@ -226,7 +248,7 @@ function mirrorInfo() {
     }
     return out;
   };
-  return { plants: view(mirror.plants), zombies: view(mirror.zombies), suns: view(mirror.suns), projectiles: view(mirror.projectiles) };
+  return { plants: view(mirror.plants), zombies: view(mirror.zombies), suns: view(mirror.suns), projectiles: view(mirror.projectiles), drops: view(mirror.drops), tombs: view(mirror.tombs) };
 }
 
 // ---------------------------------------------------------------------------
@@ -925,7 +947,7 @@ async function applyRoomSaveToGame(data, rev, opts) {
     try {
       if (changed) { try { localStorage.setItem(SAVE_KEY, ppStr); } catch (e) { pushWarn('room-save write: ' + (e.message || e)); } }
       if (data.settings && typeof data.settings === 'object') {
-        try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); s.PlayerIndex = 0; s.Language = 1; localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* ignore */ }
+        try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); s.PlayerIndex = 0; if (!state.manualLang) s.Language = 1; localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* ignore */ }
         try { if (M.Setting) M.Setting._currentSetting = null; } catch { /* ignore */ }
       }
       // Re-initialise the in-memory player from the (now authoritative) storage; the wrapped
@@ -936,7 +958,7 @@ async function applyRoomSaveToGame(data, rev, opts) {
       saveState.ackRev = Math.max(saveState.ackRev || 0, revNum);
       if (ROLE === 'guest') saveState.rev = saveState.appliedRev; else saveState.rev = Math.max(saveState.rev || 0, revNum);
       saveState.lastSavedAt = Date.now();
-      try { ensureSettingsChinese(); } catch { /* ignore */ }
+      try { if (!state.manualLang) ensureSettingsChinese(); } catch { /* ignore */ }
     } finally { co._applyingRoomSave = false; saveState.applying = false; }
     pushLog('save', (ROLE === 'guest' ? 'applied room-save' : 'room-save ack') + ' rev=' + revNum + ' changed=' + changed + ' bytes=' + utf8Bytes(ppStr));
     if (ROLE === 'guest' && changed) { await refreshMenuSceneAfterSave('room-save'); }
@@ -1010,8 +1032,9 @@ function hostMaybeNewLevel() {
   if (ROLE !== 'host') return;
   if (sceneName() !== 'inGameScene') return;
   const c = lc(); if (!c) return;
-  if (hostCycleRunning || state.awaitingNewLc) return;
+  if (hostCycleRunning) return;
   if (hostLastLc && c === hostLastLc) return;
+  state.awaitingNewLc = false; // a new level instance arrived for the pending restart/switch
   hostLastLc = c; sceneState.hostLevelEpoch++; hostLevelEpoch = sceneState.hostLevelEpoch;
   state.hostStarted = false; state.hostChoosing = false; state.hostEnded = null; state.hostEndedSentAt = 0;
   pushLog('scene', 'host new inGameScene levelController -> epoch ' + sceneState.hostLevelEpoch + ' level=' + CURRENT_LEVEL);
@@ -1101,7 +1124,7 @@ async function guestApplyHostScene(info) {
     // the next host start is treated as a fresh, non-transition chooser session.
     if (state.guestGameStarted || guestLastLc || co._guestTransitioning || state.hostChoosingStage) {
       state.guestGameStarted = false; state.guestStarting = false; guestStartBusy = false;
-      guestLastLc = null; co._guestTransitioning = false; state.hostChoosingStage = null;
+      guestLastLc = null; co._guestTransitioning = false; co._guestHoldSim = false; state.guestHoldSim = false; state.hostChoosingStage = null;
       pendingStart = null; pendingSnapshot = null; state.snapshots = 0; state.seq = 0;
       state.snapshot = null; co.snapshot = null; co.lastSnapshot = null;
     }
@@ -1336,16 +1359,18 @@ function guestCheckMirrorIntegrity() {
   const snap = state.snapshot; if (!snap || !snap.seq) return;
   const problems = [];
   try {
-    for (const [kind, arr] of [['plants', snap.plants || []], ['zombies', snap.zombies || []], ['suns', snap.suns || []], ['projectiles', snap.projectiles || []]]) {
+    const zAll = [...(snap.zombies || []), ...((snap.dyingZombies || []).map(z => ({ ...z, dead: true })))];
+    for (const [kind, arr, deadAllowed] of [['plants', snap.plants || [], false], ['zombies', zAll, true], ['suns', snap.suns || [], false], ['projectiles', snap.projectiles || [], false], ['drops', snap.drops || [], false]]) {
       const map = mirror[kind];
       for (const item of arr) {
-        if (!item || item.dead) continue;
+        if (!item) continue;
+        if (item.dead && !deadAllowed) continue;
         const e = map.get(item.id);
         if (!e) { problems.push(kind + ':missing-entry#' + item.id); continue; }
         if (e.removed) { problems.push(kind + ':removed#' + item.id); continue; }
         if (e.entity) {
           if (!e.entity.node || !e.entity.node.isValid) { problems.push(kind + ':dead-node#' + item.id); continue; }
-          if (item.hp != null && Math.abs((e.entity.health ?? item.hp) - item.hp) > 25) problems.push(kind + ':hp#' + item.id);
+          if (!item.dead && item.hp != null && Math.abs((e.entity.health ?? item.hp) - item.hp) > 25) problems.push(kind + ':hp#' + item.id);
         }
       }
       for (const [id, e] of map) {
@@ -1357,6 +1382,359 @@ function guestCheckMirrorIntegrity() {
     pushLog('resync', 'integrity mismatch: ' + problems.slice(0, 5).join(', '));
     guestRequestResync('integrity:' + problems.slice(0, 3).join(','));
   }
+}
+
+// ---------------------------------------------------------------------------
+// Round 5: language preference (default ZH at boot, respect manual change afterwards)
+// ---------------------------------------------------------------------------
+function setLanguage(code, opts) {
+  try {
+    const ML = M.MultiLanguage; if (!ML) return false;
+    const n = Number(code); if (!Number.isFinite(n)) return false;
+    const manual = !(opts && opts.manual === false);
+    ML.currentLanguage = ((Math.trunc(n) % 2) + 2) % 2;
+    try { if (M.Setting && typeof M.Setting.saveSettings === 'function') M.Setting.saveSettings(); } catch { /* ignore */ }
+    try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); s.Language = ML.currentLanguage; localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* ignore */ }
+    if (manual) { state.manualLang = true; try { localStorage.setItem(LANG_MANUAL_KEY, '1'); } catch { /* ignore */ } }
+    else { state.manualLang = false; try { localStorage.removeItem(LANG_MANUAL_KEY); } catch { /* ignore */ } }
+    state.langForced = !state.manualLang;
+    pushLog('lang', 'setLanguage ' + ML.currentLanguage + ' manual=' + state.manualLang);
+    updateHud();
+    return true;
+  } catch { return false; }
+}
+function enforceDefaultChinese() {
+  // Boot default (and self-heal only while the player has not chosen a language): force ZH.
+  if (state.manualLang) return;
+  forceChinese(true); state.langForced = true;
+}
+function ensureBootLanguage() {
+  try {
+    let manual = false; try { manual = localStorage.getItem(LANG_MANUAL_KEY) === '1'; } catch { /* ignore */ }
+    state.manualLang = manual; state.langForced = !manual;
+    if (manual) {
+      try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); const ML = M.MultiLanguage; if (ML && (s.Language === 0 || s.Language === 1)) ML.currentLanguage = s.Language; } catch { /* ignore */ }
+      pushLog('lang', 'boot: manual language preference honored (lang=' + (M.MultiLanguage ? M.MultiLanguage.currentLanguage : '?') + ')');
+    } else {
+      forceChinese(true); state.langForced = true;
+      pushLog('lang', 'boot: default Chinese (not manual) -> ML.currentLanguage=' + (M.MultiLanguage ? M.MultiLanguage.currentLanguage : '?'));
+    }
+  } catch { /* ignore */ }
+}
+function installLanguageHooks() {
+  const S = M.SettingWindow;
+  if (!S || !S.prototype || S.prototype.__coopLangPatch) return;
+  const origSwitch = S.prototype.switchLanguage;
+  if (typeof origSwitch === 'function') {
+    S.prototype.switchLanguage = function () {
+      const r = origSwitch.apply(this, arguments);
+      try {
+        state.manualLang = true; state.langForced = false;
+        try { localStorage.setItem(LANG_MANUAL_KEY, '1'); } catch { /* ignore */ }
+        pushLog('lang', 'switchLanguage (manual) -> ' + (M.MultiLanguage ? M.MultiLanguage.currentLanguage : '?'));
+        updateHud();
+      } catch { /* ignore */ }
+      return r;
+    };
+  }
+  S.prototype.__coopLangPatch = true;
+  pushLog('patch', 'SettingWindow.switchLanguage language-preference hook installed');
+}
+
+// ---------------------------------------------------------------------------
+// Round 5: conveyor levels (host snapshot + guest mirror, guest conveyor frozen)
+// ---------------------------------------------------------------------------
+function getConveyor() { try { return M.Conveyor?.component || null; } catch { return null; } }
+function conveyorCardsOf(cv) {
+  if (!cv) return [];
+  const out = [];
+  const pushSlots = (arr, lane) => (arr || []).forEach((s, i) => {
+    const card = s && s.card; if (!card) return;
+    let type = null; try { type = card.Type || (card.ca && card.ca.Type) || null; } catch { /* ignore */ }
+    if (!type) return;
+    out.push({ type, lane, slot: i, chosen: !!(card.ca && card.ca.Chosen), boosted: !!(card.PP_BOOSTED || card.FORCE_BOOSTED) });
+  });
+  if (cv.isVertical) pushSlots(cv.laneVertslots, 0); else { pushSlots(cv.lane1slots, 1); pushSlots(cv.lane2slots, 2); }
+  return out;
+}
+function hostConveyorSnapshot() {
+  try {
+    const cv = getConveyor(); if (!cv) return null;
+    const cards = conveyorCardsOf(cv);
+    const list = (cv.plantList || []).map(p => ({ type: p.PlantType, weight: p.Weight, maxDelivered: p.MaxDelivered }));
+    if (!cards.length && !list.length && !cv.shown) return null;
+    const ui = uiComp();
+    let sel = null; try { sel = ui && ui.index === 8 && ui.currentFreeCF ? (ui.currentFreeCF.Type || null) : null; } catch { sel = null; }
+    return { isVertical: !!cv.isVertical, cards, drop: round2(Number(cv.dropCountdown) || 0), sel, plantList: list, shown: !!cv.shown, maxSlots: cv.isVertical ? ((cv.laneVertslots || []).length) : ((cv.lane1slots || []).length + (cv.lane2slots || []).length) };
+  } catch { return null; }
+}
+async function guestReconcileConveyor(hostInfo) {
+  if (ROLE !== 'guest' || !hostInfo) return;
+  const cv = getConveyor(); if (!cv) return;
+  const hostCards = Array.isArray(hostInfo.cards) ? hostInfo.cards : [];
+  const cur = conveyorCardsOf(cv);
+  const key = (arr) => arr.map(c => c.lane + ':' + c.type).join('|');
+  if (key(cur) !== key(hostCards)) {
+    try { for (const c of (cv.getCards ? cv.getCards() : [])) { try { cv.spliceCard(c); } catch { /* ignore */ } } } catch { /* ignore */ }
+    await sleep(30);
+    const sorted = hostCards.slice().sort((a, b) => (a.lane - b.lane) || (a.slot - b.slot));
+    for (const hc of sorted) {
+      try {
+        const lane = cv.isVertical ? 0 : (hc.lane === 2 ? 2 : 1);
+        await cv.sendPlant({ PlantType: hc.type, PlantTypeData: 1, Weight: 1, MaxDelivered: 1 }, lane, false, !!hc.boosted);
+      } catch (e) { noteMirrorError('conveyor mirror add ' + hc.type + ': ' + (e.message || e)); }
+      await sleep(25);
+    }
+    pushLog('conveyor', 'guest conveyor rebuilt ' + JSON.stringify(conveyorCardsOf(cv).map(c => c.type)) + ' (host ' + JSON.stringify(hostCards.map(c => c.type)) + ')');
+  }
+  try {
+    if (typeof hostInfo.drop === 'number') {
+      cv.dropCountdown = hostInfo.drop;
+      cv.__coopDropBase = hostInfo.drop; cv.__coopDropAt = Date.now();
+    }
+  } catch { /* ignore */ }
+  try {
+    const ui = uiComp();
+    const wantSel = hostInfo.sel || null;
+    const curSel = ui && ui.index === 8 && ui.currentFreeCF ? (ui.currentFreeCF.Type || null) : null;
+    if (wantSel !== curSel) {
+      co._applyingConveyor = true; co._applyingUi = true;
+      try {
+        if (!wantSel) { if (ui && ui.index !== -1 && M.UI && M.UI.prototype) M.UI.prototype.tryChangingIndex.call(ui, -1); }
+        else { const card = (cv.getCards ? cv.getCards() : []).find(c => c && c.Type === wantSel); if (card) cv.chooseCard(card, card.ca); }
+      } catch { /* ignore */ } finally { co._applyingUi = false; co._applyingConveyor = false; }
+    }
+  } catch { /* ignore */ }
+}
+function conveyorStateView() {
+  try {
+    if (ROLE === 'host') { const h = hostConveyorSnapshot(); return { host: h, guest: null, mirrored: false, at: Date.now() }; }
+    const cv = getConveyor();
+    let sel = null; try { const ui = uiComp(); sel = ui && ui.index === 8 && ui.currentFreeCF ? (ui.currentFreeCF.Type || null) : null; } catch { sel = null; }
+    let gDrop = cv ? round2(Number(cv.dropCountdown) || 0) : 0;
+    if (cv && typeof cv.__coopDropBase === 'number' && cv.__coopDropAt) gDrop = round2(Math.max(0, cv.__coopDropBase - (Date.now() - cv.__coopDropAt) / 1000));
+    const g = cv ? { isVertical: !!cv.isVertical, cards: conveyorCardsOf(cv), drop: gDrop, sel, frozen: true } : null;
+    const h = state.snapshotDetail?.conveyor || state.snapshot?.conveyor || null;
+    return { host: h, guest: g, mirrored: !!(g && h && (() => { const k = (arr) => (arr || []).map(c => c.lane + ':' + c.type).join('|'); return k(g.cards) === k(h.cards); })()), at: Date.now() };
+  } catch { return { host: null, guest: null, mirrored: false, at: Date.now() }; }
+}
+
+// ---------------------------------------------------------------------------
+// Round 5: drops (coins/gems/plant-food/sprouts) mirror + collect intents
+// ---------------------------------------------------------------------------
+function droppingLayerNode() { try { return M.droppings?.layer || getCC().find('Canvas/UIInGameUpper/Dropping') || null; } catch { return null; } }
+function dropCompOfNode(node) {
+  try { const comps = node.components || node._components || []; for (const c of comps) { if (c && typeof c.DroppingType === 'string') return c; } } catch { /* ignore */ }
+  return null;
+}
+function hostAllDrops() {
+  const out = []; const seen = new Set();
+  try {
+    const layer = droppingLayerNode();
+    if (layer) {
+      for (const node of layer.children || []) {
+        if (!node || !node.isValid) continue;
+        const comp = dropCompOfNode(node); if (!comp || comp.collected) continue;
+        const dt = comp.DroppingType || 'sun';
+        if (!comp.__netId) comp.__netId = ++netSeq;
+        let gold = false;
+        if (dt === 'coin') gold = comp.__coopDropGold != null ? !!comp.__coopDropGold : (Number(comp.value) >= 100);
+        out.push({ id: comp.__netId, kind: dt === 'coin' ? (gold ? 'coinGold' : 'coinSilver') : dt, dt, value: Number(comp.value) || 0, gold, x: round1(comp.worldPositionX), y: round1(comp.worldPositionY), h: round1(comp.height || 0) });
+        seen.add(comp.__netId);
+      }
+    }
+    for (const s of (getDroppingsController()?.sunPool || [])) {
+      if (!s || s.collected) continue;
+      if (!s.__netId) s.__netId = ++netSeq;
+      if (seen.has(s.__netId)) continue;
+      out.push({ id: s.__netId, kind: 'sun', dt: 'sun', value: Number(s.value) || 0, gold: false, x: round1(s.worldPositionX), y: round1(s.worldPositionY), h: round1(s.height || 0) });
+    }
+  } catch { /* ignore */ }
+  return out;
+}
+async function spawnDropMirror(d) {
+  const cc = getCC(); const helper = M.sunflower; const pos = new cc.Vec2(d.x, d.y);
+  const kind = d.kind || 'coinSilver';
+  let ent = null;
+  const need = (fn, ...args) => { if (!helper || typeof helper[fn] !== 'function') throw new Error('sunflower.' + fn + ' missing'); return helper[fn](...args); };
+  if (kind === 'coinSilver' || kind === 'coinGold') ent = need('dropOneCoin', pos, kind === 'coinGold' ? 1 : 0);
+  else if (kind === 'gem') ent = need('dropOneGem', pos);
+  else if (kind === 'plantfood') ent = need('producePlantFood', pos);
+  else if (kind === 'sprout') ent = need('dropOneSprout', pos);
+  else if (kind === 'ticket') ent = need('dropOneTicket', pos);
+  else if (kind === 'sun') ent = (M.sunflower && typeof M.sunflower.produceSun === 'function') ? M.sunflower.produceSun(d.value || 50, pos, 0, false)[0] : null;
+  if (!ent) throw new Error('no drop helper for ' + kind);
+  ent.__coopMirror = true; ent.__coopMirrorKind = 'drop'; ent.__netId = d.id; ent.__coopDropGold = kind === 'coinGold';
+  try {
+    ent.linearVelocity = new cc.Vec2(0, 0); ent.bodyLinearVelocity = 0; ent.gravity = 0;
+    ent.existTime = 1e9; ent.willFade = false; ent.fadingStarted = false; ent.fadingCountdown = 1e9; ent.collected = false;
+    ent.worldPositionX = d.x; ent.worldPositionY = d.y; ent.height = d.h || 0;
+  } catch { /* ignore */ }
+  ent.__coopTx = d.x; ent.__coopTy = d.y; ent.__coopTz = d.h || 0;
+  return ent;
+}
+function updateDropMirror(ent, d) {
+  ent.__coopTx = d.x; ent.__coopTy = d.y; ent.__coopTz = d.h || 0;
+  try {
+    const dx = Math.abs((ent.worldPositionX ?? d.x) - d.x), dy = Math.abs((ent.worldPositionY ?? d.y) - d.y);
+    if (dx > 160 || dy > 160) { ent.worldPositionX = d.x; ent.worldPositionY = d.y; ent.height = d.h || 0; }
+    if (ent.__coopIntentSent && Date.now() - (ent.__coopIntentAt || 0) > 900) { try { if (!ent.collectable || ent.collectable()) ent.__coopIntentSent = false; } catch { /* ignore */ } }
+  } catch { /* ignore */ }
+}
+function hostCollectDrop(id) {
+  try {
+    const layer = droppingLayerNode();
+    if (layer) {
+      for (const node of layer.children || []) {
+        const comp = dropCompOfNode(node);
+        if (comp && comp.__netId === id && !comp.collected) {
+          if (!comp.collectable || comp.collectable()) { comp.collect(); return true; }
+          return false;
+        }
+      }
+    }
+    const sun = (getDroppingsController()?.sunPool || []).find(s => s && s.__netId === id && !s.collected);
+    if (sun && sun.collectable && sun.collectable()) { sun.collect(); return true; }
+    return false;
+  } catch { return false; }
+}
+function countDrops(list) { const c = {}; for (const d of list || []) { const k = d.kind || d.dt || '?'; c[k] = (c[k] || 0) + 1; } return c; }
+function dropsStateView() {
+  try {
+    if (ROLE === 'host') { const list = hostAllDrops(); return { host: list, guest: null, counts: { host: countDrops(list), guest: {} }, mirrored: false }; }
+    const g = [];
+    for (const e of mirror.drops.values()) g.push({ id: e.id, kind: e.type || (e.data && e.data.kind), has: !!e.entity, pending: !!e.pending, failed: !!e.failed, x: e.data && e.data.x, y: e.data && e.data.y, h: e.data && e.data.h });
+    for (const e of mirror.suns.values()) g.push({ id: e.id, kind: 'sun', has: !!e.entity, pending: !!e.pending, failed: !!e.failed, x: e.data && e.data.x, y: e.data && e.data.y, h: e.data && e.data.h });
+    const snap = state.snapshotDetail || state.snapshot;
+    const h = []; if (snap) { for (const d of snap.drops || []) h.push({ ...d }); for (const s of snap.suns || []) h.push({ id: s.id, kind: 'sun', value: s.v, x: s.x, y: s.y, h: s.h }); }
+    return { host: h, guest: g, counts: { host: countDrops(h), guest: countDrops(g) }, mirrored: h.length === g.filter(x => x.has).length };
+  } catch { return { host: [], guest: [], counts: { host: {}, guest: {} }, mirrored: false }; }
+}
+
+// ---------------------------------------------------------------------------
+// Round 5: tombstones mirror (host cm.tombPool -> guest LnC.SpawnTomb)
+// ---------------------------------------------------------------------------
+function hostTombs() {
+  const out = [];
+  try {
+    const cm = getCm(); if (!cm) return out;
+    for (const t of (cm.tombPool || [])) {
+      if (!t || !t.node || !t.node.isValid) continue;
+      if (!t.__netId) t.__netId = ++netSeq;
+      const type = t.Tombstone_Type || (t.Tomb_Type_Data && (t.Tomb_Type_Data.CODENAME || t.Tomb_Type_Data.Zombie_Type)) || null;
+      out.push({ id: t.__netId, type, l: t.lIndex, c: t.cIndex, x: round1(t.worldPositionX), y: round1(t.worldPositionY), hp: Number(t.health) || 0 });
+    }
+  } catch { /* ignore */ }
+  return out;
+}
+async function guestReconcileTombs(list) {
+  if (ROLE !== 'guest') return;
+  const arr = Array.isArray(list) ? list : [];
+  try {
+    const cm = getCm();
+    if (cm) {
+      for (const t of [...(cm.tombPool || [])]) {
+        if (!t || !t.node || !t.node.isValid) continue;
+        // Keep mirrored tombs AND any cell that is currently being (re)spawned from the host list;
+        // never destroy our own pending tomb between the async SpawnTomb and its entity assignment.
+        const wanted = [...mirror.tombs.values()].some(e => e.entity === t || (e.data && e.data.l === t.lIndex && e.data.c === t.cIndex))
+          || arr.some(g => g && g.l === t.lIndex && g.c === t.cIndex);
+        if (!wanted) { try { t.node.destroy(); } catch { /* ignore */ } }
+      }
+    }
+  } catch { /* ignore */ }
+  const seen = new Set();
+  for (const g of arr) {
+    if (!g || !g.id || !g.type) continue;
+    seen.add(g.id);
+    let e = mirror.tombs.get(g.id);
+    if (!e) {
+      e = { id: g.id, type: g.type, data: g, entity: null, pending: true };
+      mirror.tombs.set(g.id, e);
+      (async () => {
+        try {
+          await sleep(180); // let destroyed local gravestones release their LnC.tombstone flags
+          const lnc = M.Square.getLnC(g.l, g.c); if (!lnc) throw new Error('no LnC');
+          let tomb = null;
+          for (let attempt = 0; attempt < 4 && !tomb; attempt++) {
+            try { await lnc.SpawnTomb(g.type, false, false, false); } catch (err) { pushLog('tomb', 'SpawnTomb attempt ' + attempt + ': ' + (err && err.message || err)); }
+            await sleep(140 + attempt * 80);
+            const cm = getCm();
+            tomb = lnc.tombstone || (cm?.tombPool || []).find(t => t && t.lIndex === g.l && t.cIndex === g.c) || null;
+          }
+          if (!tomb) throw new Error('tomb not spawned (cell=' + g.l + ',' + g.c + ')');
+          tomb.__coopMirror = true; tomb.__coopMirrorKind = 'tomb'; tomb.__netId = g.id;
+          e.entity = tomb; e.pending = false;
+        } catch (err) { e.pending = false; e.failed = true; noteMirrorError('tomb mirror ' + g.type + '@' + g.l + ',' + g.c + ' failed: ' + (err && err.message || err)); }
+      })();
+    } else { e.data = g; }
+  }
+  for (const [id, e] of [...mirror.tombs]) {
+    if (seen.has(id)) continue;
+    mirror.tombs.delete(id);
+    try { if (e.entity && e.entity.node && e.entity.node.isValid) e.entity.node.destroy(); } catch { /* ignore */ }
+  }
+}
+function gravesStateView() {
+  try {
+    if (ROLE === 'host') { const h = hostTombs(); return { host: h, guest: null, mirrored: false }; }
+    const g = [...mirror.tombs.values()].map(e => ({ id: e.id, type: e.type, l: e.data && e.data.l, c: e.data && e.data.c, has: !!e.entity, pending: !!e.pending, failed: !!e.failed }));
+    const snap = state.snapshotDetail || state.snapshot; const h = (snap && Array.isArray(snap.graves) ? snap.graves : []).map(x => ({ ...x }));
+    return { host: h, guest: g, mirrored: h.length === g.filter(x => x.has).length && g.every(x => x.has) };
+  } catch { return { host: [], guest: [], mirrored: false }; }
+}
+
+// ---------------------------------------------------------------------------
+// Round 5: dying zombies (dead but still animating on host) + hit reaction
+// ---------------------------------------------------------------------------
+function hostDyingZombies(aliveIds) {
+  const out = []; const seen = new Set();
+  try {
+    const zComp = M.Zombie;
+    for (let l = 0; l < 5; l++) {
+      let lane = null; try { lane = M.Square.getLane(l); } catch { lane = null; }
+      const layer = lane && lane.zombieLayer; if (!layer) continue;
+      for (const node of layer.children || []) {
+        if (!node || !node.isValid) continue;
+        let z = null;
+        try { z = zComp ? node.getComponent(zComp) : null; } catch { z = null; }
+        if (!z) { try { const cs = node.components || node._components || []; z = cs.find(c => c && c.Zombie_Type != null && c.dead === true) || null; } catch { z = null; } }
+        if (!z || !z.dead) continue;
+        if (aliveIds && z.__netId != null && aliveIds.has(z.__netId)) continue;
+        if (seen.has(z)) continue; seen.add(z);
+        if (!z.__netId) z.__netId = ++netSeq;
+        out.push({ id: z.__netId, type: z.Zombie_Type, l, x: round1(z.worldPositionX), y: round1(z.worldPositionY), ht: round1(z.height || 0), anim: animNameOf(z), animT: animTimeOf(z), hyp: !!z.hypnotized, rev: !!z.reversed, dead: true });
+      }
+    }
+  } catch { /* ignore */ }
+  return out;
+}
+function dyingZombiesStateView() {
+  try {
+    if (ROLE === 'host') {
+      const alive = new Set();
+      try { const cm = getCm(); for (const z of [...(cm?.zombiePool || []), ...(cm?.hypnoZombiePool || [])]) if (z && z.__netId != null) alive.add(z.__netId); } catch { /* ignore */ }
+      return { host: hostDyingZombies(alive), guest: null };
+    }
+    const g = [];
+    for (const e of mirror.zombies.values()) { if (e.data && e.data.dead) g.push({ id: e.id, type: e.type, anim: e.data.anim || null, has: !!e.entity, pending: !!e.pending, failed: !!e.failed, dead: true }); }
+    const snap = state.snapshotDetail || state.snapshot;
+    const h = (snap && Array.isArray(snap.dyingZombies) ? snap.dyingZombies : []).map(z => ({ id: z.id, type: z.type, anim: z.anim || null, dead: true }));
+    return { host: h, guest: g };
+  } catch { return { host: [], guest: [] }; }
+}
+function projectilesStateView() {
+  try {
+    if (ROLE === 'host') {
+      const list = []; const pmc = M.projectileHelper?.manager;
+      for (const p of ((pmc && pmc.prjPool) || [])) { if (!p || !p.node) continue; list.push({ id: p.__netId || null, type: p.__coopPrjType || null, x: Math.round(p.worldPositionX || 0), y: Math.round(p.worldPositionY || 0), dead: !!p.dead }); }
+      return { host: list, guest: null };
+    }
+    const snap = state.snapshotDetail || state.snapshot;
+    const h = (snap && snap.projectiles || []).map(p => ({ id: p.id, type: p.type, x: p.x, y: p.y, h: p.ht }));
+    const g = mirrorInfo().projectiles.map(e => ({ id: e.id, type: e.type, has: e.has, failed: e.failed }));
+    return { host: h, guest: g };
+  } catch { return { host: [], guest: [] }; }
 }
 
 let endOverlayEl = null;
@@ -1600,7 +1978,8 @@ async function loadModules() {
   const names = ['KeyListener', 'levelController', 'Square', 'LnC', 'Lane', 'Character', 'CharacterManager', 'Plant', 'Zombie', 'Zombies',
     'UI', 'Cards', 'SunCount', 'PlantFoodCount', 'FrontYard', 'Droppings', 'dropping', 'sun', 'Sunflower', 'LawnMower', 'CardUIUpper', 'Mouse',
     'ProjectileManager', 'Projectiles', 'NPC_Controller', 'commonShot', 'PauseScreen', 'SettingWindow', 'MultiLanguage', 'Levels',
-    'mainScene', 'worldMapScene', 'awardScene', 'Store', 'PlayerProperties', 'Conveyor', 'CoinCount', 'GemCount', 'TicketCount', 'WorldMap'];
+    'mainScene', 'worldMapScene', 'awardScene', 'Store', 'PlayerProperties', 'Conveyor', 'CoinCount', 'GemCount', 'TicketCount', 'WorldMap',
+    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket'];
   const ns = {};
   for (const n of names) {
     try { ns[n] = await imp(n); } catch (e) { pushWarn('import ' + n + ': ' + (e.message || e)); }
@@ -1640,6 +2019,7 @@ async function loadModules() {
   M.NPCNs = ns.NPC_Controller || null;
   M.PauseScreen = ns.PauseScreen?.PauseScreen || null;
   M.Setting = ns.SettingWindow?.Setting || null;
+  M.SettingWindow = ns.SettingWindow?.SettingWindow || null;
   M.MultiLanguage = ns.MultiLanguage?.MultiLanguage || null;
   M.LanguageEnum = ns.MultiLanguage?.LanguageEnum || null;
   M.LevelJsonAssets = ns.Levels?.LevelJsonAssets || null;
@@ -1654,6 +2034,9 @@ async function loadModules() {
   M.GemCount = ns.GemCount?.GemCount || null;
   M.TicketCount = ns.TicketCount?.TicketCount || null;
   M.WorldMap = ns.WorldMap?.WorldMap || null;
+  M.Tombs = ns.Tombs?.Tombs || null; M.tombsHelper = ns.Tombs?.tombs || null;
+  M.coinClass = ns.coin?.coin || null; M.gemClass = ns.gem?.gem || null; M.plantFoodClass = ns.plantFood?.plantFood || null;
+  M.sproutClass = ns.sprout?.sprout || null; M.ticketClass = ns.ticket?.ticket || null;
   const missing = Object.entries(M).filter(([, v]) => !v).map(([k]) => k);
   if (missing.length) pushWarn('unresolved modules: ' + missing.join(','));
   if (!M.CharacterManager) { try { M.CharacterManager = ccRef.js.getClassByName('CharacterManager'); } catch { /* ignore */ } }
@@ -1716,9 +2099,10 @@ function installGuards() {
     C.prototype.update = function (dt) {
       const w = window.__coop;
       if (w && w._hostPaused) return; // host paused while the guest is offline
+      if (w && w._guestHoldSim) return; // guest holds its own sim while the host is choosing
       if (w && w.frozen) {
-        // Mirror suns keep running dropping.update so hover/collect still works on guest.
-        if (!(this.__coopMirror && this.DroppingType === 'sun')) return;
+        // Mirror suns & drops keep running dropping.update so hover/click/collect intents work.
+        if (!(this.__coopMirror && (this.DroppingType === 'sun' || this.__coopMirrorKind === 'drop'))) return;
       }
       return orig.call(this, dt);
     };
@@ -1730,7 +2114,7 @@ function installGuards() {
     const orig = LCp.update;
     LCp.update = function (dt) {
       const w = window.__coop;
-      if (w && (w.frozen || w._hostPaused)) return;
+      if (w && (w.frozen || w._hostPaused || w._guestHoldSim)) return;
       return orig.call(this, dt);
     };
     LCp.__coopGuard = true;
@@ -1775,10 +2159,19 @@ function installInputPatches() {
     dropProto.collect = function () {
       const w = window.__coop;
       if (w && w.role === 'guest' && w.frozen) {
-        if (this.__netId != null && !this.__coopIntentSent) {
-          this.__coopIntentSent = true;
-          this.__coopIntentAt = Date.now();
-          w.sendIntent('collectSun', { id: this.__netId });
+        if (this.__netId != null) {
+          const dt = this.DroppingType || 'sun';
+          if (dt === 'sun') {
+            if (!this.__coopIntentSent || Date.now() - (this.__coopIntentAt || 0) > 700) {
+              this.__coopIntentSent = true; this.__coopIntentAt = Date.now();
+              w.sendIntent('collectSun', { id: this.__netId });
+            }
+          } else {
+            if (!this.__coopIntentSent || Date.now() - (this.__coopIntentAt || 0) > 700) {
+              this.__coopIntentSent = true; this.__coopIntentAt = Date.now();
+              w.sendIntent('collectDrop', { id: this.__netId, dropKind: dt, gold: !!this.__coopDropGold });
+            }
+          }
         }
         return;
       }
@@ -1786,6 +2179,7 @@ function installInputPatches() {
     };
     dropProto.__coopPatch = true;
   }
+  installConveyorPatches();
   pushLog('patch', 'input patches installed');
 }
 
@@ -1856,6 +2250,18 @@ function installMiscHooks() {
     };
     PF.__coopShootGuard = true;
     pushLog('patch', 'PrjFunctions.shootOnePea guest guard installed');
+  }
+  // Tag coins with silver/gold so the snapshot can mirror the exact look & value.
+  const helper = M.sunflower;
+  if (helper && !helper.__coopDropTagged && typeof helper.dropOneCoin === 'function') {
+    const origCoin = helper.dropOneCoin;
+    helper.dropOneCoin = function (pos, gold) {
+      const r = origCoin.apply(this, arguments);
+      try { if (r) r.__coopDropGold = !!gold; } catch { /* ignore */ }
+      return r;
+    };
+    helper.__coopDropTagged = true;
+    pushLog('patch', 'sunflower.dropOneCoin gold tagging installed');
   }
 }
 
@@ -1989,8 +2395,10 @@ async function waitChooserReady() {
       try { c.judgeMoveCamera(); } catch (e) { pushWarn('judgeMoveCamera: ' + (e.message || e)); }
     }
     if (!chooserMode()) {
-      // no seed chooser: ready once the intro/objective is done AND maxSlotCount is settled at 0
-      return !narrating && !objActive && !first && (cd.maxSlotCount || 0) === 0;
+      // No seed chooser (conveyor / preset levels): the game either already ran its own
+      // judgeMoveCamera (description label set) or we ran it above (first === false).
+      const moved = !first || !!(c.levelDescriptionLabel && c.levelDescriptionLabel.string);
+      return !narrating && !objActive && moved && (cd.maxSlotCount || 0) === 0;
     }
     if (cd.maxSlotCount > 0 && cd.laid === true && (cd.CUs || []).length >= cd.maxSlotCount) return true;
     // Slot race: laid toggled true before all slot UIs were created (or Cards.start reset it).
@@ -2002,7 +2410,7 @@ async function waitChooserReady() {
   // Wait (briefly) for the objective screen fade tween to finish so its mouseBlocker is gone.
   try {
     await waitUntil(() => { const c = lc(); return !c || !c.levelObjectiveShower || !c.levelObjectiveShower.node || !c.levelObjectiveShower.node.active; }, 6000, 'objective screen faded', 120);
-  } catch (e) { pushWarn('objective screen still active: ' + (e.message || e)); }
+  } catch (e) { pushLog('WARN', 'objective screen still active: ' + (e.message || e)); }
   setPhase('chooser');
 }
 
@@ -2094,18 +2502,20 @@ function buildSnapshot() {
   }
   const zombies = [];
   const seenZ = new Set();
+  const aliveZIds = new Set();
   const zPool = [...(cm?.zombiePool || []), ...(cm?.hypnoZombiePool || [])];
   for (const z of zPool) {
     if (!z || z.dead || seenZ.has(z)) continue;
     seenZ.add(z);
     if (!z.__netId) z.__netId = ++netSeq;
+    aliveZIds.add(z.__netId);
     let l = z.lIndex;
     if (!(l >= 0 && l <= 4)) { l = z.inLane?.LaneIndex ?? z.spawnLane?.LaneIndex ?? 0; }
     if (!(l >= 0 && l <= 4)) l = 0;
     const armors = Array.isArray(z.armors) ? z.armors.map(a => Math.round(a && a.health != null ? a.health : 0)) : [];
     zombies.push({ id: z.__netId, type: z.Zombie_Type, l, c: z.cIndex, x: round1(z.worldPositionX), y: round1(z.worldPositionY),
       ht: round1(z.height || 0), hp: Math.round(z.health), armor: armors, dead: !!z.dead, rev: !!z.reversed, hyp: !!z.hypnotized,
-      anim: animNameOf(z), animT: animTimeOf(z), eat: !!z.isEating });
+      anim: animNameOf(z), animT: animTimeOf(z), eat: !!z.isEating, hurt: round2(z.hurting || 0) });
   }
   const suns = [];
   for (const s of (getDroppingsController()?.sunPool || [])) {
@@ -2154,6 +2564,11 @@ function buildSnapshot() {
   } catch { /* ignore */ }
   const chosen = chooserMode ? (cards?.CFs || []).map(cf => cf.isImitater ? 'imitater' : cf.Type) : [];
   let prog = 0; try { prog = round2(Number(c.levelProgressPercentage) || 0); } catch { /* ignore */ }
+  // Round 5: dying zombies (dead but still animating in lane zombieLayers), conveyor, drops, graves.
+  let dyingZombies = []; try { dyingZombies = hostDyingZombies(aliveZIds); } catch { dyingZombies = []; }
+  let conveyor = null; try { if (c.gameStarted || !chooserMode) conveyor = hostConveyorSnapshot(); } catch { conveyor = null; }
+  let drops = []; try { drops = hostAllDrops().filter(d => d.kind !== 'sun').map(d => ({ id: d.id, kind: d.kind, value: d.value, gold: d.gold, x: d.x, y: d.y, h: d.h })); } catch { drops = []; }
+  let graves = []; try { graves = hostTombs(); } catch { graves = []; }
   const snap = {
     t: 'snapshot', seq: ++snapSeq,
     levelId: CURRENT_LEVEL, levelEpoch: sceneState.hostLevelEpoch,
@@ -2164,6 +2579,7 @@ function buildSnapshot() {
     plants, zombies, suns, projectiles, mowers, cards: cardList, prog,
     chosen, chooser: chooserMode ? { max: cards?.maxSlotCount || 0, laid: !!cards?.laid, picked: (cards?.CFs || []).length, avail: (cards?.seedChooser?.CFs || []).map(cf => cf.Type) } : null,
     lawn: M.FrontYard?.CurrentLawnID ?? null,
+    dyingZombies, conveyor, drops, graves,
   };
   snap.hash = computeSnapHash(snap);
   state.lastHash = snap.hash;
@@ -2281,6 +2697,26 @@ function handleIntent(m) {
       const c = lc();
       if (!c || !c.gameStarted) { rec.err = 'not started'; pushLog('intent', JSON.stringify(rec)); return; }
     }
+    if (kind === 'selectConveyor') {
+      // Guest clicked a conveyor card: select the same card on the host (host authoritative).
+      const type = String(m.type || '');
+      rec.type = type;
+      const cv = getConveyor();
+      const card = cv && (cv.getCards ? cv.getCards() : []).find(c => c && c.Type === type);
+      if (card) {
+        try { cv.chooseCard(card, card.ca); rec.ok = true; state.intentsApplied++; }
+        catch (e) { rec.err = String(e && e.message || e); }
+      } else { rec.err = 'no conveyor card ' + type; }
+      pushLog('intent', JSON.stringify({ seq, kind, ok: rec.ok, type, err: rec.err }));
+      return;
+    }
+    if (kind === 'collectDrop') {
+      const id = Number(m.id);
+      rec.id = id; rec.dropKind = m.kind || null;
+      if (hostCollectDrop(id)) { rec.ok = true; state.intentsApplied++; } else { rec.err = 'drop not collectable'; }
+      if (!rec.ok) pushLog('intent', JSON.stringify(rec));
+      return;
+    }
     if (kind === 'select') {
       const idx = Number(m.index) | 0;
       if (idx < -5 || idx > 9) { rec.err = 'bad index'; return; }
@@ -2305,6 +2741,7 @@ function handleIntent(m) {
       const pool = getDroppingsController()?.sunPool || [];
       const s = pool.find(x => x && x.__netId === id);
       if (s && s.collectable && s.collectable()) { s.collect(); rec.ok = true; state.intentsApplied++; }
+      else if (hostCollectDrop(id)) { rec.ok = true; state.intentsApplied++; }
       else { rec.err = 'sun not found'; }
     } else if (kind === 'mower') {
       const l = Number(m.l) | 0; rec.l = l;
@@ -2346,7 +2783,7 @@ async function hostLevelCycle(c0) {
       } catch { /* ignore */ }
     }
     co.levelId = CURRENT_LEVEL; state.levelId = CURRENT_LEVEL; state.currentLevelId = CURRENT_LEVEL; renderLevelPanel();
-    forceChinese(true);
+    enforceDefaultChinese();
     setPhase('level');
     await sleep(2000);
     await waitChooserReady();
@@ -2389,7 +2826,7 @@ async function hostLevelCycle(c0) {
 async function hostBoot() {
   // Wait for the game's main menu (round 4: no auto GoToWorldmap / goToLevel any more).
   await waitUntil(() => sceneName() === 'mainScene', 90000, 'host mainScene', 200);
-  forceChinese(true);
+  enforceDefaultChinese();
   const got = await waitInitialRoomSave(2500);
   roomSaveBoot.received = true;
   if (got && roomSaveBoot.data) {
@@ -2409,7 +2846,7 @@ async function hostBoot() {
   } else {
     pushLog('save', 'host boot: no room save -> creating coop free save');
     await loadCatalog().catch(() => {});
-    ensureSettingsChinese();
+    if (!state.manualLang) ensureSettingsChinese();
     patchFreeSaveData();
     try {
       await waitTweenOk();
@@ -2433,20 +2870,23 @@ async function hostBoot() {
 function hostNewLcWatchdog(oldLc, targetLevel) {
   setTimeout(() => {
     if (!state.awaitingNewLc) return;
-    if (lc() === oldLc && sceneName() === 'inGameScene') {
-      pushWarn('host level transition produced no new levelController; fallback direct goToLevel(' + targetLevel + ')');
-      try {
-        if (M.KeyListener && M.KeyListener.restartRelease) M.KeyListener.restartRelease();
-        if (M.KeyListener) Promise.resolve(M.KeyListener.goToLevel([targetLevel], [], false, false)).catch(() => {});
-      } catch { /* ignore */ }
+    if (lc() === oldLc && sceneName() === 'inGameScene' && !hostCycleRunning) {
+      pushLog('WARN', 'host level transition produced no new levelController; fallback direct goToLevel(' + targetLevel + ')');
+      (async () => {
+        try {
+          await waitTweenOk(2500);
+          if (M.KeyListener && M.KeyListener.restartRelease) M.KeyListener.restartRelease();
+          if (M.KeyListener) await M.KeyListener.goToLevel([targetLevel], [], false, false);
+        } catch (e) { pushLog('WARN', 'host transition fallback failed: ' + (e && e.message || e)); }
+      })();
     }
-  }, 6000);
+  }, 1500);
   setTimeout(() => {
     if (state.awaitingNewLc && !hostCycleRunning) {
       state.awaitingNewLc = false; state.hostStarted = false; state.ready = false; co.ready = false;
       state.transitionError = 'host level transition timed out';
       setError(state.transitionError);
-      pushWarn(state.transitionError);
+      pushLog('WARN', state.transitionError);
     }
   }, 40000);
 }
@@ -2522,7 +2962,14 @@ function hostSwitchLevel(levelId, reason) {
 let guestLevelSyncBusy = false;
 async function sceneWatcherTick() {
   try {
-    if (M.MultiLanguage && M.MultiLanguage.currentLanguage !== 1) forceChinese(true);
+    // Round 5: default Chinese was applied at boot; a later change is treated as the player's
+    // manual choice (persisted per browser) and is never forced back.
+    if (mainMenuReady && !state.manualLang && M.MultiLanguage && M.MultiLanguage.currentLanguage !== 1) {
+      state.manualLang = true; state.langForced = false;
+      try { localStorage.setItem(LANG_MANUAL_KEY, '1'); } catch { /* ignore */ }
+      pushLog('lang', 'manual language change detected -> respecting lang=' + M.MultiLanguage.currentLanguage);
+      updateHud();
+    }
     sendPingTick();
     updateConnectionState();
     hostSavePollTick();
@@ -2668,7 +3115,7 @@ async function spawnZombieMirror(z) {
   try {
     arr = await lnc.SpawnZombieByZombieType(type, undefined, false, 0.5);
   } catch (e) {
-    pushWarn('zombie spawn ' + type + ' failed (' + (e.message || e) + '); fallback basic');
+    noteMirrorError('zombie spawn ' + type + ' failed (' + (e.message || e) + '); fallback basic');
     type = 'basic';
     arr = await lnc.SpawnZombieByZombieType('basic', undefined, false, 0.5);
   }
@@ -2680,8 +3127,9 @@ async function spawnZombieMirror(z) {
   return ent;
 }
 function updateZombieMirror(ent, z) {
+  try { ent.__coopHostDead = !!z.dead; } catch { /* ignore */ }
   updateCharacterPosSmooth(ent, z.x, z.y, z.ht != null ? z.ht : 0);
-  try { if (z.hp != null && ent.health !== z.hp) ent.health = z.hp; } catch { /* ignore */ }
+  if (!z.dead) { try { if (z.hp != null && ent.health !== z.hp) ent.health = z.hp; } catch { /* ignore */ } }
   try {
     if (ent.reversed !== !!z.rev) ent.reversed = !!z.rev;
   } catch { /* ignore */ }
@@ -2697,6 +3145,8 @@ function updateZombieMirror(ent, z) {
     }
   } catch { /* ignore */ }
   try { if (ent.correctDepth) ent.correctDepth(1000); } catch { /* ignore */ }
+  // Round 5: hit reaction flash (host Zombie.hurting decays each frame; guest never updates it).
+  try { if (z.hurt != null && Math.abs((ent.hurting || 0) - z.hurt) > 1) ent.hurting = z.hurt; } catch { /* ignore */ }
   // Zombie.characterOnEnable sets hiddenWhenTooFar=true and the game hides far zombies
   // (x>1200 / x<-200) by alpha 0. The frozen guest never runs the update that restores the
   // alpha once the zombie enters the lawn, so re-apply a plain colour every snapshot.
@@ -2797,23 +3247,29 @@ function smoothProjectileMirrors() {
     const tx = ent.__coopTx, ty = ent.__coopTy, tz = ent.__coopTz || 0;
     if (tx == null || ty == null) return;
     try {
+      if (doJudge === 'zombie' && ent.__coopHostDead) return; // dying zombie stays at its death spot
       const x = ent.worldPositionX ?? tx, y = ent.worldPositionY ?? ty, h = ent.height ?? tz;
       let moved = false;
       if (Math.abs(tx - x) > 0.05) { ent.worldPositionX = x + (tx - x) * k; moved = true; }
       if (Math.abs(ty - y) > 0.05) { ent.worldPositionY = y + (ty - y) * k; moved = true; }
       if (Math.abs(tz - h) > 0.05) ent.height = h + (tz - h) * k;
-      if (moved && doJudge && ent.judgeInLnC) { const now = Date.now(); if (now - (ent.__coopJudgeAt || 0) > 180) { ent.__coopJudgeAt = now; try { ent.judgeInLnC(); } catch { /* ignore */ } } }
+      if (moved && doJudge && doJudge !== 'zombie' && ent.judgeInLnC) { const now = Date.now(); if (now - (ent.__coopJudgeAt || 0) > 180) { ent.__coopJudgeAt = now; try { ent.judgeInLnC(); } catch { /* ignore */ } } }
+      if (moved && doJudge === 'zombie' && ent.judgeInLnC) { const now = Date.now(); if (now - (ent.__coopJudgeAt || 0) > 180) { ent.__coopJudgeAt = now; try { ent.judgeInLnC(); } catch { /* ignore */ } } }
     } catch { /* ignore */ }
   };
   for (const e of mirror.projectiles.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.45, false); }
-  for (const e of mirror.zombies.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.22, true); }
+  for (const e of mirror.zombies.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.22, 'zombie'); }
   for (const e of mirror.suns.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.25, false); }
+  for (const e of mirror.drops.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.25, false); }
 }
 
-function reconcileList(map, list, spawn, update) {
+function reconcileList(map, list, spawn, update, opts) {
+  const keepDead = !!(opts && opts.keepDead);
   const seen = new Set();
   for (const item of (list || [])) {
-    if (!item || item.dead) continue;
+    if (!item) continue;
+    if (item.dead && !keepDead) continue;
+    if (item.id == null) continue;
     seen.add(item.id);
     let e = map.get(item.id);
     if (!e) {
@@ -2827,7 +3283,7 @@ function reconcileList(map, list, spawn, update) {
         try { update(ent, e.data || item); } catch { /* ignore */ }
       }).catch((err) => {
         e.pending = false; e.failed = true;
-        pushWarn('mirror spawn ' + (item.type || ('#' + item.id)) + ' failed: ' + (err && err.message || err));
+        noteMirrorError('mirror spawn ' + (item.type || ('#' + item.id)) + ' failed: ' + (err && err.message || err));
       });
     } else {
       e.data = item;
@@ -2912,9 +3368,24 @@ function applySnapshot(snap) {
   applyCardsAndUi(snap);
   reconcileList(mirror.suns, snap.suns, spawnSunMirror, updateSunMirror);
   reconcileList(mirror.plants, snap.plants, spawnPlantMirror, updatePlantMirror);
-  reconcileList(mirror.zombies, snap.zombies, spawnZombieMirror, updateZombieMirror);
+  // Round 5: alive zombies + dying (host-dead, still animating) zombies share one __netId namespace.
+  const zList = [...(snap.zombies || [])];
+  for (const dz of (snap.dyingZombies || [])) { if (dz && dz.id != null && !zList.some(x => x && x.id === dz.id)) zList.push({ ...dz, dead: true, dying: true }); }
+  reconcileList(mirror.zombies, zList, spawnZombieMirror, updateZombieMirror, { keepDead: true });
   reconcileList(mirror.projectiles, snap.projectiles, spawnProjectileMirror, updateProjectileMirror);
+  reconcileList(mirror.drops, (snap.drops || []).map(d => ({ ...d, type: d.kind })), spawnDropMirror, updateDropMirror);
   reconcileMowers(snap.mowers);
+  // Conveyor & tombstones are async reconciles; run at most one at a time and immediately retry with latest snapshot.
+  try {
+    if (snap.conveyor && !co._conveyorSyncBusy) {
+      co._conveyorSyncBusy = true;
+      Promise.resolve(guestReconcileConveyor(snap.conveyor)).catch((e) => noteMirrorError('conveyor sync: ' + (e && e.message || e))).finally(() => { co._conveyorSyncBusy = false; });
+    }
+    if (Array.isArray(snap.graves) && !co._tombSyncBusy) {
+      co._tombSyncBusy = true;
+      Promise.resolve(guestReconcileTombs(snap.graves)).catch((e) => noteMirrorError('tomb sync: ' + (e && e.message || e))).finally(() => { co._tombSyncBusy = false; });
+    }
+  } catch { /* ignore */ }
   state.snapshotDetail = snap;
   if (!state.ended && (snap.won || snap.lost)) {
     finishGuestGame(snap.won ? 'win' : 'lose', snap);
@@ -2986,11 +3457,11 @@ function mirrorGuestChosenCards(types) {
     ensureCardSlots();
     for (const t of target) {
       if ((cards.CFs || []).length >= (cards.maxSlotCount || target.length)) break;
-      try { cards.addCardByPlantTypeFromSeedbank(t); } catch (e) { pushWarn('guest mirror card ' + t + ': ' + (e.message || e)); }
+      try { cards.addCardByPlantTypeFromSeedbank(t); } catch (e) { noteMirrorError('guest mirror card ' + t + ': ' + (e.message || e)); }
     }
     state.chosenCards = (cards.CFs || []).map(cf => cf.Type);
     pushLog('guest', 'mirrored chosen cards=' + JSON.stringify(state.chosenCards));
-  } catch (e) { pushWarn('mirrorGuestChosenCards: ' + (e.message || e)); }
+  } catch (e) { noteMirrorError('mirrorGuestChosenCards: ' + (e.message || e)); }
 }
 // A snapshot arrived while the guest is not frozen (chooser phase): mirror the chosen cards,
 // and finalize as soon as the host's snapshot says gameStarted=true.
@@ -3019,6 +3490,7 @@ async function guestFinalizeStart(snap) {
   if (snap && snap.levelId && String(snap.levelId) !== CURRENT_LEVEL) return;
   guestStartBusy = true;
   try {
+    co._guestHoldSim = false; state.guestHoldSim = false; // host already gameStarted: unfreeze our own start sequence
     state.guestStarting = true; setPhase('starting'); setFrozen(false);
     const target = (snap && Array.isArray(snap.chosen)) ? snap.chosen : (cards.CFs || []).map(cf => cf.Type);
     ensureCardSlots();
@@ -3037,6 +3509,7 @@ async function guestFinalizeNoChooser(m) {
   if (sceneName() !== 'inGameScene' || !lc()) return;
   guestStartBusy = true;
   try {
+    co._guestHoldSim = false; state.guestHoldSim = false; // host already gameStarted: let our auto gameStart run
     state.guestStarting = true; setPhase('starting'); setFrozen(false);
     await waitUntil(() => lc()?.gameStarted === true, 45000, 'guest no-chooser gameStarted', 100);
     guestOnGameStarted();
@@ -3045,6 +3518,7 @@ async function guestFinalizeNoChooser(m) {
 }
 function guestOnGameStarted() {
   try {
+    co._guestHoldSim = false; state.guestHoldSim = false;
     setFrozen(true);
     state.guestGameStarted = true; state.guestStartedTs = state.hostStartTs;
     clearGameplayOverlays();
@@ -3178,6 +3652,8 @@ async function guestBeginTransition(m) {
 // for the seed chooser, then start immediately if a start frame for this level is queued.
 async function guestOnNewLevelInstance(c) {
   guestLastLc = c;
+  // Round 5: hold the guest's own level/Character simulation while the host is choosing.
+  co._guestHoldSim = true; state.guestHoldSim = true;
   pushLog('guest', 'new level instance detected: level=' + CURRENT_LEVEL + ' epoch=' + sceneState.guestLevelEpoch + ' -> reset & wait chooser');
   setFrozen(false);
   state.guestGameStarted = false; state.guestStarting = false; guestStartBusy = false;
@@ -3212,7 +3688,7 @@ async function guestOnNewLevelInstance(c) {
 // Destroy every mirrored entity and reset the guest's mirror tables. Used when a NEW host
 // session (host page refresh) takes over: the old host's __netId namespace is void.
 function clearMirrors() {
-  for (const map of [mirror.plants, mirror.zombies, mirror.suns, mirror.projectiles]) {
+  for (const map of [mirror.plants, mirror.zombies, mirror.suns, mirror.projectiles, mirror.drops, mirror.tombs]) {
     for (const [id, e] of [...map]) {
       e.removed = true;
       if (e.entity) destroyMirror(e.entity);
@@ -3265,7 +3741,7 @@ async function guestAdoptNewHost(m) {
 }
 async function guestBoot() {
   await waitUntil(() => sceneName() === 'mainScene', 90000, 'guest mainScene', 200);
-  forceChinese(true);
+  enforceDefaultChinese();
   await loadCatalog().catch(() => {});
   const got = await waitInitialRoomSave(2500);
   roomSaveBoot.received = true;
@@ -3403,6 +3879,87 @@ function installLevelAsyncGuard() {
   LP.prototype.__coopAsyncGuard = true;
   pushLog('patch', 'LevelPlay async guard installed (' + wrapped + ' methods)');
 }
+// Round 5: conveyor prototypes (guest frozen -> no local drain; guest chooseCard -> selectConveyor intent)
+function installConveyorPatches() {
+  const C = M.Conveyor;
+  if (!C || !C.prototype || C.prototype.__coopPatch) return;
+  const origUpdate = C.prototype.update;
+  if (typeof origUpdate === 'function') {
+    C.prototype.update = function (dt) {
+      const w = window.__coop;
+      if (w && w.role === 'guest' && (w.frozen || w._guestHoldSim)) return;
+      return origUpdate.call(this, dt);
+    };
+  }
+  const origChoose = C.prototype.chooseCard;
+  if (typeof origChoose === 'function') {
+    C.prototype.chooseCard = function (card, ca) {
+      const w = window.__coop;
+      if (w && w.role === 'guest' && (w.frozen || w._guestHoldSim) && !w._applyingConveyor) {
+        try { w.sendIntent('selectConveyor', { type: (card && (card.Type || (card.ca && card.ca.Type))) || null }); } catch { /* ignore */ }
+        return;
+      }
+      return origChoose.apply(this, arguments);
+    };
+  }
+  C.prototype.__coopPatch = true;
+  pushLog('patch', 'Conveyor update freeze + guest chooseCard intercept installed');
+}
+// Round 5: also guard the remaining async engine classes that can outlive a torn-down scene
+// during rapid restart / level switch / noChooser transitions. Only benign teardown errors
+// (null/undefined reads, asset-not-a-scene, addRef) are swallowed and recorded in state().warnings.
+function recordGuardEvent(label, fn, kind, m) {
+  const msg = label + '.' + fn + ' ' + kind + ' ignored: ' + m;
+  state.guardEvents = (state.guardEvents || 0) + 1;
+  // state().warnings whitelist covers the worldmap/worldMapScene/levelController teardown guards.
+  if (/^(worldmap|worldMapScene|levelController)\b/.test(label)) {
+    state.warnings.push(msg); if (state.warnings.length > 40) state.warnings.shift();
+  }
+  pushLog('guard', msg);
+}
+function installGenericAsyncGuard(cls, label) {
+  if (!cls || !cls.prototype || cls.prototype.__coopGenericGuard) return;
+  let wrapped = 0;
+  for (const fn of Object.getOwnPropertyNames(cls.prototype)) {
+    if (fn === 'constructor' || fn.startsWith('__coop')) continue;
+    const desc = Object.getOwnPropertyDescriptor(cls.prototype, fn);
+    if (!desc || typeof desc.value !== 'function') continue;
+    const orig = desc.value;
+    cls.prototype[fn] = function () {
+      try {
+        const r = orig.apply(this, arguments);
+        if (r && typeof r.then === 'function') {
+          return Promise.resolve(r).catch((e) => {
+            const m = String(e && e.message || e);
+            if (/Cannot read properties of null|undefined \(reading|is not a scene|addRef/.test(m)) {
+              recordGuardEvent(label, fn, 'late rejection', m);
+              return undefined;
+            }
+            throw e;
+          });
+        }
+        return r;
+      } catch (e) {
+        const m = String(e && e.message || e);
+        if (/Cannot read properties of null|undefined \(reading|is not a scene|addRef/.test(m)) {
+          recordGuardEvent(label, fn, 'race', m);
+          return undefined;
+        }
+        throw e;
+      }
+    };
+    wrapped++;
+  }
+  cls.prototype.__coopGenericGuard = true;
+  pushLog('patch', label + ' async guard installed (' + wrapped + ' methods)');
+}
+function installExtraAsyncGuards() {
+  installGenericAsyncGuard(M.Cards, 'Cards');
+  installGenericAsyncGuard(M.Store, 'Store');
+  installGenericAsyncGuard(M.AwardScene, 'AwardScene');
+  installGenericAsyncGuard(M.Conveyor, 'Conveyor');
+  installGenericAsyncGuard(M.levelController, 'levelController');
+}
 function installStoreTabPatch() {
   const S = M.Store;
   if (!S || !S.prototype || S.prototype.__coopTabPatch) return;
@@ -3451,7 +4008,7 @@ async function main() {
     await waitUntil(() => !!window.cc && window.cc.director && window.System && window.System.has && window.System.has('chunks:///_virtual/KeyListener.ts'), 120000, 'game modules registered (pre-boot)', 250);
     // Set Chinese as early as possible (MultiLanguage module is registered in the same bundle),
     // then persist it so splashScene/settings keep reading ZH on later reloads.
-    try { if (window.System.has('chunks:///_virtual/MultiLanguage.ts')) { const ml = await imp('MultiLanguage'); if (ml.MultiLanguage) { M.MultiLanguage = ml.MultiLanguage; M.LanguageEnum = ml.LanguageEnum; forceChinese(false); } } } catch { /* ignore */ }
+    try { if (window.System.has('chunks:///_virtual/MultiLanguage.ts')) { const ml = await imp('MultiLanguage'); if (ml.MultiLanguage) { M.MultiLanguage = ml.MultiLanguage; M.LanguageEnum = ml.LanguageEnum; let manualEarly = false; try { manualEarly = localStorage.getItem(LANG_MANUAL_KEY) === '1'; } catch { /* ignore */ } if (!manualEarly) forceChinese(false); } } } catch { /* ignore */ }
     ccRef = window.cc;
     setPhase('modules');
     await loadModules();
@@ -3465,8 +4022,11 @@ async function main() {
     installWorldMapGuard();
     installWorldMapSceneGuard();
     installLevelAsyncGuard();
+    installExtraAsyncGuards();
+    installConveyorPatches();
+    installLanguageHooks();
     installMenuClickForwarding();
-    forceChinese(true);
+    ensureBootLanguage();
     CURRENT_LEVEL = await resolveLevelId();
     co.levelId = CURRENT_LEVEL; state.levelId = CURRENT_LEVEL; state.currentLevelId = CURRENT_LEVEL;
     pushLog('boot', 'resolved level=' + CURRENT_LEVEL + ' lang=' + (M.MultiLanguage ? M.MultiLanguage.currentLanguage : 'n/a'));
