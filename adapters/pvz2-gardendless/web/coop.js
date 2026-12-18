@@ -30,6 +30,10 @@ const ROOM = params.get('room') || 'dev';
 // Numeric level ids come from adapters/pvz2-gardendless/web/levels.json (platform lobby).
 const LEVEL_MAP = { '0': 'egypt1', '1': 'egypt2', '2': 'egypt3', egypt1: 'egypt1', egypt2: 'egypt2', egypt3: 'egypt3' };
 const LEVEL_PARAM = params.get('level') || '0';
+// Round 7: the lobby always passes ?level=..; a real room should not make players click
+// through main menu -> world map -> level -> chooser -> Let's Rock before playing.
+// Dev harness pages without a level param keep the menu flow; coopmenu=1 forces it too.
+const AUTO_START = params.has('level') && params.get('coopmenu') !== '1';
 const LEVEL_ID = LEVEL_MAP[LEVEL_PARAM] || LEVEL_PARAM || 'egypt1';
 // Current level id; may be resolved asynchronously from ./levels.json (numeric level) or
 // changed at runtime by the free level-select flow.
@@ -62,6 +66,62 @@ const SETTINGS_KEY = 'PvZ2_Settings';
 const LANG_MANUAL_KEY = 'PvZ2_Coop_LangManual';
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+// Round 7: two tabs of one browser are the common way to play co-op. A hidden tab's
+// requestAnimationFrame is paused and its timers are throttled to ~1 Hz, which froze the
+// host simulation/snapshots (guest saw no plants) and stuttered the visible tab's mirror.
+// When hidden, drive rAF from a Web Worker's unthrottled ticker; run our own periodic
+// work (snapshots, watcher, HUD, ping) from that rAF loop instead of setInterval.
+function rAFEvery(ms, fn) {
+  let last = performance.now();
+  const step = () => {
+    const now = performance.now();
+    if (now - last >= ms) { last = now; try { fn(); } catch (e) { /* ignore */ } }
+    window.requestAnimationFrame(step);
+  };
+  window.requestAnimationFrame(step);
+}
+function installBackgroundLoop() {
+  if (window.__coopBgLoop) return;
+  try {
+    const nativeRaf = window.requestAnimationFrame.bind(window);
+    const nativeCancel = window.cancelAnimationFrame.bind(window);
+    const pending = new Map(); let nextId = 1; let worker = null;
+    try {
+      const src = 'var t=null;function s(){if(!t)t=setInterval(function(){postMessage(1)},16)}onmessage=function(e){if(e.data===1)s();else if(e.data===0){if(t){clearInterval(t);t=null}}};s();';
+      worker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
+    } catch (e) { worker = null; }
+    const keepGameAlive = () => {
+      // Cocos pauses the game on visibilitychange(hidden); while hidden we keep simulating
+      // cooperatively (worker-driven rAF), so immediately resume the engine.
+      try { if (document.hidden && window.cc && window.cc.game && window.cc.game.isPaused && window.cc.game.isPaused()) window.cc.game.resume(); } catch (e) { /* ignore */ }
+    };
+    const flushPending = () => {
+      keepGameAlive();
+      if (!pending.size) return;
+      const now = performance.now();
+      const cbs = [...pending.values()]; pending.clear();
+      for (const cb of cbs) { try { cb(now); } catch (e) { setTimeout(() => { throw e; }, 0); } }
+    };
+    if (worker) worker.onmessage = flushPending;
+    window.requestAnimationFrame = function (cb) {
+      if (!document.hidden || !worker) return nativeRaf(cb);
+      const id = nextId++; pending.set(id, cb); return id;
+    };
+    window.cancelAnimationFrame = function (id) {
+      if (pending.delete(id)) return;
+      try { nativeCancel(id); } catch (e) { /* ignore */ }
+    };
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && pending.size) {
+        const cbs = [...pending.values()]; pending.clear();
+        for (const cb of cbs) { try { nativeRaf(cb); } catch (e) { /* ignore */ } }
+      }
+      keepGameAlive();
+    });
+    window.__coopBgLoop = { worker: !!worker };
+  } catch (e) { /* ignore */ }
+}
+installBackgroundLoop();
 function round1(n) { return Math.round((Number(n) || 0) * 10) / 10; }
 function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 
@@ -1078,9 +1138,13 @@ function installSaveHooks() {
   APP.savePP = function () {
     try {
       const w = window.__coop;
-      if (w && w.role === 'guest' && !w._applyingRoomSave) {
+      if (w && w.role === 'guest') {
+        // Guest never persists its own save (even while applying a room-save): in the
+        // same browser profile both tabs share localStorage, and a guest game's
+        // getPlayer()->savePP() round-trip rewrote the PP string, which the host's
+        // storage-diff watcher saw as a new save -> endless save ping-pong.
         state.suppressedGuestSaves = (state.suppressedGuestSaves || 0) + 1;
-        return undefined; // guest never persists its own save; room-save from host is authority
+        return undefined;
       }
     } catch { /* ignore */ }
     const r = orig.apply(this, arguments);
@@ -1213,6 +1277,9 @@ async function applyRoomSaveToGame(data, rev, opts) {
       // Re-initialise the in-memory player from the (now authoritative) storage; the wrapped
       // savePP is bypassed by _applyingRoomSave so this does not echo back to the relay.
       try { if (M.AllPlayerProperties && typeof M.AllPlayerProperties.getPlayer === 'function') M.AllPlayerProperties.getPlayer(0, false); } catch (e) { pushWarn('getPlayer after save: ' + (e.message || e)); }
+      // The game's getPlayer re-initialisation may normalise/re-serialise the array;
+      // restore the exact host-authored blob so shared localStorage stops oscillating.
+      try { if (localStorage.getItem(SAVE_KEY) !== ppStr) localStorage.setItem(SAVE_KEY, ppStr); } catch { /* ignore */ }
       saveState.lastPP = ppStr;
       saveState.appliedRev = Math.max(saveState.appliedRev || 0, revNum);
       saveState.ackRev = Math.max(saveState.ackRev || 0, revNum);
@@ -1267,7 +1334,12 @@ function hostSavePollTick() {
     const cur = localStorage.getItem(SAVE_KEY) || '';
     // Only arm a new debounce timer when none is pending (re-arming on every poll would
     // postpone the flush forever because a 300ms debounce < the 250ms poll interval).
-    if (cur && cur !== saveState.lastPP && !saveState.timer && !saveState.pending) scheduleHostSave('storage-diff');
+    if (cur && cur !== saveState.lastPP && !saveState.timer && !saveState.pending) {
+      let sameContent = false;
+      if (saveState.lastPP) { try { sameContent = JSON.stringify(JSON.parse(cur)) === JSON.stringify(JSON.parse(saveState.lastPP)); } catch { sameContent = false; } }
+      if (sameContent) saveState.lastPP = cur; // formatting-only rewrite (e.g. other tab's game re-init): not a new save
+      else if (Date.now() - (saveState.lastStorageSaveAt || 0) > 900) { saveState.lastStorageSaveAt = Date.now(); scheduleHostSave('storage-diff'); }
+    }
     if (saveState.pending && Date.now() - saveState.lastSentAt > 2600 && (saveState.retries || 0) < 3) {
       saveState.pending = false; saveState.dirty = true; saveState.retries = (saveState.retries || 0) + 1;
       flushHostSave('ack-timeout-retry');
@@ -1508,17 +1580,22 @@ async function guestApplyHostScene(info) {
 async function guestFollowHostScene(info) {
   if (ROLE !== 'guest' || !info || !info.scene) return;
   if (!mainMenuReady) return; // never interrupt our own splash -> mainScene boot with a host scene follow
+  if (info.scene === 'splashScene' || info.scene === 'preSplashScene') return;
   if (sceneState.applying) return;
-  if (guestSceneMatches(info)) { sendSceneAck(info); return; }
+  if (Date.now() < (sceneState.nextFollowAt || 0)) return;
+  if (guestSceneMatches(info)) { sceneState.nextFollowAt = 0; sendSceneAck(info); return; }
   sceneState.applying = true; sceneState.lastFollowAt = Date.now(); sceneState.lastError = null;
   try {
     await guestApplyHostScene(info);
     sceneState.lastAckSeq = Number(info.seq) || sceneState.lastAckSeq;
-    sceneState.failCount = 0;
+    sceneState.failCount = 0; sceneState.nextFollowAt = 0;
     sendFrame({ t: 'scene-ack', seq: info.seq, scene: sceneName(), worldWM: guestWorldWM(), levelId: sceneName() === 'inGameScene' ? CURRENT_LEVEL : null, levelEpoch: sceneState.guestLevelEpoch, ts: Date.now() });
     pushLog('scene', 'guest followed host scene ' + info.scene + (info.currentWM != null ? ' WM=' + info.currentWM : '') + (info.levelId ? ' level=' + info.levelId + '#' + info.levelEpoch : ''));
   } catch (e) {
     sceneState.failCount++; sceneState.lastError = String(e && e.message || e);
+    // Bounded backoff: a failing follow (e.g. transition race) retries after 0.5s,
+    // 1s, 1.5s ... 4s instead of hammering every broadcast / watcher tick.
+    sceneState.nextFollowAt = Date.now() + Math.min(4000, 500 * Math.min(8, sceneState.failCount));
     pushWarn('guest scene follow failed (' + sceneState.failCount + '): ' + sceneState.lastError);
   } finally { sceneState.applying = false; updateHud(); }
 }
@@ -2180,7 +2257,7 @@ function updateHud() {
     }
   } catch { /* ignore */ }
 }
-setInterval(updateHud, 250);
+rAFEvery(250, () => { try { updateHud(); } catch (e) { /* ignore */ } });
 
 // ---------------------------------------------------------------------------
 // WebSocket transport + reconnect
@@ -2584,7 +2661,7 @@ function coopDummyShot() {
   return proxy;
 }
 function installMiscHooks() {
-  if (!window.__coopSmoothTimer) window.__coopSmoothTimer = setInterval(smoothProjectileMirrors, 16);
+  if (!window.__coopSmoothRaf) { window.__coopSmoothRaf = true; const step = () => { try { smoothProjectileMirrors(); } catch (e) { /* ignore */ } window.requestAnimationFrame(step); }; window.requestAnimationFrame(step); }
   // Guest frozen: block any *local* shootOnePea calls (e.g. dragonBones "Shoot" frame events
   // still firing on mirrored plants whose animation is replayed). Only the mirror spawner is allowed.
   const PF = M.PrjFunctions;
@@ -2658,6 +2735,20 @@ async function skipIntroNarrative(maxMs = 15000) {
 // Hide the level name / "Player's Trip…" description subtitles and any leftover objective
 // panel so both pages enter gameplay with a clean screen (guest's levelController.update is
 // frozen, so the normal 5s description countdown would never run there).
+// Programmatic starts (auto-start / guest mirror-finalize) call letsRock() directly and skip
+// the tappable Let's Rock button handler; the game re-activates Cards.gameStartButton in its
+// own gameStart() flow, leaving the purple "一起摇滚吧!" button on top of gameplay. Re-hide it
+// while a started level is running (the scene watcher calls this periodically).
+function hideStartButtonWhilePlaying() {
+  try {
+    const c = lc();
+    if (!c || !c.gameStarted) return;
+    const cd = cardsComp();
+    if (cd && cd.gameStartButton && cd.gameStartButton.node && cd.gameStartButton.node.activeInHierarchy) {
+      cd.gameStartButton.node.active = false;
+    }
+  } catch { /* ignore */ }
+}
 function clearGameplayOverlays() {
   try {
     const c = lc();
@@ -2667,6 +2758,10 @@ function clearGameplayOverlays() {
       try { if (c.levelNameLabel && c.levelNameLabel.node) c.levelNameLabel.node.active = false; } catch { /* ignore */ }
       try { c.levelDescriptionCD = 0; } catch { /* ignore */ }
       try { if (c.isIntroNarrating) c.isIntroNarrating = false; } catch { /* ignore */ }
+      // Programmatic starts (auto-start / guest mirror-finalize) call letsRock() directly and
+      // bypass the game's Let's Rock button handler, which is what normally hides the chooser
+      // button row; hide the leftover "一起摇滚吧!" button + seed-chooser card row once started.
+      if (c.gameStarted) hideStartButtonWhilePlaying();
     }
     const nc = M.NPCNs && M.NPCNs.npc_controller;
     if (nc) for (const npc of (nc.npcs || [])) { try { npc.HideLineBubble && npc.HideLineBubble(); npc.node.active = false; } catch { /* ignore */ } }
@@ -2702,7 +2797,13 @@ async function enterLevel() {
       }
     }
   } catch (e) { pushWarn('LevelJsonAssets wait: ' + (e.message || e)); }
-  await sleep(1100);
+  // Let the world map finish its own world-switch tween/loadWM before leaving it; tearing
+  // down mid-switch leaves async loadWM callbacks touching a destroyed WMSlot (uncaught
+  // "Cannot read properties of null (reading 'node')" in auto-start).
+  try {
+    await waitUntil(() => { try { const wm = M.WorldMapScene && M.WorldMapScene.component; return !!(wm && wm.currentWM) && !(wm.isBusy && wm.isBusy()); } catch (e) { return false; } }, 10000, 'world map ready', 150);
+  } catch (e) { /* ignore */ }
+  await sleep(1200);
   await K.goToLevel([CURRENT_LEVEL], [], false, false);
   await waitUntil(() => sceneName() === 'inGameScene', 30000, 'inGameScene', 200);
   const c0 = lc();
@@ -2717,9 +2818,10 @@ async function enterLevel() {
 // loading: skip Dave's intro narrative, dismiss the objective screen, then wait for
 // Cards.maxSlotCount>0 && laid===true and the objective panel to fade out.
 async function waitChooserReady() {
-  await skipIntroNarrative(15000);
+  await skipIntroNarrative(3000);
   await sleep(200);
   let first = true;
+  const chooserLoopStart = Date.now();
   // Some levels have no seed chooser (chooseCardMode=false: preset plants / conveyor / special
   // levels such as lostcity5): the game auto-starts after the intro & objective screen.
   const chooserMode = () => !!(M.LevelPlay && M.LevelPlay.chooseCardMode);
@@ -2731,6 +2833,19 @@ async function waitChooserReady() {
     const initialized = !!c.levelNameString;
     if (!initialized) return false;
     try {
+      // The level's intro narrative (Crazy Dave / NPC flow) can start slightly AFTER
+      // hostLevelCycle begins. Keep skipping it every tick until the chooser is ready;
+      // otherwise the host waits on a narrative nobody advances (45s timeout).
+      const nc0 = M.NPCNs && M.NPCNs.npc_controller;
+      if (nc0 && typeof nc0.HasFlow === 'function' && nc0.HasFlow()) {
+        const len = (nc0.CurrentFlow || []).length;
+        nc0.CurrentFlowStep = len; nc0.RunFlow();
+        state.introSkipped = true;
+        pushLog('intro', 'skipped narrative flow in chooser wait (steps=' + len + ')');
+      } else if (c.isIntroNarrating && Date.now() - chooserLoopStart > 1600 && !(M.NPCNs && M.NPCNs.npc_controller && M.NPCNs.npc_controller.HasFlow && M.NPCNs.npc_controller.HasFlow())) {
+        c.isIntroNarrating = false;
+        try { c.judgeMoveCamera(); } catch { /* ignore */ }
+      }
       const obj = c.levelObjectiveShower;
       if (obj && obj.node && obj.node.active && !obj.faded) obj.continue();
     } catch { /* ignore */ }
@@ -2969,8 +3084,9 @@ function hostTickSnapshot(force) {
 }
 function startHostSnapshots() {
   if (hostSnapshotTimer) return;
-  hostSnapshotTimer = setInterval(hostTickSnapshot, SNAPSHOT_MS);
-  pushLog('host', 'snapshot timer started @' + SNAPSHOT_MS + 'ms');
+  hostSnapshotTimer = { raf: true };
+  rAFEvery(SNAPSHOT_MS, () => { try { hostTickSnapshot(); } catch (e) { /* ignore */ } });
+  pushLog('host', 'snapshot timer started @' + SNAPSHOT_MS + 'ms (rAF-driven)');
 }
 function onHostData(m) {
   if (m.t === 'intent') { Promise.resolve(handleIntent(m)).catch((e) => pushWarn('intent handler: ' + (e && e.message || e))); return; }
@@ -3237,7 +3353,7 @@ async function hostLevelCycle(c0) {
 }
 async function hostBoot() {
   // Wait for the game's main menu (round 4: no auto GoToWorldmap / goToLevel any more).
-  await waitUntil(() => sceneName() === 'mainScene', 90000, 'host mainScene', 200);
+  await waitUntil(() => sceneName() === 'mainScene', 180000, 'host mainScene', 200);
   enforceDefaultChinese();
   const got = await waitInitialRoomSave(2500);
   roomSaveBoot.received = true;
@@ -3294,6 +3410,54 @@ async function hostBoot() {
   state.ready = true; co.ready = true; mainMenuReady = true;
   pushLog('host', 'boot ready at main menu (save=' + (got ? 'loaded rev=' + saveState.ackRev : 'created') + ')');
   sendSceneBroadcast(true);
+  if (AUTO_START) setTimeout(() => { void hostAutoStart(); }, 500);
+}
+
+let hostAutoStartBusy = false;
+async function hostAutoStart() {
+  if (ROLE !== 'host' || !AUTO_START || hostAutoStartBusy) return;
+  hostAutoStartBusy = true;
+  const t0 = Date.now();
+  try {
+    pushLog('auto', 'auto-start: skip main menu/world map, enter level=' + CURRENT_LEVEL);
+    state.autoStarting = true;
+    try { await enterLevel(); }
+    catch (e) { pushWarn('auto-start enterLevel: ' + (e.message || e)); }
+    let picked = false, rocked = false;
+    while (Date.now() - t0 < 150000) {
+      const c = lc(); const cd = cardsComp();
+      if (c && c.gameStarted) { pushLog('auto', 'auto-start: host gameStarted after ' + Math.round((Date.now() - t0) / 100) / 10 + 's'); break; }
+      // Only pick/rock after hostLevelCycle's own waitChooserReady finished (phase 'chooser',
+      // chooser entrance + objective fade twens done); rocking earlier leaves the seed
+      // chooser screen stuck on top even though gameStarted becomes true.
+      if (c && cd && sceneName() === 'inGameScene' && state.phase === 'chooser' && (M.LevelPlay && M.LevelPlay.chooseCardMode) && cd.maxSlotCount > 0 && cd.laid) {
+        if (!picked) {
+          const seedList = (cd.seedChooser && cd.seedChooser.CFs || []).map(x => x.Type).filter(Boolean);
+          for (const tp of seedList) {
+            if ((cd.CFs || []).length >= cd.maxSlotCount) break;
+            try { cd.addCardByPlantTypeFromSeedbank(tp); } catch (e) { /* ignore */ }
+            await sleep(280);
+          }
+          const startable0 = !!(cd.GameStartable && cd.GameStartable());
+          pushLog('auto', 'auto-start: picked cards=' + ((cd.CFs || []).map(x => x.Type).join('|')) + ' startable=' + startable0);
+          if (startable0) { picked = true; await sleep(350); }
+        }
+        if (picked && !rocked) {
+          if (cd.GameStartable && cd.GameStartable()) {
+            try { c.letsRock(); rocked = true; pushLog('auto', 'auto-start: letsRock'); }
+            catch (e) { pushWarn('auto-start letsRock: ' + (e.message || e)); }
+          }
+        }
+      } else if (c && c.gameStarted === false && sceneName() !== 'inGameScene' && Date.now() - t0 > 8000 && !state.awaitingNewLc && !hostCycleRunning) {
+        // enterLevel gave up early (transition race): try once more through the world map.
+        pushLog('auto', 'auto-start: retrying level entry');
+        try { await enterLevel(); } catch (e) { /* ignore */ }
+        await sleep(1500);
+      }
+      await sleep(300);
+    }
+  } catch (e) { pushWarn('auto-start: ' + (e && e.message || e)); }
+  finally { state.autoStarting = false; hostAutoStartBusy = false; }
 }
 
 function hostNewLcWatchdog(oldLc, targetLevel) {
@@ -3402,6 +3566,7 @@ async function sceneWatcherTick() {
     sendPingTick();
     updateConnectionState();
     hostSavePollTick();
+    hideStartButtonWhilePlaying();
     const sc = sceneName();
     if (ROLE === 'host') {
       sendSceneBroadcast(false);
@@ -3418,7 +3583,7 @@ async function sceneWatcherTick() {
       }
     } else if (!watcherBusy) {
       const info = sceneState.hostInfo;
-      if (info && info.scene && !sceneState.applying) {
+      if (info && info.scene && info.scene !== 'splashScene' && info.scene !== 'preSplashScene' && !sceneState.applying && Date.now() >= (sceneState.nextFollowAt || 0)) {
         if (!guestSceneMatches(info)) {
           watcherBusy = true;
           try { await guestFollowHostScene(info); } finally { watcherBusy = false; }
@@ -3450,7 +3615,8 @@ async function sceneWatcherTick() {
 }
 function startSceneWatcher() {
   if (watcherTimer) return;
-  watcherTimer = setInterval(sceneWatcherTick, 250);
+  watcherTimer = { raf: true };
+  rAFEvery(250, () => { try { sceneWatcherTick(); } catch (e) { /* ignore */ } });
   pushLog('scene', 'watcher started');
 }
 function triggerHostSave(reason) {
@@ -4169,7 +4335,7 @@ async function guestAdoptNewHost(m) {
   }
 }
 async function guestBoot() {
-  await waitUntil(() => sceneName() === 'mainScene', 90000, 'guest mainScene', 200);
+  await waitUntil(() => sceneName() === 'mainScene', 180000, 'guest mainScene', 200);
   enforceDefaultChinese();
   await loadCatalog().catch(() => {});
   const got = await waitInitialRoomSave(2500);
@@ -4412,7 +4578,10 @@ function onDataMessage(m) {
     if (ROLE === 'guest') {
       sceneState.hostInfo = m;
       if (m.hostName) connState.peerName = String(m.hostName).slice(0, 24);
-      if (mainMenuReady && !sceneState.applying && !guestSceneMatches(m)) void guestFollowHostScene(m);
+      // While the host is still on its own splash screen, never follow: chasing it
+      // (or retrying a failed follow every 250ms) burns CPU and lags a shared browser.
+      if (m.scene === 'splashScene' || m.scene === 'preSplashScene') return;
+      if (mainMenuReady && !sceneState.applying && Date.now() >= (sceneState.nextFollowAt || 0) && !guestSceneMatches(m)) void guestFollowHostScene(m);
     } else { onHostData(m); }
     return;
   }
@@ -4431,8 +4600,8 @@ async function main() {
   pushLog('boot', `role=${ROLE} seat=${SEAT} room=${ROOM} level=${LEVEL_PARAM}(${LEVEL_ID}) names=${NAMES.join('|')}`);
   connectWS();
   // Close the "About This Update" dialog whenever it shows up; it would block real mouse clicks.
-  setInterval(() => { if (sceneName() === 'mainScene' || sceneName() === 'splashScene') dismissDialogs(); }, 400);
-  setInterval(sendPingTick, 500);
+  rAFEvery(400, () => { if (sceneName() === 'mainScene' || sceneName() === 'splashScene') dismissDialogs(); });
+  rAFEvery(500, sendPingTick);
   // Wait for the game bundle, then load + patch modules while the scenes are still loading.
   try {
     await waitUntil(() => !!window.cc && window.cc.director && window.System && window.System.has && window.System.has('chunks:///_virtual/KeyListener.ts'), 120000, 'game modules registered (pre-boot)', 250);

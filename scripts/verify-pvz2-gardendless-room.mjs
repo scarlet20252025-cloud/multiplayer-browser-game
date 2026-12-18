@@ -469,146 +469,43 @@ try {
   result.checks.roomSave = roomSave;
   console.log('8c. room-save persisted + delivered:', JSON.stringify(roomSave));
 
-  // 8. round-4 default flow: both seats stop on the main menu; the host plays
-  // natively to reach egypt1: Play -> world map -> Egypt 1 node -> native seed
-  // chooser (host picks cards) -> Let's Rock -> gameStarted; guest follows and
-  // freezes. --no-game skips this and only checks the menu handshake.
+  // 8. round-7 default flow: the lobby URL carries ?level=0, so the host adapter
+  // auto-enters Egypt 1 right after boot (skips main menu / world map / native seed
+  // chooser / Let's Rock taps) and picks the available seeds itself; the guest follows
+  // and freezes. --no-game skips this and only checks the menu handshake.
   if (!skipGame) {
-    await Promise.all([
-      host.waitForFunction(MENU_READY, null, {timeout: 180000}),
-      guest.waitForFunction(MENU_READY, null, {timeout: 180000}),
-    ]);
-    await waitNode(() => hostEval(() => window.__coop?.scene === 'mainScene' && window.__coop?.state?.().phase === 'menu'),
-      15000, 'host main menu');
-    await waitNode(() => guestEval(() => window.__coop?.scene === 'mainScene'), 15000, 'guest main menu');
-    const nodePos = async (page, expr) => page.evaluate((code) => {
-      let node = null;
-      try { node = (0, eval)(code); } catch (e) { return {err: String(e)}; }
-      if (!node) return null;
-      if (node.node) node = node.node;
-      try {
-        const wp = node.worldPosition || node.node?.worldPosition;
-        if (!wp) return null;
-        const vis = cc.view.getVisibleSize();
-        const rect = document.getElementById('GameCanvas').getBoundingClientRect();
-        return {x: Math.round(rect.left + wp.x * rect.width / vis.width),
-          y: Math.round(rect.top + (vis.height - wp.y) * rect.height / vis.height)};
-      } catch (e) { return {err: String(e)}; }
-    }, expr);
-    const realClick = async (page, x, y) => {
-      await page.mouse.move(x, y); await sleep(140);
-      await page.mouse.down(); await sleep(60); await page.mouse.up(); await sleep(120);
-    };
-    // Main-menu sync: the GUEST clicks Play on its own page (real mouse); the
-    // guest adapter captures it and forwards a click intent, the host replays a
-    // synthetic click on its Play button, so BOTH pages go to the world map.
-    // Fallback: click on the host if the forwarded click did not land.
-    // (This is the guest -> host click-intent proof requested for round 4.)
-    const playPosGuest = await nodePos(guest, "cc.find('Canvas/PlayButton')");
-    const playPosHost = await nodePos(host, "cc.find('Canvas/PlayButton')");
-    assert.ok(playPosHost && playPosHost.x > 0, 'host PlayButton position missing: ' + JSON.stringify(playPosHost));
-    let guestClickForwarded = false;
-    if (playPosGuest && playPosGuest.x > 0) {
-      await realClick(guest, playPosGuest.x, playPosGuest.y);
-      guestClickForwarded = await waitNode(() => hostEval(() => window.__coop?.scene === 'worldMapScene'),
-        15000, 'host world map after guest Play click', 300).then(() => true).catch(() => false);
-    }
-    if (!guestClickForwarded) await realClick(host, playPosHost.x, playPosHost.y);
-    await waitNode(() => hostEval(() => window.__coop?.scene === 'worldMapScene'), 20000, 'host world map after Play');
-    await waitNode(() => guestEval(() => window.__coop?.scene === 'worldMapScene'), 30000, 'guest follows world map');
-    await sleep(1200);
-    result.checks.mainMenu = {guestClickForwarded, playPosGuest, playPosHost};
-    console.log('8d0. main menu -> world map:', JSON.stringify(result.checks.mainMenu));
-    // Host clicks the Egypt 1 node on the world map.
-    const mapNode = await host.evaluate(async () => {
-      try {
-        const WM = window.__coop?.modules?.WorldMapScene || await System.import('chunks:///_virtual/WorldMapScene.ts');
-        const comp = (WM.WorldMapScene || WM)?.component;
-        const wm = comp?.currentWM;
-        const nodes = (wm && wm.levelNodes) || [];
-        let target = nodes[0];
-        for (const n of nodes) {
-          try {
-            const ids = n.levelJsonsID || n.levelIDs || n.levelName || '';
-            if (String(JSON.stringify(ids)).includes('egypt1')) { target = n; break; }
-          } catch (e) {}
-        }
-        const nd = target && (target.getChildByName ? (target.getChildByName('listener') || target.node || target) : target.node);
-        if (!nd || !nd.worldPosition) return {err: 'no egypt1 node', nodes: nodes.length};
-        const wp = nd.worldPosition;
-        const vis = cc.view.getVisibleSize();
-        const rect = document.getElementById('GameCanvas').getBoundingClientRect();
-        return {x: Math.round(rect.left + wp.x * rect.width / vis.width),
-          y: Math.round(rect.top + (vis.height - wp.y) * rect.height / vis.height), nodes: nodes.length};
-      } catch (e) { return {err: String(e)}; }
-    });
-    assert.ok(mapNode && mapNode.x > 0, 'Egypt 1 world-map node position missing: ' + JSON.stringify(mapNode));
-    await realClick(host, mapNode.x, mapNode.y);
-    await waitNode(() => hostEval(() => window.__coop?.scene === 'inGameScene'), 25000, 'host inGameScene after Egypt 1 node');
-    await waitNode(() => guestEval(() => window.__coop?.scene === 'inGameScene'), 35000, 'guest follows inGameScene');
-    // Native seed chooser: host picks cards (sunflower + peashooter in slots 0/1
-    // so the 9b/9c UI-index tests keep their meaning); guest mirrors the picks.
-    await waitNode(() => hostEval(() => window.__coop?.state?.().phase === 'choosing' && (window.__coop?.state?.().chooser?.max || 0) > 0),
-      30000, 'host chooser phase');
+    // The host may already have left mainScene for its auto-start (phase level/wait-scene)
+    // by the time the slower public guest finishes booting; both are ready per step 7 above.
+    await waitNode(() => hostEval(() => window.__coop?.ready === true), 30000, 'host adapter ready');
+    await waitNode(() => guestEval(() => window.__coop?.ready === true), 60000, 'guest adapter ready');
+    const autoSeen = await waitNode(() => hostEval(() => {
+      const s = window.__coop?.state?.() || {};
+      return (s.autoStarting || s.gameStarted || window.__coop?.scene === 'inGameScene') ? {autoStarting: !!s.autoStarting, scene: window.__coop?.scene, phase: s.phase} : null;
+    }), 40000, 'host auto-start begins (no manual Play click)', 100);
+    await waitNode(() => hostEval(() => window.__coop?.scene === 'inGameScene'), 60000, 'host inGameScene via auto-start');
+    await waitNode(() => guestEval(() => window.__coop?.scene === 'inGameScene'), 60000, 'guest follows inGameScene (auto-start)');
+    await waitNode(() => hostEval(() => window.__coop?.state?.().gameStarted === true), 60000, 'host gameStarted (auto-start)');
+    await waitNode(() => guestEval(() => window.__coop?.state?.().gameStarted === true && window.__coop?.state?.().frozen === true), 60000, 'guest frozen after host gameStarted (auto-start)');
     const pick = await host.evaluate(async () => {
       const C = await System.import('chunks:///_virtual/Cards.ts');
       const cd = C.Cards.component;
-      const sleepMs = ms => new Promise(r => setTimeout(r, ms));
-      const seedList = ((cd.seedChooser && cd.seedChooser.CFs) || []).map(x => x.Type);
-      const find = re => seedList.find(t => re.test(String(t)));
-      const ordered = [];
-      for (const want of [find(/sunflower/i), find(/peashooter/i)])
-        if (want && !ordered.includes(want)) ordered.push(want);
-      for (const t of seedList) if (ordered.length < cd.maxSlotCount && !ordered.includes(t)) ordered.push(t);
-      const errs = [];
-      for (const tp of ordered) {
-        if (cd.CFs.length >= cd.maxSlotCount) break;
-        try { cd.addCardByPlantTypeFromSeedbank(tp); await sleepMs(320); } catch (e) { errs.push(tp + ': ' + (e && e.message)); }
-      }
-      return {seedList, chosen: cd.CFs.map(x => x.Type), max: cd.maxSlotCount, errs, startable: cd.GameStartable()};
+      const chosen = (cd.CFs || []).map(x => x.Type);
+      return {chosen, max: cd.maxSlotCount, startable: cd.GameStartable ? cd.GameStartable() : null};
     });
-    assert.ok(pick.chosen.length > 0, 'host did not pick any seed card: ' + JSON.stringify(pick));
-    assert.ok(pick.chosen.some(t => /sunflower/i.test(String(t))), 'host card slot missing sunflower: ' + JSON.stringify(pick.chosen));
-    assert.ok(pick.chosen.some(t => /peashooter/i.test(String(t))), 'host card slot missing peashooter: ' + JSON.stringify(pick.chosen));
-    await waitNode(() => guestEval(async (want) => {
-      try {
-        const C = await System.import('chunks:///_virtual/Cards.ts');
-        const cd = C.Cards.component;
-        const cur = (cd.CFs || []).map(x => x.Type);
-        return cur.length === want.length && cur.every((t, i) => t === want[i]) ? {chosen: cur} : null;
-      } catch (e) { return null; }
-    }, pick.chosen), 20000, 'guest mirrors host chosen cards').catch(() => null);
-    // Host presses Let's Rock: real button click first, native letsRock() fallback.
-    const rock = await host.evaluate(async () => {
-      try {
-        const C = await System.import('chunks:///_virtual/Cards.ts');
-        const cd = C.Cards.component;
-        const btn = cd && cd.gameStartButton;
-        const node = btn && (btn.node || btn);
-        const wp = node && node.worldPosition;
-        if (!wp) return {button: null};
-        const vis = cc.view.getVisibleSize();
-        const rect = document.getElementById('GameCanvas').getBoundingClientRect();
-        return {button: {x: Math.round(rect.left + wp.x * rect.width / vis.width),
-          y: Math.round(rect.top + (vis.height - wp.y) * rect.height / vis.height)}};
-      } catch (e) { return {error: String(e)}; }
+    assert.ok(pick.chosen.length > 0, 'auto-start did not pick any seed card: ' + JSON.stringify(pick));
+    assert.ok(pick.chosen.some(t => /sunflower/i.test(String(t))), 'auto-start card slots missing sunflower: ' + JSON.stringify(pick.chosen));
+    assert.ok(pick.chosen.some(t => /peashooter/i.test(String(t))), 'auto-start card slots missing peashooter: ' + JSON.stringify(pick.chosen));
+    const guestChosen = await guest.evaluate(async () => {
+      try { const C = await System.import('chunks:///_virtual/Cards.ts'); return (C.Cards.component.CFs || []).map(x => x.Type); } catch (e) { return {err: String(e)}; }
     });
-    if (rock.button && rock.button.x > 0) await realClick(host, rock.button.x, rock.button.y);
-    await sleep(350);
-    const hostStartedNow = await hostEval(() => window.__coop?.state?.().gameStarted === true).catch(() => false);
-    if (!hostStartedNow) await hostEval(async () => {
-      const LC = await System.import('chunks:///_virtual/levelController.ts');
-      const c = LC.LevelPlay.component;
-      if (c && !c.gameStarted) c.letsRock();
+    assert.ok(Array.isArray(guestChosen) && guestChosen.length === pick.chosen.length && guestChosen.every((t, i) => t === pick.chosen[i]),
+      'guest did not mirror auto-picked cards: ' + JSON.stringify({guestChosen, chosen: pick.chosen}));
+    const leftover = await host.evaluate(() => {
+      try { const cd = window.__coop.modules.Cards.component; const bt = cd.gameStartButton && cd.gameStartButton.node; return {startButtonActive: !!(bt && bt.activeInHierarchy), chooserActive: !!(cd.seedChooser && cd.seedChooser.node && cd.seedChooser.node.activeInHierarchy)}; } catch (e) { return {err: String(e)}; }
     });
-    await Promise.all([
-      host.waitForFunction(GAME_STARTED, null, {timeout: 60000}),
-      guest.waitForFunction(GAME_STARTED, null, {timeout: 60000}),
-    ]);
-    await waitNode(() => guestEval(() => window.__coop?.state?.().frozen === true), 30000, 'guest frozen after host gameStarted');
-    result.checks.enter = {playPos: playPosHost, mapNode, pick, rock, guestClickForwarded};
-    console.log('8d. entered egypt1 via native flow:',
-      JSON.stringify({playPos: playPosHost, mapNode, chosen: pick.chosen, rock: rock.button || rock, guestClickForwarded}));
+    assert.equal(leftover.startButtonActive, false, 'Let\'s Rock button should be hidden in auto-started gameplay: ' + JSON.stringify(leftover));
+    result.checks.enter = {autoStart: true, autoSeen, pick, guestChosen, leftover};
+    console.log('8d. auto-started egypt1 (no manual menu clicks):', JSON.stringify({autoSeen, chosen: pick.chosen, guestChosen, leftover}));
   }
   const finalStates = {host: await coopState(host), guest: await coopState(guest)};
   result.checks.game = finalStates;

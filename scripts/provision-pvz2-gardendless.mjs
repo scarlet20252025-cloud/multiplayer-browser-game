@@ -239,8 +239,40 @@ const PVZ2_SHELL_SCRIPT = `<script>
 })();
 </script>
 `;
+const PVZ2_STORAGE_SHIM = `<script id="pvz2-seat-storage-shim">
+(function(){
+  // Two tabs of the same browser profile (host + guest) share localStorage. PvZ2 keeps
+  // its player save, settings and coop flags in localStorage, so without isolation the
+  // guest tab's game initialization overwrites the host's save and the host's
+  // storage-diff save watcher echoes forever. Namespace the game's localStorage by
+  // room+seat; server-side room saves stay authoritative, and each tab reads its own copy.
+  try {
+    if (window.__pvz2SeatStorage) return;
+    var q = new URLSearchParams(location.search);
+    var seat = q.get('seat');
+    if (seat !== '0' && seat !== '1') return;
+    var room = q.get('room') || 'default';
+    var prefix = 'PvZ2_NS:' + encodeURIComponent(room) + ':' + seat + ':';
+    var real = window.localStorage;
+    var shim = {
+      getItem: function(k){ try { return real.getItem(prefix + String(k)); } catch(e){ return null; } },
+      setItem: function(k,v){ try { real.setItem(prefix + String(k), String(v)); } catch(e){} },
+      removeItem: function(k){ try { real.removeItem(prefix + String(k)); } catch(e){} },
+      clear: function(){ try { for (var i = real.length - 1; i >= 0; i--) { var key = real.key(i); if (key && key.indexOf(prefix) === 0) real.removeItem(key); } } catch(e){} },
+      key: function(i){ try { var keys = []; for (var j = 0; j < real.length; j++) { var key = real.key(j); if (key && key.indexOf(prefix) === 0) keys.push(key.slice(prefix.length)); } return keys[i] === undefined ? null : keys[i]; } catch(e){ return null; } }
+    };
+    Object.defineProperty(shim, 'length', { get: function(){ try { var n = 0; for (var j = 0; j < real.length; j++) { var key = real.key(j); if (key && key.indexOf(prefix) === 0) n++; } return n; } catch(e){ return 0; } } });
+    Object.defineProperty(window, 'localStorage', { configurable: true, get: function(){ return shim; } });
+    window.__pvz2SeatStorage = { prefix: prefix, room: room, seat: seat };
+  } catch (e) { /* fall back to the shared localStorage */ }
+})();
+</script>`;
 function prepareIndex(html) {
   let out = html;
+  if (!/pvz2-seat-storage-shim/.test(out)) {
+    if (!/<head[^>]*>/i.test(out)) fail('index.html has no <head> for seat storage shim');
+    out = out.replace(/<head[^>]*>/i, tag => tag + '\n' + PVZ2_STORAGE_SHIM);
+  }
   if (!/<script[^>]+src=["']\.\/coop\.js["']/.test(out)) {
     if (!/<\/body>/i.test(out)) fail('index.html has no </body> to inject coop.js before');
     out = out.replace(/<\/body>/i, `  ${SCRIPT_TAG}\n</body>`);

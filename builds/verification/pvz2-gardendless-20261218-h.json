@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261218-pvz2-h",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-18T10:07:00Z",
+  "summary": "Round 7: two-tab-at-one-browser co-op fixes (hidden-tab rAF/timer starvation, shared-localStorage save ping-pong, splash scene-follow storm, intro/chooser race) + direct auto entry from lobby (skip main menu/world map/chooser/Let's Rock).",
+  "deployed": {
+    "release": "20261218-pvz2-h",
+    "previousRelease": "20261218-pvz2-g",
+    "releaseChain": [
+      "20261218-pvz2-a",
+      "20261218-pvz2-b",
+      "20261218-pvz2-c",
+      "20261218-pvz2-d",
+      "20261218-pvz2-e",
+      "20261218-pvz2-f",
+      "20261218-pvz2-g",
+      "20261218-pvz2-h"
+    ],
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520759759,
+      "packageZipBytes": 384700107,
+      "packageZipSha256": "241837b67a5ec55e42d8a91ea435f89567212a9ebf73a246c8ef0a1de7aae18c",
+      "coopBytes": 253766,
+      "coopSha256": "f2ca57b32188d8b2a69ff8d7d240cdb0cfa6a12a1ea9ee0cff91f2a200e75f0c",
+      "entryIndexSha256": "b8e1a917e9cdd4fd29486ad3827968e7b5e06cdb7dc12e78242445c039f6c438"
+    },
+    "overlay": {
+      "bytes": 289978,
+      "entries": 39,
+      "sha256": "e39406f19235f9aa96e2a21029d4b48804d77e5db8607b18921ed1a12b524b38"
+    },
+    "rollback": "previous-release.txt=20261218-pvz2-g; rollback-pvz2.ps1; package backup pvz2-gardendless.before-20261218-pvz2-h; restart GameLobby-Lan/Public.",
+    "afterDeploy": {
+      "current-release.txt": "20261218-pvz2-h",
+      "workers": "GameLobby-Lan/Public Running release h (Public worker 58560, Lan 25832)",
+      "publicCoopJs": {
+        "status": 200,
+        "bytes": 253766
+      },
+      "qaCleanup": "rooms-public.json removed 2 qa rooms + 2 blobs, roomsLeft 9; rooms-lan 0; /api/rooms has no qa-*"
+    }
+  },
+  "changes": {
+    "hidden_tab_keepalive": "coop.js installBackgroundLoop(): while document.hidden, requestAnimationFrame is driven by a Web Worker 16 ms ticker (worker timers not tab-throttled); keepGameAlive() calls cc.game.resume() since Cocos pauses on visibilitychange(hidden). rAFEvery() now drives host snapshots, scene watcher, HUD, ping and projectile smoothing (replacing setInterval so all coop loops survive background throttling). Verified with simulated hidden tab: hidden host gamedTime +6.0s/6s, 63 snapshots, hidden-plant mirrored on the visible guest.",
+    "localStorage_isolation": "provision injects an early inline script (<script id=pvz2-seat-storage-shim>) before any game script: window.localStorage is namespaced per room+seat (PvZ2_NS:<room>:<seat>:) so two tabs in one browser profile do not overwrite each other's PvZ2_PlayerProperties/settings/coop flags. Guest savePP is always suppressed; applyRoomSaveToGame restores the exact host-authored PP string after getPlayer() re-init; hostSavePollTick ignores formatting-only diffs and throttles storage-diff saves to 900 ms (loop gone: 0 storage-diff echoes in round7).",
+    "auto_entry": "lobby URLs (with ?level=) now AUTO_START: hostBoot schedules hostAutoStart() -> enterLevel() (mainScene -> GoToWorldmap -> wait worldmap currentWM & !isBusy -> goToLevel) -> auto-pick every seed into native slots -> wait hostLevelCycle chooser phase -> letsRock() -> hideStartButtonWhilePlaying() hides the leftover Let's Rock button/chooser UI. Guest follows scene/snapshot sync and freezes. Opt-out coopmenu=1; dev harness URLs without level keep the menu flow.",
+    "intro_race": "waitChooserReady now continuously skips the NPC intro flow (and forces intro off after 1.6s) inside its wait loop so a late-starting Crazy Dave flow cannot cause a 45s chooser-ready timeout.",
+    "scene_follow_storm": "guest ignores splashScene/preSplashScene broadcasts and backs off failed follows (0.5s..4s); host boot wait raised 90s -> 180s. Guest no longer burns CPU following splash (~220 retries/50s before).",
+    "ui_cleanup": "hideStartButtonWhilePlaying() from scene watcher hides Cards.gameStartButton during started gameplay after programmatic letsRock."
+  },
+  "verification": {
+    "round7": {
+      "path": "local/pvz2-gardendless/dev/verify-round7.mjs",
+      "result": "PASS 8/8",
+      "checks": [
+        "auto-start both gameStarted + guest frozen without menu clicks",
+        "auto-picked cards mirrored on guest + Let's Rock button hidden",
+        "localStorage per-seat namespace",
+        "no splash-follow storm / no storage-diff ping-pong",
+        "host plant visible -> guest mirror (id/type/cell)",
+        "simulated hidden host tab: gamedTime +6.02s, 64 snapshots, guest receives",
+        "plant while host hidden -> guest mirror receives it",
+        "no uncaught page errors"
+      ],
+      "notes": "Two tabs in one browser context; hidden tab simulated deterministically via document.hidden/visibilityState + visibilitychange because Playwright opens pages as separate windows."
+    },
+    "round6": {
+      "result": "PASS 19/19",
+      "seconds": 91.2
+    },
+    "round5": {
+      "result": "PASS 29/29",
+      "seconds": 132.0
+    },
+    "round4": {
+      "result": "PASS 36/36",
+      "seconds": 150.6,
+      "note": "menu-flow suites unchanged; dev harness pages have no ?level so AUTO_START is off"
+    },
+    "platform": [
+      {
+        "target": "local --port 19653 (auto-start)",
+        "result": "PASS",
+        "notes": "8d auto-started egypt1 with no manual Play/map/chooser clicks; chosen cards mirrored; leftover button hidden"
+      },
+      {
+        "target": "candidate release h via tunnel 127.0.0.1:19787",
+        "result": "PASS"
+      },
+      {
+        "target": "public http://39.108.93.52:10011/ release h",
+        "result": "PASS",
+        "notes": "First public run timed out waiting host phase=menu because host already auto-started while the slower public guest was still booting; platform verify updated to wait ready instead of menu phase; rerun PASS. 8d auto-started, guest mirrors chosen cards; public coop.js 200 / 253766 B; QA rooms cleaned (2 removed, 9 left)."
+      }
+    ],
+    "unitTests": "36 pass / 0 fail (5 test files)",
+    "utf8": "705 text files passed"
+  },
+  "knownLimits": [
+    "Hidden-tab keep-alive relies on Web Worker timers (standard browser background-tab keep-alive mechanism) and cc.game.resume(); validated by deterministic hidden-state simulation in headless Edge, not by real Chrome tab throttling in CI.",
+    "Auto-start default enters egypt1 (level=0). In-game level panel still lists unlocked days for switching; starting in a specific other day is done via the panel after auto entry.",
+    "Guest still renders its frozen local Cocos scene; two heavy tabs in one browser use more CPU (partially mitigated by worker-driven hidden loop).",
+    "Round7 verify fixtures use game APIs for planting/sun; real-click flows covered by round4/5/6.",
+    "Earlier known gaps remain: conveyor real card-mouse fallback to intent, drop/mob art sync partials documented in adapter README."
+  ]
+}
