@@ -9,13 +9,35 @@
 //   {"type":"peer-joined","seat":N}  - other seat became available
 //   {"type":"peer-left","seat":N}    - other seat disconnected
 //   {"type":"session-closed"}        - the lobby session ended
+//   {"type":"room-save","data":D,"rev":R} - host-authoritative room save
+//   {"type":"save-error","error":E}  - save rejected (host-only/save-invalid/
+//                                      save-too-large/persist-failed)
 // Text frames from clients must be valid JSON objects/arrays; the relay does
-// not interpret their contents. Frames that arrive before the other seat
-// connects are buffered (bounded) and flushed after peer-joined so the
-// Hello/Welcome handshake cannot be lost.
+// not interpret their contents, except for the host save frame below.
+//
+// Room save channel (host authoritative, per room + game, persisted by the
+// lobby through the injected callbacks):
+//   host (seat 0) -> relay: {t:'save', data:<object|string>, rev:<number>}
+//     * never forwarded to the guest as-is; only validated + persisted
+//     * data must be a JSON-serializable object or a string, <= 200 KB
+//       serialized; anything else gets {type:'save-error'} and is ignored
+//     * onSave(data) is awaited; it may return {rev} (or a number) to set the
+//       new revision, otherwise the relay increments (current rev + 1)
+//     * after success the relay broadcasts {type:'room-save', data, rev} to
+//       BOTH seats (host ack + guest apply)
+//   guest -> relay: {t:'save', ...} is rejected with {type:'save-error',
+//     error:'host-only'} and never persisted or broadcast
+//   attach: each seat immediately receives the current save if one exists
+//     (loadSave() on first use; latest in-memory save afterwards). The lobby
+//     wires loadSave -> registry.getRoomBlob(room.key, gameId) and
+//     onSave -> registry.setRoomBlob(room.key, gameId, data) -> {rev}.
+// Other text/binary frames are relayed unchanged. Frames that arrive before
+// the other seat connects are buffered (bounded) and flushed after
+// peer-joined so the Hello/Welcome handshake cannot be lost.
 import {WebSocket} from 'ws';
 
 const MAX_MESSAGE_BYTES = 256 * 1024;
+export const PVZ2_MAX_SAVE_BYTES = 200 * 1024;
 const MAX_PENDING_BYTES = 512 * 1024;
 const RATE_MESSAGES = 900;
 const RATE_BYTES = 6 * 1024 * 1024;
@@ -30,7 +52,28 @@ const cleanName = (value, fallback) => {
   return name || fallback;
 };
 
-export function createPvz2Match({levelId = 0, playerNames = [], onEnd} = {}) {
+/** Validate + normalize a save payload. Returns {ok:true,value} or {ok:false,error}. */
+function validateSaveData(data) {
+  if (typeof data === 'string') {
+    if (Buffer.byteLength(data, 'utf8') > PVZ2_MAX_SAVE_BYTES)
+      return {ok: false, error: 'save-too-large'};
+    return {ok: true, value: data};
+  }
+  if (data === null || typeof data !== 'object' || Array.isArray(data))
+    return {ok: false, error: 'save-invalid'};
+  let text;
+  try { text = JSON.stringify(data); } catch { return {ok: false, error: 'save-invalid'}; }
+  if (typeof text !== 'string') return {ok: false, error: 'save-invalid'};
+  if (Buffer.byteLength(text, 'utf8') > PVZ2_MAX_SAVE_BYTES)
+    return {ok: false, error: 'save-too-large'};
+  let value;
+  try { value = JSON.parse(text); } catch { return {ok: false, error: 'save-invalid'}; }
+  if (value === null || typeof value !== 'object' || Array.isArray(value))
+    return {ok: false, error: 'save-invalid'};
+  return {ok: true, value};
+}
+
+export function createPvz2Match({levelId = 0, playerNames = [], onEnd, loadSave, onSave} = {}) {
   const names = [cleanName(playerNames[0], 'Host'), cleanName(playerNames[1], 'Guest')];
   const peers = [null, null];
   const pending = [[], []]; // {data, binary} frames not sent yet because other seat was absent
@@ -41,6 +84,10 @@ export function createPvz2Match({levelId = 0, playerNames = [], onEnd} = {}) {
   let heartbeatTimer = null;
   const alive = [true, true];
   const everAttached = [false, false];
+  // Latest room save (loaded from the lobby/registry or saved by the host).
+  let currentSave = null; // {data, rev}
+  let loadPromise = null;
+  let saveChain = Promise.resolve();
 
   function clearHeartbeatIfIdle() {
     if (heartbeatTimer && !peers[0] && !peers[1]) {
@@ -131,6 +178,64 @@ export function createPvz2Match({levelId = 0, playerNames = [], onEnd} = {}) {
     pendingBytes[0] = pendingBytes[1] = 0;
     try { onEnd?.(reason); } catch {}
   }
+
+  // ---- room save channel --------------------------------------------------
+  function ensureLoaded() {
+    if (currentSave) return Promise.resolve(currentSave);
+    if (typeof loadSave !== 'function') return Promise.resolve(null);
+    if (!loadPromise) {
+      loadPromise = Promise.resolve().then(() => loadSave()).then(saved => {
+        if (saved && typeof saved === 'object' && 'data' in saved && saved.data !== undefined && saved.data !== null) {
+          const rev = Number.isFinite(Number(saved.rev)) ? Number(saved.rev) : 0;
+          if (!currentSave || rev > currentSave.rev) currentSave = {data: saved.data, rev};
+        }
+        return currentSave;
+      }).catch(() => currentSave).finally(() => { loadPromise = null; });
+    }
+    return loadPromise;
+  }
+  function deliverSave(ws) {
+    void ensureLoaded().then(saved => {
+      if (!saved || ended) return;
+      if (peers[0] === ws || peers[1] === ws)
+        sendText(ws, {type: 'room-save', data: saved.data, rev: saved.rev});
+    });
+  }
+  function broadcastSave(save) {
+    for (const peer of peers)
+      sendText(peer, {type: 'room-save', data: save.data, rev: save.rev});
+  }
+  function queueSave(ws, message) {
+    if (ended) return;
+    const checked = validateSaveData(message.data);
+    if (!checked.ok) {
+      sendText(ws, {type: 'save-error', error: checked.error});
+      return;
+    }
+    saveChain = saveChain.then(async () => {
+      if (ended) return;
+      let rev = null;
+      if (typeof onSave === 'function') {
+        let result;
+        try { result = await onSave(checked.value); }
+        catch {
+          // Only the host that sent the save gets the failure notice; nothing
+          // is broadcast and the previous save stays current.
+          sendText(ws, {type: 'save-error', error: 'persist-failed'});
+          return;
+        }
+        if (typeof result === 'number' && Number.isFinite(result)) rev = result;
+        else if (result && typeof result === 'object' && Number.isFinite(Number(result.rev))) rev = Number(result.rev);
+      }
+      if (!Number.isFinite(rev) || rev < 1) rev = (currentSave?.rev ?? 0) + 1;
+      if (currentSave && Number.isFinite(currentSave.rev) && rev <= currentSave.rev)
+        rev = currentSave.rev + 1;
+      const saved = {data: checked.value, rev};
+      currentSave = saved;
+      broadcastSave(saved);
+    }).catch(() => {});
+  }
+
   function attach(ws, seat) {
     if (!Number.isInteger(seat) || seat < 0 || seat >= 2)
       return ws.close(1008, 'Seat unavailable');
@@ -170,10 +275,10 @@ export function createPvz2Match({levelId = 0, playerNames = [], onEnd} = {}) {
       if (++messages > RATE_MESSAGES) return ws.close(1008, 'Rate limited');
       const size = typeof data === 'string' ? Buffer.byteLength(data) : (data?.length ?? 0);
       if (!size || size > MAX_MESSAGE_BYTES) return ws.close(1008, 'Invalid message');
+      let parsed = null;
       if (!isBinary) {
-        // Text frames carry JSON game events; reject garbage early so a broken
-        // client cannot poison the other seat. The relay never reads the fields.
-        let parsed;
+        // Text frames carry JSON game events or the host save frame; reject
+        // garbage early so a broken client cannot poison the other seat.
         try { parsed = JSON.parse(typeof data === 'string' ? data : data.toString('utf8')); }
         catch { return ws.close(1008, 'Invalid message'); }
         if (parsed === null || typeof parsed !== 'object')
@@ -181,6 +286,12 @@ export function createPvz2Match({levelId = 0, playerNames = [], onEnd} = {}) {
       }
       bytes += size;
       if (bytes > RATE_BYTES) return ws.close(1008, 'Rate limited');
+      // Host-authoritative room save: handled here, never relayed as-is.
+      if (!isBinary && parsed.t === 'save') {
+        if (seat !== 0) { sendText(ws, {type: 'save-error', error: 'host-only'}); return; }
+        queueSave(ws, parsed);
+        return;
+      }
       const frame = isBinary ? {data, binary: true} : {data: typeof data === 'string' ? data : data.toString('utf8'), binary: false};
       const other = peers[1 - seat];
       if (paired && other && other.readyState === WebSocket.OPEN) {
@@ -206,12 +317,15 @@ export function createPvz2Match({levelId = 0, playerNames = [], onEnd} = {}) {
     ws.on('error', () => { try { ws.terminate(); } catch {} });
     ws.on('pong', () => { if (peers[seat] === ws) alive[seat] = true; });
     tryPair();
+    deliverSave(ws);
   }
   function inspect() {
     return {
       phase: ended ? 'ended' : 'active', levelId, names,
       connected: peers.map(peer => peer?.readyState === WebSocket.OPEN),
       paired,
+      saveRev: currentSave?.rev ?? null,
+      hasSave: Boolean(currentSave),
     };
   }
   return {

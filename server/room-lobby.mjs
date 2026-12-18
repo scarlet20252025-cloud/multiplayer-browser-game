@@ -387,6 +387,16 @@ export async function startRoomLobby({
         if(closed||sessions.get(room.key)!==ticket)return;
         ticket.match=createMatch({levelId:proposal.levelId,playerCount:participants.length,tickRate:game.tickRate,
           ...(typing?{content,preparation:proposal.preparation}:{}),
+          // pvz2-gardendless 房间存档：host 的 {t:'save'} 帧经中继校验后写 registry
+          // 顶层 blobs[room.key][gameId]（不在 saves 里，公开接口不会泄露）；
+          // 新席位 attach 时中继用 loadSave 立即补发最新 {type:'room-save'}。
+          ...(pvz2?{
+            loadSave: () => registry.getRoomBlob(room.key, game.id),
+            onSave: async data => {
+              const saved = await registry.setRoomBlob(room.key, game.id, data);
+              return {rev: saved.rev};
+            },
+          }:{}),
           ...(game.runtime===LOCKSTEP_RUNTIME?{maxFrameLead:game.maxFrameLead}:{}),
           ...(game.runtime===LOCKSTEP_RUNTIME&&COOPERATIVE_LOCKSTEP_GAMES.has(game.id)?{
             campaignLevels:game.levels.map(level=>level.id),

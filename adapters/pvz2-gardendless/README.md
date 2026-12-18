@@ -30,6 +30,29 @@ protocol: `PVZ2_PROTOCOL = 1` · seats: 2 (host seat 0 + guest seat 1).
   dark, beach, iceage, lostcity, sky, dino, modern, eighties`; 499 days total),
   used by the in-page level picker. It is NOT the lobby list (`levels.json`).
 
+## Room save channel (host authoritative, round 4)
+
+The relay (`server/pvz2-match.mjs`) handles room saves per `room.key + gameId`:
+
+- host (seat 0) -> relay: `{t:'save', data:<object|string>, rev:<number>}`. `data` must be a
+  JSON-serializable object or a string, at most 200 KB serialized (`PVZ2_MAX_SAVE_BYTES`);
+  guest saves are rejected with `{type:'save-error', error:'host-only'}`. The raw `save` frame is
+  never forwarded to the guest.
+- relay -> both seats: `{type:'room-save', data, rev}` after the lobby's `onSave(data)` persisted
+  it (host ack + guest apply). `{type:'save-error', error:'host-only'|'save-invalid'|'save-too-large'|'persist-failed'}`
+  goes back to the sender only. `rev` is assigned by the registry (`+1` per save, starts at 1);
+  a stale host `rev` never rewinds it.
+- On attach (right after `peer-joined`) each seat receives `{type:'room-save', data, rev}` if the
+  room already has a save (`loadSave()` on first use, latest in-memory save afterwards).
+- Lobby wiring: `loadSave -> registry.getRoomBlob(room.key, gameId)`,
+  `onSave -> registry.setRoomBlob(room.key, gameId, data) -> {rev}`. The registry file stores it
+  under top-level `blobs[roomKey][gameId] = {data, rev, updatedAt}`, separate from `room.saves`;
+  `saves()`, `publicRoom()`, `list()`, `/api/rooms` and `/api/games` never include it. Removing or
+  expiring a room also removes its blobs (`deleteRoomBlobs`).
+- coop.js (next round): listen for `room-save` and apply `data` as the room save; when the host's
+  room state changes send `{t:'save', data, rev}` (last seen `rev`, or 0) and treat the echoed
+  `room-save` as the save acknowledgement. Do not expect a raw `save` frame on the guest.
+
 ## Local checks
 
 ```bash
