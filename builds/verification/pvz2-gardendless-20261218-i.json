@@ -1,0 +1,109 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261218-pvz2-i",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-18T12:19:00Z",
+  "summary": "Round 8 hotfix: late-joining guest (host auto-started before guest finished loading) was routed to the no-chooser finalize path and stayed stuck on its local SeedChooser with locked cards; now chooser mode is derived from host start metadata/snapshot and guestFinalizeStart waits for the local chooser slots before mirroring cards & rocking.",
+  "deployed": {
+    "release": "20261218-pvz2-i",
+    "previousRelease": "20261218-pvz2-h",
+    "releaseChain": [
+      "20261218-pvz2-a",
+      "20261218-pvz2-b",
+      "20261218-pvz2-c",
+      "20261218-pvz2-d",
+      "20261218-pvz2-e",
+      "20261218-pvz2-f",
+      "20261218-pvz2-g",
+      "20261218-pvz2-h",
+      "20261218-pvz2-i"
+    ],
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520761271,
+      "packageZipBytes": 384700594,
+      "packageZipSha256": "a18e357f4b7ab7964bf3a8e6c59143da2df7863c8a20ff0d9162c2a1a19e136c",
+      "coopBytes": 255278,
+      "coopSha256": "bcffd8a6bab14b72b6651e26a53e9cd19bde3792aff097c2868e7276bd6aa01a",
+      "entryIndexSha256": "b8e1a917e9cdd4fd29486ad3827968e7b5e06cdb7dc12e78242445c039f6c438"
+    },
+    "overlay": {
+      "bytes": 293880,
+      "entries": 39,
+      "sha256": "f713dff421013b49dea3ea93330306eba61687e85a7e9cd09e50747aa0633885"
+    },
+    "rollback": "previous-release.txt=20261218-pvz2-h; rollback-pvz2.ps1; package backup pvz2-gardendless.before-20261218-pvz2-i; restart GameLobby-Lan/Public.",
+    "afterDeploy": {
+      "current-release.txt": "20261218-pvz2-i",
+      "workers": "GameLobby-Lan/Public Running release i (workers 97496/81916)",
+      "publicCoopJs": {
+        "status": 200,
+        "bytes": 255278
+      },
+      "qaCleanup": "rooms-public.json removed 1 qa room + 1 blob, roomsLeft 9; rooms-lan 0; /api/rooms has no qa-*",
+      "publicRoot": 200
+    }
+  },
+  "rootCause": {
+    "symptom": "Host normal and playing (zombies on lawn), guest stuck on the Ready-Set-Plant SeedChooser: plant cards show padlocks, '一起摇滚吧!' visible, local chooser never closes -> looked like 'guest severely lagging / levels locked'.",
+    "repro": "local/pvz2-gardendless/dev/verify-round8-late-guest.mjs (and probe-late-guest.mjs): host tab auto-starts (?level=0) to battle alone, then guest tab opens late; guest boot receives resync start/snapshots while its own level data is still parsing (chooseCardMode=false).",
+    "bug": "maybeMirrorChooserSnapshot() derived chooserMode from the guest's local M.LevelPlay.chooseCardMode; with a late guest it was false, so a chooser level took guestFinalizeNoChooser() -> waited 45s for a local gameStarted that never happens -> 'guestFinalizeNoChooser: timeout' -> guest left permanently on its own SeedChooser while host played on (mirror zombies visible behind it).",
+    "fix": [
+      "maybeMirrorChooserSnapshot decides chooser vs no-chooser from host start metadata (pendingStart/state.startInfo choosing/noChooser) and/or snapshot chooser.max, falling back to local chooseCardMode.",
+      "guestFinalizeStart waits (up to 30s, calling ensureCardSlots) until the local level has levelNameString & native chooser slots laid (maxSlotCount>0 && laid && CUs>=max) before mirroring snap.chosen and calling letsRock(); then waits local gameStarted and calls guestOnGameStarted()."
+    ]
+  },
+  "verification": {
+    "round8": {
+      "path": "local/pvz2-gardendless/dev/verify-round8-late-guest.mjs",
+      "result": "PASS 5/5",
+      "lateSecs": 8.9,
+      "checks": [
+        "host already gameStarted when late guest loads",
+        "guest reaches gameStarted+frozen within 60s of ready (8.9s)",
+        "chooser closed, Let's Rock hidden, chosen cards mirrored (sunflower/peashooter/wallnut/potatomine)",
+        "no guestFinalizeNoChooser/Start timeout warning",
+        "no uncaught page errors"
+      ],
+      "before": "probe-late-guest pre-fix log: guestFinalizeNoChooser timeout after 45s, guest frozen=false, stuck chooser"
+    },
+    "round7": {
+      "result": "PASS 8/8",
+      "seconds": 46.3
+    },
+    "round6": {
+      "result": "PASS 19/19",
+      "seconds": 81.3
+    },
+    "round5": {
+      "result": "PASS 29/29",
+      "seconds": 126.3
+    },
+    "round4": {
+      "result": "PASS 36/36",
+      "seconds": 148.6
+    },
+    "platform": [
+      {
+        "target": "local --port 19653",
+        "result": "PASS"
+      },
+      {
+        "target": "candidate release i via tunnel 127.0.0.1:19787",
+        "result": "PASS"
+      },
+      {
+        "target": "public http://39.108.93.52:10011/ release i",
+        "result": "PASS",
+        "notes": "8d auto-started egypt1, guest mirrored chosen cards; 9f settlement; EXIT=0; QA rooms cleaned (1 removed, 9 left); coop.js 200/255278B."
+      }
+    ],
+    "unitTests": "36 pass / 0 fail (5 test files)",
+    "utf8": "706 text files passed"
+  },
+  "knownLimits": [
+    "Late-guest timing reproduced with host solo auto-start then guest tab opened in same browser; other slow-network timings are covered by the same metadata-based branch + local-ready wait.",
+    "Hidden-tab keepalive still relies on Worker-driven rAF + cc.game.resume(), validated by deterministic hidden simulation as documented in round 7."
+  ]
+}

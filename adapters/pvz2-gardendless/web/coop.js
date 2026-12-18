@@ -4073,7 +4073,13 @@ function maybeMirrorChooserSnapshot(snap) {
       mirrorGuestChosenCards(snap.chosen || []);
     }
     if (snap.started && !state.guestStarting) {
-      const chooserMode = !!(M.LevelPlay && M.LevelPlay.chooseCardMode) && !(pendingStart && pendingStart.noChooser);
+      // Decide from the HOST's start metadata / snapshot, not our own chooseCardMode: a late
+      // guest's level data may not be parsed yet (chooseCardMode still false), which used to
+      // send a chooser level down the no-chooser path -> 45s timeout & stuck SeedChooser.
+      const st = pendingStart || state.startInfo || {};
+      const hostChooser = st.choosing === true || st.noChooser === false ||
+        !!(snap.chooser && Number(snap.chooser.max) > 0) || !!(M.LevelPlay && M.LevelPlay.chooseCardMode);
+      const chooserMode = hostChooser && !(st.noChooser === true);
       if (chooserMode) void guestFinalizeStart(snap); else void guestFinalizeNoChooser(pendingStart || {});
     }
   } catch (e) { pushWarn('maybeMirrorChooserSnapshot: ' + (e.message || e)); }
@@ -4087,6 +4093,23 @@ async function guestFinalizeStart(snap) {
   try {
     co._guestHoldSim = false; state.guestHoldSim = false; // host already gameStarted: unfreeze our own start sequence
     state.guestStarting = true; setPhase('starting'); setFrozen(false);
+    // Late guest (host auto-started before this tab finished loading): our own level may
+    // still be parsing (chooseCardMode false / chooser slots not laid). Wait for the local
+    // native chooser to be ready before mirroring chosen cards and pressing Let's Rock;
+    // mirroring/rocking too early left the guest stuck on the SeedChooser with locked
+    // cards while mirrored zombies walked behind it.
+    try {
+      await waitUntil(() => {
+        try {
+          const c0 = lc(); const cd0 = cardsComp();
+          if (!c0 || !cd0 || sceneName() !== 'inGameScene' || !c0.levelNameString) return false;
+          if (!(M.LevelPlay && M.LevelPlay.chooseCardMode)) return true;
+          if (cd0.maxSlotCount > 0 && cd0.laid === true && (cd0.CUs || []).length >= cd0.maxSlotCount) return true;
+          ensureCardSlots();
+          return false;
+        } catch (e) { return false; }
+      }, 30000, 'guest local chooser ready (late join)', 120);
+    } catch (e) { pushWarn('guestFinalizeStart local chooser: ' + (e.message || e)); }
     const target = (snap && Array.isArray(snap.chosen)) ? snap.chosen : (cards.CFs || []).map(cf => cf.Type);
     ensureCardSlots();
     mirrorGuestChosenCards(target);
