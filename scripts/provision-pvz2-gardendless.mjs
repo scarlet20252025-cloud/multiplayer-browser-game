@@ -279,6 +279,13 @@ const PVZ2_STORAGE_SHIM = `<script id="pvz2-seat-storage-shim">
     Object.defineProperty(shim, 'length', { get: function(){ try { var n = 0; for (var j = 0; j < real.length; j++) { var key = real.key(j); if (key && key.indexOf(prefix) === 0) n++; } return n; } catch(e){ return 0; } } });
     Object.defineProperty(window, 'localStorage', { configurable: true, get: function(){ return shim; } });
     window.__pvz2SeatStorage = { prefix: prefix, room: room, seat: seat };
+    // Co-op is played in two side-by-side windows; the game's AutoPause would open a local
+    // pause menu whenever a window loses focus (and cannot pause the authoritative host),
+    // leaving the guest stuck on a pause screen. Default AutoPause off for co-op rooms.
+    try {
+      var st0 = JSON.parse(localStorage.getItem('PvZ2_Settings') || '{}') || {};
+      if (st0.AutoPause !== false) { st0.AutoPause = false; localStorage.setItem('PvZ2_Settings', JSON.stringify(st0)); }
+    } catch (e) { /* ignore */ }
 
   } catch (e) { /* fall back to the shared localStorage */ }
 })();

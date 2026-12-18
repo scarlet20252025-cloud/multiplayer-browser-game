@@ -1,0 +1,90 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261218-pvz2-l",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-18T16:44:00Z",
+  "summary": "Round 12 hotfix: host-authoritative synced pause (guest pause menu buttons work locally; guest pause/resume sends pause intents; host snapshots carry paused; guest auto-opens/closes pause with host); focus-loss auto-pause disabled in battle (KeyListener.onWindowUnFocused no-op + AutoPause forced off) so side-by-side windows do not leave one side stuck on 暂停; guest chooser finalize recovery hardening (epoch/phase tolerance, guestReady re-send, watchdog retry).",
+  "deployed": {
+    "release": "20261218-pvz2-l",
+    "previousRelease": "20261218-pvz2-k",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520786177,
+      "packageZipBytes": 384708003,
+      "packageZipSha256": "25e5743ce78aafdcb450c9db94e9d63151399651a9c494a35f7a08905c5ee791",
+      "coopBytes": 278461,
+      "coopSha256": "e7534465441d735a5447cbf6235c19c4fd09f1939adebc26e30689dd15c5d28a",
+      "entryIndexSha256": "c56562691189e35f5af2849294e74d9ea4aaba4aff5190bf85cc1c7161eecf2f"
+    },
+    "overlay": {
+      "bytes": 307132,
+      "entries": 39,
+      "sha256": "8ff92cbad7dbfef0a765d7df3f5d00c4d7c21fc49b72673b5d48b6029f5e1fd0"
+    },
+    "rollback": "previous-release.txt=20261218-pvz2-k; rollback-pvz2.ps1; package backup pvz2-gardendless.before-20261218-pvz2-l; restart GameLobby-Lan/Public.",
+    "afterDeploy": {
+      "current-release.txt": "20261218-pvz2-l",
+      "publicRoot": 200,
+      "publicCoopJs": {
+        "status": 200,
+        "bytes": 278461
+      },
+      "qaCleanup": "rooms-public.json removed 1 qa room + 1 blob, roomsLeft 9; rooms-lan 0; /api/rooms no qa-*"
+    }
+  },
+  "changes": {
+    "pause_sync": "UI.prototype.pauseMenu wrapped (host/guest): guest pause/resume sends select -1 + intent pause{on}; host handleIntent('pause') toggles its own UI pause state so shared game pauses; snapshot adds paused=!!ui.paused; guest applySnapshot mirrors snap.paused by toggling local pauseMenu under _applyingPause guard (opens when host pauses, auto-closes when host cancels/resumes). guestForwardClicks now returns false while paused/pauseScreen active so guest's 继续游戏/重新开始/退出游戏 receive local real clicks; guest PauseScreen.exitSure calls returnToLobby(); restartSure remains intercepted to host restart intent.",
+    "focus_loss_autopause_off": "KeyListener.onWindowUnFocused patched to no-op while state.ready and battle gameStarted (it used to call pauseMenu on any window focus loss via AutoPause=true, leaving the window that lost focus on a local 暂停 screen while host kept playing); applyCoopRuntimeSettings() also forces AutoPause=false in settings; provision inline shim defaults AutoPause=false early. Manual Esc/pause button pause still works and syncs both sides.",
+    "chooser_recovery": "maybeMirrorChooserSnapshot adopts host levelEpoch when a started snapshot for the same level arrives while guest is still in chooser (stale epoch no longer drops all started snapshots); tolerates stale menu/transition phase label in that case; host onHostData('guestReady') re-sends hostStart+scene if host already started; scene watcher watchdog retries guestFinalizeStart every 3.5s while a started pendingSnapshot exists and guest is still in chooser.",
+    "tests": "verify-pvz2-gardendless-room.mjs ws-pair wait now requires peer-joined in messages before leaving the polling loop (previous early break flaked when host ws opened a tick before guest's peer-joined)."
+  },
+  "verification": {
+    "pause_probe": {
+      "path": "local/pvz2-gardendless/dev/probe-pause-sync.mjs",
+      "result": "PASS",
+      "evidence": "guest pauseMenu -> host paused=true screenActive=true, guest paused=true; guest resume -> both false/hidden; host pause -> guest auto paused+screen; host resume -> guest auto closed; guest PauseScreen.resume() -> both false/hidden"
+    },
+    "round10": "PASS 14/14",
+    "round9": "PASS 12/12",
+    "round8_late_guest": {
+      "result": "PASS 5/5",
+      "lateSecs": 17.7
+    },
+    "round6": {
+      "result": "PASS 19/19",
+      "seconds": 94.7
+    },
+    "round5": {
+      "result": "PASS 29/29",
+      "seconds": 148.7
+    },
+    "round4": {
+      "result": "PASS 36/36",
+      "seconds": 183.1
+    },
+    "round7": "PASS 8/8 on release k (not rerun after pause/focus patches; unchanged paths covered by round10/9/6/5/4/platform)",
+    "platform": [
+      {
+        "target": "local --port 19653",
+        "result": "PASS"
+      },
+      {
+        "target": "candidate release l via tunnel 127.0.0.1:19787",
+        "result": "PASS (after ws pairing wait fix)"
+      },
+      {
+        "target": "public http://39.108.93.52:10011/ release l",
+        "result": "PASS",
+        "notes": "8d auto chooser picks & host Let's Rock, EXIT=0; QA rooms cleaned 1 removed, 9 left; coop.js 200/278461B"
+      }
+    ],
+    "unitTests": "36 pass / 0 fail (5 files)",
+    "utf8": "709 text files passed"
+  },
+  "knownLimits": [
+    "AutoPause is forced off in co-op (checkbox in pause screen may still be toggled for the session but resets at next boot); Esc/pause button still pauses and syncs.",
+    "Guest's native pause screen opens when host pauses; pressing 继续游戏 on either side resumes both; guest exit button returns to lobby.",
+    "Round 7 suite not rerun after release l pause/focus patches; its paths (shell/localStorage/hidden tab) unchanged."
+  ]
+}

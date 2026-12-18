@@ -369,7 +369,7 @@ try {
   while (Date.now() < wsDeadline) {
     wsStates = {host: await wsLog(host).catch(() => []), guest: await wsLog(guest).catch(() => [])};
     const ok = role => wsStates[role].some(entry => {
-      try { const u = new URL(entry.url); return u.pathname === '/pvz2-gardendless' && u.searchParams.get('token') && entry.events.includes('open'); }
+      try { const u = new URL(entry.url); return u.pathname === '/pvz2-gardendless' && u.searchParams.get('token') && entry.events.includes('open') && entry.messages.includes('peer-joined'); }
       catch { return false; }
     });
     if (ok('host') && ok('guest')) break;

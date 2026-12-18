@@ -1210,6 +1210,22 @@ async function applyDefaultVolume50() {
     pushLog('audio', 'default volume set to 50% (music + sfx)');
   } catch (e) { pushWarn('applyDefaultVolume50: ' + (e.message || e)); }
 }
+// Round 12: co-op is played in two side-by-side windows. The game's AutoPause pauses itself
+// whenever the window loses focus (clicking the other player's window) and opens a local
+// PauseScreen; force AutoPause off at boot so focus changes never pause one side only.
+async function applyCoopRuntimeSettings() {
+  try {
+    const SW = await imp('SettingWindow');
+    const S = SW && SW.Setting;
+    if (S) {
+      try { S.AutoPause = false; } catch (e) { /* ignore */ }
+      try { const cs = S.currentSetting; if (cs) cs.AutoPause = false; } catch (e) { /* ignore */ }
+      try { if (typeof S.saveSettings === 'function') S.saveSettings(); } catch (e) { /* ignore */ }
+    }
+    const st = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') || {};
+    if (st.AutoPause !== false) { st.AutoPause = false; localStorage.setItem(SETTINGS_KEY, JSON.stringify(st)); }
+  } catch (e) { /* ignore */ }
+}
 function ensureSettingsChinese() {
   try {
     const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
@@ -1666,7 +1682,7 @@ function guestForwardClicks() {
     const ui = uiComp(); const c = lc();
     if (!c) return true;
     if (!c.gameStarted) return false; // Round 10: guest picks its own chooser deck natively; do not forward clicks to host
-    if (ui && (ui.paused || (ui.pauseScreen && ui.pauseScreen.node && ui.pauseScreen.node.active))) return true;
+    if (ui && (ui.paused || (ui.pauseScreen && ui.pauseScreen.node && ui.pauseScreen.node.active))) return false; // Round 12: pause menu buttons must work locally (continue/restart/exit)
     return false;
   } catch { return false; }
 }
@@ -2568,6 +2584,22 @@ function dismissDialogs() {
 // Guards + input interception
 // ---------------------------------------------------------------------------
 function installGuards() {
+  // Round 12: never auto-pause on window focus loss during a co-op battle (two side-by-side
+  // windows constantly steal focus; focus loss used to open a local PauseScreen on whichever
+  // side lost focus without pausing the authoritative host). Esc/pause button still works and
+  // now syncs the shared pause state.
+  try {
+    const KL = M.KeyListener;
+    if (KL && !KL.__coopFocusPauseOff) {
+      const origUnfocused = KL.onWindowUnFocused;
+      KL.onWindowUnFocused = function () {
+        try { const w = window.__coop; if (w && w.role && state && state.ready) { const c = lc(); if (c && c.gameStarted) return; } } catch (e) { /* ignore */ }
+        return origUnfocused && origUnfocused.apply(this, arguments);
+      };
+      KL.__coopFocusPauseOff = true;
+      pushLog('patch', 'KeyListener.onWindowUnFocused focus-loss auto-pause disabled in battle');
+    }
+  } catch (e) { /* ignore */ }
   const C = M.Character;
   if (C && C.prototype && !C.prototype.__coopGuard) {
     const orig = C.prototype.update;
@@ -2710,6 +2742,48 @@ function installInputPatches() {
 // restartSure) or calls restartSure directly; the confirm button handler resolves
 // `pauseScreen.restartSure` on the component instance, so patching the prototype covers both.
 // (The host keeps the original implementation; host restarts restart the whole session.)
+function installPauseSync() {
+  const uiProto = M.UI && M.UI.prototype;
+  if (!uiProto || uiProto.__coopPauseSync) return;
+  const orig = uiProto.pauseMenu;
+  uiProto.pauseMenu = function () {
+    try {
+      const w = window.__coop;
+      if (w && !w._applyingPause && lc() && lc().gameStarted) {
+        const before = !!this.paused;
+        const r = orig.apply(this, arguments);
+        const after = !!this.paused;
+        if (after !== before) {
+          if (ROLE === 'guest') {
+            // Clear the guest's held card/tool on both sides when opening pause (the game
+            // itself calls tryChangingIndex(-1) locally), and tell the host to pause/resume.
+            try { sendIntent('select', { index: -1 }); } catch (e) { /* ignore */ }
+            sendIntent('pause', { on: after });
+            pushLog('pause', 'guest pauseMenu -> paused=' + after);
+          } else {
+            pushLog('pause', 'host pauseMenu -> paused=' + after);
+          }
+        }
+        return r;
+      }
+    } catch (e) { /* ignore */ }
+    return orig.apply(this, arguments);
+  };
+  uiProto.__coopPauseSync = true;
+  const P = M.PauseScreen;
+  if (P && P.prototype && !P.prototype.__coopExitPatch) {
+    const origExit = P.prototype.exitSure;
+    P.prototype.exitSure = function () {
+      try {
+        const w = window.__coop;
+        if (w && w.role === 'guest' && lc() && lc().gameStarted) { pushLog('pause', 'guest PauseScreen.exitSure -> returnToLobby'); returnToLobby(); return; }
+      } catch (e) { /* ignore */ }
+      return origExit.apply(this, arguments);
+    };
+    P.prototype.__coopExitPatch = true;
+  }
+  pushLog('patch', 'pause sync (pauseMenu wrapper + guest exit) installed');
+}
 function installPauseRestartPatch() {
   const P = M.PauseScreen;
   if (!P || !P.prototype || P.prototype.__coopRestartPatch) return;
@@ -3150,6 +3224,7 @@ function buildSnapshot() {
     // what the guest holds, independent of the host's own ui.index.
     gsel: hostGuestSel.index, gconv: hostGuestSel.conveyorType || null,
     gdeck: (deckState.guestDeck || []).map(d => d.type), gcards: guestCardsView(), gready: !!deckState.guestReady,
+    paused: !!uiComp()?.paused,
     lawn: M.FrontYard?.CurrentLawnID ?? null,
     dyingZombies, conveyor, drops, graves,
   };
@@ -3205,6 +3280,9 @@ function onHostData(m) {
     deckState.guestReady = true;
     pushLog('deck', 'guest pressed Let\'s Rock (ready) ' + JSON.stringify(m.cards || []));
     showToast('队友已选好卡，可以点击「一起摇滚吧！」', 2400);
+    // If the host already began the level (guest pressed ready late), re-broadcast the start
+    // and scene so the guest's chooser finalize path runs even if it missed the first start.
+    try { if (state.hostStarted && hostStartInfo) { sendHostStart(true); sendSceneBroadcast(true); } } catch (e) { /* ignore */ }
     return;
   }
   if (m.t === 'hello' || m.t === 'status' || m.t === 'scene-ack') {
@@ -3373,6 +3451,21 @@ async function handleIntent(m) {
     {
       const c = lc();
       if (!c || !c.gameStarted) { rec.err = 'not started'; pushLog('intent', JSON.stringify(rec)); return; }
+    }
+    if (kind === 'pause') {
+      // Guest asks to pause/resume the shared game (host UI pause is authoritative).
+      const wantP = !!m.on; const uiP = uiComp();
+      if (!uiP || !lc() || !lc().gameStarted) { rec.err = 'not in battle'; pushLog('intent', JSON.stringify(rec)); return; }
+      if (!!uiP.paused !== wantP) {
+        co._applyingPause = true;
+        try { M.UI.prototype.pauseMenu.call(uiP); } catch (e) { /* ignore */ }
+        co._applyingPause = false;
+        if (!!uiP.paused !== wantP) { try { uiP.paused = wantP; if (uiP.pauseScreen && uiP.pauseScreen.node) uiP.pauseScreen.node.active = wantP; } catch (e) { /* ignore */ } }
+      }
+      rec.on = wantP; rec.ok = !!uiP.paused === wantP; rec.hostPaused = !!uiP.paused;
+      if (rec.ok) state.intentsApplied++;
+      pushLog('intent', JSON.stringify(rec));
+      return;
     }
     if (kind === 'selectConveyor') {
       // Round 6: remember the guest's conveyor pick without touching the host's
@@ -3794,6 +3887,17 @@ async function sceneWatcherTick() {
             guestCheckMirrorIntegrity();
           }
         } else {
+          // Watchdog: host already started (pending started snapshot arrived) but guest is
+          // still in its chooser and no finalize is running -> retry guestFinalizeStart.
+          try {
+            if (ROLE === 'guest' && sc === 'inGameScene' && !state.guestGameStarted && !guestStartBusy && pendingSnapshot && pendingSnapshot.started && lc() && !lc().gameStarted) {
+              if (Date.now() - (co._lastGuestFinalizeTryAt || 0) > 3500) {
+                co._lastGuestFinalizeTryAt = Date.now();
+                pushLog('guest', 'chooser finalize watchdog retry');
+                void guestFinalizeStart(pendingSnapshot);
+              }
+            }
+          } catch (e) { /* ignore */ }
           guestCheckMirrorIntegrity();
         }
       } else if (sc !== 'inGameScene') {
@@ -4178,6 +4282,24 @@ function applySnapshot(snap) {
       Promise.resolve(guestReconcileTombs(snap.graves)).catch((e) => noteMirrorError('tomb sync: ' + (e && e.message || e))).finally(() => { co._tombSyncBusy = false; });
     }
   } catch { /* ignore */ }
+  // Round 12: host-authoritative pause state. Guest local pause screen follows the host:
+  // switching to it opens/closes the local pause menu; when the host resumes (or cancels
+  // its pause) the guest pause screen closes automatically.
+  try {
+    const uiP = uiComp();
+    if (uiP && typeof snap.paused === 'boolean' && state.guestGameStarted && !state.ended) {
+      const wantP = !!snap.paused, curP = !!uiP.paused;
+      if (curP !== wantP) {
+        co._applyingPause = true;
+        try { M.UI.prototype.pauseMenu.call(uiP); } catch (e) { /* ignore */ }
+        co._applyingPause = false;
+        if (!!uiP.paused !== wantP) {
+          try { uiP.paused = wantP; if (uiP.pauseScreen && uiP.pauseScreen.node) uiP.pauseScreen.node.active = wantP; } catch (e) { /* ignore */ }
+        }
+        pushLog('pause', 'guest followed host pause=' + wantP);
+      }
+    }
+  } catch (e) { /* ignore */ }
   state.snapshotDetail = snap;
   if (!state.ended && (snap.won || snap.lost)) {
     finishGuestGame(snap.won ? 'win' : 'lose', snap);
@@ -4262,8 +4384,17 @@ function maybeMirrorChooserSnapshot(snap) {
     if (ROLE !== 'guest' || !snap || state.guestGameStarted) return;
     if (sceneName() !== 'inGameScene' || !lc() || !cardsComp()) return;
     if (snap.levelId && String(snap.levelId) !== CURRENT_LEVEL) return;
-    if (snap.levelEpoch != null && Number(snap.levelEpoch) !== sceneState.guestLevelEpoch) return;
-    if (state.phase === 'menu' || state.phase === 'transition') return;
+    if (snap.levelEpoch != null && Number(snap.levelEpoch) !== sceneState.guestLevelEpoch) {
+      // Host already started this level but the guest's local epoch counter is behind (late
+      // join / quick host refresh / reused room): adopt the host epoch while the guest is
+      // still in its chooser, otherwise every started snapshot would be dropped forever and
+      // the guest would stay on SeedChooser (准备中) while the host plays on.
+      if (snap.started && snap.levelId && String(snap.levelId) === CURRENT_LEVEL && lc() && !lc().gameStarted) {
+        sceneState.guestLevelEpoch = Number(snap.levelEpoch);
+        pushLog('guest', 'adopted host levelEpoch=' + sceneState.guestLevelEpoch + ' from started snapshot');
+      } else return;
+    }
+    if ((state.phase === 'menu' || state.phase === 'transition') && !(snap.started && lc() && !lc().gameStarted)) return;
     if (snap.phase === 'choosing' || (snap.chooser && !snap.started)) {
       // Round 10: both players pick their own decks; only update chooser metadata, never
       // overwrite the guest's locally chosen cards with the host's list.
@@ -4881,9 +5012,11 @@ async function main() {
     setPhase('modules');
     await loadModules();
     await applyDefaultVolume50();
+    await applyCoopRuntimeSettings();
     installGuards();
     installInputPatches();
     installPauseRestartPatch();
+    installPauseSync();
     installProjectileTagging();
     installMiscHooks();
     installSaveHooks();
