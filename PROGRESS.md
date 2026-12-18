@@ -1,3 +1,27 @@
+## 2026-12-18 PvZ2 Gardendless 第三轮：默认中文 / 客机重启 / 自由选关 / 光标同步 / 大厅排序（发布 20261218-pvz2-d）
+
+### 用户反馈与结果
+
+1. **游戏内默认中文**：`coop.js` 在 bundle 注册后立即把 `MultiLanguage.currentLanguage=1`（ZH），调用 `Setting.saveSettings()` 写入 `Language:1`，并用 250ms watcher 在被改回时恢复；host/guest 的关卡名（"神秘埃及 - 第 1 天"）、暂停菜单（"游戏暂停/继续游戏/重新开始/退出游戏/重来"）、卡牌/描述均为中文。
+2. **客机点重启自动跟随**：客机暂停菜单 `restart → 确认 → restartSure` 被改为发 `{kind:'restart'}` 意图，不再本地重启；host 置 `UIInGame.restartNextTick=true` → 原生 `UIInGame.restart()` 重进 `inGameScene` → 新 `LevelPlay` 实例触发新 `start` epoch（新 ts）→ 客机 `gotoNextLevel(levelId)` 重进、冻结、镜像；host 自己（暂停或 HUD）重启也带客机跟随；胜利覆盖层会被清掉。实测单轮约 19.5s。
+3. **自由选关**：HUD 新增 `#coop-level-btn` / `#coop-restart-btn` / `#coop-level-panel`（读 `./levels-catalog.json`：13 世界 499 天，失败回退 egypt1-3）；guest 选择发 `{kind:'switchLevel',levelId}` → host 校验后 `ui.gotoNextLevel(levelId)` → 双方切关。实测 `egypt1 → pirate1 → lostcity5`（含传送带/无选卡关：`chooseCardMode=false`、`start.cards=[]`、由游戏生成卡与僵尸、客机镜像）。`?level=<数值>` 改为 `fetch('./levels.json')` 映射 `name`；字符串 level 直接当 levelId。
+4. **双向光标同步**：双方以 canvas 归一化坐标 ~30Hz 发 `{t:'cursor',x,y,vis,name}`（离开画布/失焦发 vis:false）；`#coop-cursor-layer` 内 `#coop-remote-cursor`（SVG 箭头 + `#coop-remote-cursor-label`，host 绿 `#4caf50`、guest 橙 `#ff9800`）；`__coop.remoteCursor()` 可读。
+5. **大厅小游戏排序**：只改 `config/games/*.json` 的 `order`（game-adapter/lobby 推荐顺序沿用）：神庙 1-4；闪翼 5-6；**pvz-coop 10 / pvz2-gardendless 11 相邻**；经典 Flash 20-25（双刃战士/坏蛋冰淇淋/旋转赛车/混乱大枪战/神奇小妖怪/地震小恐龙）；生死时速 26；泡泡堂 27；死神vs火影 28；羽毛球 31、僵尸危机 32；迷宫坦克 40；云台乱斗 41（hidden 保持 hidden）。`/api/games` 实测顺序 pvz-coop 与 pvz2-gardendless 相邻。
+6. **大厅 PvZ2 关卡入口**：`levels.json` 扩为 15 条（Egypt 1-3 + 其余 12 世界第 1 天，中文 title）；lobby `cooperativeLevelName` 优先用 `level.title`；provision 生成 `levels-catalog.json`（13 世界 / 499 天；Egypt 35、Pirate 35、Cowboy 35、Kongfu 48、Future 35、Dark 30、Beach 42、Iceage 40、Lostcity 42、Sky 32、Dino 42、Modern 41（缺 32-34）、Eighties 42），私有包 8341 文件 / 520,596,564 B。
+
+### 验收（最终 coop.js 102,591 B sha256 `2b66d151…`）
+
+- `dev/coop-verify.mjs` **62/62**（131.4s；新增中文 2、双向光标 2、重启/选关/传送带关卡 11 项）；`dev/verify-round3.mjs` **19/19**（113.9s）；`dev/verify-reconnect.mjs` **13/13**（91.1s）；`dev/verify-levels.mjs` **egypt2 14/14 + egypt3 14/14**（63.5s）。
+- 平台 verify `scripts/verify-pvz2-gardendless-room.mjs`：本机 PASS（15 张中文关卡卡；assets 738/738；9a2 探测 `state().lang=1`、选关面板 499 个日按钮、光标层/新 HUD 元素）；候选 release d（19787 隧道）PASS；**公网 PASS**（房间 `QA-pvz2-mxsb94fz`，assets 738/738，9a-9f：HUD 中文昵称、host 向日葵 netId1、guest 意图豌豆 netId2、僵尸 netId3、CDP 断网重连 镜像 [1,2]、结算「胜利」、返回房间；`errors/consoleErrors/badResponses` 全空，离线窗口音频错误另计 2 条）。
+- 单测 25 pass / 0 fail；`check_utf8.py` 700 files passed。验收记录 `builds/verification/pvz2-gardendless-20261218-d.json`（提交 `1b2348f` 代码 / 本记录提交）。
+
+### 发布与踩坑
+
+- release 链 a→b→c→d；d 的私有包 zip 384,656,501 B（sha256 `7b710ef5…`），overlay 37 文件 222,464 B（sha256 `a9756182…`）。
+- **坑**：旧 `GameLobby` worker（node `start-game-lobby.mjs`）不随 `Stop-ScheduledTask -TaskName 'GameLobby-Lan','GameLobby-Public'` 停止（PS 5.1 的 TaskName 不接受数组，命令报错被 `-ErrorAction SilentlyContinue` 吞掉），旧 worker 持有私有包目录 → `Move-Item pvz2-gardendless` 报 `MoveDirectoryItemIOError`。新增 `local/pvz-deploy/stop-pvz2-workers.ps1`：foreach 停任务 + 杀 8787/8788/22333/22334/19787/19788 监听进程 + 杀所有 start-game-lobby 的 node；停掉后再 refresh/switch 即成功。以后升级私有包前先跑它（或确保任务真的停了）。
+- 回滚：`previous-release.txt`=`20261218-pvz2-c`，`rollback-pvz2.ps1` 或 `switch-pvz2.ps1 -Release 20261218-pvz2-c`；私有包备份 `pvz2-gardendless.before-20261218-pvz2-d`。
+- 已知缺口：传送带关卡槽位/卡池未进快照（客机本地自行推进）；无选卡关卡客机 `start.cards=[]` 跟随；光标无空闲自动隐藏；默认中文由 watcher 持续拉回（设置里手动换语言会被改回）；平台 verify 只自动进 level 0（页内重启/切关/光标由 coop-core round3 套件覆盖）。
+
 ## 2026-12-18 PvZ2 Gardendless 网页版双人合作联机（发布 20261218-pvz2-c）
 
 ### 结果

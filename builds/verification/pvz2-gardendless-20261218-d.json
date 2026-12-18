@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261218-pvz2-d",
+  "sourceCommit": "1b2348f",
+  "verifiedAt": "2026-12-18T01:32:00Z",
+  "game": "pvz2-gardendless",
+  "deployed": {
+    "release": "20261218-pvz2-d",
+    "releaseChain": [
+      "20261218-pvz2-a",
+      "20261218-pvz2-b",
+      "20261218-pvz2-c",
+      "20261218-pvz2-d"
+    ],
+    "previousRelease": "20261218-pvz2-c",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "tasksAfterSwitch": [
+      "GameLobby-Lan:Running",
+      "GameLobby-Public:Running"
+    ],
+    "workerLogStartedRelease": "2026-12-18T01:29:17Z release=20261218-pvz2-d",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520596564,
+      "packageZipBytes": 384656501,
+      "packageZipSha256": "7b710ef5c134e98c238ac62aac3d874b497e9dee3d1539165bfb6496172d7f40",
+      "buildManifestBytes": 1514087,
+      "coopBytes": 102591,
+      "coopSha256": "2b66d151986f4f53be7af3dcf6c288076ab743c9764cbd74e05fea43f98ee8d7",
+      "levelsJson": "15 entries: egypt1-3 + first day of 12 other worlds",
+      "levelsCatalog": {
+        "worlds": 13,
+        "days": 499
+      },
+      "version": "0.16.31",
+      "cocosEngine": "3.8.4",
+      "offlineShimPatched": true
+    },
+    "overlay": {
+      "file": "pvz2-overlay.zip",
+      "bytes": 222464,
+      "sha256": "a97561821617bafd890ccbdbbe9830a02eb3873f67a91cd8cfa18321b61687dc",
+      "files": 37
+    },
+    "rollback": "previous-release.txt = 20261218-pvz2-c; rollback-pvz2.ps1 / switch-pvz2.ps1 -Release 20261218-pvz2-c; private package backup pvz2-gardendless.before-20261218-pvz2-d; restart GameLobby-Lan/GameLobby-Public."
+  },
+  "changes": [
+    "Default Chinese: coop.js sets MultiLanguage.currentLanguage=1 (ZH) as soon as the bundle registers, calls Setting.saveSettings() with Language:1, and re-asserts it via a 250ms watcher until the end of the session; pause menu/level names/cards/descriptions now show Chinese on both host and guest.",
+    "Guest restart: guest clicks on PauseScreen restart (restart -> confirm -> restartSure) send {t:'intent',kind:'restart'} instead of restarting locally; host sets UIInGame.restartNextTick=true -> native UIInGame.restart() re-enters inGameScene; new LevelPlay instance triggers a new start epoch (new ts); guest re-enters via ui.gotoNextLevel(levelId), freezes and mirrors. Host restart (pause or HUD) also drives the guest to follow; a win overlay is cleared on restart.",
+    "Free level select: HUD button #coop-restart-btn and #coop-level-btn open #coop-level-panel (fetches ./levels-catalog.json: 13 worlds / 499 day buttons; fallback egypt1-3). Guest selection sends {kind:'switchLevel',levelId} to host; host validates and calls ui.gotoNextLevel(levelId); both sides switch (egypt1 -> pirate1 -> lostcity5 tested, incl. conveyor/no-chooser level). ?level numeric resolves via fetch('./levels.json') to name; string level treated as levelId.",
+    "Cursor sync: both seats send {t:'cursor',x,y,vis,name} at up to 30 Hz using canvas-normalized coordinates and hide on mouseleave/blur; #coop-cursor-layer/#coop-remote-cursor renders a colored SVG arrow (host #4caf50, guest #ff9800) with #coop-remote-cursor-label; window.__coop.remoteCursor() exposes state; host<->guest verified by pointer movement.",
+    "Lobby: game order now groups related games — temple 1-4, shanyi 5-6, pvz-coop 10 & pvz2-gardendless 11, retro series 20-25, great-race 26, bomb-it-7 27, bleach-vs-naruto 28, badminton 31, boxhead 32, tank 40, platform-brawl 41 (hidden ones keep listed:false).",
+    "Lobby level entries expanded to 15 (标题中文) and lobby uses level.title first (fallback name); provision generates levels-catalog.json (13 worlds / 499 days) into the private package (manifest includes it; package fileCount 8341)."
+  ],
+  "verification": {
+    "coopSuites": [
+      {
+        "name": "dev/coop-verify.mjs",
+        "result": "PASS 62/62",
+        "seconds": 131.4
+      },
+      {
+        "name": "dev/verify-round3.mjs (Chinese, cursor x2, guest/host restart, level panel, egypt1->pirate1->lostcity5)",
+        "result": "PASS 19/19",
+        "seconds": 113.9
+      },
+      {
+        "name": "dev/verify-reconnect.mjs",
+        "result": "PASS 13/13",
+        "seconds": 91.1
+      },
+      {
+        "name": "dev/verify-levels.mjs",
+        "result": "PASS egypt2 14/14 + egypt3 14/14",
+        "seconds": 63.5
+      }
+    ],
+    "lobbyOrder": [
+      "forest/light/ice/crystal",
+      "shanyi/shanyi-native",
+      "pvz-coop, pvz2-gardendless",
+      "retro-double-edged ... retro-dino-run",
+      "great-race",
+      "bomb-it-7",
+      "bleach-vs-naruto",
+      "badminton-two/boxhead-two",
+      "tank-trouble",
+      "platform-brawl (+ tabletop games when installed)"
+    ],
+    "platformVerify": [
+      {
+        "target": "local lobby --port 19653",
+        "result": "PASS",
+        "assets": {
+          "host": 738,
+          "guest": 738
+        }
+      },
+      {
+        "target": "candidate release 20261218-pvz2-d via tunnel http://127.0.0.1:19787/",
+        "result": "PASS"
+      },
+      {
+        "target": "public origin http://39.108.93.52:10011/ (release d)",
+        "result": "PASS",
+        "room": "QA-pvz2-mxsb94fz",
+        "evidence": {
+          "assets": {
+            "host": 738,
+            "guest": 738
+          },
+          "levelCards": 15,
+          "catalog": {
+            "worlds": 13,
+            "days": 499
+          },
+          "hud": [
+            "向日葵队长",
+            "豌豆射手"
+          ],
+          "hostPlant": {
+            "id": 1,
+            "type": "sunflower"
+          },
+          "guestIntentPlant": {
+            "id": 2,
+            "type": "peashooter"
+          },
+          "zombie": {
+            "id": 3,
+            "type": "basic"
+          },
+          "reconnect": "CDP offline: mirror [1,2] converged; offline audio errors classified separately (2)",
+          "settlement": "ended=win, #pvz2-ended-overlay visible, title 胜利, return link in overlay",
+          "round3Probe": "state().lang=1; #coop-restart-btn/#coop-level-btn pointer-events auto; #coop-level-panel displays 499 day buttons; #coop-cursor-layer/#coop-remote-cursor hidden initially; remoteCursor/switchLevel/restartLevel functions; #coop-hud pointer-events none, top 54px",
+          "errors": [],
+          "consoleErrors": [],
+          "badResponses": [],
+          "returnToLobby": "/?room=QA-pvz2-mxsb94fz&game=pvz2-gardendless"
+        }
+      }
+    ],
+    "unitTests": "node --test tests/pvz2-match.test.mjs tests/pvz2-platform.test.mjs tests/game-adapter.test.mjs tests/game-catalog-manifests.test.mjs -> 25 pass / 0 fail; python scripts/check_utf8.py -> 700 text files passed"
+  },
+  "scopeLimits": [
+    "Platform verify auto-starts only level 0 and performs a non-blocking probe of the new HUD surfaces; in-game restart/switchLevel and cursor sync are fully exercised by coop-core's dev/verify-round3.mjs (19/19) on the same final coop.js.",
+    "Conveyor-style levels (e.g. lostcity5) have no seed chooser: start.cards=[] and the guest's local Cards advance locally (conveyor slots/card pool are not in snapshots yet).",
+    "Cursor has no idle timeout (hidden only on canvas leave/blur); Chinese is forced to ZH by a watcher, so manually switching language in settings reverts to ZH.",
+    "Guest plant animation remains idle-only; projectiles only straight pea; no host migration (reloaded host must re-enter the same level); guest reload takes ~26s; public two-page first cold load ~75s.",
+    "Deployment pitfall observed: old GameLobby worker node processes keep the private package directory open; Stop-ScheduledTask with an array TaskName fails in PS 5.1 and did not stop them, so Move-Item of pvz2-gardendless failed. Use stop-pvz2-workers.ps1 (foreach + kill listeners on 8787/22338? actually 8787,8788,22333,22334) before refresh."
+  ]
+}
