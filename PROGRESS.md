@@ -1,3 +1,9 @@
+
+### Round 13 补充验收（release m，全部在最终 coop.js 上）
+
+- **公网真实鼠标全流程** `verify-round13-public.mjs` **PASS 10/10**（真实 Edge：大厅 UI 建房/加入 → 带 #token 的游戏页）：双方真实点击可见种子行各选 4 张（host 经典顺序、guest 反序）；客机先点原生 Let's Rock 只发 ready；主机真实点原生 Let's Rock → 双端开始、客机冻结且种子库 4 张卡非空；主机真实点卡+点格种向日葵 → 客机镜像；客机真实点自己土豆雷槽0+点格 → 主机生成土豆雷 (3,4)、客机镜像、共享阳光同步、选卡消费；客机真实按 Esc → 双方暂停且暂停界面显示；主机恢复 → 客机暂停界面自动关闭；主机窗口缩到 1000×700 → view scale 自动 0.6289、真实点卡选中正确槽；全程无 pageErrors。公网 QA 房间清理 2 个（剩 9 个真实房间），root 200 / coop.js 200 (279,240 B)。
+- **全回归在 m 上重跑全绿**：round9 12/12、round7 8/8、round6 19/19（93.7s）、round5 29/29（147.7s）、round4 36/36（171.1s），加上此前 round13（本地+公网）10/10、round10 14/14、round12 8/8、round8 5/5、probe-guest-empty 4/4、平台本机/候选/公网 PASS、单测 36 pass/0 fail、UTF-8 710 files passed。
+- 测试侧修正：`verify-round10`/`verify-round13(-public)` 共享阳光断言改为双端一致（向日葵自然产阳光可能抵消卡费）；`verify-round8` 警告过滤只匹配 WARN/timeout；平台 ws 配对等待需收到 peer-joined。
 ## 2026-12-19 PvZ2 Gardendless Round 13 热修：客机空卡根因修复 + 真实鼠标全流程自测（发布 20261218-pvz2-m）
 
 - **用户反馈**：「客机没有卡的问题你还是没解决啊」；并要求「认真一点，自己验收玩一遍别出差错，设定目标做到完美为止，同步问题也别忘」。

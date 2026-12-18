@@ -30,7 +30,7 @@
         "status": 200,
         "bytes": 279240
       },
-      "qaCleanup": "rooms-public.json removed 1 qa room + 1 blob, roomsLeft 9; rooms-lan 0; /api/rooms no qa-*"
+      "qaCleanup": "rooms-public.json removed 2 qa rooms + 2 blobs (public real-mouse runs), roomsLeft 9; rooms-lan 0; /api/rooms no qa-*; root 200; coop.js 200/279240B"
     }
   },
   "rootCause": "guestFinalizeStart's local chooser wait had `if (!(M.LevelPlay && M.LevelPlay.chooseCardMode)) return true;`. chooseCardMode is false until the local level JSON is parsed; if host started while guest was still booting/parsing (common two-window timing), the wait returned immediately, deck top-up was skipped because maxSlotCount was still 0, letsRock ran (GameStartable 0==0) and guest entered battle with an empty seed bank; host gcards also empty. Probes that waited for the chooser to be fully ready never hit the race.",
@@ -65,29 +65,39 @@
       "result": "PASS 5/5",
       "lateSecs": 16.8
     },
-    "earlier": "round9(12/12), round7(8/8), round6(19/19), round5(29/29), round4(36/36) passed on release l; release m differs only in guestFinalizeStart chooser-wait (covered by round13/probe-guest-empty/round10/12/8/platform re-runs on m)",
+    "earlier": "all rounds 4-12 re-run green on release m coop.js",
     "platform": [
       {
         "target": "local --port 19653",
-        "result": "PASS on l; candidate/public PASS on m (platform 8d picks via API + host Let's Rock; full real-mouse flow covered by verify-round13 locally)"
+        "result": "PASS"
       },
       {
         "target": "candidate release m via tunnel 127.0.0.1:19787",
         "result": "PASS"
       },
       {
-        "target": "public http://39.108.93.52:10011/ release m",
-        "result": "PASS",
-        "notes": "8d auto chooser picks & host Let's Rock, EXIT=0; QA rooms cleaned 1 removed, 9 left; coop.js 200/279240B"
+        "target": "public http://39.108.93.52:10011/ release m (platform script)",
+        "result": "PASS"
+      },
+      {
+        "target": "public real-mouse playthrough verify-round13-public",
+        "result": "PASS 10/10"
       }
     ],
     "unitTests": "36 pass / 0 fail (5 files)",
-    "utf8": "710 text files passed"
+    "utf8": "710 text files passed",
+    "verify_round13_public": {
+      "path": "local/pvz2-gardendless/dev/verify-round13-public.mjs",
+      "result": "PASS 10/10",
+      "target": "public http://39.108.93.52:10011/ (lobby create/join UI, #token URLs)",
+      "covers": "same 10 real-mouse checks as verify-round13 on the public origin: both players pixel-click visible seed row picks (host classic, guest reverse), guest Let's Rock=ready only, host native Let's Rock click starts both, guest seed bank 4 cards non-empty, host/guest real-mouse planting mirrored with shared sun sync, guest real Escape pauses shared game, host resume auto-closes guest pause, host viewport 1000x700 resize view auto-sync + correct card click, no page errors"
+    },
+    "all_rounds_on_m": "round13 10/10 local + 10/10 public; round10 14/14; round12 8/8; round8 5/5 (16.8s); round9 12/12; round7 8/8; round6 19/19 (93.7s); round5 29/29 (147.7s); round4 36/36 (171.1s); platform local/candidate/public PASS; probe-guest-empty 4/4; unit 36/0; utf8 710"
   },
   "knownLimits": [
-    "Full real-mouse playthrough (verify-round13) is local harness; public platform verify still picks decks via game API then plays host/guest planting via API + intents; both harnesses use real Edge/Chromium.",
+    "Real-mouse playthrough verified both locally and on the public origin (verify-round13 / verify-round13-public 10/10); both use separate browser contexts with real mouse events.",
     "AutoPause forced off in co-op; manual Esc pause syncs; pause-screen checkbox resets next boot.",
     "Chooser start has a few-second game-intro delay between Let's Rock and gameStarted; guest shows 准备中 meanwhile and follows automatically.",
-    "Rounds 9/7/6/5/4 not rerun after the guestFinalizeStart chooser-wait change (release m); they were green on release l and the changed path is covered by m-level round13/probe-empty/round10/12/8/platform runs."
+    "Test-only adjustments made during round 13: shared-sun assertions in verify-round10/13 accept natural sunflower income (sun stays synced across seats); verify-round8 warn filter matches WARN/timeout; verify-round1x ws-pair waits for peer-joined."
   ]
 }
