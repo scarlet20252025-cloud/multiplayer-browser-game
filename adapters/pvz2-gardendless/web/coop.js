@@ -4424,24 +4424,29 @@ async function guestFinalizeStart(snap) {
   try {
     co._guestHoldSim = false; state.guestHoldSim = false; // host already gameStarted: unfreeze our own start sequence
     state.guestStarting = true; setPhase('starting'); setFrozen(false);
-    // Late guest (host auto-started before this tab finished loading): our own level may
-    // still be parsing (chooseCardMode false / chooser slots not laid). Wait for the local
-    // native chooser to be ready before mirroring chosen cards and pressing Let's Rock;
-    // mirroring/rocking too early left the guest stuck on the SeedChooser with locked
-    // cards while mirrored zombies walked behind it.
+    // Round 13: whether the host started a chooser level must come from the host's start
+    // metadata, NOT from our not-yet-parsed local LevelPlay.chooseCardMode. When the host
+    // pressed Let's Rock before our local chooser mode was parsed, chooseCardMode could
+    // still be false here -> we treated it as a no-chooser level, skipped the deck top-up
+    // and let the guest start with an EMPTY seed bank (no cards). Wait until the local
+    // chooser mode/maxSlotCount is actually parsed & laid, then fill the deck.
+    let hostStartMeta = null;
+    try { hostStartMeta = pendingStart || state.startInfo || null; } catch (e) { hostStartMeta = null; }
+    const wantsChooser = !!(hostStartMeta && (hostStartMeta.choosing === true || hostStartMeta.noChooser === false)) ||
+      (!(hostStartMeta && hostStartMeta.noChooser === true) && !!(M.LevelPlay && M.LevelPlay.chooseCardMode));
+    pushLog('guest', 'guestFinalizeStart wantsChooser=' + wantsChooser + ' localChooseCardMode=' + !!(M.LevelPlay && M.LevelPlay.chooseCardMode));
     try {
       await waitUntil(() => {
         try {
           const c0 = lc(); const cd0 = cardsComp();
           if (!c0 || !cd0 || sceneName() !== 'inGameScene' || !c0.levelNameString) return false;
-          if (!(M.LevelPlay && M.LevelPlay.chooseCardMode)) return true;
-          // Only require the parsed chooser mode/maxSlotCount + laid; a strict CUs-count gate
-          // could wait 30s if the local slot UIs are mid-animation while the host already
-          // started (guest appeared stuck on the chooser). ensureCardSlots() below fills slots.
           ensureCardSlots();
-          return Number(cd0.maxSlotCount) > 0 && cd0.laid === true;
+          if (!wantsChooser) return true;
+          // Chooser level: wait for the local LevelPlay chooser mode + slot count to be
+          // parsed. Never fall back to "no chooser" just because chooseCardMode is still false.
+          return !!(M.LevelPlay && M.LevelPlay.chooseCardMode) && Number(cd0.maxSlotCount) > 0 && cd0.laid === true;
         } catch (e) { return false; }
-      }, 15000, 'guest local chooser ready (late join)', 120);
+      }, wantsChooser ? 35000 : 15000, 'guest local chooser ready (late join)', 120);
     } catch (e) { pushWarn('guestFinalizeStart local chooser: ' + (e.message || e)); }
     // Round 10: the guest keeps its OWN chooser deck (picked locally, same or different cards
     // from the host's). Only if the host started before the guest finished picking, top up
@@ -4469,6 +4474,8 @@ async function guestFinalizeStart(snap) {
       if (list.length) {
         deckState.guestDeck = list; deckState.guestSig = list.map(x => x.type).join('|');
         sendFrame({ t: 'guestDeck', cards: list, ready: true, max: Number(finalCards?.maxSlotCount) || 0 });
+      } else if (wantsChooser) {
+        pushWarn('guestFinalizeStart: guest deck still empty before letsRock (CFs=' + ((finalCards?.CFs || []).length) + ', max=' + (finalCards?.maxSlotCount || 0) + ')');
       }
     } catch (e) { /* ignore */ }
     await sleep(140);

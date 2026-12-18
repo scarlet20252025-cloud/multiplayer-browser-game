@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261218-pvz2-m",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-18T19:16:00Z",
+  "summary": "Round 13 hotfix: guest entered battle with an EMPTY seed bank (0 cards) when the host pressed Let's Rock while the guest's local LevelPlay.chooseCardMode was not parsed yet (guestFinalizeStart treated false as a no-chooser level, skipped deck top-up, and started with 0 cards). Fix derives chooser decision from host start metadata (choosing/noChooser) and waits up to 35s for local chooseCardMode && maxSlotCount>0 && laid before topping up guest deck & letsRock. Added real-mouse full playthrough verification (verify-round13 10/10) and racing-start probe (probe-guest-empty, 4 cards not 0).",
+  "deployed": {
+    "release": "20261218-pvz2-m",
+    "previousRelease": "20261218-pvz2-l",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520786956,
+      "packageZipBytes": 384708172,
+      "packageZipSha256": "7a43421eedf238472b23d228c428869d17900f2b395315abe5943c715e2cd2e2",
+      "coopBytes": 279240,
+      "coopSha256": "ce892e399f395a58fc84b8fab6ccef8e5cb19f62190eb6b90d6912fd9c7f0da4",
+      "entryIndexSha256": "c56562691189e35f5af2849294e74d9ea4aaba4aff5190bf85cc1c7161eecf2f"
+    },
+    "overlay": {
+      "bytes": 308633,
+      "entries": 39,
+      "sha256": "d0b74a7a90d9f6e208ee66ca53ee1850d8eddd9b89534ce0ab4de3cdc5630eee"
+    },
+    "rollback": "previous-release.txt=20261218-pvz2-l; rollback-pvz2.ps1; package backup pvz2-gardendless.before-20261218-pvz2-m; restart GameLobby-Lan/Public.",
+    "afterDeploy": {
+      "current-release.txt": "20261218-pvz2-m",
+      "publicRoot": 200,
+      "publicCoopJs": {
+        "status": 200,
+        "bytes": 279240
+      },
+      "qaCleanup": "rooms-public.json removed 1 qa room + 1 blob, roomsLeft 9; rooms-lan 0; /api/rooms no qa-*"
+    }
+  },
+  "rootCause": "guestFinalizeStart's local chooser wait had `if (!(M.LevelPlay && M.LevelPlay.chooseCardMode)) return true;`. chooseCardMode is false until the local level JSON is parsed; if host started while guest was still booting/parsing (common two-window timing), the wait returned immediately, deck top-up was skipped because maxSlotCount was still 0, letsRock ran (GameStartable 0==0) and guest entered battle with an empty seed bank; host gcards also empty. Probes that waited for the chooser to be fully ready never hit the race.",
+  "fix": "guestFinalizeStart now computes wantsChooser from host start metadata (pendingStart/state.startInfo: choosing===true or noChooser===false) instead of local unparsed chooseCardMode; for chooser levels waits up to 35s until local LevelPlay.chooseCardMode===true && maxSlotCount>0 && laid (ensureCardSlots each poll) before topping up guest deck (own available list + classic fallback), publishing guestDeck and pressing Let's Rock; logs wantsChooser/localChooseCardMode and warns if deck still empty before letsRock.",
+  "verification": {
+    "verify_round13": {
+      "path": "local/pvz2-gardendless/dev/verify-round13.mjs",
+      "result": "PASS 10/10",
+      "covers": [
+        "both players pick 4 cards by real mouse clicks on visible seed row (host classic, guest reverse); guest presses Let's Rock first = ready only; host presses native Let's Rock with real mouse; host starts & guest frozen with own deck",
+        "host seed bank 4 cards; chooser/start button hidden",
+        "guest seed bank 4 cards after real-UI start (non-empty), chooser/button hidden",
+        "guest gcards metadata 4 cards on host",
+        "host real-mouse card select (UI idx matches) + cell click -> sunflower id6 at (2,4), guest mirror same id/type/cell",
+        "guest real-mouse select potatomine slot0 + cell click -> host spawns potatomine id9 at (3,4) (not host sunflower slot0), guest mirror same id/cell, shared sun synced, selection consumed",
+        "guest real Escape pauses shared game (host paused+screen, guest paused+screen)",
+        "host resumes -> guest pause screen auto-closes, both resume",
+        "host viewport resized to 1000x700 -> cc.view scale auto 0.6289=frame/design, real mouse card click selects right slot",
+        "no uncaught page errors"
+      ]
+    },
+    "probe_guest_empty": {
+      "path": "local/pvz2-gardendless/dev/probe-guest-empty.mjs",
+      "result": "PASS 4/4 checks (guest started frozen with CFs=[sunflower,peashooter,wallnut,potatomine], startCards 4, host guestDeck 4, no page errors)",
+      "scenario": "host presses Let's Rock immediately after opening guest tab while guest is still in boot/menu; previously guest ended with empty seed bank"
+    },
+    "round10": "PASS 14/14 (sun assertion relaxed to shared-sun equality because natural sunflower income can offset the -25 potatomine cost during the wait)",
+    "round12": {
+      "result": "PASS 8/8"
+    },
+    "round8_late_guest": {
+      "result": "PASS 5/5",
+      "lateSecs": 16.8
+    },
+    "earlier": "round9(12/12), round7(8/8), round6(19/19), round5(29/29), round4(36/36) passed on release l; release m differs only in guestFinalizeStart chooser-wait (covered by round13/probe-guest-empty/round10/12/8/platform re-runs on m)",
+    "platform": [
+      {
+        "target": "local --port 19653",
+        "result": "PASS on l; candidate/public PASS on m (platform 8d picks via API + host Let's Rock; full real-mouse flow covered by verify-round13 locally)"
+      },
+      {
+        "target": "candidate release m via tunnel 127.0.0.1:19787",
+        "result": "PASS"
+      },
+      {
+        "target": "public http://39.108.93.52:10011/ release m",
+        "result": "PASS",
+        "notes": "8d auto chooser picks & host Let's Rock, EXIT=0; QA rooms cleaned 1 removed, 9 left; coop.js 200/279240B"
+      }
+    ],
+    "unitTests": "36 pass / 0 fail (5 files)",
+    "utf8": "710 text files passed"
+  },
+  "knownLimits": [
+    "Full real-mouse playthrough (verify-round13) is local harness; public platform verify still picks decks via game API then plays host/guest planting via API + intents; both harnesses use real Edge/Chromium.",
+    "AutoPause forced off in co-op; manual Esc pause syncs; pause-screen checkbox resets next boot.",
+    "Chooser start has a few-second game-intro delay between Let's Rock and gameStarted; guest shows 准备中 meanwhile and follows automatically.",
+    "Rounds 9/7/6/5/4 not rerun after the guestFinalizeStart chooser-wait change (release m); they were green on release l and the changed path is covered by m-level round13/probe-empty/round10/12/8/platform runs."
+  ]
+}
