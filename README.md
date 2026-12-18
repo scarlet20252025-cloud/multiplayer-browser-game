@@ -39,7 +39,7 @@
 | 闪翼双星 | 现有输入镜像实验 | 不具备完整确定性证明，不能当作后续游戏正式联机的兜底方案 |
 | 地震小恐龙 | 排除错误资源版本 | 当前材料未证明对应原作局域网/多人入口，不作为已完成联机游戏 |
 | 原版 PvZ1 / pvz-coop | 原版 GOTY 数据 + PvZ-Portable C++→WASM；房主权威双端完整客户端 | 20261217-pvz1-g：标准页面、自动加入、中文昵称、断线等待/重连、gzip+4 分片并行加载；本机/公网双端验收（见 `adapters/pvz-coop/README.md`、`builds/verification/`） |
-| PvZ2 Gardendless / pvz2-gardendless | 官方 0.16.31 Cocos Web 构建镜像；主机权威模拟 + 客机冻结镜像/意图转发；两席 JSON 中继 | 20261218-pvz2-d：默认中文、大厅 15 个世界入口 + 页内自由选关（13 世界/499 天）、客机暂停重启跟随、双向光标同步、客机镜像植物/僵尸/阳光/直线豌豆/割草机/结算、断线重连、公网双端验收（`adapters/pvz2-gardendless/README.md`、`builds/verification/pvz2-gardendless-20261218-d.json`） |
+| PvZ2 Gardendless / pvz2-gardendless | 官方 0.16.31 Cocos Web 构建镜像；主机权威模拟 + 客机冻结镜像/意图转发；两席 JSON 中继 | 20261218-pvz2-e：完整游戏内联机体验——主菜单/世界地图选关/原生选卡/商店/结算/下一关 scene 级同步、guest 点击转发、房间级服务端存档（host 权威、房间自由档、刷新恢复）、1s 心跳状态条/离线上报/主机自动暂停等待/看门狗自动 resync、默认中文、双向光标、动画时间对齐与插值；本机/候选/公网双端验收（`adapters/pvz2-gardendless/README.md`、`builds/verification/pvz2-gardendless-20261218-e.json`） |
 
 v6 冰淇淋同机 Firefox120帧对照中，推进中位耗时由135ms降至72ms。完整状态检查仍可能造成短顿，不能宣称所有设备达到30FPS。完整条件与细微 RGB 舍入差异见 [性能边界](docs/RETRO_LOCKSTEP_PERFORMANCE.md)。
 

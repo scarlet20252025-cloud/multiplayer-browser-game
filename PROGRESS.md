@@ -1,3 +1,28 @@
+## 2026-12-18 PvZ2 Gardendless 第四轮：完整联机体验（游戏内选关/主菜单/商店同步 + 房间存档 + 联机状态检测/自动修正）（发布 20261218-pvz2-e）
+
+### 用户反馈与实现
+
+- **默认流程改为完整联机**：两端不再自动跳关，而是停在主菜单 `mainScene`；host 原生游玩：主菜单 → Play → 世界地图 → 世界/关卡选择 → 原生选卡（SeedChooser）→ Let's Rock → 对战 → 结算（awardScene）→ 下一关/回地图 → 商店（storeScene）；guest 按 host 的 `{t:'scene', seq, scene, currentWM, levelId, levelEpoch, choosing, phase, startTs, tab, award}` 串行跟随（处理 tween/`screenColorTweening`/`LevelJsonAssets.cp` 初始化/`switchWM` busy）。guest 菜单/选卡/暂停的真实鼠标点击以 capture 拦截后发 `{t:'intent',kind:'click',type,fx,fy}`，host 用合成 `MouseEvent` 在自身 `#GameCanvas` 对应坐标派发（实测客机点 Play、世界图标、关卡节点、商店页签、选卡、Let's Rock、暂停重启均生效；host 人工点击照常）。
+- **主菜单/商店/存档同步**：host 为唯一权威存档，任何 `savePP` 变化（去抖）→ `{t:'save',data,rev}` → 服务端持久化并广播 `{type:'room-save',data,rev}` → guest 应用并刷新当前场景 UI；商店购买、金币/宝石、世界解锁/关卡进度、主菜单显示在双端一致。世界存档读取时会把房间内强制中文与联机自由档（全解锁）应用到 `PvZ2_PlayerProperties`。
+- **房间存档**：`server/room-registry.mjs` 新增房间级 `blobs[roomKey][gameId] = {data,rev,updatedAt}`（≤200KB，原子写，`/api/rooms` 不泄露）；`server/pvz2-match.mjs` 通过 host 的 `save`/两席 `room-save` 控制帧转发；新房间生成自由联机档（coin 20000/gem 300/全解锁），A/B 房间互不污染，host 刷新同房间恢复（实测 rev 20→21、coin 20000），guest 刷新/重连收到最新档。存档形状 `{v:1,room,game,hostName,pp:<PvZ2_PlayerProperties JSON>,settings:{Language:1,PlayerIndex:0},free:true,savedAt}`（约 17–24KB）。**服务端关键修复**：lobby WebSocketServer `maxPayload` 8KB→512KB（save 帧 17–24KB 之前会被 `close(1009)` 导致 host 反复重连、存档不落盘）；lobby 控制帧仍限 8KB、match relay 限 256KB。
+- **联机状态检测 & 专业健壮性**：1s ping/pong 心跳（2.2s/4.5s 阈值）；HUD 常驻 `#coop-status`：「联机正常 · 队友:豌豆射手 · 74ms」/ 不稳定黄色 / 离线重连红色；`#coop-offline-overlay` 等待秒数 + `#coop-wait-cancel`（继续单人）+ 返回房间。guest 离线 → host `hostPaused=true` 冻结 `Character.update`/`levelController.update`（gamedTime 冻结）并提示「队友已掉线，已暂停等待重连」；恢复 → 自动解暂停 + 全量 resync（epoch 更新）。host 离线 → guest 提示并等待/重连。快照携带状态 hash，客机看门狗发现镜像缺条目/被篡改 → `resync-req` → host 全量重发重建（实测篡改后 resync 计数 4→5、toast「同步已修正 (#5)」、镜像恢复）；坏帧/非法意图安全忽略；错误进 `state().warnings/errors` 不静默；页面卸载前 flush 存档。
+- **同步保真**：快照新增 `levelId/levelEpoch/phase/chosen/chooser/prog/hash/animT/eat`；植物/僵尸龙王骨动画时间对齐（`gotoAndPlayByTime`）、护甲/催眠/颜色/材质；投射物类型+平滑；僵尸/阳光 60Hz 位置插值；进度条回写；卡片 CD/affordable；选卡阶段逐张实时镜像（6 张）。
+- **保留**：默认中文（watcher 拉回 ZH + 设置存储）、双向光标（绿/橙箭头+名字标签）、HUD 选关/重启/返回房间、结算覆盖层（胜利/失败）、旧 `window.__coop` 字段（新增 `conn/save/sceneSync/resync/hostPaused/choosing/...`；新帧 `scene/scene-ack/resync/resync-req/ping/pong`、intent `click/resync`；新 DOM `#coop-status`/`#coop-offline-overlay`/`#coop-toast`）。
+
+### 验收（最终 coop.js 183,853 B sha256 `89c52ecd…`）
+
+- `local/pvz2-gardendless/dev/verify-round4.mjs`（新主验收）：**36/36 PASS**（149.6s，pageErrors=[]、真实 console error 0；覆盖主菜单/世界地图选关/原生选卡同步/Let's Rock/对战/结算/下一关 egypt2/回地图/商店购买 gem 同步/主菜单与商店页签/guest 点击转发/host 存档刷新恢复/掉线暂停恢复/看门狗 resync/双向光标/中文/状态条）。旧 round1–3 脚本归档 `dev/legacy/`。
+- 平台 `scripts/verify-pvz2-gardendless-room.mjs`（重写适配新流程）：本机 PASS；候选 release e（19787 隧道）PASS；**公网 PASS**（房间 `QA-pvz2-mxsfkpu8`）：主菜单停驻→guest 点 Play 转发→世界地图→Egypt1 节点真实点击→原生选卡 6 张（guest 同卡）→Let's Rock→gameStarted/frozen；房间存档 rev 1→15（guest appliedRev=15），host reload rev→21、coin 20000 保持、guest 回 mainScene；HUD「联机正常 · 队友:豌豆射手 · 74ms / 向日葵队长 · 81ms」；host 向日葵 netId5、guest 意图豌豆 netId7、僵尸 netId8；双向光标；CDP offline → hostPaused + 等待弹窗 + gamedTime 冻结 → 恢复 resync 1→4、镜像 [5,7]；看门狗篡改 → resync 4→5 + toast「同步已修正 (#5)」；结算「胜利」；返回房间；`errors/consoleErrors/badResponses` 空（离线窗口音频错误另计）。
+- 单测：`node --test tests/pvz2-match.test.mjs tests/pvz2-room-save.test.mjs tests/pvz2-platform.test.mjs tests/game-adapter.test.mjs tests/game-catalog-manifests.test.mjs` = **36 pass / 0 fail**；`check_utf8.py` 702 files passed；`room-save-isolation.mjs` PASS（A/B 房间独立、`/api/rooms` 不含 blob）。
+- 记录：`builds/verification/pvz2-gardendless-20261218-e.json`；提交 `d35d71c`（房间存档通道）、`6082e08`（第四轮 coop/verify/lobby 512KB）、本记录提交。
+
+### 发布与踩坑
+
+- release 链 a→b→c→d→e；e 私有包 8341 文件 / 520,677,826 B；zip 384,677,033 B（sha256 `2e49d05f…`）；overlay 39 文件 262,334 B（sha256 `dadd87ad…`）。回滚：`previous-release.txt`=`20261218-pvz2-d`、`rollback-pvz2.ps1`、私有包备份 `pvz2-gardendless.before-20261218-pvz2-e`。
+- **坑**：部署时只上传了新 zip/候选脚本、没上传更新后的 stage/refresh/switch 默认 release 名（默认还指 a）→ `stage` 因 a 已存在失败、`refresh` 把 a 刷了一遍；按 `-Release 20261218-pvz2-e` 显式执行并上传脚本后正确。以后上传整套 `pvz2-*.ps1`。
+- **坑**：`clean-qa-rooms.ps1` 在 rooms-public.json 含 room-save blob 后可能超 PS 5.1 `ConvertFrom-Json` 默认长度，且脚本在停任务后失败会让公网短暂不可用；已改用服务器 Node 脚本 `local/pvz-deploy/clean-qa.js`（备份 → 删 `qa-` rooms 与 blobs → 写回 UTF-8）并重启任务恢复。清理后公网 9 个真实房间、无 `qa-*`。
+- 已知缺口：传送带关卡卡池/槽位未镜像（lostcity5 仅 noChooser 流程，新流程未重测）；金币/宝石/能量豆掉落与墓碑未镜像；抛物线/回旋镖投射物未镜像；僵尸死亡淡出/受击未同步；guest 选卡→gameStarted 窗口未冻结本地 levelController；设置里手动切语言会被拉回中文；引擎异步 teardown 竞态用已知错误白名单包装并记 warnings（非静默），其它未包装异步入口仍可能触发。
+
 ## 2026-12-18 PvZ2 Gardendless 第三轮：默认中文 / 客机重启 / 自由选关 / 光标同步 / 大厅排序（发布 20261218-pvz2-d）
 
 ### 用户反馈与结果

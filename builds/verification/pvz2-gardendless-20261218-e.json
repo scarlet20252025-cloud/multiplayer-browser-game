@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261218-pvz2-e",
+  "sourceCommit": "6082e08",
+  "verifiedAt": "2026-12-18T03:33:00Z",
+  "game": "pvz2-gardendless",
+  "deployed": {
+    "release": "20261218-pvz2-e",
+    "releaseChain": [
+      "20261218-pvz2-a",
+      "20261218-pvz2-b",
+      "20261218-pvz2-c",
+      "20261218-pvz2-d",
+      "20261218-pvz2-e"
+    ],
+    "previousRelease": "20261218-pvz2-d",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "tasksAfterSwitch": [
+      "GameLobby-Lan:Running",
+      "GameLobby-Public:Running"
+    ],
+    "workerLogStartedRelease": "2026-12-18T03:30:17Z release=20261218-pvz2-e",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520677826,
+      "packageZipBytes": 384677033,
+      "packageZipSha256": "2e49d05fcf78606ef52d1060b3b35715b3dcb2d2f34b7af9cf79ad3aab4f8c2e",
+      "buildManifestBytes": 1514087,
+      "coopBytes": 183853,
+      "coopSha256": "89c52ecd9656b890e55d251666cc56a940bb94d394f6ca9d5ac59c8f8259442e",
+      "version": "0.16.31",
+      "cocosEngine": "3.8.4",
+      "offlineShimPatched": true
+    },
+    "overlay": {
+      "file": "pvz2-overlay.zip",
+      "bytes": 262334,
+      "sha256": "dadd87ad8eda8b1c7d9c129a296ac690d7327b384035f181719e7780d805c812",
+      "files": 39
+    },
+    "rollback": "previous-release.txt = 20261218-pvz2-d; rollback-pvz2.ps1 / switch-pvz2.ps1 -Release 20261218-pvz2-d; package backup pvz2-gardendless.before-20261218-pvz2-e; restart GameLobby-Lan/GameLobby-Public.",
+    "notes": [
+      "Lobby WebSocketServer maxPayload raised 8KB->512KB so host save frames (17-24KB) are accepted; lobby control frames still enforce 8KB, match relay limits 256KB.",
+      "When staging/refresh, old GameLobby workers must be stopped (stop-pvz2-workers.ps1) or Move-Item of the private package directory fails; server test-room cleanup must use Node (clean-qa.js) because rooms-public.json may exceed PowerShell 5.1 ConvertFrom-Json limits with blobs."
+    ]
+  },
+  "experience": {
+    "default_flow": "Both pages now start at main menu (mainScene); host plays natively: main menu -> world map -> level select -> native seed chooser -> Let's Rock -> battle -> award -> next level -> world map/store; guest follows scene by scene via {t:'scene'} frames (serialized, tween/busy aware) and mirrors the profile via room saves.",
+    "menus": "Guest menu clicks are forwarded as normalized click intents (capture-phase interception on guest; host dispatches synthetic MouseEvent at matching canvas coords); verified guest click on Play starts world map on both, guest store tab click switches host tab. World map currentWM, store tab, award ForceNextLevel/ForceToWorldMap and levelEpoch are synced via scene frames; host profile save drives coins/unlocks on guest (store purchases, main menu coins, world map unlock state).",
+    "seed_chooser": "Native host seed chooser is now used; guest mirrors chosen cards in real time (phase choosing, chosen[], chooser{max,laid,picked}), then host Let's Rock -> guest letsRock -> gameStarted & frozen.",
+    "room_save": "Server-side per-room blob at rooms.json blobs[roomKey]['pvz2-gardendless'] (not exposed in /api/rooms or saves). Host sends {t:'save',data,rev}; relay persists, broadcasts {type:'room-save',data,rev} to both seats, resends to attachments; guest applies and never persists its own savePP; shape {v:1,room,game,hostName,pp:<PvZ2_PlayerProperties JSON>,settings:{Language:1,PlayerIndex:0},free:true,savedAt}. New room creates free co-op save (coin 20000/gem 300/all worlds unlocked); host reload restores same room save; separate room has independent save.",
+    "status_detection": "1s ping/pong heartbeats + 2.2s/4.5s thresholds; HUD #coop-status shows 联机正常 · 队友:<name> · <rtt>ms (green) / unstable (yellow) / offline/reconnecting (red) + #coop-offline-overlay with wait seconds, 取消等待继续单人 and 返回房间; relay peer-left/joined handled. Host pauses Character/levelController (hostPaused) while guest is offline and resumes on reconnect; guest waits when host offline and reconnects with backoff; full resync on recovery.",
+    "error_recovery": "State hash in snapshots; guest watchdog detects missing/mutated mirrored entities and requests resync; host responds with full resync & epoch increment, shows #coop-toast '同步已修正 (#N)', resync counts exposed in state(). Bad frames/invalid intents safely ignored; hook exceptions contained; audio/network errors during offline window classified separately."
+  },
+  "verification": {
+    "coopSuite": {
+      "name": "local/pvz2-gardendless/dev/verify-round4.mjs",
+      "result": "PASS 36/36",
+      "seconds": 149.6,
+      "covers": [
+        "main menu sync",
+        "guest click forwarding",
+        "world map level select egypt1 with native seed chooser 6 cards",
+        "Let's Rock -> gameStarted/frozen",
+        "room save rev/guest application",
+        "plant/intents/sun/zombie/projectile sync",
+        "animations & interpolation",
+        "award -> next level egypt2 -> world map -> store scene",
+        "store purchase gem sync",
+        "host reload restores room save",
+        "disconnect pause/wait/resume & watchdog resync",
+        "cursor, Chinese, HUD, status"
+      ]
+    },
+    "platformVerify": [
+      {
+        "target": "local lobby --port 19653",
+        "result": "PASS"
+      },
+      {
+        "target": "candidate release 20261218-pvz2-e via tunnel http://127.0.0.1:19787/",
+        "result": "PASS",
+        "room": "QA-pvz2-mxsfhfvv"
+      },
+      {
+        "target": "public origin http://39.108.93.52:10011/ (release e)",
+        "result": "PASS",
+        "room": "QA-pvz2-mxsfkpu8",
+        "evidence": {
+          "bootStopsAtMainMenu": true,
+          "guestClickForwarded": {
+            "play": true,
+            "worldmap": true
+          },
+          "worldMapToEgypt1": {
+            "chosen": [
+              "sunflower",
+              "peashooter",
+              "wallnut",
+              "potatomine",
+              "cabbagepult",
+              "bloomerang"
+            ],
+            "guestMirrorsChosen": true
+          },
+          "roomSave": {
+            "hostRev": 15,
+            "guestAppliedRev": 15,
+            "hostReloadRestoredRev": 21,
+            "coinBefore": 20000,
+            "coinAfter": 20000
+          },
+          "hud": [
+            "联机正常 · 队友:豌豆射手 · 74ms",
+            "联机正常 · 队友:向日葵队长 · 81ms"
+          ],
+          "hostPlant": {
+            "id": 5,
+            "type": "sunflower",
+            "l": 2,
+            "c": 2
+          },
+          "guestIntentPlant": {
+            "id": 7,
+            "type": "peashooter"
+          },
+          "zombie": {
+            "id": 8,
+            "type": "basic"
+          },
+          "cursors": {
+            "hostOnGuest": {
+              "seat": 0,
+              "vis": true,
+              "name": "向日葵队长"
+            },
+            "guestOnHost": {
+              "seat": 1,
+              "vis": true,
+              "name": "豌豆射手"
+            }
+          },
+          "offlinePause": "hostPaused=true, connStatus=waiting, overlay 队友已掉线，已暂停等待重连, gamedTime frozen; restore -> resync 1->4, mirror [5,7] converged",
+          "watchdog": "tampered guest mirror sunflower -> resync 4->5, toast 同步已修正 (#5), mirror restored",
+          "settlement": "win overlay title 胜利",
+          "errors": [],
+          "consoleErrors": [],
+          "badResponses": []
+        }
+      }
+    ],
+    "unitTests": "node --test tests/pvz2-match.test.mjs tests/pvz2-room-save.test.mjs tests/pvz2-platform.test.mjs tests/game-adapter.test.mjs tests/game-catalog-manifests.test.mjs -> 36 pass / 0 fail; python scripts/check_utf8.py -> 702 text files passed"
+  },
+  "scopeLimits": [
+    "Conveyor-level card pool/slots are not mirrored yet (lostcity5 only noChooser flow; not retested in the new flow).",
+    "Coin/gem/plant-food drops and tombstones are not mirrored; lobbed/boomerang projectiles are not mirrored; zombie death fade/hit reactions not synced; guest plant Shoot/Food frame-event side effects suppressed via dummy-shot+freeze only.",
+    "Guest seed chooser -> gameStarted window does not freeze local levelController; manual language switch in settings is reverted to ZH; engine async teardown race is handled by matching known whitelist errors into state().warnings (not silent) — other unguarded async entry points may still surface.",
+    "Platform verify auto-path covers level 0 via real world-map click and one store/gem purchase; multi-tab store, world switching, egypt2 next level and conveyor levels are covered by coop-core verify-round4 (36/36) on the final coop.js.",
+    "Deployment notes: stop old GameLobby workers before moving the private package directory; use Node for QA room cleanup with large blobs."
+  ]
+}
