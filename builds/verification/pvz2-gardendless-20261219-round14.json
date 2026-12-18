@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261219-round14",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-18T21:31:00Z",
+  "summary": "Round 14 real-mouse menu / level selection / in-level exit & restart acceptance: 21 real-mouse checks PASS locally (coop-round14-result.json) and PASS 21/21 on the public origin (coop-round14-public-result.json). No product code change was needed; live release 20261218-pvz2-m (coop.js 279,240 B sha256 ce892e39…) remains deployed and was verified by the public run.",
+  "product": {
+    "release": "20261218-pvz2-m",
+    "coopBytes": 279240,
+    "coopSha256": "ce892e399f395a58fc84b8fab6ccef8e5cb19f62190eb6b90d6912fd9c7f0da4",
+    "provisionSha256": "9ada4a8eaab665d2545cb54e56a892166ea5a8e6da849579da04422e6ccc97d0",
+    "publicCoop": "200 / 279240 B",
+    "qaCleanup": "1 QA room + 1 blob removed; 9 real rooms left; /api/rooms no qa-*; root 200; current-release 20261218-pvz2-m"
+  },
+  "checks": {
+    "A_main_menu": [
+      "A0 both boot to mainScene",
+      "A1 host real click SettingButton opens settings window; real click SettingWindow exit closes it",
+      "A2 guest real click PlayerSelectorButton forwarded to host -> host player selector opens",
+      "A3 host real click PlayButton -> worldMapScene, guest follows",
+      "A4 real click locked world-map level node does nothing (both stay worldMapScene)",
+      "A5 host real click almanac button -> almanacScene, guest follows; real Escape key returns both to worldMapScene",
+      "A6 host real click zengarden button -> zenGardenScene, guest follows; real Escape returns both to worldMapScene",
+      "A7 guest real click world-map Store button forwarded to host -> storeScene both",
+      "A8 store tabs real clicks: host Coin tab -> Coin; guest Gem tab (forwarded) -> host & guest Gem",
+      "A9 real click store exit button -> both worldMapScene"
+    ],
+    "B_enter_level": [
+      "B0 host real click Egypt1 world node -> inGameScene chooser both; both pick 4 cards & start battle (gameStarted/frozen)"
+    ],
+    "C_level_panel": [
+      "C1 HUD 选关 real click: panel shows 13 worlds / 499 days; only unlocked egypt1 enabled, egypt2 disabled; clicking locked egypt2 does not switch; close button works",
+      "C2 after unlocking egypt2 in normal save + room-save sync: guest panel egypt2 enabled too; real click egypt2 on host switches both to Egypt2 chooser (guest follows in-game level switch)",
+      "C3 Egypt2 battle started on both"
+    ],
+    "D_restart_pause": [
+      "D1 HUD 重启本关 real click on guest -> host executes restart (new startTs + restartCount++), guest follows to chooser, both re-enter battle after re-pick",
+      "D2 HUD 重启本关 real click on host -> restart again, both re-enter battle after re-pick",
+      "D3 guest real Escape pauses both; host real click 继续游戏 (rightmost pause button) resumes both & guest pause screen auto-closes",
+      "D4 host native pause real clicks: middle restart button -> confirm window Delete -> level restarts, both go through chooser and return to battle",
+      "D5 host native pause real clicks: left exit button -> confirm Delete -> host exits level (worldMapScene), guest follows to same scene"
+    ],
+    "E_exit_to_lobby": [
+      "E1 guest native pause real clicks: exit -> confirm Delete -> guest navigates to lobby /?room=...; host shows waiting/offline state (conn waiting, hostPaused, overlay)",
+      "E2 host HUD 返回房间 real click navigates host to lobby /?room=..."
+    ]
+  },
+  "testSideFindings": [
+    "Store tab nodes have a separate listener hit node and Store.waiting guards tab switches; test now clicks coinIcon.listener/gemIcon.listener after waiting=false.",
+    "HUD/native restart returns both players to the native chooser (cards must be picked again) rather than straight into battle; test now waits for startTs change and re-picks/starts.",
+    "Guest keyboard Escape needs the guest page focused (bringToFront); test also has a real-click pauseButton fallback.",
+    "No product bugs found by the new menu/level/exit/restart real-click suite; all checks passed after these test harness corrections."
+  ],
+  "artifacts": [
+    "local/pvz2-gardendless/dev/verify-round14.mjs",
+    "local/pvz2-gardendless/dev/verify-round14-public.mjs",
+    "local/pvz2-gardendless/dev/coop-round14-result.json",
+    "local/pvz2-gardendless/dev/coop-round14-public-result.json",
+    "local/pvz2-gardendless/dev/shots/r14*.png"
+  ]
+}

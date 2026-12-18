@@ -1,3 +1,9 @@
+## 2026-12-19 PvZ2 Gardendless Round 14：菜单/选关/关卡内退出与重开完整真实鼠标验收（release 20261218-pvz2-m 不变）
+
+- 用户要求对菜单功能与点击、选关、关卡内退出与重开做完整真实验收并修复问题。新增 `local/pvz2-gardendless/dev/verify-round14.mjs`（本地）与 `verify-round14-public.mjs`（公网，经大厅建房/加入后用 `coopmenu=1` 重载到原生主菜单，同房间同 token URL），真实 Edge + 真实鼠标点击游戏节点/DOM 按钮 + 真实 Escape 键：**本地 PASS 21/21、公网 PASS 21/21**。
+- 覆盖项：①主菜单——SettingButton 真实点开设置窗口、窗口退出按钮真实点关；客机真实点 PlayerSelectorButton 转发到主机打开玩家选择窗；主机真实点 PlayButton 进 `worldMapScene`，客机跟随；②世界地图——真实点锁定关卡节点无反应（双方仍在 worldMap）；主机真实点图鉴按钮进 `almanacScene` 双方跟随、真实 Esc 返回；主机真实点花园按钮进 `zenGardenScene` 双方跟随、真实 Esc 返回；客机真实点商店按钮转发主机打开 `storeScene` 双方跟随；商店真实点 Coin 页签→主机页签变 Coin，客机真实点 Gem 页签转发→主机和客机都变 Gem；真实点商店 exit 返回 worldMap 双方跟随；主机真实点 Egypt1 节点进入选卡并双方开始；③游戏内选关面板——HUD 选关真实点开，13 世界/499 天，锁定 Egypt2 禁用且真实点击不切关，关闭按钮有效；通过正常存档+房间存档同步解锁 Egypt2 后客机面板也可用，主机真实点 Egypt2 → 双方切到 Egypt2 选卡（客机跟随游戏内切关）并开始战斗；④关卡内重开——客机 HUD 重启本关真实点→主机执行重开（新 startTs、restartCount+1），客机跟随到选卡，双方重选再进战斗；主机 HUD 重启本关真实点同理；主机原生暂停菜单「重新开始」真实点（中间按钮）+ 确认窗 Delete 真实点→重开，双方经选卡回战斗；⑤暂停与退出——客机真实 Esc 暂停双方，主机真实点「继续游戏」（最右按钮）双方恢复且客机暂停界面自动关；主机原生暂停「退出游戏」真实点（左按钮）+ 确认窗 Delete→主机退出到 worldMapScene、客机跟随同场景；客机原生暂停「退出游戏」真实点+确认→客机 PauseScreen.exitSure→返回大厅 `/?room=...`，主机进入等待/离线状态（conn waiting、hostPaused、overlay 显示）；主机 HUD 返回房间真实点→主机回大厅。
+- **未发现产品缺陷**：所有失败均为测试脚本适配——商店页签点击需点图标的 `listener` 命中节点且等 `Store.waiting=false`；HUD/原生重开会回到原生选卡（需重选卡再开战），测试改为等 startTs 变化→选卡→开战；客机 Esc 需页面聚焦（测试加 bringToFront + 真实点暂停按钮兜底）。coop.js/index 无改动，线上仍为 `20261218-pvz2-m`（coop 279,240 B sha ce892e39…）；公网跑完 Round 14 后清 QA 房间 1 个（剩 9 个真实房间，root 200，coop.js 200/279,240 B，workers Running）。
+- 记录：`builds/verification/pvz2-gardendless-20261219-round14.json`；截图 `local/pvz2-gardendless/dev/shots/r14*.png`；提交见 git 记录。
 
 ### Round 13 补充验收（release m，全部在最终 coop.js 上）
 
