@@ -1,0 +1,216 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261218-pvz2-f",
+  "sourceCommit": "cd465bdb362da7e640e8d2ab185e6e4cc5cdfcc2",
+  "verifiedAt": "2026-12-18T04:56:00Z",
+  "game": "pvz2-gardendless",
+  "deployed": {
+    "release": "20261218-pvz2-f",
+    "previousRelease": "20261218-pvz2-e",
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "tasksAfterSwitch": [
+      "GameLobby-Lan:Running",
+      "GameLobby-Public:Running"
+    ],
+    "workerLogStartedRelease": "2026-12-18T04:52:35Z start release=20261218-pvz2-f (Lan worker=107528 / Public worker=56360)",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520710677,
+      "packageZipBytes": 384685386,
+      "packageZipSha256": "b62d03e29bfdba02e75cad340e01657d57a8527b63b5b2588d2388fd2e1e3824",
+      "buildManifestBytes": 1514087,
+      "buildManifestSha256": "6aebfcf23ce0cdbd1c2c306dc3ab41e9a9307e3b4cdf4dbdd01a738e26c7b933",
+      "coopBytes": 216704,
+      "coopSha256": "32261b0cea3c4fa3bd517f31f33efd1a14ddf4d71143085472e91c9627bbf97f",
+      "version": "0.16.31",
+      "cocosEngine": "3.8.4",
+      "offlineShimPatched": true
+    },
+    "overlay": {
+      "file": "pvz2-overlay.zip",
+      "bytes": 271474,
+      "sha256": "376126600629a2b997571704839aa3b3e8e1d475465ac8ce06dbbf6f8c2fe0c7",
+      "files": 39
+    },
+    "publicCoopHttp": {
+      "status": 200,
+      "bytes": 216704,
+      "sha256": "32261b0cea3c4fa3bd517f31f33efd1a14ddf4d71143085472e91c9627bbf97f"
+    },
+    "rollback": "previous-release.txt = 20261218-pvz2-e; rollback-pvz2.ps1; package backup pvz2-gardendless.before-20261218-pvz2-f; restart GameLobby-Lan/GameLobby-Public.",
+    "cleanup": "Stopped workers, ran incoming/clean-qa.js (rooms-public.json removed=1 blobsRemoved=1 roomsLeft=9; rooms-lan 0), removed rooms-pvz2-candidate.json, restarted Lan/Public (Running). Public /api/rooms: 9 rooms, no qa-*."
+  },
+  "round5": {
+    "theme": "sync fidelity for remaining round-4 gaps",
+    "coopChanges": [
+      "Conveyor levels: snapshot conveyor {isVertical, cards[{type,lane,slot,chosen,boosted}], drop, sel, plantList, shown, maxSlots}; guest rebuilds conveyor UI from snapshot (_applyingConveyor), freezes local Conveyor.update; guest selectConveyor + cell intent planting and host planting both verified on lostcity5.",
+      "Drops: snapshot drops[] from Dropping layer (coinSilver/coinGold/gem/plantfood/sprout/ticket) + suns; guest spawns real game drops via Sunflower helpers with frozen existTime; guest collect() -> collectDrop intent -> host collect() -> coin 20000->20010, gem 300->301, plantfood 0->1, guest counters synced, drops removed both sides.",
+      "Tombstones: snapshot tombs[] from CharacterManager.tombPool; guest LnC.SpawnTomb with retries after local release; destroy removes both and unblocks cell (gravestone_egypt at 4,7 id11).",
+      "Projectiles: typed snapshot projectiles (pea/cabbage/corn/butter/boomerang/melon/...); guest spawns typed prefabs and follows snapshot motion; natural fire verified cabbage arc, corn arc, boomerang; probe butter 6/6.",
+      "Zombie death/hit: zombies[].hurt -> guest hurting; host dead-but-animating zombies in dyingZombies[]; guest keeps Death fade until host removes (same 1620ms sample, guestDiedMs 1599ms, not instant pop).",
+      "Guest chooser->gameStarted hold: co._guestHoldSim holds Character.update / levelController.update / Conveyor.update from level entry until host gameStarted (host lcTicks 2->211, charRan 8->844; guest lcTicks 0, charRan 0, gamedTime 0; chosen cards still mirrored while held).",
+      "Language: default Chinese at boot (PvZ2_Settings.Language=1), watcher stops forcing; manual switch __coop.setLanguage(code,{manual:true}) sets localStorage PvZ2_Coop_LangManual=1 and persists across snapshots (2.89s); new room defaults Chinese again.",
+      "Async teardown guards: generic guard for WorldMap/WorldMapScene/LevelPlay/Cards/Store/AwardScene/Conveyor/levelController prototype async methods; only known destroyed-node errors swallowed into log + guardEvents (not silent warnings).",
+      "New state() fields: conveyor, drops, gravestones, dyingZombies, projectiles, freeze/guestHoldSim, manualLang/langForced/lang, mirrorErrors, guardEvents; mirrorInfo() adds drops/tombs; mirrorEntities('drops'|'tombs')."
+    ],
+    "localVerify": [
+      {
+        "name": "node local/pvz2-gardendless/dev/verify-round5.mjs",
+        "result": "PASS 29/29 checks",
+        "seconds": 141.3,
+        "finishedAt": "2026-12-18T04:44:34Z",
+        "pageErrors": 0,
+        "consoleErrors": 0,
+        "badResponses": 0,
+        "warnings": "host [] ; guest only '[coop] WARN guest boot: no room save yet (will apply when host saves)' (whitelisted)",
+        "guardEvents": {
+          "host": 3,
+          "guest": 0
+        }
+      },
+      {
+        "name": "node local/pvz2-gardendless/dev/verify-round4.mjs",
+        "result": "PASS 36/36 checks",
+        "seconds": 153.9,
+        "finishedAt": "2026-12-18T04:47:24Z",
+        "note": "same coop.js sha256 before and after; run after verify-round5"
+      }
+    ],
+    "sceneEvidence": {
+      "conveyorLostcity5": "7 samples identical host/guest queue strings ('1:0:akee' -> drop event -> '1:0:akee|2:0:akee'), |drop timer diff| <= 0.14s, guestFrozen=true; guest selectConveyor+c real click plants akeek id25 at (2,3); host plants id26 at (1,0); mirror has:true both.",
+      "drops": "coinSilver id6 value10, coinGold id7 value100, gem id8, plantfood id9 all mirrored; guest collects -> CoinCount 20000->20010, GemCount 300->301, PlantFood 0->1; drops removed both sides; guest CoinCount/currentPlayer.coin 20010 etc.",
+      "tombstones": "gravestone_egypt id11 at (4,7) mirrored with LnC.tombstone; host t.die() removes both at same sample.",
+      "projectiles": "cabbagepult/kernelpult/bloomerang planted & mirrored (ids 12/13/14); natural fire guest two-frame valid&moved: cabbage id18 x393->421 h65.2->100.5; boomerang id19 x603->684; corn id20 x468->538 h82.8->169.2; probe butter guest 6/6, corn 1/1.",
+      "zombieDeath": "hurt 7.46 -> guest hurting 7.46; kill -> host/guest dying same id 12 samples (~1.6s), guest Death/fading, host & guest removed same sample t=1620ms, guestDiedMs=1599ms.",
+      "freezeWindow": "host lcTicks 2->211, charRan 8->844, snapshots 46->76 while guest lcTicks=0, charRan=0, gamedTime=0, guestHoldSim=true, gameStarted=false; after Let's Rock both started, guest frozen, host gamedTime=6.45, guest=0.057.",
+      "language": "r5a default Chinese; guest manual EN persists 10 samples over 2.89s (lang=0, manualLang=true, snapshots 30->61, host stays lang=1, localStorage PvZ2_Coop_LangManual=1); r5b new room defaults Chinese.",
+      "robustness": "restart lostcity5 -> switch egypt1 (chooser->started) -> switch lostcity5, 3 cycles all settle both sides started/frozen/conveyor mirrored; pageErrors 0, consoleErrors 0, badResponses 0; warnings only whitelisted; guardEvents host=3 (Cards.pullSeedBank async race logged only)."
+    },
+    "firstRunFailuresAndFixes": [
+      "coop-core real fixes: collectDrop intent payload kind overwrote frame kind -> host unknown kind; guest plantfood drop mirror missing; guest tomb 'tomb not in pool'; egypt1->lostcity5 switch silent timeout 40s (all 4 switch paths 6.3-18.2s later).",
+      "test-side fixes: filter sun from host drops before 4-kind assertion; producePlantFood host lifetime ~7s -> fixture existTime=90 and collect promptly; projectile short-lived sampling (real-time sync sampling, retry); Zombie.dealDamage needs object with damageDirection cc.Vec2; Plants codename via Plants.plants.plantRes.PlantFeatures."
+    ]
+  },
+  "platformVerify": {
+    "localLobby": {
+      "name": "node scripts/verify-pvz2-gardendless-room.mjs",
+      "result": "PASS (previous e flow) — release f platform verify run: candidate tunnel + public origin below"
+    },
+    "candidate": {
+      "target": "http://127.0.0.1:19787/ via SSH tunnel",
+      "result": "PASS",
+      "room": "QA-pvz2-mxsifw0p",
+      "evidence": {
+        "assets": "538/538",
+        "levelsCatalog": "13 worlds/499 levels",
+        "enterEgypt1ViaNativeFlow": true,
+        "roomSaveEvolved": {
+          "hostRev": 18,
+          "guestRev": 18,
+          "bytes": 22145
+        },
+        "hud": [
+          "联机正常 · 队友:豌豆射手 · 82ms",
+          "联机正常 · 队友:向日葵队长 · 99ms"
+        ],
+        "hostReload": {
+          "rev": 20,
+          "coin": 20000
+        },
+        "errors": [],
+        "consoleErrors": [],
+        "badResponses": []
+      }
+    },
+    "public": {
+      "target": "http://39.108.93.52:10011/",
+      "result": "PASS",
+      "room": "QA-pvz2-mxsiie1i",
+      "evidence": {
+        "bootStopsAtMainMenu": true,
+        "guestClickForwarded": {
+          "play": true,
+          "worldmap": true
+        },
+        "enterEgypt1ViaNativeFlow": {
+          "chosen": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine",
+            "cabbagepult",
+            "bloomerang"
+          ],
+          "nodes": 41
+        },
+        "assets": {
+          "host": 538,
+          "guest": 538
+        },
+        "roomSave": {
+          "bootRev": 1,
+          "hostRev": 14,
+          "guestAppliedRev": 14,
+          "bytes": 22145,
+          "coinBefore": 20000,
+          "coinAfter": 20000
+        },
+        "hud": [
+          "联机正常 · 队友:豌豆射手 · 82ms",
+          "联机正常 · 队友:向日葵队长 · 99ms"
+        ],
+        "hostPlant": {
+          "id": 6,
+          "type": "sunflower",
+          "l": 2,
+          "c": 2
+        },
+        "guestIntentPlant": {
+          "id": 7,
+          "type": "peashooter",
+          "l": 3,
+          "c": 2
+        },
+        "zombie": {
+          "id": 8,
+          "type": "basic"
+        },
+        "cursors": {
+          "hostOnGuest": {
+            "vis": true,
+            "name": "向日葵队长",
+            "seat": 0
+          },
+          "guestOnHost": {
+            "vis": true,
+            "name": "豌豆射手",
+            "seat": 1
+          }
+        },
+        "disconnectReconnect": "CDP offline -> hostPaused=true conn=waiting overlay; guest back -> resync, mirror converged [6,7]",
+        "mirrorTamperWatchdog": "tampered guest mirror id6 count2 -> resync -> restored",
+        "settlement": "win overlay 胜利",
+        "hostReload": {
+          "revBefore": 18,
+          "revAfter": 20,
+          "coinBefore": 20000,
+          "coinAfter": 20000,
+          "guestScene": "mainScene"
+        },
+        "returnedToLobby": "http://39.108.93.52:10011/?room=QA-pvz2-mxsiie1i&game=pvz2-gardendless",
+        "errors": [],
+        "consoleErrors": [],
+        "badResponses": []
+      }
+    },
+    "unitChecks": "python scripts/check_utf8.py -> 703 text files passed; tests/pvz2-*.test.mjs and game-adapter/game-catalog-manifests executed in earlier rounds remain unchanged (no server/protocol files modified in round 5)"
+  },
+  "scopeLimits": [
+    "Guest real mouse click on the conveyor card node did not hit the card slot (fallback selectConveyor intent; cell click was a real mouse click).",
+    "Only horizontal conveyor (lostcity5) tested; vertical conveyor and planting RTID(...) cards separately not exercised.",
+    "Natural random drops and natural tombstone levels not asserted (deterministic game-API spawns used: Sunflower.dropOneCoin/dropOneGem/producePlantFood, LnC.SpawnTomb).",
+    "Projectile types melon/wintermelon and plant-food barrage not exercised; butter verified in probe (6/6).",
+    "Language tested via __coop.setLanguage and snapshot flow rather than the real settings panel (which would restart the scene); persistence across a browser reload not asserted in verify-round5 (localStorage flag verified).",
+    "Only basic zombie physical death tested; offline/reconnect/high-latency covered by verify-round4 36/36."
+  ]
+}
