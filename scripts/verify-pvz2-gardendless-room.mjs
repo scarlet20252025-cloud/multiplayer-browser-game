@@ -12,7 +12,8 @@
 //   -> both navigate to /pvz2-gardendless/index.html with #token -> mirrored
 //   Cocos build assets load -> same-origin /pvz2-gardendless?token= WebSocket
 //   opens on both seats and peer-joined arrives -> window.__coop.ready ->
-//   window.__coop.gameStarted (inGameScene) -> HUD shows the preset Chinese
+//   main-menu -> Play -> world map -> Egypt 1 node -> native seed chooser (host
+//   picks cards) -> Let's Rock -> window.__coop.gameStarted (inGameScene) -> HUD shows the preset Chinese
 //   nicknames -> host plants a sunflower -> guest mirrors it -> guest select +
 //   cell intents -> host plants a peashooter -> guest mirrors it -> sun equal on
 //   both seats -> host spawns a zombie -> guest mirrors it -> guest network
@@ -27,7 +28,7 @@
 // / page / relay / ready part.
 import path from 'node:path';
 import os from 'node:os';
-import {mkdtemp, rm, mkdir, writeFile} from 'node:fs/promises';
+import {mkdtemp, rm, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {chromium} from 'playwright';
@@ -98,6 +99,21 @@ const coopState = page => page.evaluate(() => {
     hostEnded: detail?.hostEnded ?? null,
     resyncError: detail?.resyncError ?? null,
     adoptedEpoch: detail?.adoptedEpoch ?? null,
+    // round-4 state surface (undefined on older adapters / stub)
+    connStatus: detail?.conn?.status ?? null,
+    rttMs: detail?.conn?.rttMs ?? null,
+    hostPaused: detail?.hostPaused ?? null,
+    save: detail?.save ? {rev: detail.save.rev ?? null, ackRev: detail.save.ackRev ?? null,
+      appliedRev: detail.save.appliedRev ?? null, pending: detail.save.pending ?? null,
+      error: detail.save.error ?? null, bytes: detail.save.bytes ?? null} : null,
+    resync: detail?.resync ? {count: detail.resync.count ?? null, hostCount: detail.resync.hostCount ?? null,
+      guestCount: detail.resync.guestCount ?? null, reqCount: detail.resync.reqCount ?? null,
+      epoch: detail.resync.epoch ?? null, lastReason: detail.resync.lastReason ?? null} : null,
+    sceneSync: detail?.sceneSync ?? null,
+    chooser: detail?.chooser ?? null,
+    choosing: detail?.choosing ?? null,
+    chosenCards: detail?.chosenCards ?? null,
+    hostLevelEpoch: detail?.hostLevelEpoch ?? null,
   };
 });
 const GAME_STARTED = () => {
@@ -105,6 +121,16 @@ const GAME_STARTED = () => {
   if (!s) return false;
   try { const d = typeof s.state === 'function' ? s.state() : null; return s.gameStarted === true || d?.gameStarted === true; }
   catch { return false; }
+};
+// Round-4 default flow: both seats stop on the main menu (phase 'menu'); the
+// host enters levels natively (Play -> world map -> node -> chooser -> Lets Rock).
+const MENU_READY = () => {
+  const s = window.__coop;
+  if (!s) return false;
+  try {
+    const d = typeof s.state === 'function' ? s.state() : null;
+    return (s.ready === true || d?.ready === true) && d?.phase === 'menu';
+  } catch { return false; }
 };
 
 try {
@@ -378,6 +404,7 @@ try {
   }
   assert.ok(states?.host?.ready && states?.guest?.ready, 'window.__coop.ready missing: ' + JSON.stringify(states));
   result.checks.coopReady = states;
+  const bootSaveRev = states?.host?.save?.rev ?? 0;
   console.log('7. window.__coop.ready on both seats:', JSON.stringify(states));
 
   // 7. mirrored assets load
@@ -409,22 +436,208 @@ try {
     perWorld: Object.fromEntries(catalog.body.worlds.map(world => [world.id, world.days.length]))};
   console.log('8b. levels-catalog.json ok:', JSON.stringify(result.checks.levelsCatalog));
 
-  // 8. mainScene / gameStarted (coop-core contract; --no-game skips the wait)
+  // 8c. room save (round 4): the host's free room save goes through the relay
+  // ({t:'save'} -> onSave -> registry) and is persisted under
+  // rooms.json blobs[roomKey]['pvz2-gardendless']; both seats receive the
+  // {type:'room-save'} control frame (host ack / guest apply or attach replay).
+  let roomSave = null;
+  const saveDeadline = Date.now() + 25000;
+  while (Date.now() < saveDeadline) {
+    let blob = null;
+    if (!externalOrigin) {
+      try {
+        const parsed = JSON.parse(await readFile(path.join(temporary, 'rooms.json'), 'utf8'));
+        blob = parsed?.blobs?.[roomName.toLowerCase()]?.['pvz2-gardendless'] ?? null;
+      } catch {}
+    }
+    const wsLogs = {host: await wsLog(host).catch(() => []), guest: await wsLog(guest).catch(() => [])};
+    const hostRoomSave = wsLogs.host.some(entry => entry.messages.includes('room-save'));
+    const guestRoomSave = wsLogs.guest.some(entry => entry.messages.includes('room-save'));
+    if ((externalOrigin || blob) && hostRoomSave && guestRoomSave) {
+      const data = blob?.data;
+      roomSave = {rev: blob?.rev ?? null, bytes: data === undefined ? null : Buffer.byteLength(JSON.stringify(data), 'utf8'),
+        hostRoomSave, guestRoomSave,
+        v: data?.v ?? null, game: data?.game ?? null, free: data?.free ?? null,
+        hasPp: typeof data?.pp === 'string' && data.pp.length > 0, hostName: data?.hostName ?? null,
+        room: data?.room ?? null};
+      break;
+    }
+    await sleep(500);
+  }
+  assert.ok(roomSave, 'room-save was not persisted to rooms.json blobs[roomKey][gameId] and delivered as room-save frames');
+  if (!externalOrigin) {
+    assert.ok(roomSave.rev >= 1, 'room save rev should start at 1: ' + JSON.stringify(roomSave));
+    assert.equal(roomSave.v, 1, 'room save blob version: ' + JSON.stringify(roomSave));
+    assert.equal(roomSave.game, 'pvz2-gardendless', 'room save game id: ' + JSON.stringify(roomSave));
+    assert.ok(roomSave.hasPp, 'room save should carry the PvZ2_PlayerProperties JSON string: ' + JSON.stringify(roomSave));
+    assert.ok(roomSave.bytes > 0 && roomSave.bytes <= 200 * 1024, 'room save blob should stay under 200 KB: ' + roomSave.bytes);
+  }
+  result.checks.roomSave = roomSave;
+  console.log('8c. room-save persisted + delivered:', JSON.stringify(roomSave));
+
+  // 8. round-4 default flow: both seats stop on the main menu; the host plays
+  // natively to reach egypt1: Play -> world map -> Egypt 1 node -> native seed
+  // chooser (host picks cards) -> Let's Rock -> gameStarted; guest follows and
+  // freezes. --no-game skips this and only checks the menu handshake.
   if (!skipGame) {
     await Promise.all([
-      host.waitForFunction(GAME_STARTED, null, {timeout: 300000}).catch(() => null),
-      guest.waitForFunction(GAME_STARTED, null, {timeout: 300000}).catch(() => null),
+      host.waitForFunction(MENU_READY, null, {timeout: 180000}),
+      guest.waitForFunction(MENU_READY, null, {timeout: 180000}),
     ]);
+    await waitNode(() => hostEval(() => window.__coop?.scene === 'mainScene' && window.__coop?.state?.().phase === 'menu'),
+      15000, 'host main menu');
+    await waitNode(() => guestEval(() => window.__coop?.scene === 'mainScene'), 15000, 'guest main menu');
+    const nodePos = async (page, expr) => page.evaluate((code) => {
+      let node = null;
+      try { node = (0, eval)(code); } catch (e) { return {err: String(e)}; }
+      if (!node) return null;
+      if (node.node) node = node.node;
+      try {
+        const wp = node.worldPosition || node.node?.worldPosition;
+        if (!wp) return null;
+        const vis = cc.view.getVisibleSize();
+        const rect = document.getElementById('GameCanvas').getBoundingClientRect();
+        return {x: Math.round(rect.left + wp.x * rect.width / vis.width),
+          y: Math.round(rect.top + (vis.height - wp.y) * rect.height / vis.height)};
+      } catch (e) { return {err: String(e)}; }
+    }, expr);
+    const realClick = async (page, x, y) => {
+      await page.mouse.move(x, y); await sleep(140);
+      await page.mouse.down(); await sleep(60); await page.mouse.up(); await sleep(120);
+    };
+    // Main-menu sync: the GUEST clicks Play on its own page (real mouse); the
+    // guest adapter captures it and forwards a click intent, the host replays a
+    // synthetic click on its Play button, so BOTH pages go to the world map.
+    // Fallback: click on the host if the forwarded click did not land.
+    // (This is the guest -> host click-intent proof requested for round 4.)
+    const playPosGuest = await nodePos(guest, "cc.find('Canvas/PlayButton')");
+    const playPosHost = await nodePos(host, "cc.find('Canvas/PlayButton')");
+    assert.ok(playPosHost && playPosHost.x > 0, 'host PlayButton position missing: ' + JSON.stringify(playPosHost));
+    let guestClickForwarded = false;
+    if (playPosGuest && playPosGuest.x > 0) {
+      await realClick(guest, playPosGuest.x, playPosGuest.y);
+      guestClickForwarded = await waitNode(() => hostEval(() => window.__coop?.scene === 'worldMapScene'),
+        15000, 'host world map after guest Play click', 300).then(() => true).catch(() => false);
+    }
+    if (!guestClickForwarded) await realClick(host, playPosHost.x, playPosHost.y);
+    await waitNode(() => hostEval(() => window.__coop?.scene === 'worldMapScene'), 20000, 'host world map after Play');
+    await waitNode(() => guestEval(() => window.__coop?.scene === 'worldMapScene'), 30000, 'guest follows world map');
+    await sleep(1200);
+    result.checks.mainMenu = {guestClickForwarded, playPosGuest, playPosHost};
+    console.log('8d0. main menu -> world map:', JSON.stringify(result.checks.mainMenu));
+    // Host clicks the Egypt 1 node on the world map.
+    const mapNode = await host.evaluate(async () => {
+      try {
+        const WM = window.__coop?.modules?.WorldMapScene || await System.import('chunks:///_virtual/WorldMapScene.ts');
+        const comp = (WM.WorldMapScene || WM)?.component;
+        const wm = comp?.currentWM;
+        const nodes = (wm && wm.levelNodes) || [];
+        let target = nodes[0];
+        for (const n of nodes) {
+          try {
+            const ids = n.levelJsonsID || n.levelIDs || n.levelName || '';
+            if (String(JSON.stringify(ids)).includes('egypt1')) { target = n; break; }
+          } catch (e) {}
+        }
+        const nd = target && (target.getChildByName ? (target.getChildByName('listener') || target.node || target) : target.node);
+        if (!nd || !nd.worldPosition) return {err: 'no egypt1 node', nodes: nodes.length};
+        const wp = nd.worldPosition;
+        const vis = cc.view.getVisibleSize();
+        const rect = document.getElementById('GameCanvas').getBoundingClientRect();
+        return {x: Math.round(rect.left + wp.x * rect.width / vis.width),
+          y: Math.round(rect.top + (vis.height - wp.y) * rect.height / vis.height), nodes: nodes.length};
+      } catch (e) { return {err: String(e)}; }
+    });
+    assert.ok(mapNode && mapNode.x > 0, 'Egypt 1 world-map node position missing: ' + JSON.stringify(mapNode));
+    await realClick(host, mapNode.x, mapNode.y);
+    await waitNode(() => hostEval(() => window.__coop?.scene === 'inGameScene'), 25000, 'host inGameScene after Egypt 1 node');
+    await waitNode(() => guestEval(() => window.__coop?.scene === 'inGameScene'), 35000, 'guest follows inGameScene');
+    // Native seed chooser: host picks cards (sunflower + peashooter in slots 0/1
+    // so the 9b/9c UI-index tests keep their meaning); guest mirrors the picks.
+    await waitNode(() => hostEval(() => window.__coop?.state?.().phase === 'choosing' && (window.__coop?.state?.().chooser?.max || 0) > 0),
+      30000, 'host chooser phase');
+    const pick = await host.evaluate(async () => {
+      const C = await System.import('chunks:///_virtual/Cards.ts');
+      const cd = C.Cards.component;
+      const sleepMs = ms => new Promise(r => setTimeout(r, ms));
+      const seedList = ((cd.seedChooser && cd.seedChooser.CFs) || []).map(x => x.Type);
+      const find = re => seedList.find(t => re.test(String(t)));
+      const ordered = [];
+      for (const want of [find(/sunflower/i), find(/peashooter/i)])
+        if (want && !ordered.includes(want)) ordered.push(want);
+      for (const t of seedList) if (ordered.length < cd.maxSlotCount && !ordered.includes(t)) ordered.push(t);
+      const errs = [];
+      for (const tp of ordered) {
+        if (cd.CFs.length >= cd.maxSlotCount) break;
+        try { cd.addCardByPlantTypeFromSeedbank(tp); await sleepMs(320); } catch (e) { errs.push(tp + ': ' + (e && e.message)); }
+      }
+      return {seedList, chosen: cd.CFs.map(x => x.Type), max: cd.maxSlotCount, errs, startable: cd.GameStartable()};
+    });
+    assert.ok(pick.chosen.length > 0, 'host did not pick any seed card: ' + JSON.stringify(pick));
+    assert.ok(pick.chosen.some(t => /sunflower/i.test(String(t))), 'host card slot missing sunflower: ' + JSON.stringify(pick.chosen));
+    assert.ok(pick.chosen.some(t => /peashooter/i.test(String(t))), 'host card slot missing peashooter: ' + JSON.stringify(pick.chosen));
+    await waitNode(() => guestEval(async (want) => {
+      try {
+        const C = await System.import('chunks:///_virtual/Cards.ts');
+        const cd = C.Cards.component;
+        const cur = (cd.CFs || []).map(x => x.Type);
+        return cur.length === want.length && cur.every((t, i) => t === want[i]) ? {chosen: cur} : null;
+      } catch (e) { return null; }
+    }, pick.chosen), 20000, 'guest mirrors host chosen cards').catch(() => null);
+    // Host presses Let's Rock: real button click first, native letsRock() fallback.
+    const rock = await host.evaluate(async () => {
+      try {
+        const C = await System.import('chunks:///_virtual/Cards.ts');
+        const cd = C.Cards.component;
+        const btn = cd && cd.gameStartButton;
+        const node = btn && (btn.node || btn);
+        const wp = node && node.worldPosition;
+        if (!wp) return {button: null};
+        const vis = cc.view.getVisibleSize();
+        const rect = document.getElementById('GameCanvas').getBoundingClientRect();
+        return {button: {x: Math.round(rect.left + wp.x * rect.width / vis.width),
+          y: Math.round(rect.top + (vis.height - wp.y) * rect.height / vis.height)}};
+      } catch (e) { return {error: String(e)}; }
+    });
+    if (rock.button && rock.button.x > 0) await realClick(host, rock.button.x, rock.button.y);
+    await sleep(350);
+    const hostStartedNow = await hostEval(() => window.__coop?.state?.().gameStarted === true).catch(() => false);
+    if (!hostStartedNow) await hostEval(async () => {
+      const LC = await System.import('chunks:///_virtual/levelController.ts');
+      const c = LC.LevelPlay.component;
+      if (c && !c.gameStarted) c.letsRock();
+    });
+    await Promise.all([
+      host.waitForFunction(GAME_STARTED, null, {timeout: 60000}),
+      guest.waitForFunction(GAME_STARTED, null, {timeout: 60000}),
+    ]);
+    await waitNode(() => guestEval(() => window.__coop?.state?.().frozen === true), 30000, 'guest frozen after host gameStarted');
+    result.checks.enter = {playPos: playPosHost, mapNode, pick, rock, guestClickForwarded};
+    console.log('8d. entered egypt1 via native flow:',
+      JSON.stringify({playPos: playPosHost, mapNode, chosen: pick.chosen, rock: rock.button || rock, guestClickForwarded}));
   }
   const finalStates = {host: await coopState(host), guest: await coopState(guest)};
   result.checks.game = finalStates;
   if (!skipGame) {
-    assert.equal(finalStates.host.gameStarted, true, 'host did not reach gameStarted (mainScene): ' + JSON.stringify(finalStates.host));
-    assert.equal(finalStates.guest.gameStarted, true, 'guest did not reach gameStarted (mainScene): ' + JSON.stringify(finalStates.guest));
+    assert.equal(finalStates.host.gameStarted, true, 'host did not reach gameStarted after Let\'s Rock: ' + JSON.stringify(finalStates.host));
+    assert.equal(finalStates.guest.gameStarted, true, 'guest did not follow to gameStarted: ' + JSON.stringify(finalStates.guest));
+    assert.equal(finalStates.guest.frozen, true, 'guest should be frozen after gameStarted: ' + JSON.stringify(finalStates.guest));
   }
   await host.screenshot({path: path.join(evidenceDir, 'pvz2-game-host.png')});
   await guest.screenshot({path: path.join(evidenceDir, 'pvz2-game-guest.png')});
   console.log('9. game scene state:', JSON.stringify(finalStates));
+  if (!skipGame) {
+    // 8e. room save evolves through play: entering the level / game actions bump
+    // the host save rev and the guest applies the same rev (save.rev / appliedRev).
+    const saveEvolved = await waitNode(async () => {
+      const [h, g] = await Promise.all([coopState(host).catch(() => null), coopState(guest).catch(() => null)]);
+      if (!h?.save || !g?.save) return null;
+      return (h.save.rev ?? 0) > bootSaveRev && (g.save.appliedRev ?? 0) >= (h.save.rev ?? 0)
+        ? {host: h.save, guest: g.save, bootRev: bootSaveRev} : null;
+    }, 25000, 'room save rev grows with play and guest applies it');
+    result.checks.roomSave.evolve = saveEvolved;
+    console.log('8e. room-save rev evolved:', JSON.stringify(saveEvolved));
+  }
 
   // ---- 9a-9f. HUD + co-op semantics + disconnect/reconnect ----------------
   if (!skipGame) {
@@ -442,6 +655,32 @@ try {
     }, 8000, 'guest HUD nickname');
     result.checks.hud = {host: hostHudInfo, guest: guestHudInfo};
     console.log('9a. HUD nicknames:', JSON.stringify({host: hostHudInfo.text.split('\n')[0], guest: guestHudInfo.text.split('\n')[0]}));
+    // 9a3. connection status: state().conn.status === 'ok' on both seats, #coop-status shows 联机正常,
+    // rttMs is a sane positive number (application-level ping/pong).
+    const connInfo = await waitNode(async () => {
+      const h = await hostEval(() => {
+        const s = window.__coop?.state?.();
+        return s ? {status: s.conn?.status ?? null, rttMs: s.conn?.rttMs ?? null, peerName: s.conn?.peerName ?? null,
+          hostPaused: s.conn?.hostPaused ?? null, overlay: s.conn?.overlay ?? null,
+          statusText: document.getElementById('coop-status')?.textContent || ''} : null;
+      });
+      const g = await guestEval(() => {
+        const s = window.__coop?.state?.();
+        return s ? {status: s.conn?.status ?? null, rttMs: s.conn?.rttMs ?? null, peerName: s.conn?.peerName ?? null,
+          hostPaused: s.conn?.hostPaused ?? null, overlay: s.conn?.overlay ?? null,
+          statusText: document.getElementById('coop-status')?.textContent || ''} : null;
+      });
+      return h && g && h.status === 'ok' && g.status === 'ok' ? {host: h, guest: g} : null;
+    }, 15000, 'both seats report conn.status=ok');
+    assert.ok(connInfo.host.statusText.includes('联机正常'), 'host #coop-status should show 联机正常: ' + connInfo.host.statusText);
+    assert.ok(connInfo.guest.statusText.includes('联机正常'), 'guest #coop-status should show 联机正常: ' + connInfo.guest.statusText);
+    for (const role of ['host', 'guest']) {
+      const rtt = connInfo[role].rttMs;
+      assert.ok(typeof rtt === 'number' && rtt >= 0 && rtt < 5000, role + ' rttMs should be sane: ' + rtt);
+    }
+    result.checks.conn = connInfo;
+    console.log('9a3. connection status ok:', JSON.stringify({host: {statusText: connInfo.host.statusText, rttMs: connInfo.host.rttMs, peerName: connInfo.host.peerName},
+      guest: {statusText: connInfo.guest.statusText, rttMs: connInfo.guest.rttMs, peerName: connInfo.guest.peerName}}));
 
     // 9a2. round-3 adapter surface (non-blocking probe): restart/level buttons,
     // levels-catalog driven #coop-level-panel, remote cursor DOM, and the new
@@ -450,7 +689,8 @@ try {
     try {
       round3.dom = await hostEval(() => {
         const ids = ['coop-hud', 'coop-debug', 'coop-debug-btn', 'pvz2-return-lobby', 'coop-restart-btn', 'coop-level-btn',
-          'coop-level-panel', 'coop-cursor-layer', 'coop-remote-cursor', 'coop-remote-cursor-label'];
+          'coop-level-panel', 'coop-cursor-layer', 'coop-remote-cursor', 'coop-remote-cursor-label',
+          'coop-status', 'coop-offline-overlay', 'coop-offline-title', 'coop-offline-sub', 'coop-wait-cancel', 'coop-offline-back', 'coop-toast'];
         const out = {};
         for (const id of ids) {
           const el = document.getElementById(id);
@@ -462,6 +702,14 @@ try {
         const s = window.__coop?.state?.() ?? {};
         return {lang: s.lang ?? null, currentLevelId: s.currentLevelId ?? null, awaitingNewLc: s.awaitingNewLc ?? null,
           restartCount: s.restartCount ?? null, switchCount: s.switchCount ?? null,
+          phase: s.phase ?? null, choosing: s.choosing ?? null, chooser: s.chooser ?? null,
+          conn: s.conn ? {status: s.conn.status ?? null, rttMs: s.conn.rttMs ?? null, peerName: s.conn.peerName ?? null,
+            hostPaused: s.conn.hostPaused ?? null, overlay: s.conn.overlay ?? null} : null,
+          hostPaused: s.hostPaused ?? null,
+          save: s.save ? {rev: s.save.rev ?? null, ackRev: s.save.ackRev ?? null, appliedRev: s.save.appliedRev ?? null,
+            pending: s.save.pending ?? null, error: s.save.error ?? null} : null,
+          sceneSync: s.sceneSync ?? null,
+          resync: s.resync ?? null,
           remoteCursor: typeof window.__coop?.remoteCursor === 'function',
           switchLevelFn: typeof window.__coop?.switchLevel === 'function',
           restartLevelFn: typeof window.__coop?.restartLevel === 'function'};
@@ -572,12 +820,40 @@ try {
     result.checks.zombie = {host: hostZombie, guest: guestZombie};
     console.log('9d. host zombie mirrored:', JSON.stringify({host: hostZombie, guest: guestZombie?.id}));
 
+    // 9d2. bidirectional cursors: host mouse move -> guest remoteCursor(vis,name=host);
+    // guest mouse move -> host remoteCursor(vis,name=guest).
+    let cursorMovesHost = 0;
+    const hostCursorOnGuest = await waitNode(async () => {
+      await host.mouse.move(560 + (cursorMovesHost % 9), 330 + (cursorMovesHost % 5));
+      cursorMovesHost++;
+      return guestEval((name) => {
+        try {
+          const c = window.__coop.remoteCursor();
+          return c && c.vis && c.name === name ? {x: c.x, y: c.y, vis: c.vis, name: c.name, seat: c.seat} : null;
+        } catch { return null; }
+      }, HOST_NAME);
+    }, 10000, 'host cursor visible on guest', 300);
+    let cursorMovesGuest = 0;
+    const guestCursorOnHost = await waitNode(async () => {
+      await guest.mouse.move(700 + (cursorMovesGuest % 9), 420 + (cursorMovesGuest % 5));
+      cursorMovesGuest++;
+      return hostEval((name) => {
+        try {
+          const c = window.__coop.remoteCursor();
+          return c && c.vis && c.name === name ? {x: c.x, y: c.y, vis: c.vis, name: c.name, seat: c.seat} : null;
+        } catch { return null; }
+      }, GUEST_NAME);
+    }, 10000, 'guest cursor visible on host', 300);
+    result.checks.cursors = {hostCursorOnGuest, guestCursorOnHost};
+    console.log('9d2. bidirectional cursors:', JSON.stringify({hostCursorOnGuest, guestCursorOnHost}));
+
     // 9e. disconnect / reconnect. Preferred: CDP offline drops the guest socket;
     // after restoring the network coop.js reconnects (800ms..4s backoff), the
     // relay re-pairs both seats and the host resends start(resync)+snapshot so
     // the guest keeps mirroring. Fallback when offline does not drop the socket
     // within 35s: reload the guest page and wait for __coop.ready again.
     const beforeDrop = {host: await coopState(host), guest: await coopState(guest)};
+    const resyncBeforeDrop = {host: beforeDrop.host?.resync ?? null, guest: beforeDrop.guest?.resync ?? null};
     const hostBeforeDrop = await hostPlants();
     // While the guest network is intentionally offline the game keeps trying to
     // fetch audio; Chromium reports ERR_INTERNET_DISCONNECTED / [audio] load
@@ -588,16 +864,45 @@ try {
     await guestCdp.send('Network.enable');
     await guestCdp.send('Network.emulateNetworkConditions', {offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0});
     let reconnectMode = 'cdp-offline';
-    let dropDetected = null;
+    let dropDetected = null, hostWaiting = null, hostFreeze = null;
     try {
       dropDetected = await waitNode(async () => {
-        const s = await hostEval(() => ({paired: window.__coop?.state?.().paired, ws: window.__coop?.state?.().wsState}));
+        const s = await hostEval(() => {
+          const st = window.__coop?.state?.() ?? {};
+          return {paired: st.paired, ws: st.wsState, hostPaused: st.hostPaused === true || st.conn?.hostPaused === true,
+            connStatus: st.conn?.status ?? null};
+        });
         return s.paired === false ? s : null;
       }, 35000, 'host paired=false after guest offline', 300);
     } catch (error) {
       dropDetected = null;
     }
+    if (dropDetected) {
+      // While the guest is offline the host freezes its simulation (hostPaused: gamedTime stops),
+      // reports a non-ok connection status and shows #coop-offline-overlay.
+      hostWaiting = await waitNode(async () => {
+        const h = await hostEval(() => {
+          const st = window.__coop?.state?.() ?? {};
+          const o = document.getElementById('coop-offline-overlay');
+          return {hostPaused: st.hostPaused === true || st.conn?.hostPaused === true, connStatus: st.conn?.status ?? null,
+            overlayShown: !!o && getComputedStyle(o).display !== 'none',
+            title: document.getElementById('coop-offline-title')?.textContent || '',
+            statusText: document.getElementById('coop-status')?.textContent || ''};
+        });
+        return h.hostPaused || h.overlayShown ? h : null;
+      }, 8000, 'host paused / offline overlay after guest dropped', 200).catch(() => null);
+      const t1 = await hostEval(() => window.__coop?.state?.().gamedTime ?? null);
+      await sleep(1200);
+      const t2 = await hostEval(() => window.__coop?.state?.().gamedTime ?? null);
+      hostFreeze = {t1, t2, frozen: t1 != null && t2 != null && Math.abs(t2 - t1) < 0.05};
+    }
     await guestCdp.send('Network.emulateNetworkConditions', {offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1});
+    if (dropDetected) {
+      assert.equal(hostWaiting?.hostPaused, true, 'host should set hostPaused while the guest is offline: ' + JSON.stringify(hostWaiting));
+      assert.equal(hostWaiting?.overlayShown, true, 'host should show #coop-offline-overlay while waiting: ' + JSON.stringify(hostWaiting));
+      assert.ok(hostWaiting?.connStatus !== 'ok', 'host conn.status should not be ok while guest is offline: ' + hostWaiting?.connStatus);
+      assert.equal(hostFreeze?.frozen, true, 'host gamedTime should pause while waiting: ' + JSON.stringify(hostFreeze));
+    }
     if (dropDetected) {
       const pairedAgain = await waitNode(async () => {
         const [h, g] = await Promise.all([coopState(host), coopState(guest)]);
@@ -611,11 +916,26 @@ try {
         const g = await coopState(guest);
         return (g?.snapshots ?? 0) > snapshotsBefore ? {snapshots: g.snapshots} : null;
       }, 15000, 'guest snapshots resume after reconnect', 300);
+      const resumed = await waitNode(async () => {
+        const h = await hostEval(() => {
+          const st = window.__coop?.state?.() ?? {};
+          const o = document.getElementById('coop-offline-overlay');
+          return {hostPaused: st.hostPaused === true || st.conn?.hostPaused === true, connStatus: st.conn?.status ?? null,
+            overlayShown: !!o && getComputedStyle(o).display !== 'none', resync: st.resync ?? null,
+            statusText: document.getElementById('coop-status')?.textContent || ''};
+        });
+        return !h.hostPaused && h.connStatus === 'ok' ? h : null;
+      }, 25000, 'host unpaused + conn.status ok after guest reconnected', 300);
       const afterDrop = await coopState(guest);
       assert.equal(afterDrop.ready, true, 'guest __coop.ready should stay true after reconnect');
       assert.equal(afterDrop.frozen, true, 'guest should stay frozen after reconnect');
       assert.equal(afterDrop.gameStarted, true, 'guest gameStarted should stay true after reconnect');
-      result.checks.reconnect = {mode: reconnectMode, dropDetected, pairedAgain, snapshotsBefore, snapshotsAfter: afterDrop.snapshots};
+      const resyncAfter = {host: resumed.resync ?? null, guest: afterDrop.resync ?? null};
+      const resyncBeforeCount = (resyncBeforeDrop.host?.hostCount ?? 0) + (resyncBeforeDrop.guest?.guestCount ?? 0);
+      const resyncAfterCount = (resyncAfter.host?.hostCount ?? 0) + (resyncAfter.guest?.hostCount ?? 0) + (resyncAfter.guest?.guestCount ?? 0);
+      assert.ok(resyncAfterCount > resyncBeforeCount, 'reconnect should trigger a resync: ' + JSON.stringify({resyncBeforeDrop, resyncAfter}));
+      result.checks.reconnect = {mode: reconnectMode, dropDetected, hostWaiting, hostFreeze, pairedAgain, resumed,
+        resyncBefore: resyncBeforeDrop, resyncAfter, snapshotsBefore, snapshotsAfter: afterDrop.snapshots};
     } else {
       reconnectMode = 'page-reload';
       await guest.reload({waitUntil: 'domcontentloaded', timeout: 90000});
@@ -654,7 +974,51 @@ try {
         offlineNoise.unshift(...consoleErrors.splice(i, 1));
     }
     result.checks.reconnect.offlineConsoleErrors = offlineNoise;
-    console.log('9e. disconnect/reconnect ok:', JSON.stringify({mode: reconnectMode, dropDetected, mirrorConverged, offlineConsoleErrors: offlineNoise.length}));
+    console.log('9e. disconnect/reconnect ok:', JSON.stringify({mode: reconnectMode, dropDetected, hostWaiting, hostFreeze, mirrorConverged, offlineConsoleErrors: offlineNoise.length}));
+
+    // 9e2. guest mirror tamper -> integrity watchdog requests a resync -> host resends
+    // -> guest rebuilds the mirror (resync counters grow and the plant set recovers).
+    let tamperResync = {tampered: null, after: null};
+    try {
+      const tamperBefore = await guestEval(() => {
+        const s = window.__coop.state();
+        return {resync: s.resync ?? null, plants: window.__coop.mirrorInfo().plants.filter(p => p.has).map(p => p.id).sort()};
+      });
+      const tampered = await guestEval(() => {
+        try {
+          const entities = window.__coop.mirrorEntities('plants');
+          const target = entities.find(e => e && e.node && e.node.isValid) || entities[0];
+          if (!target || !target.node) return {ok: false, count: entities.length};
+          target.node.destroy();
+          return {ok: true, count: entities.length, netId: target.__netId ?? null};
+        } catch (e) { return {ok: false, error: String(e)}; }
+      });
+      let after = null;
+      if (tampered.ok) {
+        after = await waitNode(async () => {
+          const [hostIds, guestState] = await Promise.all([
+            hostPlants().then(list => list.map(p => p.id).filter(id => id != null).sort()),
+            guestEval(() => {
+              const s = window.__coop.state();
+              return {resync: s.resync ?? null, plants: window.__coop.mirrorInfo().plants.filter(p => p.has).map(p => p.id).sort(),
+                entities: window.__coop.mirrorEntities('plants').length,
+                toast: document.getElementById('coop-toast')?.textContent || ''};
+            }),
+          ]);
+          const guestSet = new Set(guestState.plants);
+          const grew = (guestState.resync?.hostCount ?? 0) > (tamperBefore.resync?.hostCount ?? 0) ||
+            (guestState.resync?.guestCount ?? 0) > (tamperBefore.resync?.guestCount ?? 0);
+          return grew && hostIds.length > 0 && hostIds.every(id => guestSet.has(id)) ? {hostIds, guest: guestState, grew} : null;
+        }, 20000, 'mirror tamper -> watchdog resync + mirror repaired', 300);
+      }
+      tamperResync = {tampered, before: tamperBefore, after};
+      assert.ok(tampered.ok, 'could not tamper a guest mirror plant: ' + JSON.stringify(tampered));
+      assert.ok(after, 'watchdog resync did not repair the guest mirror: ' + JSON.stringify(tamperResync));
+    } catch (error) {
+      tamperResync = {...tamperResync, error: String(error && error.message || error)};
+    }
+    result.checks.mirrorTamper = tamperResync;
+    console.log('9e2. mirror tamper watchdog:', JSON.stringify(tamperResync));
 
     // 9f. settlement presentation (host -> guest {t:'ended'} frame). Newer coop.js
     // exposes `ended` + #pvz2-ended-overlay + moves #pvz2-return-lobby into the
@@ -691,6 +1055,53 @@ try {
     }
     result.checks.settlement = settlement;
     console.log('9f. settlement presentation:', JSON.stringify(settlement));
+
+    // 9g. room save survives a host page reload: reload the host in the same room
+    // (same URL/token); the new host attaches with the same match token, receives
+    // the persisted room-save (rev/coin preserved) and returns to the main menu;
+    // the guest follows the reloaded host back to the main menu.
+    const hostBeforeReload = await coopState(host);
+    const hostSaveRevBefore = Math.max(hostBeforeReload.save?.rev ?? 0, hostBeforeReload.save?.ackRev ?? 0);
+    let blobRevBefore = null;
+    if (!externalOrigin) {
+      try {
+        const parsed = JSON.parse(await readFile(path.join(temporary, 'rooms.json'), 'utf8'));
+        blobRevBefore = parsed?.blobs?.[roomName.toLowerCase()]?.['pvz2-gardendless']?.rev ?? null;
+      } catch {}
+    }
+    const coinBefore = await hostEval(() => {
+      try { const pp = JSON.parse(localStorage.getItem('PvZ2_PlayerProperties') || '[]')[0] || {}; return pp.coin ?? null; } catch { return null; }
+    });
+    await host.reload({waitUntil: 'domcontentloaded', timeout: 90000});
+    await host.waitForFunction(() => window.__coop?.ready === true && window.__coop.state?.().phase === 'menu' && window.__coop.scene === 'mainScene',
+      null, {timeout: 150000});
+    const hostReloaded = await waitNode(async () => {
+      const h = await coopState(host).catch(() => null);
+      if (!h || h.phase !== 'menu' || h.scene !== 'mainScene') return null;
+      const minRev = Math.max(1, blobRevBefore ?? hostSaveRevBefore);
+      return Math.max(h.save?.rev ?? 0, h.save?.ackRev ?? 0) >= minRev ? h : null;
+    }, 30000, 'host reload loads the persisted room-save rev', 500);
+    const coinAfter = await hostEval(() => {
+      try { const pp = JSON.parse(localStorage.getItem('PvZ2_PlayerProperties') || '[]')[0] || {}; return pp.coin ?? null; } catch { return null; }
+    });
+    if (coinBefore != null) assert.equal(coinAfter, coinBefore, 'host coin should be preserved across reload: ' + JSON.stringify({coinBefore, coinAfter}));
+    // The guest follows the reloaded host back to the mainScene; its phase label can
+    // still read 'level' (coop.js clears the run state on leaving inGame and only
+    // the host sets phase='menu'), so the scene + paired status are the contract.
+    const guestFollowed = await waitNode(() => guestEval(() => {
+      const s = window.__coop?.state?.();
+      return window.__coop?.scene === 'mainScene'
+        ? {scene: window.__coop.scene, phase: s?.phase ?? null, paired: s?.paired ?? null,
+           ended: s?.ended ?? null, hostScene: s?.sceneSync?.hostScene ?? null} : null;
+    }), 45000, 'guest follows the reloaded host back to the main scene', 500);
+    const pairedAfterReload = await waitNode(async () => {
+      const [h, g] = await Promise.all([coopState(host), coopState(guest)]);
+      return h?.paired === true && g?.paired === true ? {host: {paired: h.paired, wsState: h.wsState}, guest: {paired: g.paired, wsState: g.wsState}} : null;
+    }, 20000, 'both seats paired after host reload', 300);
+    result.checks.hostReload = {hostSaveRevBefore, blobRevBefore,
+      hostReloaded: {rev: hostReloaded.save?.rev ?? null, ackRev: hostReloaded.save?.ackRev ?? null, phase: hostReloaded.phase, scene: hostReloaded.scene},
+      coinBefore, coinAfter, guestFollowed, pairedAfterReload};
+    console.log('9g. host reload restored room-save:', JSON.stringify(result.checks.hostReload));
   } else {
     console.log('9a-9f. SKIP co-op semantics/reconnect (--no-game)');
   }

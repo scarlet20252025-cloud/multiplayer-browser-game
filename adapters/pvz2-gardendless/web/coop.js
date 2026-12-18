@@ -48,6 +48,16 @@ const NAMES = (params.get('names') || 'A|B').split('|').map(s => s.trim());
 const NAME = NAMES[SEAT] || (ROLE === 'host' ? 'Host' : 'Guest');
 const TOKEN = hashParams.get('token') || params.get('token') || '';
 const SNAPSHOT_MS = 83; // ~12 Hz
+// Round 4: room save, heartbeat, scene sync timings
+const SAVE_MAX_BYTES = 200 * 1024;
+const SAVE_DEBOUNCE_MS = 300;
+const PING_MS = 1000;
+const PEER_UNSTABLE_MS = 2200;
+const PEER_OFFLINE_MS = 4500;
+const SCENE_BROADCAST_MS = 700;
+const MAX_WS_FRAME = 400 * 1024;
+const SAVE_KEY = 'PvZ2_PlayerProperties';
+const SETTINGS_KEY = 'PvZ2_Settings';
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 function round1(n) { return Math.round((Number(n) || 0) * 10) / 10; }
@@ -66,7 +76,30 @@ const state = {
   resyncError: null, peerLeftAt: 0, peerLeftCount: 0, introSkipped: false, mowerRespawn: {},
   currentLevelId: LEVEL_ID, pendingLevelId: null, awaitingNewLc: false, langChanges: 0,
   restartCount: 0, switchCount: 0,
+  // Round 4
+  hostChoosing: false, guestStarting: false, chosenCards: [], chooser: null,
 };
+// Round-4 runtime state (kept outside `state` to minimise churn; merged into state()/dumpState)
+const saveState = {
+  rev: 0, ackRev: 0, appliedRev: 0, pending: false, dirty: false, lastSentAt: 0, lastAckAt: 0,
+  error: null, bytes: 0, revisions: 0, applying: false, lastSavedAt: 0, retries: 0, lastPP: '',
+  lastSentAt2: 0, timer: null, flushAt: 0, bootPhase: true,
+};
+const connState = {
+  status: 'init', rttMs: null, lastPeerAt: 0, lastPingAt: 0, pings: 0, pongs: 0, offlineSince: 0,
+  hostPaused: false, ignorePeerPause: false, peerName: '', overlayKind: null, lastPongTs: 0,
+};
+const sceneState = {
+  seq: 0, hostInfo: null, guestInfo: null, applying: false, lastApplyAt: 0, lastAckSeq: 0,
+  guestLevelEpoch: 0, hostLevelEpoch: 0, lastBroadcastAt: 0, lastBroadcastKey: '',
+  lastFollowAt: 0, failCount: 0, lastError: null,
+};
+const resyncState = { hostEpoch: 0, guestEpoch: 0, hostCount: 0, guestCount: 0, lastReqAt: 0, lastResyncAt: 0, lastReason: null, reqCount: 0 };
+const roomSaveBoot = { received: false, data: null, rev: 0, startedAt: Date.now(), waiters: [] };
+let hostLevelEpoch = 0;
+let hostSceneKey = '';
+let lastEnteredScene = '';
+let mainMenuReady = false;
 const cursor = {
   remote: { x: 0, y: 0, vis: false, name: '', seat: 1 - SEAT, updatedAt: 0, movedAt: 0 },
   local: { x: 0, y: 0, vis: false },
@@ -154,6 +187,27 @@ function dumpState() {
     lang: (() => { try { return M.MultiLanguage ? M.MultiLanguage.currentLanguage : null; } catch { return null; } })(),
     cursor: { x: round2(cursor.remote.x * 1000) / 1000, y: round2(cursor.remote.y * 1000) / 1000, vis: !!cursor.remote.vis, name: cursor.remote.name || '', seat: cursor.remote.seat },
     mirror: mirrorInfo(),
+    // ---- Round 4 ----
+    choosing: !!state.hostChoosing, chosenCards: (state.chosenCards || []).slice(), chooser: state.chooser || null,
+    conn: {
+      status: connState.status, rttMs: connState.rttMs, lastPeerAgeMs: connState.lastPeerAt ? Date.now() - connState.lastPeerAt : null,
+      peerName: connState.peerName || NAMES[1 - SEAT] || '', hostPaused: !!connState.hostPaused, ignorePeerPause: !!connState.ignorePeerPause,
+      overlay: connState.overlayKind || null, pings: connState.pings, pongs: connState.pongs,
+    },
+    hostPaused: !!connState.hostPaused,
+    save: {
+      rev: saveState.rev, ackRev: saveState.ackRev, appliedRev: saveState.appliedRev, pending: !!saveState.pending, dirty: !!saveState.dirty,
+      error: saveState.error, bytes: saveState.bytes, revisions: saveState.revisions, lastSavedAt: saveState.lastSavedAt, lastAckAt: saveState.lastAckAt,
+    },
+    sceneSync: {
+      hostSeq: sceneState.hostInfo ? sceneState.hostInfo.seq : 0, appliedSeq: sceneState.lastAckSeq,
+      hostScene: sceneState.hostInfo ? sceneState.hostInfo.scene : null, hostLevelId: sceneState.hostInfo ? sceneState.hostInfo.levelId || null : null,
+      hostWorldWM: sceneState.hostInfo ? (sceneState.hostInfo.currentWM ?? sceneState.hostInfo.worldWM ?? null) : null, hostLevelEpoch: sceneState.hostInfo ? sceneState.hostInfo.levelEpoch ?? 0 : 0,
+      guestLevelEpoch: sceneState.guestLevelEpoch, applying: !!sceneState.applying, failCount: sceneState.failCount, lastError: sceneState.lastError || null,
+    },
+    resync: { count: resyncState.hostCount || resyncState.guestCount, hostCount: resyncState.hostCount, guestCount: resyncState.guestCount, reqCount: resyncState.reqCount, epoch: resyncState.hostEpoch || resyncState.guestEpoch, lastReason: resyncState.lastReason || null },
+    hash: state.lastHash || null,
+    guestReadyAt: sceneState.lastAckSeq, hostLevelEpoch: sceneState.hostLevelEpoch, peerLeftAt: state.peerLeftAt || 0,
   };
 }
 function remoteCursorInfo() {
@@ -179,13 +233,18 @@ function mirrorInfo() {
 // HUD (pointer-events none so it never blocks game clicks; toggle button is the
 // only pointer-events:auto element, bottom-right corner, and debug starts hidden)
 // ---------------------------------------------------------------------------
-let hudEl = null, hudLineEl = null, debugEl = null, debugOpen = false;
+let hudEl = null, hudLineEl = null, hudStatusEl = null, debugEl = null, debugOpen = false;
 function hudInit() {
   if (hudEl || !document.body) return;
   hudEl = document.createElement('div');
   hudEl.id = 'coop-hud';
   hudEl.style.cssText = 'position:fixed;top:54px;left:6px;z-index:99990;pointer-events:none;font:12px/1.35 system-ui,Segoe UI,sans-serif;color:#fff;text-shadow:0 1px 2px #000;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:6px;max-width:48vw;white-space:pre-wrap;word-break:break-word;';
+  hudStatusEl = document.createElement('div');
+  hudStatusEl.id = 'coop-status';
+  hudStatusEl.style.cssText = 'font-weight:700;margin-bottom:2px;';
+  hudStatusEl.textContent = '联机状态：连接中…';
   hudLineEl = document.createElement('div');
+  hudEl.appendChild(hudStatusEl);
   hudEl.appendChild(hudLineEl);
   debugEl = document.createElement('pre');
   debugEl.id = 'coop-debug';
@@ -495,6 +554,811 @@ function renderRemoteCursor() {
   const label = document.getElementById('coop-remote-cursor-label');
   if (label) { label.textContent = c.name || ('P' + c.seat); label.style.background = color; }
 }
+
+// ---------------------------------------------------------------------------
+// Round 4: heartbeat / connection status / offline overlay / toast
+// ---------------------------------------------------------------------------
+function peerDisplayName() { return pairNameSafe(); }
+function notePeerMessage() {
+  connState.lastPeerAt = Date.now();
+  if (connState.offlineSince) {
+    const wasOffline = connState.offlineSince;
+    connState.offlineSince = 0;
+    if (wasOffline) pushLog('conn', 'peer messages resumed');
+  }
+}
+function ensureToastEl() {
+  if (document.getElementById('coop-toast')) return;
+  const t = document.createElement('div');
+  t.id = 'coop-toast';
+  t.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:99994;pointer-events:none;padding:6px 16px;border-radius:8px;background:rgba(20,40,30,.88);color:#b9ffcf;border:1px solid #4caf50;font:13px system-ui,Segoe UI,sans-serif;text-shadow:0 1px 2px #000;display:none;white-space:nowrap;';
+  document.body.appendChild(t);
+}
+let toastTimer = null;
+function showToast(text, ms) {
+  try {
+    ensureToastEl();
+    const t = document.getElementById('coop-toast'); if (!t) return;
+    t.textContent = String(text); t.style.display = 'block';
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.style.display = 'none'; toastTimer = null; }, ms || 2200);
+  } catch { /* ignore */ }
+}
+function ensureOfflineOverlay() {
+  if (document.getElementById('coop-offline-overlay')) return document.getElementById('coop-offline-overlay');
+  const o = document.createElement('div');
+  o.id = 'coop-offline-overlay';
+  o.style.cssText = 'position:fixed;inset:0;z-index:99993;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);pointer-events:none;font-family:system-ui,Segoe UI,sans-serif;color:#fff;text-shadow:0 2px 6px #000;';
+  const box = document.createElement('div');
+  box.style.cssText = 'min-width:360px;max-width:80vw;padding:20px 26px;border-radius:14px;background:rgba(22,28,38,.94);border:1px solid #ff6b6b;box-shadow:0 12px 40px rgba(0,0,0,.6);text-align:center;pointer-events:auto;';
+  const title = document.createElement('div');
+  title.id = 'coop-offline-title'; title.style.cssText = 'font-size:22px;font-weight:700;color:#ffb3b3;margin-bottom:8px;';
+  const sub = document.createElement('div');
+  sub.id = 'coop-offline-sub'; sub.style.cssText = 'font-size:14px;opacity:.9;margin-bottom:14px;';
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:10px;justify-content:center;';
+  const cancel = document.createElement('button');
+  cancel.id = 'coop-wait-cancel'; cancel.type = 'button'; cancel.textContent = '取消等待，继续单人';
+  cancel.style.cssText = 'pointer-events:auto;display:none;font:13px system-ui;padding:6px 14px;border-radius:8px;border:1px solid #9cf;background:#243447;color:#cdf;cursor:pointer;';
+  cancel.addEventListener('click', (e) => {
+    e.stopPropagation();
+    connState.ignorePeerPause = true; connState.hostPaused = false; co._hostPaused = false;
+    hideOfflineOverlay();
+    pushLog('conn', 'host cancelled wait -> continue solo');
+    updateHud();
+  });
+  cancel.addEventListener('mousedown', (e) => e.stopPropagation());
+  const back = document.createElement('button');
+  back.id = 'coop-offline-back'; back.type = 'button'; back.textContent = '返回房间';
+  back.style.cssText = 'pointer-events:auto;font:13px system-ui;padding:6px 14px;border-radius:8px;border:1px solid #fc9;background:#3a2a20;color:#ffd7ad;cursor:pointer;';
+  back.addEventListener('click', (e) => { e.stopPropagation(); returnToLobby(); });
+  back.addEventListener('mousedown', (e) => e.stopPropagation());
+  row.appendChild(cancel); row.appendChild(back);
+  box.appendChild(title); box.appendChild(sub); box.appendChild(row);
+  o.appendChild(box);
+  o.addEventListener('mousedown', (e) => e.stopPropagation());
+  o.addEventListener('click', (e) => e.stopPropagation());
+  document.body.appendChild(o);
+  return o;
+}
+function showOfflineOverlay(kind, titleText, subTextStr, opts) {
+  try {
+    const o = ensureOfflineOverlay();
+    const wasVisible = o.style.display === 'flex' && connState.overlayKind === kind;
+    connState.overlayKind = kind;
+    o.style.display = 'flex';
+    const title = document.getElementById('coop-offline-title');
+    const sub = document.getElementById('coop-offline-sub');
+    if (title) title.textContent = titleText;
+    if (sub) sub.textContent = subTextStr;
+    const cancel = document.getElementById('coop-wait-cancel');
+    if (cancel) cancel.style.display = (kind === 'host-wait' && !opts?.noCancel) ? 'inline-block' : 'none';
+    const back = document.getElementById('coop-offline-back');
+    if (back) back.style.display = (opts && opts.returnBtn === false && kind === 'host-wait') ? 'none' : 'inline-block';
+    const p = o.firstElementChild;
+    if (p) p.style.borderColor = kind === 'host-wait' ? '#ffc107' : (kind === 'room-closed' ? '#f44336' : '#ff9800');
+    if (!wasVisible) pushLog('conn', 'overlay ' + kind);
+    void wasVisible;
+  } catch { /* ignore */ }
+}
+function hideOfflineOverlay() {
+  try {
+    const o = document.getElementById('coop-offline-overlay');
+    if (o && o.style.display !== 'none') o.style.display = 'none';
+    connState.overlayKind = null;
+  } catch { /* ignore */ }
+}
+function overlayIsVisible() {
+  try { const o = document.getElementById('coop-offline-overlay'); return !!(o && o.style.display === 'flex'); } catch { return false; }
+}
+// Host pauses its authoritative simulation while the guest is offline (same guard style as the
+// guest's frozen flag): Character.update & levelController.update return early, rendering/UI keep running.
+function setHostPaused(v, reason) {
+  if (ROLE !== 'host') return;
+  const nv = !!v;
+  if (connState.hostPaused === nv) return;
+  connState.hostPaused = nv; co._hostPaused = nv;
+  state.hostPaused = nv;
+  pushLog('conn', (nv ? 'HOST PAUSED' : 'HOST RESUMED') + (reason ? ' (' + reason + ')' : ''));
+  updateHud();
+}
+function sendPingTick() {
+  try {
+    if (!wsOpen()) return;
+    const now = Date.now();
+    if (now - connState.lastPingAt < PING_MS) return;
+    connState.lastPingAt = now; connState.pings++;
+    sendFrame({ t: 'ping', ts: now });
+  } catch { /* ignore */ }
+}
+function handlePing(m) {
+  try { sendFrame({ t: 'pong', ts: Number(m.ts) || 0 }); } catch { /* ignore */ }
+}
+function handlePong(m) {
+  try {
+    connState.pongs++;
+    const ts = Number(m.ts);
+    if (Number.isFinite(ts) && ts > 0) {
+      const rtt = Math.max(0, Math.min(9999, Date.now() - ts));
+      connState.rttMs = connState.rttMs == null ? rtt : Math.round(connState.rttMs * 0.6 + rtt * 0.4);
+    }
+  } catch { /* ignore */ }
+}
+function connectionStatusNow() {
+  if (!wsOpen()) return 'reconnecting';
+  if (!state.paired) return 'waiting';
+  const age = Date.now() - (connState.lastPeerAt || 0);
+  if (connState.lastPeerAt && age > PEER_OFFLINE_MS) return 'offline';
+  if (connState.lastPeerAt && age > PEER_UNSTABLE_MS) return 'unstable';
+  return 'ok';
+}
+function onlineInGame() {
+  try {
+    return sceneName() === 'inGameScene' && !!(lc());
+  } catch { return false; }
+}
+// Re-evaluated every watcher tick (250ms): heartbeat health, host pause + overlays, reconnect resync.
+function updateConnectionState() {
+  try {
+    const st = connectionStatusNow();
+    const prev = connState.status;
+    connState.status = st;
+    const now = Date.now();
+    if (st === 'offline' && !connState.offlineSince) connState.offlineSince = now;
+    if (st === 'ok') connState.offlineSince = 0;
+    // A peer-left control frame sets paired=false immediately; treat as offline too.
+    const effectivelyOffline = st === 'offline' || st === 'reconnecting' || (!state.paired && state.peerLeftAt && wsOpen());
+    if (ROLE === 'host') {
+      if (effectivelyOffline && !connState.ignorePeerPause && (state.hostStarted || state.hostChoosing)) {
+        if (!connState.hostPaused) setHostPaused(true, 'peer offline (' + st + ')');
+      }
+      if (connState.hostPaused && onlineInGame()) {
+        const since = state.peerLeftAt || connState.offlineSince || now;
+        const secs = Math.max(0, Math.floor((now - since) / 1000));
+        showOfflineOverlay('host-wait', '队友已掉线，已暂停等待重连', `等待队友 ${pairNameSafe()} 重连… 已等待 ${secs}s`, { returnBtn: true });
+      } else if (connState.overlayKind === 'host-wait' && !connState.hostPaused) {
+        hideOfflineOverlay();
+      }
+      // Host: when the guest comes back online (paired & ok), un-pause and push a full resync.
+      if (connState.hostPaused && state.paired && st === 'ok' && !connState.ignorePeerPause) {
+        setHostPaused(false, 'peer recovered');
+        hideOfflineOverlay();
+      }
+      if (state.paired && st === 'ok' && prev !== 'ok' && (state.hostStarted || state.hostChoosing || state.guestGameStarted)) {
+        // peer recovered from unstable/offline: full-state resync (guest may have missed frames)
+        if (prev === 'offline' || prev === 'reconnecting') sendResync('peer-recovered');
+      }
+    } else {
+      if (effectivelyOffline) {
+        if (state.hostClosed) {
+          showOfflineOverlay('room-closed', '房间已关闭或主机已离开', '可以返回房间重新创建或加入。', { returnBtn: true });
+        } else if (connState.overlayKind !== 'room-closed') {
+          const secs = Math.floor(((connState.offlineSince || state.peerLeftAt || now) && (now - (connState.offlineSince || state.peerLeftAt || now))) / 1000);
+          showOfflineOverlay('guest-wait', '主机已离线，正在重连…', `等待主机 ${pairNameSafe()} 恢复… 已等待 ${Math.max(0, secs)}s`, { returnBtn: true });
+        }
+      } else if (st === 'ok' && prev !== 'ok' && connState.overlayKind === 'guest-wait') {
+        hideOfflineOverlay();
+      } else if (st === 'ok' && connState.overlayKind === 'guest-wait') {
+        hideOfflineOverlay();
+      }
+    }
+    if (st !== prev) { pushLog('conn', 'status ' + prev + ' -> ' + st); updateHud(); }
+  } catch (e) { /* ignore */ }
+}
+function pairNameSafe() { try { return connState.peerName || NAMES[1 - SEAT] || ('P' + (1 - SEAT)); } catch { return NAMES[1 - SEAT] || ('P' + (1 - SEAT)); } }
+
+// ---------------------------------------------------------------------------
+// Round 4: room save (host-authoritative, server-persisted per room)
+// Save blob: { v:1, room, game:'pvz2-gardendless', hostName, pp:<PvZ2_PlayerProperties JSON string>,
+//              settings:{Language:1, PlayerIndex:0}, free:true, savedAt }
+// ---------------------------------------------------------------------------
+function waitInitialRoomSave(ms) {
+  return new Promise((res) => {
+    if (roomSaveBoot.received) return res(true);
+    let done = false;
+    const t = setTimeout(() => { if (done) return; done = true; res(false); }, ms);
+    roomSaveBoot.waiters.push(() => { if (done) return; done = true; clearTimeout(t); res(true); });
+  });
+}
+function notifyRoomSaveBoot() { for (const fn of roomSaveBoot.waiters.splice(0)) { try { fn(); } catch { /* ignore */ } } }
+function parseSavePP(data) {
+  try { if (typeof data === 'string') { const p = JSON.parse(data); return ''; } } catch { /* not a bare pp string */ }
+  try { return data && typeof data.pp === 'string' ? data.pp : ''; } catch { return ''; }
+}
+function utf8Bytes(s) { try { return new TextEncoder().encode(s).length; } catch { return s.length; } }
+function buildHostSaveData() {
+  const pp = (() => { try { return localStorage.getItem(SAVE_KEY) || ''; } catch { return ''; } })();
+  return { v: 1, room: ROOM, game: 'pvz2-gardendless', hostName: NAMES[0] || 'Host', pp, settings: { Language: 1, PlayerIndex: 0 }, free: true, savedAt: Date.now() };
+}
+function scheduleHostSave(reason) {
+  if (ROLE !== 'host') return;
+  if (saveState.bootPhase) return; // boot: room-save snapshot decides whether we load or create the save
+  saveState.dirty = true;
+  if (saveState.timer) clearTimeout(saveState.timer);
+  saveState.timer = setTimeout(() => { saveState.timer = null; flushHostSave(reason || 'change'); }, SAVE_DEBOUNCE_MS);
+}
+function flushHostSave(reason) {
+  if (ROLE !== 'host') return false;
+  if (saveState.bootPhase) return false;
+  if (!wsOpen()) { saveState.dirty = true; return false; }
+  saveState.dirty = false;
+  const data = buildHostSaveData();
+  if (!data.pp) { return false; }
+  const bytes = utf8Bytes(data.pp) + 260;
+  if (bytes > SAVE_MAX_BYTES) {
+    saveState.error = 'save-too-large';
+    pushWarn('room save too large: ' + bytes + ' bytes');
+    updateHud();
+    return false;
+  }
+  saveState.pending = true; saveState.lastSentAt = Date.now(); saveState.bytes = bytes; saveState.revisions++;
+  saveState.error = null;
+  const ok = sendFrame({ t: 'save', data, rev: saveState.ackRev || 0 });
+  if (!ok) { saveState.dirty = true; saveState.pending = false; return false; }
+  saveState.lastPP = data.pp;
+  pushLog('save', 'host save sent rev=' + (saveState.ackRev || 0) + ' bytes=' + bytes + (reason ? ' (' + reason + ')' : ''));
+  updateHud();
+  return true;
+}
+function flushHostSaveSync(reason) {
+  if (ROLE !== 'host') return;
+  try {
+    if (saveState.timer) { clearTimeout(saveState.timer); saveState.timer = null; }
+    if (!saveState.dirty && saveState.pending) return;
+    flushHostSave(reason || 'pagehide');
+  } catch { /* ignore */ }
+}
+function installSaveHooks() {
+  const APP = M.AllPlayerProperties;
+  if (!APP || typeof APP.savePP !== 'function' || APP.__coopSaveWrapped) return;
+  const orig = APP.savePP;
+  APP.savePP = function () {
+    try {
+      const w = window.__coop;
+      if (w && w.role === 'guest' && !w._applyingRoomSave) {
+        state.suppressedGuestSaves = (state.suppressedGuestSaves || 0) + 1;
+        return undefined; // guest never persists its own save; room-save from host is authority
+      }
+    } catch { /* ignore */ }
+    const r = orig.apply(this, arguments);
+    try {
+      if (ROLE === 'host' && !co._applyingRoomSave && !saveState.applying) scheduleHostSave('savePP');
+    } catch { /* ignore */ }
+    return r;
+  };
+  APP.__coopSaveWrapped = true;
+  pushLog('patch', 'AllPlayerProperties.savePP wrapped (host -> room-save; guest suppressed)');
+}
+function ensureSettingsChinese() {
+  try {
+    const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}');
+    s.Language = 1; s.PlayerIndex = 0;
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    try { if (M.Setting) M.Setting._currentSetting = null; } catch { /* ignore */ }
+  } catch { /* ignore */ }
+}
+function patchFreeSaveData() {
+  let arr;
+  try { arr = JSON.parse(localStorage.getItem(SAVE_KEY) || '[]'); } catch { arr = []; }
+  if (!Array.isArray(arr) || !arr.length) return false;
+  for (const p of arr) {
+    if (!p || typeof p !== 'object') continue;
+    p.forceLevel = '';
+    p.features = Object.assign({ feature_lod: false, feature_zengarden: false, feature_almanac: false, feature_coins: false, feature_worldmap: false, feature_worldkeys: false, feature_plantfood: false, feature_powerup: false, feature_store: false }, p.features || {}, {
+      feature_lod: true, feature_zengarden: true, feature_almanac: true, feature_coins: true, feature_worldmap: true, feature_worldkeys: true, feature_plantfood: true, feature_powerup: true, feature_store: true,
+    });
+    p.tutorial = Object.assign({}, p.tutorial || {}, {
+      plantfood: true, worldmap: true, worldkey: true, almanac_open: true, almanac_intro: true,
+      zengarden_open: true, zengarden_intro: true, store_open: true, store_intro: true,
+      premium_light_up: true, premium_bring_out: true, premium_unlock: true,
+    });
+    p.levelProps = p.levelProps || {};
+    for (const w of (levelCatalog?.worlds || FALLBACK_CATALOG.worlds)) {
+      for (const d of (w.days || [])) {
+        const id = w.id + d; const cur = p.levelProps[id] || {};
+        if (!(Number(cur.progress) >= 3)) p.levelProps[id] = Object.assign({}, cur, { progress: 3 });
+      }
+    }
+    for (let i = 1; i <= 4; i++) { const id = 'tutorial' + i; const cur = p.levelProps[id] || {}; p.levelProps[id] = Object.assign({}, cur, { progress: Math.max(Number(cur.progress) || 0, 3) }); }
+    p.worldProps = p.worldProps || {};
+    for (let i = 0; i < 28; i++) {
+      const cur = p.worldProps[i] || {};
+      p.worldProps[i] = Object.assign({ unlocked: false, viewed: false, wmx: 0 }, cur, { unlocked: true, viewed: true });
+    }
+    p.worldProps.currentWM = 1; // worldMapScene.start -> Egypt world directly (tutorial.worldmap/key already true)
+    p.worldProps.worldChooserPos = 0;
+    p.coin = Math.max(Number(p.coin) || 0, 20000);
+    p.gem = Math.max(Number(p.gem) || 0, 300);
+    p.ticket = Math.max(Number(p.ticket) || 0, 10);
+    p.worldkey = Math.max(Number(p.worldkey) || 0, 5);
+  }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(arr)); } catch { /* ignore */ }
+  return true;
+}
+// Re-enter the current menu scene after the player data changed so all UI reads the new save.
+// mainScene needs no reload (name/Play read currentPlayer live); in-game/award are mirrored by
+// snapshots or read the save on entry. worldMap/store reloads are serialized & debounced so
+// they never race a host-scene follow or a switchWM tween.
+// In-place UI refresh after a room-save was applied: updates the currency HUD components and
+// store commodity sold-out flags. No scene reloads are issued (reloading a menu scene while a
+// host-scene follow or switchWM tween is in flight caused engine loadScene races).
+function refreshSaveUi(reason) {
+  try {
+    const pp = M.AllPlayerProperties?.currentPlayer; if (!pp) return;
+    const prev = co._applyingRoomSave; co._applyingRoomSave = true;
+    try {
+      const setVal = (comp, v) => {
+        try {
+          // The static .component can still point at a destroyed HUD from the previous scene;
+          // writing .value on it would touch its destroyed label node.
+          if (!comp || !comp.node || !comp.node.isValid || !comp.node.activeInHierarchy) return;
+          if (typeof v !== 'number') return;
+          if ('value' in comp) comp.value = v; else if (typeof comp.setValue === 'function') comp.setValue(v);
+        } catch { /* ignore */ }
+      };
+      setVal(M.CoinCount?.component, pp.coin);
+      setVal(M.GemCount?.component, pp.gem);
+      setVal(M.TicketCount?.component, pp.ticket);
+      // Store: mark commodities of already-owned plants/upgrades as sold out.
+      const SC = (() => { try { return cc.js.getClassByName('StoreCommodity'); } catch { return null; } })();
+      const st = M.Store?.component;
+      if (SC && st && st.node) {
+        const walk = (n) => { if (!n) return; try { const c = n.getComponent(SC); if (c && c.currentCommodity) { const d = c.currentCommodity; if (d.CommodityType === 'plant' && (pp.plantProps || {})[d.CommodityName] && pp.plantProps[d.CommodityName].progress > 0) c.soldout = true; } } catch { /* ignore */ } (n.children || []).forEach(walk); };
+        walk(st.node);
+      }
+    } finally { co._applyingRoomSave = prev; }
+    pushLog('save', 'save UI refreshed in place (' + (reason || 'save') + ')');
+  } catch (e) { pushWarn('refreshSaveUi: ' + (e.message || e)); }
+}
+async function refreshMenuSceneAfterSave(reason) { refreshSaveUi(reason); }
+// Apply a server-normalized save blob to local storage + in-memory player, then refresh menu UI.
+async function applyRoomSaveToGame(data, rev, opts) {
+  try {
+    if (!data) return false;
+    const ppStr = parseSavePP(data);
+    if (!ppStr) { pushWarn('room-save without pp'); return false; }
+    const revNum = Number(rev) || 0;
+    let cur = ''; try { cur = localStorage.getItem(SAVE_KEY) || ''; } catch { /* ignore */ }
+    if (revNum && revNum <= (saveState.appliedRev || 0) && cur === ppStr) { return false; }
+    const changed = cur !== ppStr;
+    co._applyingRoomSave = true; saveState.applying = true;
+    try {
+      if (changed) { try { localStorage.setItem(SAVE_KEY, ppStr); } catch (e) { pushWarn('room-save write: ' + (e.message || e)); } }
+      if (data.settings && typeof data.settings === 'object') {
+        try { const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); s.PlayerIndex = 0; s.Language = 1; localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* ignore */ }
+        try { if (M.Setting) M.Setting._currentSetting = null; } catch { /* ignore */ }
+      }
+      // Re-initialise the in-memory player from the (now authoritative) storage; the wrapped
+      // savePP is bypassed by _applyingRoomSave so this does not echo back to the relay.
+      try { if (M.AllPlayerProperties && typeof M.AllPlayerProperties.getPlayer === 'function') M.AllPlayerProperties.getPlayer(0, false); } catch (e) { pushWarn('getPlayer after save: ' + (e.message || e)); }
+      saveState.lastPP = ppStr;
+      saveState.appliedRev = Math.max(saveState.appliedRev || 0, revNum);
+      saveState.ackRev = Math.max(saveState.ackRev || 0, revNum);
+      if (ROLE === 'guest') saveState.rev = saveState.appliedRev; else saveState.rev = Math.max(saveState.rev || 0, revNum);
+      saveState.lastSavedAt = Date.now();
+      try { ensureSettingsChinese(); } catch { /* ignore */ }
+    } finally { co._applyingRoomSave = false; saveState.applying = false; }
+    pushLog('save', (ROLE === 'guest' ? 'applied room-save' : 'room-save ack') + ' rev=' + revNum + ' changed=' + changed + ' bytes=' + utf8Bytes(ppStr));
+    if (ROLE === 'guest' && changed) { await refreshMenuSceneAfterSave('room-save'); }
+    else if (ROLE === 'host' && opts && opts.refresh && changed) { await refreshMenuSceneAfterSave('host-boot-save'); }
+    updateHud();
+    return changed;
+  } catch (e) { pushWarn('applyRoomSaveToGame: ' + (e.message || e)); return false; }
+}
+function onRoomSaveFrame(m) {
+  try {
+    const data = m.data; const rev = Number(m.rev) || 0;
+    if (!roomSaveBoot.received) {
+      roomSaveBoot.received = true; roomSaveBoot.data = data; roomSaveBoot.rev = rev;
+      notifyRoomSaveBoot();
+      return; // boot path consumes it (host applies / guest applies after mainScene is ready)
+    }
+    if (ROLE === 'host') {
+      if (rev <= (saveState.ackRev || 0)) return;
+      saveState.ackRev = rev; saveState.rev = rev; saveState.pending = false; saveState.lastAckAt = Date.now(); saveState.error = null;
+      // If the server replaced our data with an older/different blob, keep host authoritative: re-save.
+      if (saveState.dirty) scheduleHostSave('pending-after-ack');
+      updateHud();
+    } else {
+      if (rev <= (saveState.appliedRev || 0)) return;
+      void applyRoomSaveToGame(data, rev, { refresh: false });
+    }
+  } catch (e) { pushWarn('onRoomSaveFrame: ' + (e.message || e)); }
+}
+function onSaveErrorFrame(m) {
+  try {
+    const err = String(m.error || 'unknown');
+    saveState.error = err; saveState.pending = false;
+    pushWarn('save-error: ' + err);
+    if (ROLE === 'host' && (err === 'persist-failed' || err === 'save-invalid') && (saveState.retries || 0) < 3) {
+      saveState.retries = (saveState.retries || 0) + 1; saveState.dirty = true;
+      setTimeout(() => { flushHostSave('retry-' + err); }, 700);
+    }
+    updateHud();
+  } catch { /* ignore */ }
+}
+function hostSavePollTick() {
+  if (ROLE !== 'host') return;
+  try {
+    if (saveState.bootPhase) return;
+    if (saveState.applying || co._applyingRoomSave) return;
+    const cur = localStorage.getItem(SAVE_KEY) || '';
+    // Only arm a new debounce timer when none is pending (re-arming on every poll would
+    // postpone the flush forever because a 300ms debounce < the 250ms poll interval).
+    if (cur && cur !== saveState.lastPP && !saveState.timer && !saveState.pending) scheduleHostSave('storage-diff');
+    if (saveState.pending && Date.now() - saveState.lastSentAt > 2600 && (saveState.retries || 0) < 3) {
+      saveState.pending = false; saveState.dirty = true; saveState.retries = (saveState.retries || 0) + 1;
+      flushHostSave('ack-timeout-retry');
+    }
+    if (!saveState.pending && !saveState.dirty) saveState.retries = 0;
+  } catch { /* ignore */ }
+}
+
+// ---------------------------------------------------------------------------
+// Round 4: scene-level sync (host broadcasts scene + key UI state; guest follows serially)
+// ---------------------------------------------------------------------------
+function guestWorldWM() {
+  try { const wm = M.WorldMapScene?.component; const cw = wm?.currentWM; return cw ? (cw.displayEnum ?? 0) : 0; } catch { return 0; }
+}
+function detectStoreTab(store) {
+  try { return store && store.__coopTab ? store.__coopTab : null; } catch { return null; }
+}
+// Detect a freshly loaded inGameScene level instance on the host and bump the level epoch
+// immediately (called from the watcher and before building any scene broadcast, so a scene
+// frame can never leak the previous epoch for a new level).
+function hostMaybeNewLevel() {
+  if (ROLE !== 'host') return;
+  if (sceneName() !== 'inGameScene') return;
+  const c = lc(); if (!c) return;
+  if (hostCycleRunning || state.awaitingNewLc) return;
+  if (hostLastLc && c === hostLastLc) return;
+  hostLastLc = c; sceneState.hostLevelEpoch++; hostLevelEpoch = sceneState.hostLevelEpoch;
+  state.hostStarted = false; state.hostChoosing = false; state.hostEnded = null; state.hostEndedSentAt = 0;
+  pushLog('scene', 'host new inGameScene levelController -> epoch ' + sceneState.hostLevelEpoch + ' level=' + CURRENT_LEVEL);
+  void hostLevelCycle(c);
+}
+function computeHostSceneInfo() {
+  hostMaybeNewLevel();
+  const sc = sceneName(); const now = Date.now();
+  const info = { t: 'scene', seq: ++sceneState.seq, scene: sc, ts: now, hostName: NAMES[0] || 'Host' };
+  if (sc === 'inGameScene') {
+    const c = lc();
+    info.levelId = CURRENT_LEVEL; info.levelEpoch = sceneState.hostLevelEpoch;
+    info.startTs = hostStartInfo?.ts ?? state.hostStartTs ?? null;
+    info.choosing = !!state.hostChoosing;
+    info.phase = c ? (c.gameStarted ? 'playing' : (state.hostChoosing ? 'choosing' : 'starting')) : 'loading';
+    info.noChooser = !(M.LevelPlay && M.LevelPlay.chooseCardMode);
+    info.gameStarted = !!c?.gameStarted;
+  } else if (sc === 'worldMapScene') {
+    try {
+      const wm = M.WorldMapScene?.component; const cw = wm?.currentWM;
+      info.currentWM = cw ? (cw.displayEnum ?? 0) : null; // null = world map still loading; don't broadcast a bogus WM
+      if (cw) sceneState.lastHostWM = cw.displayEnum ?? 0;
+      info.mapX = cw ? cw.mapX : null;
+      info.chooserPos = (M.AllPlayerProperties?.currentPlayer?.worldProps || {}).worldChooserPos ?? 0;
+      info.busy = !!(wm && wm.isBusy && wm.isBusy());
+    } catch { info.currentWM = sceneState.lastHostWM ?? 0; }
+  } else if (sc === 'storeScene') {
+    try { info.tab = detectStoreTab(M.Store?.component); } catch { info.tab = null; }
+  } else if (sc === 'awardScene') {
+    try {
+      const a = M.AwardScene?.component;
+      info.award = { next: a?.ForceNextLevel || null, toMap: !!a?.ForceToWorldMap };
+    } catch { /* ignore */ }
+  }
+  return info;
+}
+function hostSceneKeyOf(info) { return [info.scene, info.currentWM ?? '', info.levelEpoch ?? '', info.tab ?? '', info.choosing ? 1 : 0].join('|'); }
+function sendSceneBroadcast(force) {
+  if (ROLE !== 'host') return null;
+  try {
+    const info = computeHostSceneInfo();
+    if (info.scene === 'worldMapScene' && info.currentWM == null) return info; // wait until the host world map picked its world
+    sceneState.hostInfo = info;
+    const key = hostSceneKeyOf(info);
+    if (force || key !== sceneState.lastBroadcastKey || Date.now() - sceneState.lastBroadcastAt > SCENE_BROADCAST_MS) {
+      // also include host game/chooser details for robustness
+      if (info.scene === 'inGameScene') { info.hostStarted = !!state.hostStarted; info.gameStarted = !!(lc() && lc().gameStarted); }
+      sendFrame(info);
+      sceneState.lastBroadcastAt = Date.now(); sceneState.lastBroadcastKey = key;
+    }
+    return info;
+  } catch { return null; }
+}
+function guestSceneMatches(info) {
+  if (!info || !info.scene) return true;
+  const cur = sceneName();
+  if (cur !== info.scene) return false;
+  if (info.scene === 'worldMapScene') return guestWorldWM() === (Number(info.currentWM) || 0);
+  if (info.scene === 'inGameScene') return sceneState.guestLevelEpoch === (Number(info.levelEpoch) || 0);
+  if (info.scene === 'storeScene' && info.tab) { try { const s = M.Store?.component; if (s && s.__coopTab && s.__coopTab !== info.tab) return false; } catch { /* ignore */ } }
+  return true;
+}
+let sceneAckLast = 0;
+function sendSceneAck(info) {
+  if (ROLE !== 'guest') return;
+  const now = Date.now(); if (now - sceneAckLast < 250) return; sceneAckLast = now;
+  try {
+    sendFrame({ t: 'scene-ack', seq: info.seq, scene: sceneName(), worldWM: guestWorldWM(), levelId: sceneName() === 'inGameScene' ? CURRENT_LEVEL : null, levelEpoch: sceneState.guestLevelEpoch, ts: now });
+  } catch { /* ignore */ }
+}
+async function waitTweenOk(timeout = 8000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    try { if (!M.KeyListener || !M.KeyListener.screenColorTweening) return true; } catch { return true; }
+    await sleep(120);
+  }
+  return false;
+}
+async function guestWaitScene(name, ms = 25000) {
+  await waitUntil(() => sceneName() === name, ms, 'guest scene ' + name, 150);
+}
+async function guestApplyHostScene(info) {
+  const K = M.KeyListener; if (!K) throw new Error('KeyListener missing');
+  const target = info.scene;
+  if (target !== 'inGameScene') {
+    // Leaving the match (to award / worldmap / store / main): drop the in-game session state so
+    // the next host start is treated as a fresh, non-transition chooser session.
+    if (state.guestGameStarted || guestLastLc || co._guestTransitioning || state.hostChoosingStage) {
+      state.guestGameStarted = false; state.guestStarting = false; guestStartBusy = false;
+      guestLastLc = null; co._guestTransitioning = false; state.hostChoosingStage = null;
+      pendingStart = null; pendingSnapshot = null; state.snapshots = 0; state.seq = 0;
+      state.snapshot = null; co.snapshot = null; co.lastSnapshot = null;
+    }
+    if (state.ended) { resetGuestEnded(); hideEndOverlay(); }
+  }
+  if (target === 'mainScene') {
+    if (sceneName() !== 'mainScene' || !M.MainScene) { await waitTweenOk(); await K.GoToMain(); await guestWaitScene('mainScene'); }
+    return;
+  }
+  if (target === 'worldMapScene') {
+    if (sceneName() !== 'worldMapScene') { await waitTweenOk(); await K.GoToWorldmap(); await guestWaitScene('worldMapScene'); }
+    await waitUntil(() => !!(M.LevelJsonAssets && M.LevelJsonAssets.cp), 12000, 'LevelJsonAssets.cp', 150).catch(() => {});
+    await sleep(500);
+    const wmComp = M.WorldMapScene?.component; if (!wmComp) throw new Error('worldMapScene component missing');
+    // Let the guest world map finish its own enter tween / initial switch before comparing.
+    await waitUntil(() => !!wmComp.currentWM && !(M.KeyListener && M.KeyListener.screenColorTweening), 8000, 'guest worldmap settled', 150).catch(() => {});
+    const wantWM = Number(info.currentWM) || 0;
+    for (let i = 0; i < 35; i++) {
+      const cur = guestWorldWM();
+      if (cur === wantWM && !(M.KeyListener && M.KeyListener.screenColorTweening)) return;
+      try {
+        await waitTweenOk(3000);
+        if (M.KeyListener && M.KeyListener.screenColorTweening) { await sleep(400); continue; }
+        if (wmComp.isBusy && wmComp.isBusy()) {
+          try { const nc = M.NPCNs?.npc_controller; if (nc && nc.HasFlow && nc.HasFlow()) { nc.CurrentFlowStep = (nc.CurrentFlow || []).length; nc.RunFlow(); } } catch { /* ignore */ }
+          wmComp.almanacPointed = false; wmComp.storePointed = false; wmComp.zengardenPointed = false;
+          await sleep(500); continue;
+        }
+        wmComp.switchWM(wantWM);
+      } catch { /* retry */ }
+      await sleep(1200);
+    }
+    if (guestWorldWM() !== wantWM) throw new Error('switchWM timeout want=' + wantWM + ' got=' + guestWorldWM());
+    return;
+  }
+  if (target === 'storeScene') {
+    if (sceneName() !== 'storeScene') { await waitTweenOk(); await K.GoToStore(); await guestWaitScene('storeScene'); }
+    await sleep(350);
+    const store = M.Store?.component;
+    if (store && info.tab && store.__coopTab !== info.tab) {
+      try {
+        const fn = { Plants: 'switchToPlants', Upgrades: 'switchToUpgrades', Coin: 'switchToCoin', Gem: 'switchToGem', Zen: 'switchToZen', Costume: 'switchToCostume' }[info.tab];
+        if (fn && typeof store[fn] === 'function') store[fn]();
+      } catch { /* ignore */ }
+    }
+    return;
+  }
+  if (target === 'awardScene') {
+    try {
+      if (M.AwardScene) {
+        const a = info.award || {};
+        if (a.next) { M.AwardScene.ForceNextLevel = a.next; M.AwardScene.ForceToWorldMap = false; }
+        else if (a.toMap) { M.AwardScene.ForceNextLevel = undefined; M.AwardScene.ForceToWorldMap = true; }
+      }
+    } catch { /* ignore */ }
+    if (sceneName() !== 'awardScene') { await waitTweenOk(); await K.GoToAward(); await guestWaitScene('awardScene'); }
+    return;
+  }
+  if (target === 'inGameScene') {
+    const lvl = String(info.levelId || CURRENT_LEVEL || 'egypt1');
+    const epoch = Number(info.levelEpoch) || 0;
+    if (sceneName() === 'inGameScene' && sceneState.guestLevelEpoch === epoch) return;
+    const prevEpoch = sceneState.guestLevelEpoch;
+    sceneState.guestLevelEpoch = epoch;
+    CURRENT_LEVEL = lvl; co.levelId = lvl; state.currentLevelId = lvl;
+    try {
+      const current = sceneName();
+      if (current === 'inGameScene' && uiComp() && typeof uiComp().gotoNextLevel === 'function') {
+        pushLog('scene', 'guest gotoNextLevel(' + lvl + ') for host epoch ' + epoch);
+        try { Promise.resolve(uiComp().gotoNextLevel(lvl)).catch((e) => pushWarn('guest gotoNextLevel failed: ' + (e.message || e))); } catch { /* ignore */ }
+      } else if (current === 'storeScene' || current === 'awardScene' || current === 'mainScene') {
+        // Enter through the world map (goToLevel needs LevelJsonAssets.cp + worldMap context).
+        await waitTweenOk(); await K.GoToWorldmap(); await guestWaitScene('worldMapScene');
+        await waitUntil(() => !!(M.LevelJsonAssets && M.LevelJsonAssets.cp), 10000, 'cp', 150).catch(() => {});
+        await sleep(700);
+        await waitTweenOk(); await K.goToLevel([lvl], [], false, false);
+      } else {
+        if (!(M.LevelJsonAssets && M.LevelJsonAssets.cp)) {
+          await waitTweenOk(); if (sceneName() !== 'worldMapScene') { await K.GoToWorldmap(); await guestWaitScene('worldMapScene'); }
+          await waitUntil(() => !!(M.LevelJsonAssets && M.LevelJsonAssets.cp), 10000, 'cp', 150).catch(() => {});
+          await sleep(300);
+        }
+        await sleep(900);
+        await waitTweenOk(); await K.goToLevel([lvl], [], false, false);
+      }
+    } catch (e) { sceneState.guestLevelEpoch = prevEpoch; throw e; }
+    await guestWaitScene('inGameScene', 25000);
+    await waitUntil(() => !!lc(), 10000, 'guest new LevelPlay', 100).catch(() => {});
+    return;
+  }
+}
+async function guestFollowHostScene(info) {
+  if (ROLE !== 'guest' || !info || !info.scene) return;
+  if (!mainMenuReady) return; // never interrupt our own splash -> mainScene boot with a host scene follow
+  if (sceneState.applying) return;
+  if (guestSceneMatches(info)) { sendSceneAck(info); return; }
+  sceneState.applying = true; sceneState.lastFollowAt = Date.now(); sceneState.lastError = null;
+  try {
+    await guestApplyHostScene(info);
+    sceneState.lastAckSeq = Number(info.seq) || sceneState.lastAckSeq;
+    sceneState.failCount = 0;
+    sendFrame({ t: 'scene-ack', seq: info.seq, scene: sceneName(), worldWM: guestWorldWM(), levelId: sceneName() === 'inGameScene' ? CURRENT_LEVEL : null, levelEpoch: sceneState.guestLevelEpoch, ts: Date.now() });
+    pushLog('scene', 'guest followed host scene ' + info.scene + (info.currentWM != null ? ' WM=' + info.currentWM : '') + (info.levelId ? ' level=' + info.levelId + '#' + info.levelEpoch : ''));
+  } catch (e) {
+    sceneState.failCount++; sceneState.lastError = String(e && e.message || e);
+    pushWarn('guest scene follow failed (' + sceneState.failCount + '): ' + sceneState.lastError);
+  } finally { sceneState.applying = false; updateHud(); }
+}
+
+// ---------------------------------------------------------------------------
+// Round 4: guest menu click forwarding (capture phase) -> host synthetic mouse events
+// ---------------------------------------------------------------------------
+const guestDragState = { down: false, lastMove: 0 };
+const hostClickState = { down: false, lastAt: 0 };
+function guestForwardClicks() {
+  try {
+    const sc = sceneName();
+    if (sc !== 'inGameScene') return sc !== 'splashScene' && sc !== 'preSplashScene';
+    const ui = uiComp(); const c = lc();
+    if (!c) return true;
+    if (!c.gameStarted) return true; // chooser / startup: forward clicks (host validates)
+    if (ui && (ui.paused || (ui.pauseScreen && ui.pauseScreen.node && ui.pauseScreen.node.active))) return true;
+    return false;
+  } catch { return false; }
+}
+function installMenuClickForwarding() {
+  if (ROLE !== 'guest') return;
+  const handler = (ev) => {
+    try {
+      if (!guestForwardClicks()) return;
+      const t = ev.target; const cv = document.getElementById('GameCanvas');
+      if (!cv || t !== cv) return; // our HUD DOM buttons work locally
+      const rect = cv.getBoundingClientRect(); if (!(rect.width > 0 && rect.height > 0)) return;
+      const fx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+      const fy = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
+      const kindMap = { mousedown: 'down', mouseup: 'up', mousemove: 'move', click: 'click' };
+      const type = kindMap[ev.type]; if (!type) return;
+      if (type === 'move' && !guestDragState.down && !ev.buttons) return;
+      if (type === 'down') guestDragState.down = true;
+      if (type === 'up' || type === 'click') guestDragState.down = false;
+      ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation();
+      const now = Date.now();
+      if (type === 'move' && now - guestDragState.lastMove < 33) return;
+      if (type === 'move') guestDragState.lastMove = now;
+      sendIntent('click', { type, fx: Math.round(fx * 10000) / 10000, fy: Math.round(fy * 10000) / 10000 });
+    } catch { /* ignore */ }
+  };
+  for (const t of ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu']) { try { window.addEventListener(t, handler, true); } catch { /* ignore */ } }
+  pushLog('patch', 'guest menu click forwarding installed (window capture)');
+}
+function dispatchSyntheticMouse(type, clientX, clientY, buttons) {
+  try {
+    const cv = document.getElementById('GameCanvas'); if (!cv) return false;
+    const ev = new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX, clientY, button: 0, buttons: buttons != null ? buttons : (type === 'mouseup' ? 0 : 1) });
+    cv.dispatchEvent(ev); return true;
+  } catch { return false; }
+}
+function hostHandleClickIntent(m) {
+  try {
+    const type = String(m.type || 'down');
+    const fx = Math.max(0, Math.min(1, Number(m.fx) || 0)), fy = Math.max(0, Math.min(1, Number(m.fy) || 0));
+    const cv = document.getElementById('GameCanvas'); if (!cv) return false;
+    const rect = cv.getBoundingClientRect(); if (!(rect.width > 0 && rect.height > 0)) return false;
+    const cx = rect.left + fx * rect.width, cy = rect.top + fy * rect.height;
+    hostClickState.lastAt = Date.now();
+    if (type === 'down') {
+      hostClickState.down = true;
+      dispatchSyntheticMouse('mousemove', cx, cy, 0);
+      return dispatchSyntheticMouse('mousedown', cx, cy, 1);
+    }
+    if (type === 'move') return dispatchSyntheticMouse('mousemove', cx, cy, hostClickState.down ? 1 : 0);
+    if (type === 'up' || type === 'click') { hostClickState.down = false; return dispatchSyntheticMouse('mouseup', cx, cy, 0); }
+    return false;
+  } catch { return false; }
+}
+
+// ---------------------------------------------------------------------------
+// Round 4: anti-divergence resync protocol (hash + guest integrity watchdog)
+// ---------------------------------------------------------------------------
+function fnv1a(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, '0'); }
+function computeSnapHash(snap) {
+  try {
+    if (!snap) return null;
+    const parts = [snap.levelId || '', snap.phase || '', snap.started ? 1 : 0, snap.sun | 0, snap.pf | 0, snap.wave | 0, snap.gt != null ? Math.floor(snap.gt * 10) : 0];
+    for (const p of snap.plants || []) parts.push('p' + p.id + ':' + p.type + ':' + p.l + ':' + p.c + ':' + (p.hp | 0));
+    for (const z of snap.zombies || []) parts.push('z' + z.id + ':' + z.type + ':' + z.l + ':' + Math.round(z.x) + ':' + (z.hp | 0));
+    for (const s of snap.suns || []) parts.push('s' + s.id + ':' + (s.v | 0));
+    for (const pr of snap.projectiles || []) parts.push('j' + pr.id + ':' + Math.round(pr.x));
+    return fnv1a(parts.join('|'));
+  } catch { return null; }
+}
+function sendResync(reason) {
+  if (ROLE !== 'host') return;
+  try {
+    resyncState.hostEpoch++; resyncState.hostCount++; resyncState.lastResyncAt = Date.now(); resyncState.lastReason = reason || '';
+    const snap = buildSnapshot();
+    const msg = { t: 'resync', epoch: resyncState.hostEpoch, reason: reason || '', ts: Date.now(), scene: computeHostSceneInfo(), start: hostStartInfo, levelId: CURRENT_LEVEL, levelEpoch: sceneState.hostLevelEpoch, saveRev: saveState.rev, snapshot: snap, choosing: !!state.hostChoosing, hostEnded: state.hostEnded };
+    sendFrame(msg);
+    if (snap) { sendFrame(snap); co.lastSnapshot = snap; state.lastHash = snap.hash; }
+    pushLog('resync', 'host sent resync epoch=' + resyncState.hostEpoch + ' reason=' + reason + ' levelEpoch=' + sceneState.hostLevelEpoch);
+    updateHud();
+  } catch (e) { pushWarn('sendResync: ' + (e.message || e)); }
+}
+function guestRequestResync(reason) {
+  if (ROLE !== 'guest') return;
+  const now = Date.now();
+  if (now - resyncState.lastReqAt < 1500) return;
+  resyncState.lastReqAt = now; resyncState.reqCount++;
+  pushLog('resync', 'guest request resync (' + reason + ')');
+  sendIntent('resync', { reason: String(reason || '') });
+  showToast('检测到状态偏差，正在同步修正…', 1600);
+}
+async function guestApplyResync(m) {
+  try {
+    resyncState.guestCount++; resyncState.guestEpoch = Number(m.epoch) || 0; resyncState.lastResyncAt = Date.now(); resyncState.lastReason = String(m.reason || '');
+    pushLog('resync', 'guest received resync epoch=' + resyncState.guestEpoch + ' reason=' + resyncState.lastReason);
+    if (m.start) { pendingStart = m.start; state.startInfo = m.start; state.hostStartTs = m.start.ts ?? state.hostStartTs; }
+    if (m.scene) { sceneState.hostInfo = m.scene; if (m.scene.hostName) connState.peerName = m.scene.hostName; }
+    const inSameLevel = sceneName() === 'inGameScene' && !!lc() && (Number(m.levelEpoch) || 0) === sceneState.guestLevelEpoch;
+    if (m.snapshot && state.frozen && state.guestGameStarted && inSameLevel && !state.ended) {
+      clearMirrors(); pendingSnapshot = null; applySnapshot(m.snapshot);
+    } else if (m.snapshot) {
+      pendingSnapshot = m.snapshot;
+    }
+    showToast('同步已修正 (#' + resyncState.guestCount + ')', 2000);
+    updateHud();
+  } catch (e) { pushWarn('guestApplyResync: ' + (e.message || e)); }
+}
+function guestCheckMirrorIntegrity() {
+  if (ROLE !== 'guest' || !state.frozen || !state.guestGameStarted || state.ended) return;
+  if (state.awaitingNewLc || co._guestTransitioning || sceneName() !== 'inGameScene') return;
+  const snap = state.snapshot; if (!snap || !snap.seq) return;
+  const problems = [];
+  try {
+    for (const [kind, arr] of [['plants', snap.plants || []], ['zombies', snap.zombies || []], ['suns', snap.suns || []], ['projectiles', snap.projectiles || []]]) {
+      const map = mirror[kind];
+      for (const item of arr) {
+        if (!item || item.dead) continue;
+        const e = map.get(item.id);
+        if (!e) { problems.push(kind + ':missing-entry#' + item.id); continue; }
+        if (e.removed) { problems.push(kind + ':removed#' + item.id); continue; }
+        if (e.entity) {
+          if (!e.entity.node || !e.entity.node.isValid) { problems.push(kind + ':dead-node#' + item.id); continue; }
+          if (item.hp != null && Math.abs((e.entity.health ?? item.hp) - item.hp) > 25) problems.push(kind + ':hp#' + item.id);
+        }
+      }
+      for (const [id, e] of map) {
+        if (!arr.some(x => x && x.id === id)) { problems.push(kind + ':stale#' + id); if (problems.length > 6) break; }
+      }
+    }
+  } catch (e) { problems.push('check:' + (e.message || e)); }
+  if (problems.length) {
+    pushLog('resync', 'integrity mismatch: ' + problems.slice(0, 5).join(', '));
+    guestRequestResync('integrity:' + problems.slice(0, 3).join(','));
+  }
+}
+
 let endOverlayEl = null;
 function showEndOverlay(result) {
   try {
@@ -565,16 +1429,32 @@ function updateHud() {
   if (!hudLineEl) return;
   try {
     const snapSun = state.snapshot?.sun;
-    const line1 = `COOP ${ROLE.toUpperCase()} · room ${ROOM} · ${NAME} · ws:${state.wsState}${state.paired ? ' · paired' : ''}`;
+    // ---- persistent status bar (green / yellow / red) ----
+    const st = connectionStatusNow();
+    const age = connState.lastPeerAt ? Date.now() - connState.lastPeerAt : null;
+    const peer = pairNameSafe();
+    const rtt = connState.rttMs != null ? Math.round(connState.rttMs) + 'ms' : '--';
+    let text = '', color = '#4caf50';
+    if (state.wsState !== 'open') { text = '连接断开，正在重连…'; color = '#f44336'; }
+    else if (!state.paired) { text = '等待队友加入…（房间 ' + ROOM + '）'; color = '#ffc107'; }
+    else if (st === 'offline') {
+      const secs = Math.floor(((connState.offlineSince || state.peerLeftAt || Date.now()) && (Date.now() - (connState.offlineSince || state.peerLeftAt || Date.now()))) / 1000);
+      text = (ROLE === 'host' ? '队友已离线，已暂停等待重连…' : '主机已离线，正在重连…') + '（' + Math.max(0, secs) + 's）';
+      color = '#f44336';
+    } else if (st === 'unstable') { text = '网络不稳定 · 队友:' + peer + ' · ' + rtt; color = '#ffc107'; }
+    else { text = '联机正常 · 队友:' + peer + ' · ' + rtt; color = '#4caf50'; }
+    if (hudStatusEl) { hudStatusEl.textContent = text; hudStatusEl.style.color = color; }
+    const line1 = `COOP ${ROLE.toUpperCase()} · room ${ROOM} · ${NAME}${connState.hostPaused ? ' · 已暂停' : ''}`;
     const line2 = `phase:${state.phase} · seq:${state.seq} · frozen:${state.frozen ? 'yes' : 'no'} · ${ROLE === 'host' ? '' : 'mirror '}${ROLE === 'host' ? '' : `p${mirror.plants.size}/z${mirror.zombies.size}/s${mirror.suns.size}/j${mirror.projectiles.size}`} · sun:${ROLE === 'host' ? (sunComp()?.CurrentValue ?? '-') : (snapSun ?? '-')}` + (state.ended ? ` · ENDED:${state.ended}` : '');
     let extra = '';
+    extra += `\nsave rev:${ROLE === 'guest' ? saveState.appliedRev : saveState.ackRev}${saveState.pending ? ' (保存中…)' : ''}${saveState.error ? ' · ERR:' + saveState.error : ''} · ping:${connState.rttMs != null ? Math.round(connState.rttMs) + 'ms' : '--'} · resync:${ROLE === 'host' ? resyncState.hostCount : resyncState.guestCount}`;
     if (state.error) extra += '\nERR: ' + state.error;
     if (state.resyncError) extra += '\nRESYNC: ' + state.resyncError;
     if (ROLE === 'guest' && !state.paired && state.peerLeftAt && !state.ended) extra += '\n等待主机重连…';
     hudLineEl.textContent = line1 + '\n' + line2 + extra;
     if (debugEl && debugOpen) {
-      const st = dumpState();
-      debugEl.textContent = JSON.stringify(st, null, 1).slice(0, 2500);
+      const st2 = dumpState();
+      debugEl.textContent = JSON.stringify(st2, null, 1).slice(0, 2500);
     }
   } catch { /* ignore */ }
 }
@@ -631,19 +1511,32 @@ function connectWS() {
     if (ws !== sock) return;
     state.wsState = 'open'; wsReconnectDelay = 800; updateHud();
     pushLog('ws', 'open ' + url);
-    sendFrame({ t: 'hello', seat: SEAT, role: ROLE, room: ROOM, name: NAME, levelId: LEVEL_ID, phase: state.phase, frozen: state.frozen });
-    if (ROLE === 'host' && hostStartInfo && state.hostStarted) sendHostStart(true);
+    sendFrame({ t: 'hello', seat: SEAT, role: ROLE, room: ROOM, name: NAME, levelId: CURRENT_LEVEL, phase: state.phase, frozen: state.frozen, lang: (() => { try { return M.MultiLanguage ? M.MultiLanguage.currentLanguage : 1; } catch { return 1; } })() });
+    if (ROLE === 'host' && hostStartInfo && (state.hostStarted || state.hostChoosing)) { sendHostStart(true); if (state.hostStarted) { hostTickSnapshot(true); } }
+    if (ROLE === 'guest' && state.hostStartTs && state.guestGameStarted) { /* host will push scene/start/resync on peer-joined */ }
   });
   sock.addEventListener('message', (ev) => {
     if (ws !== sock) return;
     if (typeof ev.data !== 'string') return;
+    if (ev.data.length > MAX_WS_FRAME) { pushWarn('ws frame too large ignored (' + ev.data.length + ')'); return; }
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (!m || typeof m !== 'object') return;
-    if (m.t) onDataMessage(m); else onControlMessage(m);
+    try {
+      // Control frames (no `t`): room save channel comes first (round 4 server contract).
+      if (!m.t) {
+        if (m.type === 'room-save') { onRoomSaveFrame(m); return; }
+        if (m.type === 'save-error') { onSaveErrorFrame(m); return; }
+        onControlMessage(m);
+        return;
+      }
+      notePeerMessage();
+      onDataMessage(m);
+    } catch (e) { pushWarn('message handler: ' + (e && e.message || e)); }
   });
   sock.addEventListener('close', (ev) => {
     if (ws !== sock) return;
     state.wsState = 'closed'; state.paired = false; updateHud();
+    connState.status = 'reconnecting';
     pushLog('ws', `closed code=${ev.code} reason=${ev.reason || ''}`);
     scheduleReconnect();
   });
@@ -654,28 +1547,46 @@ function onControlMessage(m) {
     const paired = m.paired !== false;
     state.paired = paired; updateHud();
     pushLog('ws', 'peer-joined seat=' + m.seat + ' paired=' + paired);
+    notePeerMessage();
     if (ROLE === 'guest' && paired) {
-      state.peerLeftAt = 0; hideReenterButton();
+      state.peerLeftAt = 0; connState.offlineSince = 0; hideReenterButton();
+      if (connState.hostClosed) { /* room was replaced by a new host page: reset closed flag */ connState.hostClosed = false; }
+      if (connState.overlayKind === 'guest-wait') hideOfflineOverlay();
+      state.resyncError = null;
+      // Recovered from an outage: ask the host for a full state resync.
+      if (state.hostStartTs && (state.guestGameStarted || state.guestStarting)) {
+        try { sendFrame({ t: 'resync-req', reason: 'guest-rejoined' }); } catch { /* ignore */ }
+      }
+      sendSceneAck(sceneState.hostInfo || { seq: 0 });
     }
     if (ROLE === 'host' && paired) {
       hostIntentState.lastSeq = 0; // a (re)joining guest restarts its intent sequence
-      if (hostStartInfo && state.hostStarted) sendHostStart(true);
+      connState.ignorePeerPause = false;
+      connState.offlineSince = 0; state.peerLeftAt = 0;
+      if (connState.hostPaused) { setHostPaused(false, 'peer re-joined'); hideOfflineOverlay(); }
+      if (hostStartInfo && (state.hostStarted || state.hostChoosing)) { sendHostStart(true); hostTickSnapshot(true); }
+      sendSceneBroadcast(true);
+      if (state.hostStarted || state.hostChoosing) sendResync('peer-joined');
+      if (saveState.lastPP) { saveState.dirty = true; flushHostSave('peer-joined'); }
     }
   } else if (m.type === 'peer-left') {
-    state.paired = false; updateHud();
+    state.paired = false; state.peerLeftAt = Date.now(); connState.offlineSince = Date.now(); updateHud();
     pushLog('ws', 'peer-left seat=' + m.seat);
-    if (ROLE === 'guest') {
+    if (ROLE === 'host') {
+      if ((state.hostStarted || state.hostChoosing) && !connState.ignorePeerPause) setHostPaused(true, 'peer-left');
+      updateConnectionState();
+    } else {
       state.peerLeftCount = (state.peerLeftCount || 0) + 1;
-      // Host (seat 0) page is gone (refresh/crash). Keep the frozen frame, wait for a new
-      // host session; if none appears in ~7s offer the manual "重新进入" (reload) button.
-      state.peerLeftAt = Date.now();
+      updateConnectionState();
       setTimeout(() => {
         if (ROLE === 'guest' && !state.paired && !state.ended) showReenterButton();
       }, 7000);
     }
   } else if (m.type === 'session-closed') {
     pushLog('ws', 'session-closed ' + (m.reason || ''));
-    state.wsState = 'closed'; state.paired = false; updateHud();
+    state.wsState = 'closed'; state.paired = false;
+    if (ROLE === 'guest') { connState.hostClosed = true; updateConnectionState(); }
+    updateHud();
   }
 }
 
@@ -688,7 +1599,8 @@ async function imp(name) {
 async function loadModules() {
   const names = ['KeyListener', 'levelController', 'Square', 'LnC', 'Lane', 'Character', 'CharacterManager', 'Plant', 'Zombie', 'Zombies',
     'UI', 'Cards', 'SunCount', 'PlantFoodCount', 'FrontYard', 'Droppings', 'dropping', 'sun', 'Sunflower', 'LawnMower', 'CardUIUpper', 'Mouse',
-    'ProjectileManager', 'Projectiles', 'NPC_Controller', 'commonShot', 'PauseScreen', 'SettingWindow', 'MultiLanguage', 'Levels'];
+    'ProjectileManager', 'Projectiles', 'NPC_Controller', 'commonShot', 'PauseScreen', 'SettingWindow', 'MultiLanguage', 'Levels',
+    'mainScene', 'worldMapScene', 'awardScene', 'Store', 'PlayerProperties', 'Conveyor', 'CoinCount', 'GemCount', 'TicketCount', 'WorldMap'];
   const ns = {};
   for (const n of names) {
     try { ns[n] = await imp(n); } catch (e) { pushWarn('import ' + n + ': ' + (e.message || e)); }
@@ -731,6 +1643,17 @@ async function loadModules() {
   M.MultiLanguage = ns.MultiLanguage?.MultiLanguage || null;
   M.LanguageEnum = ns.MultiLanguage?.LanguageEnum || null;
   M.LevelJsonAssets = ns.Levels?.LevelJsonAssets || null;
+  M.MainScene = ns.mainScene?.mainScene || null;
+  M.WorldMapScene = ns.worldMapScene?.worldMapScene || null;
+  M.AwardScene = ns.awardScene?.awardScene || null;
+  M.Store = ns.Store?.Store || null;
+  M.AllPlayerProperties = ns.PlayerProperties?.AllPlayerProperties || null;
+  M.WorldMapSceneDisplayEnum = ns.PlayerProperties?.WorldMapSceneDisplayEnum || null;
+  M.Conveyor = ns.Conveyor?.Conveyor || null;
+  M.CoinCount = ns.CoinCount?.CoinCount || null;
+  M.GemCount = ns.GemCount?.GemCount || null;
+  M.TicketCount = ns.TicketCount?.TicketCount || null;
+  M.WorldMap = ns.WorldMap?.WorldMap || null;
   const missing = Object.entries(M).filter(([, v]) => !v).map(([k]) => k);
   if (missing.length) pushWarn('unresolved modules: ' + missing.join(','));
   if (!M.CharacterManager) { try { M.CharacterManager = ccRef.js.getClassByName('CharacterManager'); } catch { /* ignore */ } }
@@ -744,6 +1667,26 @@ function sunComp() { return M.SunCount?.component || null; }
 function pfComp() { return M.PlantFoodCount?.component || null; }
 function getCm() { try { return getCC().find('CharacterManager')?.getComponent(M.CharacterManager) || null; } catch { return null; } }
 function getDroppingsController() { return M.DroppingsClass?.controller || M.droppings?.controller || null; }
+// Make sure the seed-bank slot components (Cards.CUs) exist for all slots. The engine's own
+// Cards.start()/laySlots() ordering can leave laid=false with only slot 0 when the level loads
+// fast; rebuilding the slots here makes card picking (host UI and guest mirror) deterministic.
+function ensureCardSlots() {
+  try {
+    const cards = cardsComp(); if (!cards) return false;
+    const max = Number(cards.maxSlotCount) || 0;
+    if (!Array.isArray(cards.CUs)) cards.CUs = [];
+    if (cards.CUs.length === 0) {
+      const c0 = cards.node.getChildByName('0');
+      if (c0 && M.CardUIUpper) { const ui = c0.getComponent(M.CardUIUpper); if (ui) cards.CUs.push(ui); }
+    }
+    if (max > 0 && cards.CUs.length < max) {
+      cards.laid = false;
+      try { cards.laySlots(); } catch (e) { pushWarn('ensureCardSlots laySlots: ' + (e.message || e)); }
+      cards.laid = true;
+    }
+    return cards.CUs.length >= Math.max(1, max);
+  } catch (e) { pushWarn('ensureCardSlots: ' + (e.message || e)); return false; }
+}
 
 async function waitUntil(fn, timeoutMs, label, interval = 200) {
   const t0 = Date.now(); let lastErr = null;
@@ -772,6 +1715,7 @@ function installGuards() {
     const orig = C.prototype.update;
     C.prototype.update = function (dt) {
       const w = window.__coop;
+      if (w && w._hostPaused) return; // host paused while the guest is offline
       if (w && w.frozen) {
         // Mirror suns keep running dropping.update so hover/collect still works on guest.
         if (!(this.__coopMirror && this.DroppingType === 'sun')) return;
@@ -786,7 +1730,7 @@ function installGuards() {
     const orig = LCp.update;
     LCp.update = function (dt) {
       const w = window.__coop;
-      if (w && w.frozen) return;
+      if (w && (w.frozen || w._hostPaused)) return;
       return orig.call(this, dt);
     };
     LCp.__coopGuard = true;
@@ -1029,6 +1973,10 @@ async function waitChooserReady() {
   await waitUntil(async () => {
     const c = lc(); const cd = cardsComp();
     if (!c || !cd) return false;
+    // The level definition must be parsed before judging chooser mode (chooseCardMode starts as
+    // false and flips inside readLevelJson's module processing).
+    const initialized = !!c.levelNameString;
+    if (!initialized) return false;
     try {
       const obj = c.levelObjectiveShower;
       if (obj && obj.node && obj.node.active && !obj.faded) obj.continue();
@@ -1041,11 +1989,16 @@ async function waitChooserReady() {
       try { c.judgeMoveCamera(); } catch (e) { pushWarn('judgeMoveCamera: ' + (e.message || e)); }
     }
     if (!chooserMode()) {
-      // no seed chooser: ready as soon as the objective panel is gone (judgeReadySetPlant runs on its own)
-      return !narrating && !objActive && !(c.levelDescriptionLabel?.string && !first);
+      // no seed chooser: ready once the intro/objective is done AND maxSlotCount is settled at 0
+      return !narrating && !objActive && !first && (cd.maxSlotCount || 0) === 0;
     }
-    return cd.maxSlotCount > 0 && cd.laid === true;
+    if (cd.maxSlotCount > 0 && cd.laid === true && (cd.CUs || []).length >= cd.maxSlotCount) return true;
+    // Slot race: laid toggled true before all slot UIs were created (or Cards.start reset it).
+    if (cd.maxSlotCount > 0 && (cd.CUs || []).length < cd.maxSlotCount) { ensureCardSlots(); }
+    return cd.maxSlotCount > 0 && cd.laid === true && (cd.CUs || []).length >= cd.maxSlotCount;
   }, 45000, 'seed chooser ready (maxSlotCount>0 && laid)', 250);
+  if (chooserMode()) ensureCardSlots();
+  try { const cd2 = cardsComp(); pushLog('chooser', 'ready mode=' + chooserMode() + ' max=' + (cd2?.maxSlotCount) + ' laid=' + (cd2?.laid) + ' cus=' + ((cd2?.CUs || []).length) + ' seed=' + !!cd2?.seedChooser); } catch { /* ignore */ }
   // Wait (briefly) for the objective screen fade tween to finish so its mouseBlocker is gone.
   try {
     await waitUntil(() => { const c = lc(); return !c || !c.levelObjectiveShower || !c.levelObjectiveShower.node || !c.levelObjectiveShower.node.active; }, 6000, 'objective screen faded', 120);
@@ -1113,10 +2066,23 @@ function animNameOf(e) {
     return name ? String(name).slice(0, 32) : null;
   } catch { return null; }
 }
+function animTimeOf(e) {
+  try {
+    const db = e && e.db;
+    const arm = db && typeof db.armature === 'function' ? db.armature() : null;
+    const anim = arm && arm.animation;
+    const name = anim && anim.lastAnimationName;
+    let st = anim && (anim.lastAnimationState || (name && anim.getState && anim.getState(name)));
+    if (!st && anim && name && Array.isArray(anim._animationStates)) st = anim._animationStates.find(s => s && s.name === name);
+    const t = st && st.currentTime;
+    return Number.isFinite(t) ? round2(t) : 0;
+  } catch { return 0; }
+}
 function buildSnapshot() {
   const c = lc();
   if (!c) return null;
   const ui = uiComp(), sunC = sunComp(), pfC = pfComp(), cards = cardsComp(), cm = getCm();
+  const chooserMode = !!(M.LevelPlay && M.LevelPlay.chooseCardMode);
   const plants = [];
   const seenP = new Set();
   for (const p of (cm?.plantPool || [])) {
@@ -1124,7 +2090,7 @@ function buildSnapshot() {
     seenP.add(p);
     if (!p.__netId) p.__netId = ++netSeq;
     plants.push({ id: p.__netId, type: p.Plant_Type, l: p.lIndex, c: p.cIndex, hp: Math.round(p.health), dead: !!p.dead,
-      x: round1(p.worldPositionX), y: round1(p.worldPositionY), anim: animNameOf(p) });
+      x: round1(p.worldPositionX), y: round1(p.worldPositionY), anim: animNameOf(p), animT: animTimeOf(p) });
   }
   const zombies = [];
   const seenZ = new Set();
@@ -1139,7 +2105,7 @@ function buildSnapshot() {
     const armors = Array.isArray(z.armors) ? z.armors.map(a => Math.round(a && a.health != null ? a.health : 0)) : [];
     zombies.push({ id: z.__netId, type: z.Zombie_Type, l, c: z.cIndex, x: round1(z.worldPositionX), y: round1(z.worldPositionY),
       ht: round1(z.height || 0), hp: Math.round(z.health), armor: armors, dead: !!z.dead, rev: !!z.reversed, hyp: !!z.hypnotized,
-      anim: animNameOf(z) });
+      anim: animNameOf(z), animT: animTimeOf(z), eat: !!z.isEating });
   }
   const suns = [];
   for (const s of (getDroppingsController()?.sunPool || [])) {
@@ -1186,23 +2152,36 @@ function buildSnapshot() {
         aff: !!(cf.ca && cf.ca.affordable), sel: !!(cf.ca && cf.ca.getSelectable && cf.ca.getSelectable()) };
     });
   } catch { /* ignore */ }
-  return {
+  const chosen = chooserMode ? (cards?.CFs || []).map(cf => cf.isImitater ? 'imitater' : cf.Type) : [];
+  let prog = 0; try { prog = round2(Number(c.levelProgressPercentage) || 0); } catch { /* ignore */ }
+  const snap = {
     t: 'snapshot', seq: ++snapSeq,
+    levelId: CURRENT_LEVEL, levelEpoch: sceneState.hostLevelEpoch,
+    phase: c.gameStarted ? 'playing' : (chooserMode ? 'choosing' : 'starting'),
     gt: round2(c.gamedTime), wave: c.currentWave, waves: c.waveManagerProps?.Waves?.length ?? 0,
     started: !!c.gameStarted, won: !!c.gameWon, lost: !!c.gameLost, over: !!c.gameOver,
     sun: sunC?.CurrentValue ?? 0, pf: pfC?.plantFoodNum ?? 0, ui: ui?.index ?? -1,
-    plants, zombies, suns, projectiles, mowers, cards: cardList,
+    plants, zombies, suns, projectiles, mowers, cards: cardList, prog,
+    chosen, chooser: chooserMode ? { max: cards?.maxSlotCount || 0, laid: !!cards?.laid, picked: (cards?.CFs || []).length, avail: (cards?.seedChooser?.CFs || []).map(cf => cf.Type) } : null,
     lawn: M.FrontYard?.CurrentLawnID ?? null,
   };
+  snap.hash = computeSnapHash(snap);
+  state.lastHash = snap.hash;
+  state.chosenCards = chosen;
+  if (chosen.length) state.startCards = chosen.slice();
+  state.chooser = snap.chooser;
+  return snap;
 }
 function hostTickSnapshot(force) {
   if (ROLE !== 'host') return;
   if (!wsOpen() || !state.paired) return;
-  if (state.awaitingNewLc || !state.hostStarted) return; // level is reloading/switching
+  if (state.awaitingNewLc) return; // level is reloading/switching
+  if (!state.hostStarted && !state.hostChoosing) return;
+  if (connState.hostPaused && !force) return; // paused while guest offline; resume pushes a fresh snapshot
   try {
     const cNow = lc();
     if (!cNow || sceneName() !== 'inGameScene') return;
-    if (cNow !== hostLastLc && hostLastLc) return; // old levelController while new scene loads
+    if (cNow !== hostLastLc && hostLastLc && state.hostStarted) return; // old levelController while new scene loads
     // Win/lose: emit {t:'ended'} on the first observation (and repeat ~700ms while paired
     // so a guest that missed the first frame still sees it). Snapshots also carry won/lost/over.
     const c0 = lc();
@@ -1232,15 +2211,29 @@ function startHostSnapshots() {
 }
 function onHostData(m) {
   if (m.t === 'intent') { handleIntent(m); return; }
-  if (m.t === 'hello' || m.t === 'status') {
-    pushLog('host', m.t + ' from guest ' + JSON.stringify(m).slice(0, 160));
-    if (state.hostStarted && hostStartInfo) sendHostStart(true);
-    if (state.hostEnded) sendFrame({ t: 'ended', result: state.hostEnded, gt: round2(lc()?.gamedTime ?? 0), ts: Date.now() });
+  if (m.t === 'hello' || m.t === 'status' || m.t === 'scene-ack') {
+    if (m.name) connState.peerName = String(m.name).slice(0, 24);
+    if (m.t === 'scene-ack') state.guestSceneAck = { scene: m.scene, worldWM: m.worldWM, levelId: m.levelId, levelEpoch: m.levelEpoch, seq: m.seq, at: Date.now() };
+    else pushLog('host', m.t + ' from guest ' + JSON.stringify(m).slice(0, 140));
+    if ((state.hostStarted || state.hostChoosing) && hostStartInfo) {
+      sendHostStart(true);
+      sendSceneBroadcast(true);
+      if (state.hostEnded) sendFrame({ t: 'ended', result: state.hostEnded, gt: round2(lc()?.gamedTime ?? 0), ts: Date.now() });
+      if (m.t === 'hello') sendResync('guest-hello');
+    } else if (m.t === 'hello' || m.t === 'status') {
+      sendSceneBroadcast(true);
+      if (m.t === 'hello') sendResync('guest-hello-menu');
+    }
     return;
   }
   if (m.t === 'guest-ready') {
     pushLog('host', 'guest-ready');
     if (state.hostStarted && hostStartInfo) { sendHostStart(true); hostTickSnapshot(true); }
+    return;
+  }
+  if (m.t === 'resync-req') {
+    pushLog('host', 'guest resync-req: ' + (m.reason || ''));
+    sendResync('guest-req:' + (m.reason || ''));
     return;
   }
 }
@@ -1254,8 +2247,20 @@ function handleIntent(m) {
   const kind = String(m.kind || '');
   const rec = { at: now, seq, kind, ok: false };
   co.intents.push(rec); if (co.intents.length > 120) co.intents.shift();
-  if (hostIntentState.count > 30) { rec.err = 'rate-limit'; pushWarn('intent rate limited'); return; }
+  if (hostIntentState.count > 90) { rec.err = 'rate-limit'; pushWarn('intent rate limited'); return; }
   try {
+    if (kind === 'click') {
+      // Guest menu click forwarding: dispatch synthetic mouse events on the host's canvas.
+      rec.ok = hostHandleClickIntent(m);
+      if (rec.ok) state.intentsApplied++;
+      return; // do not spam the intent log for every mouse move
+    }
+    if (kind === 'resync') {
+      rec.ok = true; state.intentsApplied++;
+      pushLog('intent', JSON.stringify({ seq, kind, ok: true, reason: m.reason || '' }));
+      sendResync('guest-intent:' + (m.reason || ''));
+      return;
+    }
     if (kind === 'restart') {
       // Session-level control intents are allowed whenever the host is in a level, even if the
       // previous match already ended (guest overlay stays until the host restarts).
@@ -1320,53 +2325,109 @@ function handleIntent(m) {
 let hostLastLc = null, guestLastLc = null, watcherTimer = null, watcherBusy = false;
 let hostCycleRunning = false;
 
-// Start a host session for the freshly loaded level instance: wait peer (first time only),
-// resolve the level id, send start, pick cards, letsRock, wait gameStarted, clean overlays,
-// resume snapshots. Used both for the initial level and after restart / level switch.
-async function hostStartCycle(isFirst, waitPeer) {
+// Host level flow (round 4): the host plays the game's native seed chooser (no auto-pick /
+// auto-letsRock). We wait for the chooser to be ready, broadcast a choosing session (new ts),
+// stream snapshots with the chosen cards, and watch for the host's native gameStarted.
+async function hostLevelCycle(c0) {
   if (hostCycleRunning) return;
   hostCycleRunning = true;
   try {
-    const c0 = lc();
-    if (!c0) throw new Error('hostStartCycle: no LevelPlay');
     hostLastLc = c0;
-    state.hostStarted = false; state.ready = false; co.ready = false;
-    state.hostEnded = null; state.hostEndedSentAt = 0;
-    state.phase = 'chooser';
-    if (waitPeer) {
-      try {
-        await waitUntil(() => state.paired, 45000, 'host wait peer-joined', 150);
-      } catch (e) {
-        pushWarn('host: guest not paired after 45s; starting solo (guest may join later)');
-        setError('guest not connected yet (will resync on join)');
-      }
-    }
-    // Resolve which level this instance is (pending selection or keep current).
-    if (state.pendingLevelId) { CURRENT_LEVEL = state.pendingLevelId; state.pendingLevelId = null; }
-    co.levelId = CURRENT_LEVEL; state.levelId = CURRENT_LEVEL; state.currentLevelId = CURRENT_LEVEL;
-    forceChinese(true);
-    startHostSession();
-    await waitUntil(() => lc()?.gameStarted === true, 30000, 'host gameStarted', 100);
-    state.hostStarted = true;
+    state.hostStarted = false; state.hostChoosing = false;
+    state.hostEnded = null; state.hostEndedSentAt = 0; state.ended = null;
     state.awaitingNewLc = false;
-    hostLastLc = lc();
+    if (state.pendingLevelId) { CURRENT_LEVEL = state.pendingLevelId; state.pendingLevelId = null; }
+    else {
+      // Use the level id the game actually loaded (Play -> forceLevel / worldmap node may differ from URL hint).
+      try {
+        const ids = M.LevelPlay && M.LevelPlay.thisLevelsID;
+        if (Array.isArray(ids) && ids.length && ids[0]) CURRENT_LEVEL = String(ids[0]);
+        else if (M.LevelPlay && M.LevelPlay.levelData && M.LevelPlay.levelData[0] && M.LevelPlay.levelData[0].levelID) CURRENT_LEVEL = String(M.LevelPlay.levelData[0].levelID);
+      } catch { /* ignore */ }
+    }
+    co.levelId = CURRENT_LEVEL; state.levelId = CURRENT_LEVEL; state.currentLevelId = CURRENT_LEVEL; renderLevelPanel();
+    forceChinese(true);
+    setPhase('level');
+    await sleep(2000);
+    await waitChooserReady();
+    if (lc() !== c0 || sceneName() !== 'inGameScene') return;
+    const chooserMode = !!(M.LevelPlay && M.LevelPlay.chooseCardMode);
+    const ts = Date.now();
+    state.chosenCards = []; state.chooser = null;
+    hostStartInfo = {
+      t: 'start', levelId: CURRENT_LEVEL, cards: [], choosing: chooserMode, noChooser: !chooserMode,
+      lawn: M.FrontYard?.CurrentLawnID ?? null, sun: sunComp()?.CurrentValue ?? 0, pf: pfComp()?.plantFoodNum ?? 0,
+      hostName: NAMES[0] || 'Host', ts,
+    };
+    state.startInfo = hostStartInfo; state.hostStartTs = ts; state.startCards = [];
+    state.hostChoosing = chooserMode;
+    pushLog('start', 'host session level=' + CURRENT_LEVEL + ' ts=' + ts + ' chooserMode=' + chooserMode + ' epoch=' + sceneState.hostLevelEpoch);
+    sendHostStart(false); sendHostStart(false); sendHostStart(false);
+    startHostSnapshots();
+    if (!chooserMode) { try { if (lc() && !lc().rocked) lc().letsRock(); } catch { /* ignore */ } }
+    setPhase(chooserMode ? 'choosing' : 'starting');
+    sendSceneBroadcast(true);
+    if (chooserMode) {
+      // Host picks cards & presses Let's Rock natively; wait for gameStarted (or a new level instance).
+      await waitUntil(() => !lc() || lc() !== c0 || sceneName() !== 'inGameScene' || lc().gameStarted === true, 20 * 60 * 1000, 'host gameStarted (native chooser)', 150);
+    } else {
+      await waitUntil(() => !lc() || lc() !== c0 || sceneName() !== 'inGameScene' || lc().gameStarted === true, 60000, 'host no-chooser auto gameStarted', 120);
+    }
+    if (lc() !== c0 || sceneName() !== 'inGameScene') { pushLog('host', 'level instance replaced before gameStarted; cycle ends'); return; }
+    state.hostChoosing = false; state.hostStarted = true; hostLastLc = lc();
     clearGameplayOverlays();
     setPhase('started');
-    pushLog('host', 'gameStarted level=' + CURRENT_LEVEL + ' ts=' + (hostStartInfo && hostStartInfo.ts) + '; snapshots live');
-    if (state.error && state.error.startsWith('guest not connected')) { state.error = null; }
-    startHostSnapshots();
+    pushLog('host', 'gameStarted level=' + CURRENT_LEVEL + ' ts=' + ts + '; snapshots live');
     if (state.paired) sendHostStart(true);
-    state.ready = true; co.ready = true;
-    state.restartCount = (state.restartCount || 0) + 0; // counters bumped at trigger time
-  } finally {
-    hostCycleRunning = false;
-  }
+    triggerHostSave('level-started');
+    sendSceneBroadcast(true);
+  } catch (e) {
+    pushWarn('hostLevelCycle: ' + (e.message || e));
+    setPhase('error');
+  } finally { hostCycleRunning = false; }
 }
-async function hostRun() {
-  await enterLevel();
-  hostLastLc = lc();
-  await hostStartCycle(true, true);
-  startSceneWatcher();
+async function hostBoot() {
+  // Wait for the game's main menu (round 4: no auto GoToWorldmap / goToLevel any more).
+  await waitUntil(() => sceneName() === 'mainScene', 90000, 'host mainScene', 200);
+  forceChinese(true);
+  const got = await waitInitialRoomSave(2500);
+  roomSaveBoot.received = true;
+  if (got && roomSaveBoot.data) {
+    pushLog('save', 'host boot: existing room save rev=' + roomSaveBoot.rev + ' -> applying');
+    await applyRoomSaveToGame(roomSaveBoot.data, roomSaveBoot.rev, { refresh: false });
+    // Reload the main menu so its start() logic (features/forceLevel) reads the applied save.
+    try {
+      await waitTweenOk();
+      await M.KeyListener.GoToMain();
+      await waitUntil(() => sceneName() === 'mainScene', 20000, 'mainScene after save load', 150);
+      await sleep(250);
+    } catch (e) { pushWarn('host boot save reload: ' + (e.message || e)); }
+    saveState.bootPhase = false;
+    try { saveState.lastPP = localStorage.getItem(SAVE_KEY) || saveState.lastPP; } catch { /* ignore */ }
+    if (roomSaveBoot.rev > (saveState.ackRev || 0)) saveState.ackRev = roomSaveBoot.rev;
+    scheduleHostSave('boot-loaded'); // if mainScene.start rewrote time/version, sync the normalized blob
+  } else {
+    pushLog('save', 'host boot: no room save -> creating coop free save');
+    await loadCatalog().catch(() => {});
+    ensureSettingsChinese();
+    patchFreeSaveData();
+    try {
+      await waitTweenOk();
+      await M.KeyListener.GoToMain();
+      await waitUntil(() => sceneName() === 'mainScene', 20000, 'mainScene after free save', 150);
+      await sleep(250);
+    } catch (e) { pushWarn('host boot refresh: ' + (e.message || e)); }
+    roomSaveBoot.data = buildHostSaveData(); roomSaveBoot.rev = 0;
+    saveState.lastPP = roomSaveBoot.data.pp; saveState.dirty = true;
+    saveState.bootPhase = false;
+    await sleep(150);
+    if (state.paired) flushHostSave('boot-free-save'); else scheduleHostSave('boot-free-save-later');
+  }
+  if (!watcherTimer) startSceneWatcher();
+  setPhase('menu'); state.hostStarted = false; state.hostChoosing = false;
+  state.ready = true; co.ready = true; mainMenuReady = true;
+  pushLog('host', 'boot ready at main menu (save=' + (got ? 'loaded rev=' + saveState.ackRev : 'created') + ')');
+  sendSceneBroadcast(true);
 }
 
 function hostNewLcWatchdog(oldLc, targetLevel) {
@@ -1396,7 +2457,7 @@ function hostRestart(reason) {
   if (!c || !ui || sceneName() !== 'inGameScene') { pushWarn('host restart ignored: not in level'); return false; }
   const oldLc = c;
   state.pendingLevelId = CURRENT_LEVEL;
-  state.awaitingNewLc = true; state.hostStarted = false; state.ready = false; co.ready = false;
+  state.awaitingNewLc = true; state.hostStarted = false; state.hostChoosing = false;
   state.hostEnded = null; state.hostEndedSentAt = 0; state.ended = null;
   state.restartCount = (state.restartCount || 0) + 1;
   pushLog('host', 'restart requested (' + (reason || '') + ') level=' + CURRENT_LEVEL + ' -> native restartNextTick');
@@ -1414,10 +2475,29 @@ function hostSwitchLevel(levelId, reason) {
   if (!isValidLevelId(id)) { pushWarn('host switch rejected: invalid levelId ' + id); return false; }
   if (state.awaitingNewLc || hostCycleRunning) { pushWarn('host switch ignored: transition already running'); return false; }
   const c = lc(); const ui = uiComp();
-  if (!c || sceneName() !== 'inGameScene') { pushWarn('host switch ignored: not in level'); return false; }
+  if (!c || sceneName() !== 'inGameScene') {
+    // Host quick level panel from a menu scene: go through worldMapScene (LevelJsonAssets.cp) then goToLevel.
+    state.pendingLevelId = id; state.switchCount = (state.switchCount || 0) + 1;
+    pushLog('host', 'menu switch level -> ' + id + ' (' + (reason || '') + ') via worldmap');
+    (async () => {
+      try {
+        const K = M.KeyListener; if (!K) throw new Error('KeyListener missing');
+        if (!(M.LevelJsonAssets && M.LevelJsonAssets.cp) || sceneName() === 'mainScene' || sceneName() === 'storeScene' || sceneName() === 'awardScene') {
+          await waitTweenOk();
+          if (sceneName() !== 'worldMapScene') { await K.GoToWorldmap(); await waitUntil(() => sceneName() === 'worldMapScene', 20000, 'worldMapScene', 150); }
+          await waitUntil(() => !!(M.LevelJsonAssets && M.LevelJsonAssets.cp), 12000, 'cp', 150).catch(() => {});
+          await sleep(500);
+        }
+        await waitTweenOk();
+        await K.goToLevel([id], [], true, false);
+        sendSceneBroadcast(true);
+      } catch (e) { pushWarn('host menu switch failed: ' + (e.message || e)); }
+    })();
+    return true;
+  }
   const oldLc = c;
   state.pendingLevelId = id;
-  state.awaitingNewLc = true; state.hostStarted = false; state.ready = false; co.ready = false;
+  state.awaitingNewLc = true; state.hostStarted = false; state.hostChoosing = false;
   state.hostEnded = null; state.hostEndedSentAt = 0; state.ended = null;
   state.switchCount = (state.switchCount || 0) + 1;
   pushLog('host', 'switch level ' + CURRENT_LEVEL + ' -> ' + id + ' (' + (reason || '') + ') -> native gotoNextLevel');
@@ -1437,43 +2517,57 @@ function hostSwitchLevel(levelId, reason) {
   return true;
 }
 
-// Watcher: detects a new inGameScene level instance on either side and (re)runs the level
-// start / chooser flow. Also keeps the Chinese language enforced once per tick.
+// Round-4 watcher: language + heartbeat/connection + host save poll + scene broadcast /
+// guest scene follow + host/guest level-instance flows + guest integrity watchdog.
+let guestLevelSyncBusy = false;
 async function sceneWatcherTick() {
-  if (watcherBusy) return;
   try {
     if (M.MultiLanguage && M.MultiLanguage.currentLanguage !== 1) forceChinese(true);
+    sendPingTick();
+    updateConnectionState();
+    hostSavePollTick();
     const sc = sceneName();
-    if (sc !== 'inGameScene') return;
-    const c = lc(); if (!c) return;
     if (ROLE === 'host') {
-      if (hostCycleRunning || state.awaitingNewLc && hostLastLc && c === hostLastLc) return;
-      if (c !== hostLastLc && !hostCycleRunning) {
-        watcherBusy = true;
-        try {
-          pushLog('scene', 'new inGameScene levelController detected on host -> new host cycle');
-          hostLastLc = c;
-          setPhase('transition');
-          state.guestGameStarted = state.guestGameStarted;
-          await sleep(400);
-          await waitChooserReady();
-          await hostStartCycle(false, false);
-        } catch (e) {
-          pushWarn('host new-level cycle: ' + (e.message || e));
-          state.awaitingNewLc = false;
-          setPhase('error');
-        } finally { watcherBusy = false; }
+      sendSceneBroadcast(false);
+      if (sc === 'inGameScene') {
+        hostMaybeNewLevel();
+      } else if (state.hostStarted || state.hostChoosing || hostLastLc) {
+        // Host left the level (worldmap / award / store / main)
+        pushLog('scene', 'host scene changed to ' + sc + ' -> end in-game session state');
+        state.hostStarted = false; state.hostChoosing = false; hostLastLc = null; state.hostEnded = null; state.hostEndedSentAt = 0;
+        if (connState.hostPaused) { setHostPaused(false, 'left level'); }
+        hideOfflineOverlay();
+        triggerHostSave('scene-' + sc);
+        sendSceneBroadcast(true);
       }
-    } else {
-      if (c !== guestLastLc && !watcherBusy) {
-        watcherBusy = true;
-        try {
-          pushLog('scene', 'new inGameScene levelController detected on guest -> guest new-level flow');
-          await guestOnNewLevelInstance(c);
-        } catch (e) {
-          pushWarn('guest new-level flow: ' + (e.message || e));
-          setPhase('error');
-        } finally { watcherBusy = false; }
+    } else if (!watcherBusy) {
+      const info = sceneState.hostInfo;
+      if (info && info.scene && !sceneState.applying) {
+        if (!guestSceneMatches(info)) {
+          watcherBusy = true;
+          try { await guestFollowHostScene(info); } finally { watcherBusy = false; }
+        } else if (sc === 'inGameScene') {
+          const c = lc();
+          if (c && guestLastLc && c !== guestLastLc && !guestLevelSyncBusy) {
+            guestLevelSyncBusy = true;
+            try { await guestOnNewLevelInstance(c); } finally { guestLevelSyncBusy = false; }
+          } else if (c && !guestLastLc && !guestLevelSyncBusy) {
+            guestLevelSyncBusy = true;
+            try { await guestOnNewLevelInstance(c); } finally { guestLevelSyncBusy = false; }
+          } else {
+            guestCheckMirrorIntegrity();
+          }
+        } else {
+          guestCheckMirrorIntegrity();
+        }
+      } else if (sc !== 'inGameScene') {
+        // menus: no in-game integrity check needed
+      } else if (sc === 'inGameScene') {
+        const c = lc();
+        if (c && !guestLastLc && !guestLevelSyncBusy) {
+          guestLevelSyncBusy = true;
+          try { await guestOnNewLevelInstance(c); } finally { guestLevelSyncBusy = false; }
+        }
       }
     }
   } catch (e) { /* ignore */ }
@@ -1482,6 +2576,12 @@ function startSceneWatcher() {
   if (watcherTimer) return;
   watcherTimer = setInterval(sceneWatcherTick, 250);
   pushLog('scene', 'watcher started');
+}
+function triggerHostSave(reason) {
+  if (ROLE !== 'host') return;
+  saveState.dirty = true;
+  if (state.paired && wsOpen()) flushHostSave(reason);
+  else scheduleHostSave(reason);
 }
 
 // ---------------------------------------------------------------------------
@@ -1494,6 +2594,18 @@ function updateCharacterPos(e, x, y, ht) {
     if (ht != null && Math.abs((e.height ?? 0) - ht) > 0.11) e.height = ht;
   } catch { /* ignore */ }
   try { if (e.judgeInLnC) e.judgeInLnC(); } catch { /* ignore */ }
+}
+// Round 4: zombie/sun position targets are written here and smoothed at 60Hz between 12.5Hz
+// snapshots in smoothProjectileMirrors(); big jumps (spawn / teleport) snap immediately.
+function updateCharacterPosSmooth(e, x, y, ht) {
+  try { e.__coopTx = x; e.__coopTy = y; if (ht != null) e.__coopTz = ht; } catch { /* ignore */ }
+  try {
+    if (!e.node || !e.node.isValid) return;
+    const dx = Math.abs((e.worldPositionX ?? x) - x), dy = Math.abs((e.worldPositionY ?? y) - y);
+    if (dx > 160 || dy > 160) {
+      e.worldPositionX = x; e.worldPositionY = y; if (ht != null) e.height = ht;
+    }
+  } catch { /* ignore */ }
 }
 function applyAnim(e, animName) {
   if (!animName || !e || !e.db) return;
@@ -1518,13 +2630,33 @@ async function spawnPlantMirror(p) {
   updatePlantMirror(ent, p);
   return ent;
 }
+// Round 4: animation name + progress sync (dragonBones gotoAndPlayByTime) for plants/zombies.
+// Local frame-event side effects on the frozen guest are contained by the dummy-shot guard
+// (PrjFunctions.shootOnePea) and the frozen Character.update guard.
+function applyAnimEx(e, animName, animT) {
+  if (!animName || !e || !e.db) return;
+  try {
+    if (e.__coopAnim !== animName) {
+      e.__coopAnim = animName;
+      if (e.__coopAnimTimer) { clearTimeout(e.__coopAnimTimer); e.__coopAnimTimer = null; }
+      try { e.db.playAnimation(animName, 1 / 0); } catch { /* ignore */ }
+    }
+    if (typeof animT === 'number' && animT > 0.02) {
+      const arm = typeof e.db.armature === 'function' ? e.db.armature() : null;
+      const anim = arm && arm.animation;
+      if (anim && typeof anim.gotoAndPlayByTime === 'function') {
+        const curT = animTimeOf(e);
+        if (Math.abs(curT - animT) > 0.22) {
+          try { anim.gotoAndPlayByTime(animName, animT, 1e9); e.__coopAnimAt = Date.now(); } catch { /* ignore */ }
+        }
+      }
+    }
+  } catch { /* ignore */ }
+}
 function updatePlantMirror(ent, p) {
   updateCharacterPos(ent, p.x, p.y, null);
   try { if (p.hp != null && ent.health !== p.hp) ent.health = p.hp; } catch { /* ignore */ }
-  // Only replay idle-like animations on plant mirrors: "Shoot"/"Food" animations fire
-  // dragonBones FRAME_EVENT handlers that would run plant logic locally on the frozen guest
-  // (e.g. Peashooter._shootAnmEvent -> shootOnePea). Shooters stay in their idle pose.
-  if (p.anim && /^idle/i.test(String(p.anim))) applyAnim(ent, p.anim);
+  applyAnimEx(ent, p.anim, p.animT);
 }
 async function spawnZombieMirror(z) {
   let type = z.type || 'basic';
@@ -1548,7 +2680,7 @@ async function spawnZombieMirror(z) {
   return ent;
 }
 function updateZombieMirror(ent, z) {
-  updateCharacterPos(ent, z.x, z.y, z.ht != null ? z.ht : 0);
+  updateCharacterPosSmooth(ent, z.x, z.y, z.ht != null ? z.ht : 0);
   try { if (z.hp != null && ent.health !== z.hp) ent.health = z.hp; } catch { /* ignore */ }
   try {
     if (ent.reversed !== !!z.rev) ent.reversed = !!z.rev;
@@ -1583,7 +2715,7 @@ function updateZombieMirror(ent, z) {
       else db.color = new cc.Color(255, 255, 255, 255);
     }
   } catch { /* ignore */ }
-  applyAnim(ent, z.anim);
+  applyAnimEx(ent, z.anim, z.animT);
 }
 
 function spawnSunMirror(s) {
@@ -1610,9 +2742,10 @@ function spawnSunMirror(s) {
 }
 function updateSunMirror(ent, s) {
   try {
-    if (Math.abs((ent.worldPositionX ?? 0) - s.x) > 0.11) ent.worldPositionX = s.x;
-    if (Math.abs((ent.worldPositionY ?? 0) - s.y) > 0.11) ent.worldPositionY = s.y;
-    if (Math.abs((ent.height ?? 0) - (s.h || 0)) > 0.11) ent.height = s.h || 0;
+    ent.__coopSmooth = true;
+    ent.__coopTx = s.x; ent.__coopTy = s.y; ent.__coopTz = s.h || 0;
+    const dx = Math.abs((ent.worldPositionX ?? s.x) - s.x), dy = Math.abs((ent.worldPositionY ?? s.y) - s.y);
+    if (dx > 160 || dy > 160) { ent.worldPositionX = s.x; ent.worldPositionY = s.y; ent.height = s.h || 0; }
     if (ent.value !== s.v) ent.value = s.v;
     if (ent.mode !== (s.mode || 'Normal')) {
       ent.mode = s.mode || 'Normal'; ent.__coopMode = ent.mode;
@@ -1659,17 +2792,22 @@ function updateProjectileMirror(ent, p) {
 // 60Hz-ish smoothing between 12.5Hz snapshots so mirror peas glide instead of stepping ~25px.
 function smoothProjectileMirrors() {
   if (ROLE !== 'guest' || !state.frozen || state.ended) return;
-  for (const e of mirror.projectiles.values()) {
-    const ent = e.entity; if (!ent || e.removed) continue;
+  const step = (ent, k, doJudge) => {
+    if (!ent || !ent.node || !ent.node.isValid) return;
     const tx = ent.__coopTx, ty = ent.__coopTy, tz = ent.__coopTz || 0;
-    if (tx == null || ty == null) continue;
+    if (tx == null || ty == null) return;
     try {
       const x = ent.worldPositionX ?? tx, y = ent.worldPositionY ?? ty, h = ent.height ?? tz;
-      if (Math.abs(tx - x) > 0.05) ent.worldPositionX = x + (tx - x) * 0.45;
-      if (Math.abs(ty - y) > 0.05) ent.worldPositionY = y + (ty - y) * 0.45;
-      if (Math.abs(tz - h) > 0.05) ent.height = h + (tz - h) * 0.45;
+      let moved = false;
+      if (Math.abs(tx - x) > 0.05) { ent.worldPositionX = x + (tx - x) * k; moved = true; }
+      if (Math.abs(ty - y) > 0.05) { ent.worldPositionY = y + (ty - y) * k; moved = true; }
+      if (Math.abs(tz - h) > 0.05) ent.height = h + (tz - h) * k;
+      if (moved && doJudge && ent.judgeInLnC) { const now = Date.now(); if (now - (ent.__coopJudgeAt || 0) > 180) { ent.__coopJudgeAt = now; try { ent.judgeInLnC(); } catch { /* ignore */ } } }
     } catch { /* ignore */ }
-  }
+  };
+  for (const e of mirror.projectiles.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.45, false); }
+  for (const e of mirror.zombies.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.22, true); }
+  for (const e of mirror.suns.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.25, false); }
 }
 
 function reconcileList(map, list, spawn, update) {
@@ -1757,12 +2895,20 @@ function applyCardsAndUi(snap) {
 }
 function applySnapshot(snap) {
   if (ROLE !== 'guest') return;
+  if (!snap || typeof snap !== 'object') return;
+  // Ignore snapshots for another level/epoch or out-of-order duplicates (resync snapshots carry fresh seqs).
+  if (snap.levelId && String(snap.levelId) !== CURRENT_LEVEL) return;
+  if (snap.levelEpoch != null && Number(snap.levelEpoch) !== sceneState.guestLevelEpoch) return;
+  if (snap.seq && state.seq && snap.seq <= state.seq) return;
   state.seq = snap.seq; state.snapshots++; state.snapAt = Date.now();
   state.snapshot = snap; co.snapshot = snap; co.lastSnapshot = snap;
+  state.lastHash = snap.hash || computeSnapHash(snap);
   try {
     const sunC = sunComp(); if (sunC && typeof snap.sun === 'number' && sunC.CurrentValue !== snap.sun) sunC.setSunCount(snap.sun);
     const pfC = pfComp(); if (pfC && typeof snap.pf === 'number' && pfC.plantFoodNum !== snap.pf && pfC.setPlantFoodNum) pfC.setPlantFoodNum(snap.pf);
-  } catch (e) { pushWarn('apply sun/pf: ' + (e.message || e)); }
+    const c = lc(); if (c && typeof snap.prog === 'number' && Math.abs((Number(c.levelProgressPercentage) || 0) - snap.prog) > 0.02) { try { c.levelProgressPercentage = snap.prog; } catch { /* ignore */ } }
+  } catch (e) { pushWarn('apply sun/pf/prog: ' + (e.message || e)); }
+  try { state.chosenCards = Array.isArray(snap.chosen) ? snap.chosen.slice() : state.chosenCards; state.chooser = snap.chooser || state.chooser; } catch { /* ignore */ }
   applyCardsAndUi(snap);
   reconcileList(mirror.suns, snap.suns, spawnSunMirror, updateSunMirror);
   reconcileList(mirror.plants, snap.plants, spawnPlantMirror, updatePlantMirror);
@@ -1778,8 +2924,9 @@ function applySnapshot(snap) {
 function onGuestData(m) {
   if (m.t === 'snapshot') {
     if (state.ended) return; // settled: keep final frozen frame
-    if (state.frozen && state.guestGameStarted) applySnapshot(m);
-    else pendingSnapshot = m;
+    if (state.frozen && state.guestGameStarted) { applySnapshot(m); return; }
+    pendingSnapshot = m;
+    maybeMirrorChooserSnapshot(m);
     return;
   }
   if (m.t === 'ended') {
@@ -1791,26 +2938,128 @@ function onGuestData(m) {
   }
   if (m.t === 'start') {
     const mTs = m.ts != null ? m.ts : null;
-    if (state.guestGameStarted || co._guestTransitioning || state.phase === 'transition' || state.phase === 'error') {
-      if (mTs == null || state.hostStartTs == null) { pendingStart = m; return; }
-      if (mTs === state.hostStartTs) { pendingStart = m; return; } // resync of the same host session
-      // New host ts: host restart, host level switch, or a refreshed host page. The guest must
-      // enter a fresh level instance (same level for restart, target levelId for a switch) and
-      // then follow the new start in the chooser.
-      pendingStart = m;
-      void guestBeginTransition(m);
-      return;
-    }
+    const prevTs = state.hostStartTs;
+    const isNewSession = mTs != null && prevTs != null && mTs !== prevTs;
     pendingStart = m;
     if (mTs != null) state.hostStartTs = mTs;
-    pushLog('guest', 'start received level=' + (m.levelId || '') + ' cards=' + JSON.stringify(m.cards || []) + ' resync=' + !!m.resync + ' ts=' + m.ts);
-    if (state.phase === 'chooser' || state.phase === 'starting') void tryGuestStart();
+    state.startInfo = { levelId: m.levelId || CURRENT_LEVEL, cards: m.cards || [], lawn: m.lawn ?? null, hostName: m.hostName || null, ts: mTs, choosing: !!m.choosing, noChooser: !!m.noChooser };
+    if (m.hostName) connState.peerName = String(m.hostName).slice(0, 24);
+    pushLog('guest', 'start level=' + (m.levelId || '') + ' choosing=' + !!m.choosing + ' noChooser=' + !!m.noChooser + ' cards=' + JSON.stringify(m.cards || []) + ' resync=' + !!m.resync + ' ts=' + m.ts);
+    if (state.guestGameStarted || co._guestTransitioning || state.phase === 'transition') {
+      if (!isNewSession) return; // resync of the current session
+      if (m.levelId && String(m.levelId) !== CURRENT_LEVEL) { CURRENT_LEVEL = String(m.levelId); co.levelId = CURRENT_LEVEL; state.currentLevelId = CURRENT_LEVEL; }
+      const oldEpoch = sceneState.guestLevelEpoch;
+      const info = sceneState.hostInfo;
+      const sceneWillFollow = !!(info && info.scene === 'inGameScene' && (Number(info.levelEpoch) || 0) !== oldEpoch);
+      if (sceneWillFollow) {
+        // The host's scene frame carries the new level epoch; the scene watcher re-enters the
+        // level via gotoNextLevel. Fallback: if that has not happened after ~1.2s, drive it here.
+        setTimeout(() => {
+          if (state.guestGameStarted && sceneState.guestLevelEpoch === oldEpoch && !sceneState.applying && pendingStart && pendingStart.ts === mTs) void guestBeginTransition(m);
+        }, 1200);
+      } else {
+        void guestBeginTransition(m);
+      }
+      return;
+    }
+    // Not in a running match yet: if we are at the chooser/starting phase for this level, the
+    // snapshots drive chooser mirroring; for no-chooser levels just wait for auto gameStarted.
+    if (m.noChooser && lc() && sceneName() === 'inGameScene' && state.phase !== 'menu' && !guestStartBusy) {
+      void guestFinalizeNoChooser(m);
+    }
     return;
   }
   if (m.t === 'hello' || m.t === 'guest-ready' || m.t === 'status' || m.t === 'guest-ended') return;
 }
 let pendingEnded = null;
 let guestStartBusy = false;
+// Mirror the host's chosen cards during the native seed chooser phase (guest never picks locally).
+function mirrorGuestChosenCards(types) {
+  try {
+    const cards = cardsComp(); const c = lc(); if (!cards || !c) return;
+    if (c.rocked || c.gameStarted) return;
+    const target = Array.isArray(types) ? types.slice() : [];
+    const cur = (cards.CFs || []).map(cf => cf.isImitater ? 'imitater' : cf.Type);
+    if (cur.length === target.length && cur.every((t, i) => t === target[i])) return;
+    ensureCardSlots();
+    try { cards.spliceAllCards(); } catch { /* ignore */ }
+    ensureCardSlots();
+    for (const t of target) {
+      if ((cards.CFs || []).length >= (cards.maxSlotCount || target.length)) break;
+      try { cards.addCardByPlantTypeFromSeedbank(t); } catch (e) { pushWarn('guest mirror card ' + t + ': ' + (e.message || e)); }
+    }
+    state.chosenCards = (cards.CFs || []).map(cf => cf.Type);
+    pushLog('guest', 'mirrored chosen cards=' + JSON.stringify(state.chosenCards));
+  } catch (e) { pushWarn('mirrorGuestChosenCards: ' + (e.message || e)); }
+}
+// A snapshot arrived while the guest is not frozen (chooser phase): mirror the chosen cards,
+// and finalize as soon as the host's snapshot says gameStarted=true.
+function maybeMirrorChooserSnapshot(snap) {
+  try {
+    if (ROLE !== 'guest' || !snap || state.guestGameStarted) return;
+    if (sceneName() !== 'inGameScene' || !lc() || !cardsComp()) return;
+    if (snap.levelId && String(snap.levelId) !== CURRENT_LEVEL) return;
+    if (snap.levelEpoch != null && Number(snap.levelEpoch) !== sceneState.guestLevelEpoch) return;
+    if (state.phase === 'menu' || state.phase === 'transition') return;
+    if (snap.phase === 'choosing' || (snap.chooser && !snap.started)) {
+      state.chooser = snap.chooser || null;
+      if (state.phase !== 'choosing') setPhase('choosing');
+      mirrorGuestChosenCards(snap.chosen || []);
+    }
+    if (snap.started && !state.guestStarting) {
+      const chooserMode = !!(M.LevelPlay && M.LevelPlay.chooseCardMode) && !(pendingStart && pendingStart.noChooser);
+      if (chooserMode) void guestFinalizeStart(snap); else void guestFinalizeNoChooser(pendingStart || {});
+    }
+  } catch (e) { pushWarn('maybeMirrorChooserSnapshot: ' + (e.message || e)); }
+}
+async function guestFinalizeStart(snap) {
+  if (ROLE !== 'guest' || guestStartBusy || state.guestGameStarted) return;
+  const c = lc(), cards = cardsComp();
+  if (!c || !cards || sceneName() !== 'inGameScene') return;
+  if (snap && snap.levelId && String(snap.levelId) !== CURRENT_LEVEL) return;
+  guestStartBusy = true;
+  try {
+    state.guestStarting = true; setPhase('starting'); setFrozen(false);
+    const target = (snap && Array.isArray(snap.chosen)) ? snap.chosen : (cards.CFs || []).map(cf => cf.Type);
+    ensureCardSlots();
+    mirrorGuestChosenCards(target);
+    await sleep(120);
+    ensureCardSlots();
+    co._guestLetsRock = true;
+    try { if (!c.rocked) c.letsRock(); } catch (e) { pushWarn('guest letsRock: ' + (e.message || e)); }
+    await waitUntil(() => lc()?.gameStarted === true, 30000, 'guest gameStarted', 60);
+    guestOnGameStarted();
+  } catch (e) { pushWarn('guestFinalizeStart: ' + (e.message || e)); }
+  finally { state.guestStarting = false; guestStartBusy = false; }
+}
+async function guestFinalizeNoChooser(m) {
+  if (ROLE !== 'guest' || guestStartBusy || state.guestGameStarted) return;
+  if (sceneName() !== 'inGameScene' || !lc()) return;
+  guestStartBusy = true;
+  try {
+    state.guestStarting = true; setPhase('starting'); setFrozen(false);
+    await waitUntil(() => lc()?.gameStarted === true, 45000, 'guest no-chooser gameStarted', 100);
+    guestOnGameStarted();
+  } catch (e) { pushWarn('guestFinalizeNoChooser: ' + (e.message || e)); }
+  finally { state.guestStarting = false; guestStartBusy = false; }
+}
+function guestOnGameStarted() {
+  try {
+    setFrozen(true);
+    state.guestGameStarted = true; state.guestStartedTs = state.hostStartTs;
+    clearGameplayOverlays();
+    guestLastLc = lc();
+    state.startCards = (cardsComp()?.CFs || []).map(cf => cf.Type);
+    state.hostChoosingStage = null;
+    setPhase('frozen');
+    sendFrame({ t: 'guest-ready', seat: 1, room: ROOM, levelId: CURRENT_LEVEL, frozen: true });
+    if (pendingSnapshot) { const s = pendingSnapshot; pendingSnapshot = null; applySnapshot(s); }
+    if (pendingEnded) { const pe = pendingEnded; pendingEnded = null; finishGuestGame(pe); }
+    state.ready = true; co.ready = true;
+    pushLog('guest', 'gameStarted -> frozen & ready; cards=' + JSON.stringify(state.startCards));
+    updateHud();
+  } catch (e) { pushWarn('guestOnGameStarted: ' + (e.message || e)); }
+}
 async function tryGuestStart() {
   if (ROLE !== 'guest' || guestStartBusy) return;
   const m = pendingStart;
@@ -1892,7 +3141,7 @@ async function guestBeginTransition(m) {
   if (wasInLevel) state.adoptedEpoch++; // new host session epoch adopted (host restart/switch/refresh)
   state.hostEnded = null; pendingEnded = null; pendingSnapshot = null;
   resetGuestEnded(); hideEndOverlay(); hideReenterButton();
-  state.guestGameStarted = false; state.ready = false; co.ready = false;
+  state.guestGameStarted = false; state.guestStarting = false; guestStartBusy = false;
   state.resyncError = null;
   state.startInfo = { levelId: target, cards: m.cards || [], lawn: m.lawn ?? null, hostName: m.hostName || null, ts: mTs };
   state.startCards = Array.isArray(m.cards) ? m.cards.slice() : [];
@@ -1929,28 +3178,35 @@ async function guestBeginTransition(m) {
 // for the seed chooser, then start immediately if a start frame for this level is queued.
 async function guestOnNewLevelInstance(c) {
   guestLastLc = c;
-  pushLog('guest', 'new level instance detected: level=' + CURRENT_LEVEL + ' -> reset & wait chooser');
+  pushLog('guest', 'new level instance detected: level=' + CURRENT_LEVEL + ' epoch=' + sceneState.guestLevelEpoch + ' -> reset & wait chooser');
   setFrozen(false);
-  state.guestGameStarted = false; state.ready = false; co.ready = false;
+  state.guestGameStarted = false; state.guestStarting = false; guestStartBusy = false;
   state.snapshots = 0; state.snapAt = 0; state.seq = 0; state.snapshot = null; co.snapshot = null; co.lastSnapshot = null;
+  state.hostChoosingStage = null; state.chooser = null; state.chosenCards = [];
   pendingSnapshot = null; pendingEnded = null; state.hostEnded = null;
   resetGuestEnded(); hideEndOverlay();
   clearMirrors();
   state.phase = 'level';
-  await sleep(400);
+  await sleep(1800);
   await waitChooserReady();
   co._guestTransitioning = false;
-  setPhase('chooser');
+  const chooserMode = !!(M.LevelPlay && M.LevelPlay.chooseCardMode);
   renderLevelPanel();
-  sendFrame({ t: 'status', seat: 1, phase: 'chooser', levelId: CURRENT_LEVEL });
-  pushLog('guest', 'chooser ready level=' + CURRENT_LEVEL + ' pendingStart=' + !!pendingStart + ' ts=' + (pendingStart && pendingStart.ts));
-  guard_guest_pending: {
-    if (!pendingStart) break guard_guest_pending;
-    if (pendingStart.levelId && String(pendingStart.levelId) !== CURRENT_LEVEL) {
-      const m = pendingStart; pendingStart = null; void guestBeginTransition(m); break guard_guest_pending;
-    }
-    void tryGuestStart();
+  sendFrame({ t: 'status', seat: 1, phase: 'chooser', levelId: CURRENT_LEVEL, scene: sceneName() });
+  pushLog('guest', 'chooser ready level=' + CURRENT_LEVEL + ' chooserMode=' + chooserMode + ' pendingStart=' + !!pendingStart + ' ts=' + (pendingStart && pendingStart.ts));
+  if (chooserMode) {
+    state.hostChoosingStage = 'choosing';
+    setPhase('choosing');
+    // Re-apply a snapshot that arrived while we were loading (host may already have picked cards / started).
+    if (pendingSnapshot) { const s = pendingSnapshot; pendingSnapshot = null; maybeMirrorChooserSnapshot(s); }
+  } else {
+    state.hostChoosingStage = 'starting';
+    setPhase('starting');
+    if (pendingSnapshot) { const s = pendingSnapshot; pendingSnapshot = null; maybeMirrorChooserSnapshot(s); }
+    if (pendingStart && pendingStart.noChooser) void guestFinalizeNoChooser(pendingStart);
+    else if (pendingSnapshot && pendingSnapshot.started) void guestFinalizeNoChooser(pendingStart || {});
   }
+  updateHud();
 }
 
 // Destroy every mirrored entity and reset the guest's mirror tables. Used when a NEW host
@@ -2007,25 +3263,177 @@ async function guestAdoptNewHost(m) {
     updateHud();
   }
 }
-async function guestRun() {
-  await enterLevel();
-  state.phase = 'chooser';
-  sendFrame({ t: 'status', seat: 1, phase: 'chooser', levelId: LEVEL_ID });
-  if (pendingStart) await tryGuestStart();
-  // Keep waiting for a start message; host may send it late if its peer wait timed out.
-  await waitUntil(() => !!pendingStart || state.guestGameStarted, 90000, 'guest wait start from host', 200).catch((e) => {
-    pushWarn('guest: still waiting for host start (' + e.message + ')');
-  });
-  if (pendingStart) await tryGuestStart();
+async function guestBoot() {
+  await waitUntil(() => sceneName() === 'mainScene', 90000, 'guest mainScene', 200);
+  forceChinese(true);
+  await loadCatalog().catch(() => {});
+  const got = await waitInitialRoomSave(2500);
+  roomSaveBoot.received = true;
+  if (got && roomSaveBoot.data) {
+    pushLog('save', 'guest boot: room save rev=' + roomSaveBoot.rev + ' -> applying');
+    await applyRoomSaveToGame(roomSaveBoot.data, roomSaveBoot.rev, { refresh: true });
+  } else {
+    pushWarn('guest boot: no room save yet (will apply when host saves)');
+  }
   startSceneWatcher();
+  setPhase('menu'); state.ready = true; co.ready = true; mainMenuReady = true;
+  sendFrame({ t: 'status', seat: 1, phase: 'menu', levelId: CURRENT_LEVEL, scene: sceneName(), name: NAME });
+  pushLog('guest', 'boot ready at main menu (save=' + (got ? 'rev=' + saveState.appliedRev : 'none') + ')');
 }
 
 // ---------------------------------------------------------------------------
 // Boot
 // ---------------------------------------------------------------------------
+// Engine race guard: WorldMap.showPlant()/unlock() are async and continue after the world map
+// scene was torn down (fast guest scene following) where this.islandNode is already null.
+// Catch those benign late rejections so they never surface as uncaught page errors.
+function installWorldMapGuard() {
+  const W = M.WorldMap;
+  if (!W || !W.prototype || W.prototype.__coopAsyncGuard) return;
+  let wrapped = 0;
+  for (const fn of Object.getOwnPropertyNames(W.prototype)) {
+    if (fn === 'constructor' || fn.startsWith('__coop')) continue;
+    const desc = Object.getOwnPropertyDescriptor(W.prototype, fn);
+    if (!desc || typeof desc.value !== 'function') continue;
+    const orig = desc.value;
+    W.prototype[fn] = function () {
+      try {
+        const r = orig.apply(this, arguments);
+        if (r && typeof r.then === 'function') {
+          // Swallow the rejection in a resolved promise so callers awaiting it don't throw either.
+          return Promise.resolve(r).catch((e) => {
+            const m = String(e && e.message || e);
+            if (/Cannot read properties of null|is not a scene|addRef|undefined \(reading/.test(m)) {
+              state.warnings.push('worldmap ' + fn + ' late rejection ignored: ' + m); if (state.warnings.length > 40) state.warnings.shift();
+              return undefined;
+            }
+            throw e;
+          });
+        }
+        return r;
+      } catch (e) {
+        const m = String(e && e.message || e);
+        if (/Cannot read properties of null|is not a scene|addRef|undefined \(reading/.test(m)) {
+          state.warnings.push('worldmap ' + fn + ' sync race ignored: ' + m); if (state.warnings.length > 40) state.warnings.shift();
+          return undefined;
+        }
+        throw e;
+      }
+    };
+    wrapped++;
+  }
+  W.prototype.__coopAsyncGuard = true;
+  pushLog('patch', 'WorldMap async guard installed (' + wrapped + ' methods)');
+}
+// Engine race guard: levelController.showZombies()/readLevelJson()/showDinosaurs() are async
+// and keep awaiting (zombie display animations) after a fast scene switch; the destroyed
+// component's fields (zombieDisplayer/node) become null. Swallow those late rejections.
+// Same engine teardown race for the world map scene component (worldMapScene.ts): its
+// switchWM()/loadWM() chain calls this.setEpicButton()/KeyShower after awaits; if the scene is
+// torn down mid-await the component fields are null. Swallow the late rejection.
+function installWorldMapSceneGuard() {
+  const S = M.WorldMapScene;
+  if (!S || !S.prototype || S.prototype.__coopAsyncGuard) return;
+  let wrapped = 0;
+  for (const fn of Object.getOwnPropertyNames(S.prototype)) {
+    if (fn === 'constructor' || fn.startsWith('__coop')) continue;
+    const desc = Object.getOwnPropertyDescriptor(S.prototype, fn);
+    if (!desc || typeof desc.value !== 'function') continue;
+    const orig = desc.value;
+    S.prototype[fn] = function () {
+      try {
+        const r = orig.apply(this, arguments);
+        if (r && typeof r.then === 'function') {
+          return Promise.resolve(r).catch((e) => {
+            const m = String(e && e.message || e);
+            if (/Cannot read properties of null|undefined \(reading|is not a scene|addRef/.test(m)) {
+              state.warnings.push('worldMapScene.' + fn + ' late rejection ignored: ' + m); if (state.warnings.length > 40) state.warnings.shift();
+              return undefined;
+            }
+            throw e;
+          });
+        }
+        return r;
+      } catch (e) {
+        const m = String(e && e.message || e);
+        if (/Cannot read properties of null|undefined \(reading|is not a scene|addRef/.test(m)) {
+          state.warnings.push('worldMapScene.' + fn + ' race ignored: ' + m); if (state.warnings.length > 40) state.warnings.shift();
+          return undefined;
+        }
+        throw e;
+      }
+    };
+    wrapped++;
+  }
+  S.prototype.__coopAsyncGuard = true;
+  pushLog('patch', 'WorldMapScene async guard installed (' + wrapped + ' methods)');
+}
+function installLevelAsyncGuard() {
+  const LP = M.LevelPlay;
+  if (!LP || !LP.prototype || LP.prototype.__coopAsyncGuard) return;
+  let wrapped = 0;
+  for (const fn of ['showZombies', 'readLevelJson', 'showDinosaurs']) {
+    const orig = LP.prototype[fn];
+    if (typeof orig !== 'function') continue;
+    LP.prototype[fn] = function () {
+      try {
+        const r = orig.apply(this, arguments);
+        if (r && typeof r.then === 'function') {
+          return Promise.resolve(r).catch((e) => {
+            const m = String(e && e.message || e);
+            if (/Cannot read properties of null|undefined \(reading|is not a scene|addRef/.test(m)) {
+              state.warnings.push('levelController.' + fn + ' late rejection ignored: ' + m); if (state.warnings.length > 40) state.warnings.shift();
+              return undefined;
+            }
+            throw e;
+          });
+        }
+        return r;
+      } catch (e) {
+        const m = String(e && e.message || e);
+        if (/Cannot read properties of null|undefined \(reading|is not a scene|addRef/.test(m)) {
+          state.warnings.push('levelController.' + fn + ' race ignored: ' + m); if (state.warnings.length > 40) state.warnings.shift();
+          return undefined;
+        }
+        throw e;
+      }
+    };
+    wrapped++;
+  }
+  LP.prototype.__coopAsyncGuard = true;
+  pushLog('patch', 'LevelPlay async guard installed (' + wrapped + ' methods)');
+}
+function installStoreTabPatch() {
+  const S = M.Store;
+  if (!S || !S.prototype || S.prototype.__coopTabPatch) return;
+  const map = { switchToPlants: 'Plants', switchToUpgrades: 'Upgrades', switchToCoin: 'Coin', switchToGem: 'Gem', switchToZen: 'Zen', switchToCostume: 'Costume' };
+  for (const [fn, tab] of Object.entries(map)) {
+    const orig = S.prototype[fn];
+    if (typeof orig !== 'function') continue;
+    S.prototype[fn] = function () { try { this.__coopTab = tab; } catch { /* ignore */ } return orig.apply(this, arguments); };
+  }
+  S.prototype.__coopTabPatch = true;
+  pushLog('patch', 'Store tab patch installed');
+}
 function onDataMessage(m) {
+  if (!m || typeof m !== 'object') return;
+  if (m.t === 'ping') { handlePing(m); return; }
+  if (m.t === 'pong') { handlePong(m); return; }
   if (m.t === 'cursor') { onRemoteCursor(m); return; }
-  if (m.t === 'guest-ended' || m.t === 'hello' || m.t === 'status') { /* logged on host only */ }
+  if (m.t === 'hello' || m.t === 'status') { if (m.name) connState.peerName = String(m.name).slice(0, 24); }
+  if (m.t === 'scene') {
+    if (ROLE === 'guest') {
+      sceneState.hostInfo = m;
+      if (m.hostName) connState.peerName = String(m.hostName).slice(0, 24);
+      if (mainMenuReady && !sceneState.applying && !guestSceneMatches(m)) void guestFollowHostScene(m);
+    } else { onHostData(m); }
+    return;
+  }
+  if (m.t === 'resync') {
+    if (ROLE === 'guest') void guestApplyResync(m);
+    return;
+  }
+  if (m.t === 'guest-ended' || m.t === 'hello' || m.t === 'status') { /* handled above / logged on host */ }
   if (ROLE === 'host') onHostData(m); else onGuestData(m);
 }
 
@@ -2037,6 +3445,7 @@ async function main() {
   connectWS();
   // Close the "About This Update" dialog whenever it shows up; it would block real mouse clicks.
   setInterval(() => { if (sceneName() === 'mainScene' || sceneName() === 'splashScene') dismissDialogs(); }, 400);
+  setInterval(sendPingTick, 500);
   // Wait for the game bundle, then load + patch modules while the scenes are still loading.
   try {
     await waitUntil(() => !!window.cc && window.cc.director && window.System && window.System.has && window.System.has('chunks:///_virtual/KeyListener.ts'), 120000, 'game modules registered (pre-boot)', 250);
@@ -2051,11 +3460,18 @@ async function main() {
     installPauseRestartPatch();
     installProjectileTagging();
     installMiscHooks();
+    installSaveHooks();
+    installStoreTabPatch();
+    installWorldMapGuard();
+    installWorldMapSceneGuard();
+    installLevelAsyncGuard();
+    installMenuClickForwarding();
     forceChinese(true);
     CURRENT_LEVEL = await resolveLevelId();
     co.levelId = CURRENT_LEVEL; state.levelId = CURRENT_LEVEL; state.currentLevelId = CURRENT_LEVEL;
     pushLog('boot', 'resolved level=' + CURRENT_LEVEL + ' lang=' + (M.MultiLanguage ? M.MultiLanguage.currentLanguage : 'n/a'));
-    if (ROLE === 'host') await hostRun(); else await guestRun();
+    // Round 4: both seats start at the main menu; the host plays the native menus and the guest follows.
+    if (ROLE === 'host') await hostBoot(); else await guestBoot();
     startSceneWatcher();
   } catch (e) {
     setError('boot failed: ' + (e && e.message || e) + (e && e.stack ? ' | ' + String(e.stack).split('\n').slice(0, 3).join(' ') : ''));
@@ -2063,6 +3479,24 @@ async function main() {
     pushLog('ERR', state.error);
   }
 }
+
+// Round-4 page lifecycle hooks: flush host save on unload, hide cursor / request resync on visibility changes.
+try {
+  window.addEventListener('pagehide', () => { try { flushHostSaveSync('pagehide'); } catch { /* ignore */ } });
+  window.addEventListener('beforeunload', () => { try { flushHostSaveSync('beforeunload'); } catch { /* ignore */ } });
+  document.addEventListener('visibilitychange', () => {
+    try {
+      if (document.hidden) {
+        if (cursor.local.vis) { cursor.local.vis = false; cursor.pending = null; sendCursorFrame(false); }
+      } else {
+        connState.lastPingAt = 0; sendPingTick();
+        if (ROLE === 'guest' && state.paired && Date.now() - (connState.lastPeerAt || 0) > PEER_UNSTABLE_MS) {
+          try { sendFrame({ t: 'resync-req', reason: 'visible' }); } catch { /* ignore */ }
+        }
+      }
+    } catch { /* ignore */ }
+  }, true);
+} catch { /* ignore */ }
 
 main().catch((e) => {
   setError('main crash: ' + (e && e.message || e));

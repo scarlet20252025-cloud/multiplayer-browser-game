@@ -899,7 +899,12 @@ function proxyRetroUpgrade(req,socket,head){
   }
   server=http.createServer(handleHttp);
 
-  const wssLobby=new WebSocketServer({noServer:true,maxPayload:8192,perMessageDeflate:false});
+  // Same server also carries the game match sockets (lockstep/arena/pvz/pvz2):
+  // lobby control frames stay 8 KB (checked in the lobby message handler), but
+  // match traffic may be larger — pvz2 room-save frames are ~17-24 KB and
+  // snapshots/scene/resync frames can exceed 8 KB. The relay itself enforces
+  // 256 KB per frame (pvz2-match) and rejects bigger frames with close(1008).
+  const wssLobby=new WebSocketServer({noServer:true,maxPayload:512*1024,perMessageDeflate:false});
   wss=wssLobby;
 
   function upgradeMatch(req,socket,head,pathname,token){
@@ -990,6 +995,9 @@ function proxyRetroUpgrade(req,socket,head){
     });
     ws.on('message',async buffer=>{
       if(member.ws!==ws)return;
+      // Keep the original 8 KB cap for lobby control frames (the shared
+      // WebSocketServer now allows up to 512 KB for match traffic).
+      if(buffer.length>8192){try{ws.close(1009,'Invalid message');}catch{}return;}
       let msg;
       try{msg=JSON.parse(buffer.toString());}
       catch{return send(ws,{type:'lobby-error',code:'BAD_JSON'});}
