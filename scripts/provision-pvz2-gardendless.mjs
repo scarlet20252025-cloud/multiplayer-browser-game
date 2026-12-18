@@ -122,6 +122,123 @@ const coopStub = /stand-in for adapters\/pvz2-gardendless\/web\/coop\.js/i.test(
 const coopSha256 = sha256(coopBytes);
 const coopSource = path.relative(REPO_ROOT, coop).split(path.sep).join('/');
 
+// ---- Round 6: standard game page shell (same style as the PvZ1 page) ---------
+// The Cocos build normally fills the whole browser window. The production entry
+// is wrapped in the repo-standard mini-game layout: header with room/title and
+// actions (copy invite / fullscreen / coop.js-owned return link), left room-
+// player panel, a 16:10 stage holding the game canvas, right gameplay/help
+// panel and a bottom note. The shell markup lives here so coop.js only fills
+// the ids (#pz-players, #pz-actions, #coop-hud-slot, #pz-level-text, ...) and
+// places its overlays inside #pz-stage (visible in fullscreen).
+const PVZ2_SHELL_CSS = `
+#pvz2-shell{position:relative;z-index:1}
+#pvz2-shell .pz-main{width:min(1580px,100%);padding:clamp(12px,2vw,26px);margin:auto;box-sizing:border-box}
+#pvz2-shell .pz-header{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1px solid #ddd4f2;border-radius:18px;padding:14px 18px}
+#pvz2-shell .pz-header h1{margin:0;font-size:27px;line-height:1.2;color:#20215c}
+#pvz2-shell .pz-header p{margin:4px 0 0;color:#72678a;font-size:12px}
+#pvz2-shell .pz-nav{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+#pvz2-shell .pz-btn,#pvz2-shell .pz-nav a{display:inline-grid;place-items:center;min-height:38px;border:1px solid #dbcef3;border-radius:10px;padding:7px 12px;background:#f7f2ff;color:#542899;text-decoration:none;cursor:pointer;font-size:13px;font-weight:700;font-family:inherit;box-sizing:border-box}
+#pvz2-shell .pz-btn:hover,#pvz2-shell .pz-nav a:hover{filter:brightness(.97)}
+#pvz2-shell #pvz2-return-lobby{background:#ffdc53;color:#5c3900;border-color:#ffd23b;box-shadow:0 2px 0 #dcb545}
+#pvz2-shell .pz-grid{display:grid;grid-template-columns:190px minmax(0,1fr) 190px;gap:14px;margin-top:14px;align-items:start}
+#pvz2-shell .pz-panel{background:#fff;border:1px solid #ded4f1;border-radius:16px;padding:15px;min-width:0}
+#pvz2-shell .pz-panel h2{font-size:16px;margin:0 0 12px;color:#20215c}
+#pvz2-shell .pz-panel p{font-size:13px;color:#635b7c;line-height:1.65;margin:0 0 9px}
+#pvz2-shell .pz-meta{border-top:1px solid #eee5fa;padding-top:8px;margin:10px 0 0}
+#pvz2-shell .pz-meta div{display:flex;justify-content:space-between;gap:10px;margin:9px 0;font-size:12px}
+#pvz2-shell .pz-meta dt{color:#7c6f8c}
+#pvz2-shell .pz-meta dd{margin:0;font-weight:700;text-align:right;word-break:break-all}
+#pvz2-shell .pz-player{padding:10px;border-radius:11px;background:#f5f0ff;margin-bottom:9px;border-left:4px solid #9662ea}
+#pvz2-shell .pz-player[data-seat="1"]{border-color:#40a6ef;background:#edf7ff}
+#pvz2-shell .pz-player.offline{opacity:.72;background:#f3f1f7}
+#pvz2-shell .pz-player strong{display:block;overflow-wrap:anywhere;font-size:14px}
+#pvz2-shell .pz-player small{display:block;font-size:11px;color:#726780;margin:4px 0 0}
+#pvz2-shell .pz-player .tag{display:inline-block;margin-left:5px;padding:1px 7px;border-radius:999px;background:#ffdc53;color:#5c3900;font-size:10px;vertical-align:2px}
+#pvz2-shell .pz-player .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#39b36b;margin-right:5px;vertical-align:1px}
+#pvz2-shell .pz-player.offline .dot{background:#b7adc7}
+#pvz2-shell .pz-game{min-width:0}
+#pvz2-shell .pz-stage{position:relative;margin:auto;max-width:100%;width:min(100%,1024px);aspect-ratio:16/10;border:3px solid #fff;border-radius:15px;background:#171222;overflow:hidden;box-shadow:0 0 0 1px #cbbce8}
+#pvz2-shell .pz-stage #GameDiv,#pvz2-shell .pz-stage #Cocos3dGameContainer,#pvz2-shell .pz-stage #GameCanvas{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;margin:0!important;padding:0!important}
+#pvz2-shell .pz-banner{position:absolute;left:0;right:0;bottom:0;z-index:40;padding:10px 14px;background:rgba(23,18,34,.88);color:#ffe7a3;font-size:13px;text-align:center;line-height:1.5;border-top:1px solid rgba(255,255,255,.18);pointer-events:none}
+#pvz2-shell .pz-banner.top{top:0;bottom:auto;border-top:0;border-bottom:1px solid rgba(255,255,255,.18)}
+#pvz2-shell .pz-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#pvz2-shell .pz-actions button,#pvz2-shell .pz-panel button{display:inline-grid;place-items:center;min-height:32px;border:1px solid #dbcef3;border-radius:9px;padding:5px 10px;background:#f7f2ff;color:#542899;cursor:pointer;font-size:12px;font-weight:700;font-family:inherit;line-height:1.2}
+#pvz2-shell .pz-actions button:hover,#pvz2-shell .pz-panel button:hover{filter:brightness(.97)}
+#pvz2-shell .pz-hint{font-size:12px;color:#8a6d3b;background:#fff8e5;border-radius:9px;padding:8px 10px}
+#pvz2-shell kbd{padding:2px 4px;border:1px solid #ddd1ed;border-radius:4px;background:#f8f4ff;font-size:11px}
+#pvz2-shell .pz-bottom{min-height:18px;font-size:12px;text-align:center;color:#766183;margin-top:8px}
+#pvz2-shell #pz-exit-fullscreen{display:none;position:absolute;top:10px;right:10px;z-index:66;pointer-events:auto;min-height:34px;padding:5px 12px;border-radius:9px;border:1px solid #dbcef3;background:rgba(255,255,255,.92);color:#542899;font-weight:700;font-size:12px;cursor:pointer;font-family:"Microsoft YaHei UI",system-ui,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+#pz-stage:fullscreen #pz-exit-fullscreen{display:inline-grid;place-items:center}
+#pvz2-shell .pz-loading{position:absolute;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(ellipse at 50% 35%,#23434a,#0e1a24 78%);color:#fff;transition:opacity .35s;pointer-events:auto}
+#pvz2-shell .pz-loading.hide{opacity:0;pointer-events:none}
+#pvz2-shell .pz-loading-logo{font-size:34px;font-weight:800;letter-spacing:3px;color:#9be36b;text-shadow:0 3px 0 rgba(0,0,0,.35);text-align:center;padding:0 12px}
+#pvz2-shell .pz-loading-sub{font-size:14px;color:#cfe7ff;opacity:.92;text-align:center;padding:0 16px;line-height:1.6}
+#pz-stage:fullscreen{width:100vw!important;height:100vh!important;max-width:none!important;aspect-ratio:auto!important;border:0!important;border-radius:0!important;margin:0!important;background:#000!important}
+#pz-stage:fullscreen #GameDiv,#pz-stage:fullscreen #Cocos3dGameContainer,#pz-stage:fullscreen #GameCanvas{width:100vw!important;height:100vh!important}
+#pvz2-shell [hidden]{display:none!important}
+@media(max-width:1120px){#pvz2-shell .pz-grid{grid-template-columns:155px minmax(0,1fr) 155px;gap:9px}#pvz2-shell .pz-panel{padding:11px}#pvz2-shell .pz-main{padding:14px}}
+@media(max-width:780px){#pvz2-shell .pz-grid{grid-template-columns:1fr 1fr}#pvz2-shell .pz-game{grid-column:1/-1;grid-row:1}#pvz2-shell .pz-panel{grid-row:2}#pvz2-shell .pz-header{padding:10px 12px}#pvz2-shell .pz-header h1{font-size:22px}}
+html,body{height:auto!important;min-height:100%!important}
+body{position:static!important;top:auto!important;left:auto!important;width:auto!important;height:auto!important;min-height:100vh!important;padding:0!important;margin:0!important;border:0!important;display:block!important;overflow-x:hidden!important;overflow-y:auto!important;text-align:left!important;cursor:default;color:#20215c!important;background:linear-gradient(145deg,#bfeaff,#e5efff 45%,#f0e6ff) fixed!important;font:15px "Microsoft YaHei UI",system-ui,sans-serif!important}
+`;
+const PVZ2_SHELL_HEAD = '<div id="pvz2-shell"><main class="pz-main">'
+  + '<header class="pz-header"><div><h1>植物大战僵尸 2</h1><p>Gardendless · 网页联机双人合作 <span id="pz-room-label"></span></p></div>'
+  + '<nav class="pz-nav" id="pz-nav"><button type="button" class="pz-btn" id="pz-copy-invite">复制邀请</button>'
+  + '<button type="button" class="pz-btn" id="pz-fullscreen">全屏</button></nav></header>'
+  + '<div class="pz-grid">'
+  + '<aside class="pz-panel" id="pz-left"><h2>房间玩家</h2><div id="pz-players"></div><div id="pz-hud-slot"></div>'
+  + '<dl class="pz-meta"><div><dt>房间号</dt><dd id="pz-room-code">-</dd></div><div><dt>连接</dt><dd id="coop-conn-text">连接中…</dd></div>'
+  + '<div><dt>本局</dt><dd id="pz-level-text">主菜单</dd></div></dl><div id="pz-actions" class="pz-actions"></div></aside>'
+  + '<section class="pz-game"><div class="pz-stage" id="pz-stage">';
+const PVZ2_SHELL_LOADING = '<button type="button" id="pz-exit-fullscreen">退出全屏</button><div class="pz-loading" id="pz-loading"><div class="pz-loading-logo">植物大战僵尸 2</div><div class="pz-loading-sub" id="pz-loading-text">正在加载游戏资源…</div></div>';
+const PVZ2_SHELL_TAIL = '<div class="pz-banner" id="pz-banner" hidden></div></div></section>'
+  + '<aside class="pz-panel" id="pz-right"><h2>玩法</h2>'
+  + '<p>双人合作同步游玩：以房主画面为准，双方共享战场、关卡进度与房间存档。世界与关卡按正常游戏规则逐步解锁，不会默认全开。</p>'
+  + '<p>主菜单、世界地图、选关、花园、图鉴、商店与结算都跟随房主操作；客机点击会转交给房主执行。</p>'
+  + '<p>两位玩家各有独立的选卡与放置状态：一方拿起卡片还没放下时，另一方不会替它放下或抢占。</p>'
+  + '<h2>操作</h2><p><kbd>鼠标左键</kbd> 选卡、种植、收集阳光与掉落</p>'
+  + '<p><kbd>全屏</kbd> 右上角按钮可把游戏单独放大到全屏，<kbd>Esc</kbd> 退出全屏</p>'
+  + '<p class="pz-hint">保持本页在前台：切到后台标签页时浏览器会降低游戏帧率。掉线时对局会暂停等待重连。</p></aside>'
+  + '</div><div class="pz-bottom" id="pz-bottom">正在加载游戏…</div></main></div>';
+const PVZ2_SHELL_SCRIPT = `<script>
+(function(){
+  function ready(fn){ if(document.readyState!=='loading') fn(); else document.addEventListener('DOMContentLoaded', fn); }
+  ready(function(){
+    var q = new URLSearchParams(location.search);
+    var room = q.get('room') || '';
+    var code = document.getElementById('pz-room-code');
+    if (code) code.textContent = room || '-';
+    var label = document.getElementById('pz-room-label');
+    if (label) label.textContent = room ? ('· 房间 ' + room) : '';
+    var copy = document.getElementById('pz-copy-invite');
+    if (copy) copy.addEventListener('click', function(){
+      var url = location.href;
+      function done(){ copy.textContent = '已复制链接'; setTimeout(function(){ copy.textContent = '复制邀请'; }, 1600); }
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, function(){ try{ prompt('复制房间链接', url); }catch(e){} });
+      else { try{ prompt('复制房间链接', url); }catch(e){} }
+    });
+    var fsBtn = document.getElementById('pz-fullscreen');
+    var stage = document.getElementById('pz-stage');
+    if (fsBtn && stage) {
+      function fsEl(){ return document.fullscreenElement || document.webkitFullscreenElement || null; }
+      function update(){ fsBtn.textContent = fsEl() ? '退出全屏' : '全屏'; }
+      fsBtn.addEventListener('click', function(){
+        try {
+          if (fsEl()) { var ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); return; }
+          var p = stage.requestFullscreen ? stage.requestFullscreen() : (stage.webkitRequestFullscreen ? stage.webkitRequestFullscreen() : null);
+          if (p && p.catch) p.catch(function(){});
+        } catch(e){}
+      });
+      var exitFull = document.getElementById('pz-exit-fullscreen');
+      if (exitFull) exitFull.addEventListener('click', function(e){ e.stopPropagation(); try { var ex = document.exitFullscreen || document.webkitExitFullscreen; if (ex) ex.call(document); } catch (err) {} });
+      document.addEventListener('fullscreenchange', function(){ update(); setTimeout(function(){ try{ window.dispatchEvent(new Event('resize')); }catch(e){} }, 80); });
+      document.addEventListener('webkitfullscreenchange', function(){ update(); setTimeout(function(){ try{ window.dispatchEvent(new Event('resize')); }catch(e){} }, 80); });
+      update();
+    }
+  });
+})();
+</script>
+`;
 function prepareIndex(html) {
   let out = html;
   if (!/<script[^>]+src=["']\.\/coop\.js["']/.test(out)) {
@@ -142,7 +259,19 @@ function prepareIndex(html) {
     out = out.replace(/<\/head>/i, '  <link rel="icon" href="data:,">\n</head>');
     faviconInjected = true;
   }
-  return {html: out, baseInjected, faviconInjected};
+  let shellInjected = false;
+  if (!/id=["']pvz2-shell["']/.test(out)) {
+    const gameDiv = out.match(/<div id="GameDiv"[^>]*>[\s\S]*?<\/div>\s*<\/div>/);
+    if (!gameDiv) fail('index.html GameDiv block not found for shell wrap');
+    out = out.replace(gameDiv[0], PVZ2_SHELL_HEAD + gameDiv[0] + PVZ2_SHELL_LOADING + PVZ2_SHELL_TAIL);
+    out = out.replace(/<title>[\s\S]*?<\/title>/i, '<title>植物大战僵尸 2 · 网页联机双人合作</title>');
+    if (!/<\/head>/i.test(out)) fail('index.html has no </head> for shell css');
+    out = out.replace(/<\/head>/i, '<style id="pvz2-shell-style">' + PVZ2_SHELL_CSS + '</style>\n</head>');
+    if (!/<\/body>/i.test(out)) fail('index.html has no </body> for shell script');
+    out = out.replace(/<\/body>/i, PVZ2_SHELL_SCRIPT + '\n</body>');
+    shellInjected = true;
+  }
+  return { html: out, baseInjected, faviconInjected, shellInjected };
 }
 function prepareShim(text) {
   if (!text) return text;
@@ -164,6 +293,21 @@ function prepareShim(text) {
   }
   return out;
 }
+// Round 6: the game normally stretches to the whole browser window
+// (exactFitScreen=true -> BrowserWindow). The standard shell puts #GameDiv inside
+// a 16:10 stage, so switch the engine to SubFrame mode: it then sizes the canvas
+// buffer and pointer mapping from #GameDiv/#Cocos3dGameContainer (the stage)
+// instead of window.innerWidth/Height, keeping clicks accurate in the layout.
+const siteSettingsPath = path.join(siteRoot, 'src', 'settings.json');
+let preparedSettingsBytes = null;
+try {
+  const settingsText = await readFile(siteSettingsPath, 'utf8');
+  const settingsJson = JSON.parse(settingsText);
+  if (settingsJson && settingsJson.screen && settingsJson.screen.exactFitScreen !== false) {
+    settingsJson.screen.exactFitScreen = false;
+    preparedSettingsBytes = Buffer.from(JSON.stringify(settingsJson) + '\n', 'utf8');
+  }
+} catch { /* keep original settings when the mirror shape changes */ }
 const preparedIndex = prepareIndex(siteIndexText);
 const preparedShim = prepareShim(siteShimText);
 const LICENSE_NOTE = [
@@ -182,6 +326,7 @@ const generated = new Map([
   ['levels-catalog.json', levelsCatalogBytes],
   ['LICENSE-NOTE.txt', Buffer.from(LICENSE_NOTE, 'utf8')],
   ...(preparedShim !== null ? [['offline-shim.js', Buffer.from(preparedShim, 'utf8')]] : []),
+  ...(preparedSettingsBytes !== null ? [['src/settings.json', preparedSettingsBytes]] : []),
 ]);
 const allSiteFiles = (await walk(siteRoot, siteRoot)).filter(rel => keepExtra || !EXCLUDED.has(rel));
 const copyRels = allSiteFiles.filter(rel => !generated.has(rel));
@@ -192,6 +337,7 @@ const meta = {
   coopScriptPresent: /<script[^>]+src=["']\.\/coop\.js["']/.test(preparedIndex.html),
   baseInjected: preparedIndex.baseInjected,
   faviconInjected: preparedIndex.faviconInjected,
+  shellInjected: preparedIndex.shellInjected,
   offlineShimPatched: preparedShim !== null && preparedShim.includes('window.WebSocket[k] = OS[k]'),
 };
 

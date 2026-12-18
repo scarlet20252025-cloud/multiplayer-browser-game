@@ -138,6 +138,14 @@ function setFrozen(v) {
 }
 
 const mirror = { plants: new Map(), zombies: new Map(), suns: new Map(), projectiles: new Map(), drops: new Map(), tombs: new Map() };
+// Round 6: the guest player's own stored card/tool selection on the host. Kept
+// separate from the host UIInGame selection so neither player can steal, cancel
+// or place the other's held card.
+const hostGuestSel = { index: -1, conveyorType: null };
+function hostGuestDescribe() {
+  const ui = uiComp();
+  return { hostIndex: ui ? ui.index : null, guestIndex: hostGuestSel.index, guestConveyor: hostGuestSel.conveyorType || null };
+}
 let ccRef = null;
 const M = {}; // resolved module exports
 let hostStartInfo = null;
@@ -230,13 +238,38 @@ function dumpState() {
     gravestones: gravesStateView(),
     dyingZombies: dyingZombiesStateView(),
     projectiles: projectilesStateView(),
+    // ---- Round 6 ----
+    selection: hostGuestDescribe(),
+    cursorScreen: canvasPointFromFrac(cursor.remote.x, cursor.remote.y),
+    scene: sceneName(),
   };
+}
+function canvasViewRect() {
+  try {
+    const cv = document.getElementById('GameCanvas') || document.querySelector('#pz-stage canvas') || document.querySelector('canvas');
+    if (!cv) return null;
+    const r = cv.getBoundingClientRect();
+    if (!(r.width > 0 && r.height > 0)) return null;
+    return { left: r.left, top: r.top, width: r.width, height: r.height, right: r.right, bottom: r.bottom };
+  } catch { return null; }
+}
+// Round 6: map a normalized canvas fraction to viewport pixels using the live
+// canvas rect. The old code multiplied by window.innerWidth/Height, which is
+// wrong as soon as the game canvas is not the whole window (standard shell,
+// different browser window sizes, fullscreen).
+function canvasPointFromFrac(x, y) {
+  const r = canvasViewRect();
+  if (r) return { x: r.left + Math.max(0, Math.min(1, x)) * r.width, y: r.top + Math.max(0, Math.min(1, y)) * r.height, rect: r };
+  return { x: x * window.innerWidth, y: y * window.innerHeight, rect: null };
 }
 function remoteCursorInfo() {
   const c = cursor.remote;
   let rect = null;
   try { const el = document.getElementById('coop-remote-cursor'); const r = el && el.getBoundingClientRect(); if (r) rect = { left: r.left, top: r.top, width: r.width, height: r.height, display: el.style.display }; } catch { /* ignore */ }
-  return { x: c.x, y: c.y, vis: !!c.vis, name: c.name || '', seat: c.seat, color: c.seat === 0 ? '#4caf50' : '#ff9800', updatedAt: c.updatedAt, screenX: c.x * window.innerWidth, screenY: c.y * window.innerHeight, rect };
+  const p = canvasPointFromFrac(c.x, c.y);
+  const cr = canvasViewRect();
+  return { x: c.x, y: c.y, vis: !!c.vis, name: c.name || '', seat: c.seat, color: c.seat === 0 ? '#4caf50' : '#ff9800', updatedAt: c.updatedAt,
+    screenX: p.x, screenY: p.y, rect, canvasRect: cr ? { left: cr.left, top: cr.top, width: cr.width, height: cr.height } : null };
 }
 function mirrorInfo() {
   const view = (map) => {
@@ -256,62 +289,118 @@ function mirrorInfo() {
 // only pointer-events:auto element, bottom-right corner, and debug starts hidden)
 // ---------------------------------------------------------------------------
 let hudEl = null, hudLineEl = null, hudStatusEl = null, debugEl = null, debugOpen = false;
+let hudLastScene = '';
+let shellMode = false, pzPlayersEl = null, pzLevelEl = null, pzConnEl = null, pzRoomEl = null, pzBottomEl = null, pzActionsEl = null, pzNavEl = null, pzStageEl = null, pzHudSlotEl = null;
+let playersCardsSig = '';
+function escHtml(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function sceneLabelForHud() {
+  const sc = sceneName();
+  const lvl = CURRENT_LEVEL || state.currentLevelId || 'egypt1';
+  if (sc === 'mainScene') return '主菜单';
+  if (sc === 'worldMapScene') return '世界地图';
+  if (sc === 'inGameScene') {
+    let started = false; try { started = !!(lc() && lc().gameStarted); } catch { /* ignore */ }
+    if (state.hostChoosing || !started) return (state.hostChoosing || co.hostChoosing ? '选卡中 · ' : '准备中 · ') + lvl;
+    return '对战中 · ' + lvl;
+  }
+  if (sc === 'storeScene') return '商店';
+  if (sc === 'awardScene') return '结算';
+  if (sc === 'almanacScene') return '图鉴';
+  if (sc === 'zenGardenScene') return '花园';
+  if (sc === 'arcadePlantDecoding') return '解码小游戏';
+  return sc || '—';
+}
+function shellStyleButton(b) {
+  try {
+    b.style.cssText = 'display:inline-grid;place-items:center;min-height:32px;border:1px solid #dbcef3;border-radius:9px;padding:5px 10px;background:#f7f2ff;color:#542899;cursor:pointer;font-size:12px;font-weight:700;font-family:inherit;line-height:1.2;pointer-events:auto;';
+  } catch { /* ignore */ }
+  return b;
+}
+function appendStageChild(node) {
+  try {
+    const stage = shellMode ? document.getElementById('pz-stage') : null;
+    (stage || document.body).appendChild(node);
+  } catch { try { document.body.appendChild(node); } catch { /* ignore */ } }
+  return node;
+}
 function hudInit() {
   if (hudEl || !document.body) return;
-  hudEl = document.createElement('div');
-  hudEl.id = 'coop-hud';
-  hudEl.style.cssText = 'position:fixed;top:54px;left:6px;z-index:99990;pointer-events:none;font:12px/1.35 system-ui,Segoe UI,sans-serif;color:#fff;text-shadow:0 1px 2px #000;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:6px;max-width:48vw;white-space:pre-wrap;word-break:break-word;';
-  hudStatusEl = document.createElement('div');
-  hudStatusEl.id = 'coop-status';
-  hudStatusEl.style.cssText = 'font-weight:700;margin-bottom:2px;';
-  hudStatusEl.textContent = '联机状态：连接中…';
-  hudLineEl = document.createElement('div');
+  shellMode = !!document.getElementById('pvz2-shell');
+  const mk = (tag, id, text) => { const el = document.createElement(tag); if (id) el.id = id; if (text != null) el.textContent = text; return el; };
+  hudEl = mk('div', 'coop-hud');
+  hudStatusEl = mk('div', 'coop-status', '联机状态：连接中…');
+  hudLineEl = mk('div');
   hudEl.appendChild(hudStatusEl);
   hudEl.appendChild(hudLineEl);
-  debugEl = document.createElement('pre');
-  debugEl.id = 'coop-debug';
-  debugEl.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99990;pointer-events:none;display:none;font:11px/1.3 ui-monospace,Consolas,monospace;color:#d8ffd8;background:rgba(0,0,0,.6);padding:6px 8px;border-radius:6px;max-width:60vw;max-height:46vh;overflow:hidden;white-space:pre-wrap;margin:0;';
-  const btn = document.createElement('button');
-  btn.id = 'coop-debug-btn';
+  debugEl = mk('pre', 'coop-debug');
+  const btn = mk('button', 'coop-debug-btn', '调试');
   btn.type = 'button';
-  btn.textContent = 'COOP';
-  btn.style.cssText = 'position:fixed;right:6px;bottom:6px;z-index:99991;pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:5px;border:1px solid #6cf;background:rgba(0,0,0,.55);color:#6cf;cursor:pointer;opacity:.75;';
   btn.addEventListener('click', (e) => { e.stopPropagation(); toggleDebug(); });
   btn.addEventListener('mousedown', (e) => e.stopPropagation());
   // Platform lobby contract: #pvz2-return-lobby -> back to /?room=<room> (root lobby page).
-  const back = document.createElement('button');
-  back.id = 'pvz2-return-lobby';
+  const back = mk('button', 'pvz2-return-lobby', '返回房间');
   back.type = 'button';
-  back.textContent = '← 房间';
-  back.style.cssText = 'position:fixed;right:6px;bottom:30px;z-index:99991;pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:5px;border:1px solid #9c9;background:rgba(0,0,0,.55);color:#cfc;cursor:pointer;opacity:.75;';
   back.addEventListener('click', (e) => { e.stopPropagation(); returnToLobby(); });
   back.addEventListener('mousedown', (e) => e.stopPropagation());
   // "重新进入" button: shown on guest when the host is gone for a while or a new-host resync fails.
-  const reenter = document.createElement('button');
-  reenter.id = 'pvz2-reenter';
+  const reenter = mk('button', 'pvz2-reenter', '重新进入');
   reenter.type = 'button';
-  reenter.textContent = '重新进入';
-  reenter.style.cssText = 'position:fixed;right:6px;bottom:54px;z-index:99991;pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:5px;border:1px solid #fc6;background:rgba(0,0,0,.55);color:#fc6;cursor:pointer;opacity:.85;display:none;';
+  reenter.style.display = 'none';
   reenter.addEventListener('click', (e) => { e.stopPropagation(); try { location.reload(); } catch { /* ignore */ } });
   reenter.addEventListener('mousedown', (e) => e.stopPropagation());
-  // Co-op HUD buttons: restart current level / open free level selector (host acts, guest sends intent).
-  const mkBtn = (id, text, bottom, border, color, onClick) => {
-    const b = document.createElement('button');
-    b.id = id; b.type = 'button'; b.textContent = text;
-    b.style.cssText = `position:fixed;right:6px;bottom:${bottom}px;z-index:99991;pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:5px;border:1px solid ${border};background:rgba(0,0,0,.55);color:${color};cursor:pointer;opacity:.85;`;
-    b.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
-    b.addEventListener('mousedown', (e) => e.stopPropagation());
-    return b;
-  };
-  const restartBtn = mkBtn('coop-restart-btn', '重启本关', 78, '#f99', '#fcc', () => requestRestart('hud'));
-  const levelBtn = mkBtn('coop-level-btn', '选关', 102, '#9cf', '#cdf', () => toggleLevelPanel());
-  document.body.appendChild(hudEl);
-  document.body.appendChild(debugEl);
-  document.body.appendChild(btn);
-  document.body.appendChild(back);
-  document.body.appendChild(reenter);
-  document.body.appendChild(restartBtn);
-  document.body.appendChild(levelBtn);
+  // Co-op buttons: restart current level / open level selector (host acts, guest sends intent).
+  const restartBtn = mk('button', 'coop-restart-btn', '重启本关');
+  restartBtn.type = 'button';
+  restartBtn.addEventListener('click', (e) => { e.stopPropagation(); requestRestart('hud'); });
+  restartBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+  const levelBtn = mk('button', 'coop-level-btn', '选关');
+  levelBtn.type = 'button';
+  levelBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleLevelPanel(); });
+  levelBtn.addEventListener('mousedown', (e) => e.stopPropagation());
+  if (shellMode) {
+    // Round 6: standard page shell (same layout/style as the PvZ1 page). HUD
+    // fields are rendered into the shell panels; buttons are regular styled
+    // buttons (no fixed bottom-right neon cluster, no debug text by default).
+    pzPlayersEl = document.getElementById('pz-players');
+    pzLevelEl = document.getElementById('pz-level-text');
+    pzConnEl = document.getElementById('coop-conn-text');
+    pzRoomEl = document.getElementById('pz-room-code');
+    pzBottomEl = document.getElementById('pz-bottom');
+    pzActionsEl = document.getElementById('pz-actions');
+    pzNavEl = document.getElementById('pz-nav');
+    pzStageEl = document.getElementById('pz-stage');
+    pzHudSlotEl = document.getElementById('pz-hud-slot');
+    hudEl.style.cssText = 'pointer-events:none;font-size:13px;line-height:1.5;color:#5c4a7a;margin:9px 0 4px;';
+    hudStatusEl.style.cssText = 'font-weight:700;margin-bottom:2px;';
+    hudLineEl.style.cssText = 'font-size:12px;color:#7a6b96;';
+    (pzHudSlotEl || document.getElementById('pz-left') || document.body).appendChild(hudEl);
+    debugEl.style.cssText = 'display:none;position:static;pointer-events:none;font:11px/1.35 ui-monospace,Consolas,monospace;color:#4a3a66;background:#f4efff;border:1px solid #e3d8fa;border-radius:9px;padding:6px 8px;margin:6px 0 0;white-space:pre-wrap;max-height:36vh;overflow:auto;';
+    (pzHudSlotEl || document.getElementById('pz-left') || document.body).appendChild(debugEl);
+    shellStyleButton(restartBtn); shellStyleButton(levelBtn); shellStyleButton(btn);
+    (pzActionsEl || document.getElementById('pz-left') || document.body).appendChild(restartBtn);
+    (pzActionsEl || document.getElementById('pz-left') || document.body).appendChild(levelBtn);
+    (pzActionsEl || document.getElementById('pz-left') || document.body).appendChild(btn);
+    (pzNavEl || document.body).appendChild(back);
+    appendStageChild(reenter);
+    try { reenter.style.cssText = 'display:none;position:absolute;right:10px;bottom:10px;z-index:60;pointer-events:auto;font:12px "Microsoft YaHei UI",system-ui,sans-serif;padding:6px 10px;border-radius:9px;border:1px solid #dbcef3;background:#fff;color:#542899;cursor:pointer;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.25);'; } catch { /* ignore */ }
+  } else {
+    hudEl.style.cssText = 'position:fixed;top:54px;left:6px;z-index:99990;pointer-events:none;font:12px/1.35 system-ui,Segoe UI,sans-serif;color:#fff;text-shadow:0 1px 2px #000;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:6px;max-width:48vw;white-space:pre-wrap;word-break:break-word;';
+    hudStatusEl.style.cssText = 'font-weight:700;margin-bottom:2px;';
+    debugEl.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99990;pointer-events:none;display:none;font:11px/1.3 ui-monospace,Consolas,monospace;color:#d8ffd8;background:rgba(0,0,0,.6);padding:6px 8px;border-radius:6px;max-width:60vw;max-height:46vh;overflow:hidden;white-space:pre-wrap;margin:0;';
+    btn.style.cssText = 'position:fixed;right:6px;bottom:6px;z-index:99991;pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:5px;border:1px solid #6cf;background:rgba(0,0,0,.55);color:#6cf;cursor:pointer;opacity:.75;';
+    back.style.cssText = 'position:fixed;right:6px;bottom:30px;z-index:99991;pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:5px;border:1px solid #9c9;background:rgba(0,0,0,.55);color:#cfc;cursor:pointer;opacity:.75;';
+    reenter.style.cssText = 'position:fixed;right:6px;bottom:54px;z-index:99991;pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:5px;border:1px solid #fc6;background:rgba(0,0,0,.55);color:#fc6;cursor:pointer;opacity:.85;display:none;';
+    const fallbackBtnStyle = (b, bottom, border, color) => { b.style.cssText = `position:fixed;right:6px;bottom:${bottom}px;z-index:99991;pointer-events:auto;font:11px system-ui,sans-serif;padding:2px 7px;border-radius:5px;border:1px solid ${border};background:rgba(0,0,0,.55);color:${color};cursor:pointer;opacity:.85;`; };
+    fallbackBtnStyle(restartBtn, 78, '#f99', '#fcc');
+    fallbackBtnStyle(levelBtn, 102, '#9cf', '#cdf');
+    document.body.appendChild(hudEl);
+    document.body.appendChild(debugEl);
+    document.body.appendChild(btn);
+    document.body.appendChild(back);
+    document.body.appendChild(reenter);
+    document.body.appendChild(restartBtn);
+    document.body.appendChild(levelBtn);
+  }
   buildLevelPanel();
   buildCursorLayer();
   // Backquote toggles the debug panel without touching game hotkeys.
@@ -412,24 +501,24 @@ function buildLevelPanel() {
   if (document.getElementById('coop-level-panel')) return;
   const p = document.createElement('div');
   p.id = 'coop-level-panel';
-  p.style.cssText = 'position:fixed;inset:0;z-index:99996;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.58);pointer-events:auto;font-family:system-ui,Segoe UI,sans-serif;';
+  p.style.cssText = 'position:' + (shellMode ? 'absolute' : 'fixed') + ';inset:0;z-index:99996;display:none;align-items:center;justify-content:center;background:rgba(15,10,30,.55);pointer-events:auto;font-family:"Microsoft YaHei UI",system-ui,sans-serif;';
   const box = document.createElement('div');
-  box.style.cssText = 'width:min(820px,88vw);max-height:82vh;overflow:auto;background:#17222e;border:1px solid #6cf;border-radius:12px;padding:14px 16px;color:#e8f4ff;box-shadow:0 12px 40px rgba(0,0,0,.6);';
+  box.style.cssText = 'width:min(820px,92%);max-height:86%;overflow:auto;background:#fff;border:1px solid #ddd4f2;border-radius:16px;padding:16px 18px;color:#20215c;box-shadow:0 14px 44px rgba(30,20,60,.35);';
   const head = document.createElement('div');
   head.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;';
   const title = document.createElement('div');
   title.id = 'coop-level-title';
-  title.style.cssText = 'font-size:16px;font-weight:700;';
-  title.textContent = '合作选关（房主选择后双方切换）';
+  title.style.cssText = 'font-size:16px;font-weight:700;color:#20215c;';
+  title.textContent = '合作选关（房主选择后双方切换；未解锁关卡需正常通关解锁）';
   const close = document.createElement('button');
   close.id = 'coop-level-close'; close.type = 'button'; close.textContent = '关闭';
-  close.style.cssText = 'pointer-events:auto;font:12px system-ui;padding:4px 12px;border-radius:6px;border:1px solid #9cf;background:#243447;color:#cdf;cursor:pointer;';
+  close.style.cssText = 'pointer-events:auto;font:12px "Microsoft YaHei UI",system-ui,sans-serif;padding:5px 12px;border-radius:9px;border:1px solid #dbcef3;background:#f7f2ff;color:#542899;cursor:pointer;font-weight:700;';
   close.addEventListener('click', (e) => { e.stopPropagation(); closeLevelPanel(); });
   close.addEventListener('mousedown', (e) => e.stopPropagation());
   head.appendChild(title); head.appendChild(close);
   const note = document.createElement('div');
   note.id = 'coop-level-note';
-  note.style.cssText = 'font-size:11px;opacity:.75;margin-bottom:10px;';
+  note.style.cssText = 'font-size:12px;color:#7a6b96;margin-bottom:10px;';
   note.textContent = ROLE === 'host' ? '你是房主：点击关卡立即切换，客机会自动跟随。' : '你是客机：点击关卡会发送给房主，由房主切换后你自动跟随。';
   const list = document.createElement('div');
   list.id = 'coop-level-worlds';
@@ -437,8 +526,22 @@ function buildLevelPanel() {
   p.appendChild(box);
   p.addEventListener('mousedown', (e) => e.stopPropagation());
   p.addEventListener('click', (e) => { if (e.target === p) closeLevelPanel(); });
-  document.body.appendChild(p);
+  appendStageChild(p);
   renderLevelPanel();
+}
+function livePlayerPP() {
+  try { return (M.AllPlayerProperties && M.AllPlayerProperties.currentPlayer) || (localPPArr()[0] || null); } catch { return null; }
+}
+// Round 6: the in-game selector respects the normal save progression. A day is
+// selectable only when the game's own levelProps[id].progress >= 1 (unlocked);
+// locked days/worlds stay visible but disabled until normal play unlocks them.
+function isLevelUnlocked(id) {
+  try {
+    const pp = livePlayerPP(); if (!pp) return true;
+    const lp = pp.levelProps ? pp.levelProps[id] : null;
+    if (lp) return Number(lp.progress || 0) >= 1;
+    return Number(pp.levelProps ? pp.levelProps[id]?.progress || 0 : 0) >= 1;
+  } catch { return true; }
 }
 function renderLevelPanel() {
   const list = document.getElementById('coop-level-worlds');
@@ -447,21 +550,28 @@ function renderLevelPanel() {
   list.textContent = '';
   for (const w of worlds) {
     const section = document.createElement('div');
-    section.style.cssText = 'margin:8px 0 10px;';
+    section.style.cssText = 'margin:8px 0 12px;';
+    const days = w.days || [];
+    const anyUnlocked = days.some(d => isLevelUnlocked(w.id + d));
     const h = document.createElement('div');
-    h.textContent = `${w.name}（${w.id}）`;
-    h.style.cssText = 'font-size:13px;font-weight:600;color:#ffe66d;margin-bottom:4px;';
+    h.textContent = `${w.name}（${w.id}）` + (anyUnlocked ? '' : ' · 未解锁');
+    h.style.cssText = 'font-size:13px;font-weight:700;color:' + (anyUnlocked ? '#20215c' : '#9b8db3') + ';margin-bottom:5px;';
     section.appendChild(h);
     const row = document.createElement('div');
-    row.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;';
-    for (const d of (w.days || [])) {
+    row.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;';
+    for (const d of days) {
       const id = `${w.id}${d}`;
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'coop-level-day'; b.dataset.level = id; b.textContent = String(d);
       const cur = id === CURRENT_LEVEL;
-      b.style.cssText = `pointer-events:auto;min-width:30px;font:12px system-ui;padding:3px 7px;border-radius:5px;border:1px solid ${cur ? '#ffe66d' : '#456'};background:${cur ? '#4a4320' : '#223244'};color:${cur ? '#ffe66d' : '#cde'};cursor:pointer;`;
-      b.addEventListener('click', (e) => { e.stopPropagation(); requestSwitchLevel(id); });
-      b.addEventListener('mousedown', (e) => e.stopPropagation());
+      const ok = isLevelUnlocked(id);
+      b.disabled = !ok;
+      b.title = ok ? '切换到 ' + w.name + ' 第 ' + d + ' 天' : '未解锁：请按正常流程通关前置关卡';
+      b.style.cssText = 'pointer-events:' + (ok ? 'auto' : 'none') + ';min-width:32px;font:12px "Microsoft YaHei UI",system-ui,sans-serif;padding:4px 8px;border-radius:8px;border:1px solid ' + (cur ? '#9662ea' : (ok ? '#dbcef3' : '#efe8f8')) + ';background:' + (cur ? '#f3e9ff' : (ok ? '#fbf8ff' : '#f8f5fc')) + ';color:' + (cur ? '#542899' : (ok ? '#3c2a63' : '#b7adc7')) + ';cursor:' + (ok ? 'pointer' : 'not-allowed') + ';font-weight:' + (cur || ok ? '600' : '400') + ';';
+      if (ok) {
+        b.addEventListener('click', (e) => { e.stopPropagation(); requestSwitchLevel(id); });
+        b.addEventListener('mousedown', (e) => e.stopPropagation());
+      }
       row.appendChild(b);
     }
     section.appendChild(row);
@@ -499,10 +609,13 @@ function buildCursorLayer() {
   const el = document.createElement('div');
   el.id = 'coop-remote-cursor';
   el.style.cssText = 'position:fixed;left:0;top:0;display:none;pointer-events:none;will-change:left,top;';
-  el.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" style="display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8))"><path id="coop-remote-cursor-arrow" d="M3 2 L21 11 L12 13 L8 21 Z" fill="#ff9800" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/></svg>'
+  el.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" style="display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8))"><path id="coop-remote-cursor-arrow" d="M0 0 L18 9 L9 11 L5 19 Z" fill="#ff9800" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/></svg>'
     + '<span id="coop-remote-cursor-label" style="position:absolute;left:17px;top:15px;padding:1px 6px;border-radius:4px;font:11px/1.5 system-ui,Segoe UI,sans-serif;color:#fff;background:#ff9800;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.6);"></span>';
   layer.appendChild(el);
-  document.body.appendChild(layer);
+  // In the standard page shell the cursor layer must live inside the fullscreen
+  // element (#pz-stage), otherwise it disappears when the stage is fullscreen.
+  const stage = document.getElementById('pz-stage');
+  (stage || document.body).appendChild(layer);
 }
 function cursorInit() {
   if (cursor.inited) return; cursor.inited = true;
@@ -513,7 +626,16 @@ function cursorInit() {
     document.addEventListener('mouseleave', hide, true);
     window.addEventListener('blur', hide);
     window.addEventListener('mouseout', (ev) => { if (!ev.relatedTarget) hide(); }, true);
-    window.addEventListener('resize', () => { renderRemoteCursor(); });
+    window.addEventListener('resize', () => { try { renderRemoteCursor(); } catch { /* ignore */ } });
+    window.addEventListener('scroll', () => { try { renderRemoteCursor(); } catch { /* ignore */ } }, true);
+    document.addEventListener('fullscreenchange', () => { setTimeout(() => { try { renderRemoteCursor(); } catch { /* ignore */ } }, 120); });
+    document.addEventListener('webkitfullscreenchange', () => { setTimeout(() => { try { renderRemoteCursor(); } catch { /* ignore */ } }, 120); });
+    // The stage/canvas can change size without a window resize (fullscreen /
+    // layout changes); keep the remote cursor aligned via ResizeObserver.
+    try {
+      const cv = document.getElementById('GameCanvas');
+      if (cv && typeof ResizeObserver === 'function') new ResizeObserver(() => { try { renderRemoteCursor(); } catch { /* ignore */ } }).observe(cv);
+    } catch { /* ignore */ }
   } catch (e) { pushWarn('cursorInit: ' + (e.message || e)); }
 }
 function onLocalPointerMove(ev) {
@@ -567,11 +689,16 @@ function onRemoteCursor(m) {
 function renderRemoteCursor() {
   const el = document.getElementById('coop-remote-cursor'); if (!el) return;
   const c = cursor.remote;
-  if (!c.vis) { el.style.display = 'none'; return; }
+  // A static remote cursor is only valid for a few seconds without pointer
+  // updates (scene switches / disconnect hide it); this prevents a stale arrow
+  // from the previous scene (e.g. hovering the watering can) from misleading.
+  const stale = c.updatedAt ? (Date.now() - c.updatedAt > 8000) : false;
+  if (!c.vis || stale || state.wsState !== 'open' || !state.paired) { el.style.display = 'none'; return; }
   const color = c.seat === 0 ? '#4caf50' : '#ff9800';
   el.style.display = 'block';
-  el.style.left = Math.round(c.x * window.innerWidth) + 'px';
-  el.style.top = Math.round(c.y * window.innerHeight) + 'px';
+  const p = canvasPointFromFrac(c.x, c.y);
+  el.style.left = Math.round(p.x) + 'px';
+  el.style.top = Math.round(p.y) + 'px';
   const arrow = document.getElementById('coop-remote-cursor-arrow'); if (arrow) arrow.setAttribute('fill', color);
   const label = document.getElementById('coop-remote-cursor-label');
   if (label) { label.textContent = c.name || ('P' + c.seat); label.style.background = color; }
@@ -593,8 +720,8 @@ function ensureToastEl() {
   if (document.getElementById('coop-toast')) return;
   const t = document.createElement('div');
   t.id = 'coop-toast';
-  t.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:99994;pointer-events:none;padding:6px 16px;border-radius:8px;background:rgba(20,40,30,.88);color:#b9ffcf;border:1px solid #4caf50;font:13px system-ui,Segoe UI,sans-serif;text-shadow:0 1px 2px #000;display:none;white-space:nowrap;';
-  document.body.appendChild(t);
+  t.style.cssText = 'position:' + (shellMode ? 'absolute' : 'fixed') + ';left:50%;top:' + (shellMode ? '14px' : '70px') + ';transform:translateX(-50%);z-index:99994;pointer-events:none;padding:6px 16px;border-radius:8px;background:rgba(20,40,30,.88);color:#b9ffcf;border:1px solid #4caf50;font:13px system-ui,Segoe UI,sans-serif;text-shadow:0 1px 2px #000;display:none;white-space:nowrap;';
+  appendStageChild(t);
 }
 let toastTimer = null;
 function showToast(text, ms) {
@@ -610,7 +737,7 @@ function ensureOfflineOverlay() {
   if (document.getElementById('coop-offline-overlay')) return document.getElementById('coop-offline-overlay');
   const o = document.createElement('div');
   o.id = 'coop-offline-overlay';
-  o.style.cssText = 'position:fixed;inset:0;z-index:99993;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);pointer-events:none;font-family:system-ui,Segoe UI,sans-serif;color:#fff;text-shadow:0 2px 6px #000;';
+  o.style.cssText = 'position:' + (shellMode ? 'absolute' : 'fixed') + ';inset:0;z-index:99993;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);pointer-events:none;font-family:system-ui,Segoe UI,sans-serif;color:#fff;text-shadow:0 2px 6px #000;';
   const box = document.createElement('div');
   box.style.cssText = 'min-width:360px;max-width:80vw;padding:20px 26px;border-radius:14px;background:rgba(22,28,38,.94);border:1px solid #ff6b6b;box-shadow:0 12px 40px rgba(0,0,0,.6);text-align:center;pointer-events:auto;';
   const title = document.createElement('div');
@@ -640,7 +767,7 @@ function ensureOfflineOverlay() {
   o.appendChild(box);
   o.addEventListener('mousedown', (e) => e.stopPropagation());
   o.addEventListener('click', (e) => e.stopPropagation());
-  document.body.appendChild(o);
+  appendStageChild(o);
   return o;
 }
 function showOfflineOverlay(kind, titleText, subTextStr, opts) {
@@ -788,9 +915,123 @@ function parseSavePP(data) {
   try { return data && typeof data.pp === 'string' ? data.pp : ''; } catch { return ''; }
 }
 function utf8Bytes(s) { try { return new TextEncoder().encode(s).length; } catch { return s.length; } }
+// Round 6: normal progression saves only (no forced all-world unlock / no free
+// coin/gem boost). saveSchema 2 marks a normalized normal-progression room save.
+const SAVE_SCHEMA = 2;
 function buildHostSaveData() {
   const pp = (() => { try { return localStorage.getItem(SAVE_KEY) || ''; } catch { return ''; } })();
-  return { v: 1, room: ROOM, game: 'pvz2-gardendless', hostName: NAMES[0] || 'Host', pp, settings: { Language: 1, PlayerIndex: 0 }, free: true, savedAt: Date.now() };
+  return { v: 1, room: ROOM, game: 'pvz2-gardendless', hostName: NAMES[0] || 'Host', pp, settings: { Language: 1, PlayerIndex: 0 }, free: false, saveSchema: SAVE_SCHEMA, progression: 'normal', savedAt: Date.now() };
+}
+function localPPArr() {
+  try { const a = JSON.parse(localStorage.getItem(SAVE_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch { return []; }
+}
+// Signature of the old coop.js "free save" patch (all features/tutorials forced
+// on, every world unlocked, coin/gem boosted). Used once to migrate legacy
+// browser saves off the forced all-unlocked state.
+function localForcedFree(pp) {
+  try {
+    if (!pp || typeof pp !== 'object') return false;
+    const f = pp.features || {}, t = pp.tutorial || {};
+    const feats = ['feature_lod', 'feature_zengarden', 'feature_almanac', 'feature_coins', 'feature_worldmap', 'feature_worldkeys', 'feature_plantfood', 'feature_powerup', 'feature_store'];
+    if (!feats.every(k => f[k] === true)) return false;
+    const tks = ['plantfood', 'worldmap', 'worldkey', 'almanac_open', 'almanac_intro', 'zengarden_open', 'zengarden_intro', 'store_open', 'store_intro'];
+    if (!tks.every(k => t[k] === true)) return false;
+    const wp = pp.worldProps || {};
+    for (let i = 0; i < 20; i++) { const w = wp[i] || wp[String(i)]; if (!w || w.unlocked !== true) return false; }
+    return Number(pp.coin) >= 20000 && Number(pp.gem) >= 300;
+  } catch { return false; }
+}
+// Round 6 normal-progression baseline for co-op rooms: the tutorial is treated
+// as completed (so the shared co-op menus are available) and ONLY the starting
+// Egypt day 1 is unlocked; every other world/day stays locked and unlocks by
+// completing levels through the game's own progression. Coins/gems are not
+// boosted (a fresh save keeps the game's 0/0 defaults; a migrated save keeps
+// the player's existing inventory/plants but loses the forced level unlocks).
+const BASELINE_FEATURES = { feature_lod: true, feature_zengarden: true, feature_almanac: true, feature_coins: true, feature_worldmap: true, feature_worldkeys: true, feature_plantfood: true, feature_powerup: true, feature_store: true };
+const BASELINE_TUTORIAL = { plantfood: true, worldmap: true, worldkey: true, almanac_open: true, almanac_intro: true, zengarden_open: true, zengarden_intro: true, store_open: true, store_intro: true, premium_light_up: true, premium_bring_out: true, premium_unlock: true };
+function applyCoopProgressionBaseline(pp) {
+  if (!pp || typeof pp !== 'object') return pp;
+  try {
+    pp.forceLevel = '';
+    pp.features = Object.assign({}, pp.features || {}, BASELINE_FEATURES);
+    pp.tutorial = Object.assign({}, pp.tutorial || {}, BASELINE_TUTORIAL);
+    pp.levelProps = pp.levelProps || {};
+    for (const k of Object.keys(pp.levelProps)) {
+      const cur = pp.levelProps[k] || {};
+      const progress = /^tutorial/.test(k) ? 4 : (/^egypt1$/.test(k) ? 1 : 0);
+      pp.levelProps[k] = Object.assign({}, cur, { progress });
+    }
+    for (const k of ['tutorial1', 'tutorial2', 'tutorial3', 'tutorial4']) pp.levelProps[k] = Object.assign({}, pp.levelProps[k] || {}, { progress: 4 });
+    pp.levelProps.egypt1 = Object.assign({}, pp.levelProps.egypt1 || {}, { progress: 1 });
+    pp.worldProps = pp.worldProps || {};
+    for (let i = 0; i < 28; i++) {
+      const cur = pp.worldProps[i] || {};
+      pp.worldProps[i] = Object.assign({}, cur, { unlocked: i === 1, viewed: i === 1 });
+    }
+    pp.worldProps.currentWM = 1; // Egypt is the only unlocked world
+    pp.worldProps.worldChooserPos = 0;
+  } catch { /* ignore */ }
+  return pp;
+}
+function writeLocalSaveArray(arr) {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(arr)); return true; } catch { return false; }
+}
+// Create the game's own default "New Player" save, then apply the co-op
+// post-tutorial baseline (only Egypt day 1 unlocked; no currency boost).
+function createFreshNormalLocalSave() {
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
+  const APP = M.AllPlayerProperties;
+  co._applyingRoomSave = true;
+  try {
+    if (APP && typeof APP.getPlayer === 'function') {
+      APP.getPlayer(0, false);
+      const pp = APP.currentPlayer || (localPPArr()[0] || null);
+      if (pp) applyCoopProgressionBaseline(pp);
+      if (typeof APP.savePP === 'function') APP.savePP();
+    }
+  } catch (e) { pushWarn('fresh normal save: ' + (e.message || e)); }
+  finally { co._applyingRoomSave = false; }
+  try { localStorage.setItem('PvZ2_Coop_SaveSchema', String(SAVE_SCHEMA)); } catch { /* ignore */ }
+}
+// One-time migration of the local browser save:
+//  - legacy forced-free save: keep its inventory/plants, reset level/world
+//    unlocks to the normal Egypt-1 baseline (no more all-unlocked).
+//  - missing save: create the game's default fresh normal save + baseline.
+function normalizeLocalSaveSchema() {
+  let marker = null; try { marker = localStorage.getItem('PvZ2_Coop_SaveSchema'); } catch { /* ignore */ }
+  const arr = localPPArr();
+  if (!arr.length) { createFreshNormalLocalSave(); pushLog('save', 'created fresh normal default save (Egypt1 unlocked, tutorial complete)'); return true; }
+  if (localForcedFree(arr[0])) {
+    applyCoopProgressionBaseline(arr[0]);
+    writeLocalSaveArray(arr);
+    try { localStorage.setItem('PvZ2_Coop_SaveSchema', String(SAVE_SCHEMA)); } catch { /* ignore */ }
+    pushLog('save', 'normalized legacy forced-free local save -> normal progression (Egypt1 only)');
+    return true;
+  }
+  if (marker !== String(SAVE_SCHEMA)) {
+    // Fresh game default from an older version (never played): apply baseline
+    // so the room starts at the co-op Egypt starting point, not the tutorial.
+    const pp = arr[0];
+    const freshDefault = pp && Number(pp.coin || 0) === 0 && Number(pp.gem || 0) === 0 && pp.forceLevel === 'tutorial1';
+    if (freshDefault) { applyCoopProgressionBaseline(pp); writeLocalSaveArray(arr); pushLog('save', 'fresh default save -> co-op Egypt1 baseline'); }
+    try { localStorage.setItem('PvZ2_Coop_SaveSchema', String(SAVE_SCHEMA)); } catch { /* ignore */ }
+    return true;
+  }
+  return false;
+}
+// Legacy room save (free:true): keep the player's stored profile (plants,
+// inventory, name) but strip the forced all-unlocked progression before use.
+function normalizeLegacyRoomSaveData(data) {
+  try {
+    const ppStr = parseSavePP(data);
+    if (!ppStr) return false;
+    const parsed = JSON.parse(ppStr);
+    if (!parsed || typeof parsed !== 'object') return false;
+    applyCoopProgressionBaseline(parsed);
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify([parsed])); } catch { /* ignore */ }
+    try { localStorage.setItem('PvZ2_Coop_SaveSchema', String(SAVE_SCHEMA)); } catch { /* ignore */ }
+    return true;
+  } catch { return false; }
 }
 function scheduleHostSave(reason) {
   if (ROLE !== 'host') return;
@@ -932,7 +1173,26 @@ function refreshSaveUi(reason) {
     pushLog('save', 'save UI refreshed in place (' + (reason || 'save') + ')');
   } catch (e) { pushWarn('refreshSaveUi: ' + (e.message || e)); }
 }
-async function refreshMenuSceneAfterSave(reason) { refreshSaveUi(reason); }
+let gardenRefreshTimer = null, gardenRefreshBusy = false;
+function scheduleGuestGardenRefresh() {
+  if (ROLE !== 'guest') return;
+  if (sceneName() !== 'zenGardenScene') return;
+  if (gardenRefreshTimer) return;
+  gardenRefreshTimer = setTimeout(async () => {
+    gardenRefreshTimer = null;
+    if (gardenRefreshBusy) return;
+    if (sceneName() !== 'zenGardenScene' || !M.KeyListener) return;
+    gardenRefreshBusy = true;
+    try {
+      await waitTweenOk(3000).catch(() => {});
+      if (sceneName() !== 'zenGardenScene') return;
+      if (typeof M.KeyListener.GoToZenGarden === 'function') await M.KeyListener.GoToZenGarden();
+      await guestWaitScene('zenGardenScene', 12000);
+      pushLog('scene', 'guest refreshed zenGarden after room-save');
+    } catch { /* ignore */ } finally { gardenRefreshBusy = false; }
+  }, 450);
+}
+async function refreshMenuSceneAfterSave(reason) { refreshSaveUi(reason); scheduleGuestGardenRefresh(); }
 // Apply a server-normalized save blob to local storage + in-memory player, then refresh menu UI.
 async function applyRoomSaveToGame(data, rev, opts) {
   try {
@@ -1183,6 +1443,24 @@ async function guestApplyHostScene(info) {
     if (sceneName() !== 'awardScene') { await waitTweenOk(); await K.GoToAward(); await guestWaitScene('awardScene'); }
     return;
   }
+  if (target === 'almanacScene') {
+    if (sceneName() !== 'almanacScene') {
+      await waitTweenOk();
+      if (typeof K.GoToAlmanac === 'function') await K.GoToAlmanac();
+      else await K.GoToScene('almanacScene');
+      await guestWaitScene('almanacScene', 20000);
+    }
+    return;
+  }
+  if (target === 'zenGardenScene') {
+    if (sceneName() !== 'zenGardenScene') {
+      await waitTweenOk();
+      if (typeof K.GoToZenGarden === 'function') await K.GoToZenGarden();
+      else await K.GoToScene('zenGardenScene');
+      await guestWaitScene('zenGardenScene', 20000);
+    }
+    return;
+  }
   if (target === 'inGameScene') {
     const lvl = String(info.levelId || CURRENT_LEVEL || 'egypt1');
     const epoch = Number(info.levelEpoch) || 0;
@@ -1195,24 +1473,35 @@ async function guestApplyHostScene(info) {
       if (current === 'inGameScene' && uiComp() && typeof uiComp().gotoNextLevel === 'function') {
         pushLog('scene', 'guest gotoNextLevel(' + lvl + ') for host epoch ' + epoch);
         try { Promise.resolve(uiComp().gotoNextLevel(lvl)).catch((e) => pushWarn('guest gotoNextLevel failed: ' + (e.message || e))); } catch { /* ignore */ }
-      } else if (current === 'storeScene' || current === 'awardScene' || current === 'mainScene') {
-        // Enter through the world map (goToLevel needs LevelJsonAssets.cp + worldMap context).
-        await waitTweenOk(); await K.GoToWorldmap(); await guestWaitScene('worldMapScene');
-        await waitUntil(() => !!(M.LevelJsonAssets && M.LevelJsonAssets.cp), 10000, 'cp', 150).catch(() => {});
-        await sleep(700);
-        await waitTweenOk(); await K.goToLevel([lvl], [], false, false);
-      } else {
+      } else if (current === 'worldMapScene') {
         if (!(M.LevelJsonAssets && M.LevelJsonAssets.cp)) {
-          await waitTweenOk(); if (sceneName() !== 'worldMapScene') { await K.GoToWorldmap(); await guestWaitScene('worldMapScene'); }
           await waitUntil(() => !!(M.LevelJsonAssets && M.LevelJsonAssets.cp), 10000, 'cp', 150).catch(() => {});
           await sleep(300);
         }
-        await sleep(900);
+        await sleep(500);
+        await waitTweenOk(); await K.goToLevel([lvl], [], false, false);
+      } else {
+        // Any other scene (main/store/award/almanac/zenGarden/...): entering a
+        // level requires the world-map context (LevelJsonAssets.cp).
+        if (!(M.LevelJsonAssets && M.LevelJsonAssets.cp)) {
+          await waitTweenOk(); await K.GoToWorldmap(); await guestWaitScene('worldMapScene');
+          await waitUntil(() => !!(M.LevelJsonAssets && M.LevelJsonAssets.cp), 10000, 'cp', 150).catch(() => {});
+          await sleep(700);
+        }
         await waitTweenOk(); await K.goToLevel([lvl], [], false, false);
       }
     } catch (e) { sceneState.guestLevelEpoch = prevEpoch; throw e; }
     await guestWaitScene('inGameScene', 25000);
     await waitUntil(() => !!lc(), 10000, 'guest new LevelPlay', 100).catch(() => {});
+    return;
+  }
+  if (target && target !== 'splashScene' && target !== 'preSplashScene') {
+    // Generic fallback for any other native scene (e.g. arcadePlantDecoding).
+    if (sceneName() !== target) {
+      await waitTweenOk();
+      if (typeof K.GoToScene === 'function') { await K.GoToScene(target); await guestWaitScene(target, 20000); }
+      else throw new Error('no scene entry for ' + target);
+    }
     return;
   }
 }
@@ -1743,7 +2032,7 @@ function showEndOverlay(result) {
     if (!endOverlayEl) {
       endOverlayEl = document.createElement('div');
       endOverlayEl.id = 'pvz2-ended-overlay';
-      endOverlayEl.style.cssText = 'position:fixed;inset:0;z-index:99995;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.55);pointer-events:auto;font-family:system-ui,Segoe UI,sans-serif;color:#fff;text-shadow:0 2px 6px #000;';
+      endOverlayEl.style.cssText = 'position:' + (shellMode ? 'absolute' : 'fixed') + ';inset:0;z-index:99995;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.55);pointer-events:auto;font-family:system-ui,Segoe UI,sans-serif;color:#fff;text-shadow:0 2px 6px #000;';
       const title = document.createElement('div');
       title.id = 'pvz2-ended-title';
       title.style.cssText = 'font-size:64px;font-weight:800;letter-spacing:6px;';
@@ -1752,7 +2041,7 @@ function showEndOverlay(result) {
       sub.style.cssText = 'font-size:18px;opacity:.9;';
       endOverlayEl.appendChild(title);
       endOverlayEl.appendChild(sub);
-      document.body.appendChild(endOverlayEl);
+      appendStageChild(endOverlayEl);
     }
     const title = endOverlayEl.querySelector('#pvz2-ended-title');
     const sub = endOverlayEl.querySelector('#pvz2-ended-sub');
@@ -1768,7 +2057,7 @@ function showEndOverlay(result) {
     // and the overlay therefore contains #pvz2-return-lobby as the platform contract expects).
     const back = document.getElementById('pvz2-return-lobby');
     if (back) {
-      back.style.position = 'static'; back.style.opacity = '1'; back.style.fontSize = '18px'; back.style.padding = '10px 26px';
+      back.style.position = 'static'; back.style.opacity = '1'; back.style.fontSize = '18px'; back.style.padding = '10px 26px'; back.style.minHeight = '48px';
       back.style.zIndex = '1';
       endOverlayEl.appendChild(back);
     }
@@ -1780,9 +2069,15 @@ function hideEndOverlay() {
     if (endOverlayEl) endOverlayEl.style.display = 'none';
     const back = document.getElementById('pvz2-return-lobby');
     if (back && endOverlayEl && endOverlayEl.contains(back)) {
-      document.body.appendChild(back);
-      back.style.position = 'fixed'; back.style.right = '6px'; back.style.bottom = '30px';
-      back.style.opacity = '0.75'; back.style.fontSize = '11px'; back.style.padding = '2px 7px';
+      if (shellMode) {
+        (document.getElementById('pz-nav') || document.body).appendChild(back);
+        shellStyleButton(back);
+        back.style.cssText += ';background:#ffdc53!important;color:#5c3900!important;border-color:#ffd23b!important;box-shadow:0 2px 0 #dcb545;min-height:38px;padding:7px 12px;font-size:13px;';
+      } else {
+        document.body.appendChild(back);
+        back.style.position = 'fixed'; back.style.right = '6px'; back.style.bottom = '30px';
+        back.style.opacity = '0.75'; back.style.fontSize = '11px'; back.style.padding = '2px 7px';
+      }
     }
   } catch { /* ignore */ }
 }
@@ -1807,6 +2102,13 @@ function updateHud() {
   if (!hudLineEl) return;
   try {
     const snapSun = state.snapshot?.sun;
+    // Hide the remote cursor when the scene changes so a stale arrow never
+    // stays at the old position (e.g. a menu icon in the previous scene).
+    const curScene = sceneName();
+    if (curScene !== hudLastScene) {
+      hudLastScene = curScene;
+      try { cursor.remote.vis = false; renderRemoteCursor(); } catch { /* ignore */ }
+    }
     // ---- persistent status bar (green / yellow / red) ----
     const st = connectionStatusNow();
     const age = connState.lastPeerAt ? Date.now() - connState.lastPeerAt : null;
@@ -1821,6 +2123,7 @@ function updateHud() {
       color = '#f44336';
     } else if (st === 'unstable') { text = '网络不稳定 · 队友:' + peer + ' · ' + rtt; color = '#ffc107'; }
     else { text = '联机正常 · 队友:' + peer + ' · ' + rtt; color = '#4caf50'; }
+    if (shellMode) { color = color === '#4caf50' ? '#1b8a4a' : (color === '#ffc107' ? '#b7791f' : '#d93025'); }
     if (hudStatusEl) { hudStatusEl.textContent = text; hudStatusEl.style.color = color; }
     const line1 = `COOP ${ROLE.toUpperCase()} · room ${ROOM} · ${NAME}${connState.hostPaused ? ' · 已暂停' : ''}`;
     const line2 = `phase:${state.phase} · seq:${state.seq} · frozen:${state.frozen ? 'yes' : 'no'} · ${ROLE === 'host' ? '' : 'mirror '}${ROLE === 'host' ? '' : `p${mirror.plants.size}/z${mirror.zombies.size}/s${mirror.suns.size}/j${mirror.projectiles.size}`} · sun:${ROLE === 'host' ? (sunComp()?.CurrentValue ?? '-') : (snapSun ?? '-')}` + (state.ended ? ` · ENDED:${state.ended}` : '');
@@ -1829,6 +2132,47 @@ function updateHud() {
     if (state.error) extra += '\nERR: ' + state.error;
     if (state.resyncError) extra += '\nRESYNC: ' + state.resyncError;
     if (ROLE === 'guest' && !state.paired && state.peerLeftAt && !state.ended) extra += '\n等待主机重连…';
+    if (shellMode) {
+      // Standard page: concise status line + two player cards + connection/level
+      // fields in the left panel; detailed COOP HOST/phase text only in #coop-debug.
+      hudLineEl.textContent = '房主:' + (NAMES[0] || '房主') + ' · 队友:' + (NAMES[1] || '队友');
+      if (pzPlayersEl) {
+        const selfOnline = state.wsState === 'open';
+        const peerOnline = state.paired && state.wsState === 'open' && st !== 'offline';
+        const cards = [0, 1].map((seat) => {
+          const self = seat === SEAT;
+          const online = self ? selfOnline : peerOnline;
+          const nm = NAMES[seat] || (seat === 0 ? '房主' : '队友');
+          let status;
+          if (online) status = (seat === 0 ? '房主' : '队友') + ' · 在线';
+          else if (self) status = (seat === 0 ? '房主' : '队友') + ' · 连接中…';
+          else if (state.wsState === 'open' && !state.paired) status = '队友 · 等待加入/重连';
+          else status = '队友 · 离线/重连中';
+          return '<div class="pz-player' + (online ? '' : ' offline') + '" data-seat="' + seat + '"><strong>' + escHtml(nm) + (self ? '<span class="tag">你</span>' : '') + '</strong><small><span class="dot"></span>' + escHtml(status) + '</small></div>';
+        }).join('');
+        if (cards !== playersCardsSig) { pzPlayersEl.innerHTML = cards; playersCardsSig = cards; }
+      }
+      if (pzLevelEl) { pzLevelEl.textContent = sceneLabelForHud(); }
+      if (pzRoomEl) { pzRoomEl.textContent = ROOM || '-'; }
+      if (pzConnEl) {
+        let ctext;
+        if (state.wsState !== 'open') ctext = '连接中…';
+        else if (!state.paired) ctext = '等待队友';
+        else if (st === 'offline') ctext = ROLE === 'host' ? '队友掉线' : '正在重连';
+        else if (st === 'unstable') ctext = '网络不稳定';
+        else ctext = '在线';
+        pzConnEl.textContent = ctext;
+      }
+      if (pzBottomEl) pzBottomEl.textContent = state.ready ? ('房间 ' + ROOM + ' · 你是' + (ROLE === 'host' ? '房主' : '队友') + ' · 切到后台标签页可能降低帧率') : '正在加载游戏…';
+      const loadEl = document.getElementById('pz-loading');
+      if (loadEl) {
+        if (state.ready) loadEl.classList.add('hide'); else loadEl.classList.remove('hide');
+        const loadText = document.getElementById('pz-loading-text');
+        if (loadText && !state.ready) loadText.textContent = '正在加载游戏资源…（共 500+ 个文件，首次进入约 10–20 秒）';
+      }
+      if (debugEl && debugOpen) { try { debugEl.textContent = JSON.stringify(dumpState(), null, 1).slice(0, 2500); } catch { /* ignore */ } }
+      return;
+    }
     hudLineEl.textContent = line1 + '\n' + line2 + extra;
     if (debugEl && debugOpen) {
       const st2 = dumpState();
@@ -2128,8 +2472,11 @@ function installInputPatches() {
     uiProto.tryChangingIndex = function (i, t) {
       const w = window.__coop;
       if (w && w.role === 'guest' && w.frozen && !w._applyingUi) {
-        w.sendIntent('select', { index: Number(i) | 0 });
-        return;
+        // Round 6: per-player selection. Keep the highlight local to the guest
+        // (visual only; guest LnC.onMouseDown never places locally) and send the
+        // chosen slot/tool to the host so the host records it for this player.
+        try { w.sendIntent('select', { index: Number(i) | 0 }); } catch { /* ignore */ }
+        return orig.call(this, i, t);
       }
       return orig.call(this, i, t);
     };
@@ -2626,7 +2973,7 @@ function startHostSnapshots() {
   pushLog('host', 'snapshot timer started @' + SNAPSHOT_MS + 'ms');
 }
 function onHostData(m) {
-  if (m.t === 'intent') { handleIntent(m); return; }
+  if (m.t === 'intent') { Promise.resolve(handleIntent(m)).catch((e) => pushWarn('intent handler: ' + (e && e.message || e))); return; }
   if (m.t === 'hello' || m.t === 'status' || m.t === 'scene-ack') {
     if (m.name) connState.peerName = String(m.name).slice(0, 24);
     if (m.t === 'scene-ack') state.guestSceneAck = { scene: m.scene, worldWM: m.worldWM, levelId: m.levelId, levelEpoch: m.levelEpoch, seq: m.seq, at: Date.now() };
@@ -2653,7 +3000,73 @@ function onHostData(m) {
     return;
   }
 }
-function handleIntent(m) {
+// Round 6: execute the guest player's cell/tool action on the host without
+// touching the host player's own UI selection. The host's UI state is restored
+// before the next frame so the host's held card / hand preview is untouched.
+async function hostApplyGuestCell(l, col, rec) {
+  const ui = uiComp(); if (!ui) { if (rec) rec.err = 'no ui'; return false; }
+  const lnc = M.Square.getLnC(l, col); if (!lnc) { if (rec) rec.err = 'no lnc'; return false; }
+  const gi = hostGuestSel.index;
+  if (!(gi >= -5 && gi <= 9) || gi === -4 || gi === -5) { if (rec) rec.err = 'no tool selected'; return false; }
+  const prev = { index: ui.index, currentCF: ui.currentCF || null, currentFreeCF: ui.currentFreeCF || null, willCostSun: ui.willCostSun };
+  let guestCF = null, conv = null;
+  if (gi === 8) {
+    const cv = getConveyor();
+    const type = hostGuestSel.conveyorType;
+    const cards = cv && (cv.getCards ? cv.getCards() : []);
+    conv = type ? cards.find(c => c && ((c.Type === type) || (c.ca && c.ca.Type === type))) : null;
+    guestCF = conv || ui.currentFreeCF || null;
+    if (!guestCF) { if (rec) rec.err = 'no conveyor card ' + (type || ''); return false; }
+  } else if (gi >= 0 && gi <= 7) {
+    guestCF = (ui.cards && ui.cards.CFs) ? ui.cards.CFs[gi] : null;
+    if (!guestCF) { if (rec) rec.err = 'no card slot ' + gi; return false; }
+    let selectable = true;
+    try { if (guestCF.ca && typeof guestCF.ca.getSelectable === 'function') selectable = !!guestCF.ca.getSelectable(); } catch { selectable = true; }
+    if (!selectable) { if (rec) rec.err = 'card not selectable'; return false; }
+  }
+  const cellBefore = (() => { try { return (lnc.getAllPlants ? lnc.getAllPlants() : []).slice(); } catch { return []; } })();
+  const pfBefore = Number(pfComp()?.plantFoodNum) || 0;
+  let placeErr = null;
+  try {
+    try {
+      ui.index = -1; ui.currentCF = guestCF || null; ui.currentFreeCF = (gi === 8 ? guestCF : prev.currentFreeCF);
+      if (guestCF) ui.willCostSun = Number(guestCF.SUNCOST) || 0;
+      if (gi >= 0 && gi <= 9) ui.index = gi; else ui.index = gi;
+    } catch { /* ignore */ }
+    try {
+      if (gi >= 0 && gi <= 9) lnc.PlaceUIPlant();
+      else if (gi === -2) lnc.removePlant();
+      else if (gi === -3) lnc.plantfood();
+    } catch (e) { placeErr = String(e && e.message || e); }
+  } finally {
+    // Restore the host player's own selection/held-card preview immediately.
+    try {
+      ui.index = -1;
+      ui.currentCF = prev.currentCF;
+      ui.currentFreeCF = prev.currentFreeCF;
+      try { ui.willCostSun = prev.willCostSun; } catch { /* ignore */ }
+      if (prev.index >= -5 && prev.index <= 9) ui.index = prev.index;
+      if (prev.index >= 0 && prev.index <= 9 && prev.currentCF) {
+        try { const p = ui.plantInHand ? ui.plantInHand(prev.currentCF) : null; if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+      } else if (prev.index === 8 && prev.currentFreeCF) {
+        try { const p = ui.plantInHand ? ui.plantInHand(prev.currentFreeCF) : null; if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+      } else if (prev.index === -1 || prev.index === 0) {
+        try { ui.plantInHand && ui.plantInHand(null, false); } catch { /* ignore */ }
+      }
+    } catch { /* ignore */ }
+  }
+  await sleep(480);
+  let ok = false;
+  try {
+    const cellAfter = lnc.getAllPlants ? lnc.getAllPlants() : [];
+    if (gi >= 0 && gi <= 9) ok = cellAfter.some(p => p && !cellBefore.includes(p));
+    else if (gi === -2) ok = cellAfter.length < cellBefore.length;
+    else if (gi === -3) ok = (Number(pfComp()?.plantFoodNum) || 0) < pfBefore || cellAfter.some(p => p && (p.fooding || p.food > 0 || p.plantFoodNum > 0 || p.PF > 0));
+  } catch { ok = false; }
+  if (!ok) { if (rec) rec.err = placeErr || (rec.err || 'placement rejected'); return false; }
+  return true;
+}
+async function handleIntent(m) {
   const seq = Number(m.seq) || 0;
   if (seq <= hostIntentState.lastSeq) return; // ordered + dedupe
   hostIntentState.lastSeq = seq;
@@ -2698,15 +3111,14 @@ function handleIntent(m) {
       if (!c || !c.gameStarted) { rec.err = 'not started'; pushLog('intent', JSON.stringify(rec)); return; }
     }
     if (kind === 'selectConveyor') {
-      // Guest clicked a conveyor card: select the same card on the host (host authoritative).
+      // Round 6: remember the guest's conveyor pick without touching the host's
+      // own conveyor/UI selection; the host validates & places it on the cell intent.
       const type = String(m.type || '');
       rec.type = type;
-      const cv = getConveyor();
-      const card = cv && (cv.getCards ? cv.getCards() : []).find(c => c && c.Type === type);
-      if (card) {
-        try { cv.chooseCard(card, card.ca); rec.ok = true; state.intentsApplied++; }
-        catch (e) { rec.err = String(e && e.message || e); }
-      } else { rec.err = 'no conveyor card ' + type; }
+      hostGuestSel.index = 8; hostGuestSel.conveyorType = type || null;
+      rec.ok = !!type;
+      if (!type) rec.err = 'empty conveyor type';
+      else state.intentsApplied++;
       pushLog('intent', JSON.stringify({ seq, kind, ok: rec.ok, type, err: rec.err }));
       return;
     }
@@ -2718,9 +3130,12 @@ function handleIntent(m) {
       return;
     }
     if (kind === 'select') {
+      // Round 6: remember the guest slot/tool only; the host's own UI selection
+      // is never modified by the guest.
       const idx = Number(m.index) | 0;
       if (idx < -5 || idx > 9) { rec.err = 'bad index'; return; }
-      uiComp().tryChangingIndex(idx);
+      hostGuestSel.index = idx; hostGuestSel.conveyorType = null;
+      rec.index = idx;
       rec.ok = true; state.intentsApplied++;
     } else if (kind === 'cell') {
       const l = Number(m.l) | 0, col = Number(m.c) | 0;
@@ -2728,12 +3143,9 @@ function handleIntent(m) {
       rec.l = l; rec.c = col;
       const lnc = M.Square.getLnC(l, col);
       if (!lnc) { rec.err = 'no lnc'; return; }
-      const idx = uiComp()?.index ?? -1;
+      const idx = hostGuestSel.index;
       rec.index = idx;
-      if (idx >= 0 && idx <= 9) { lnc.PlaceUIPlant(); rec.ok = true; }
-      else if (idx === -2) { lnc.removePlant(); rec.ok = true; }
-      else if (idx === -3) { lnc.plantfood(); rec.ok = true; }
-      else { rec.err = 'no tool selected'; }
+      rec.ok = await hostApplyGuestCell(l, col, rec);
       if (rec.ok) state.intentsApplied++;
     } else if (kind === 'collectSun') {
       const id = Number(m.id);
@@ -2829,7 +3241,12 @@ async function hostBoot() {
   enforceDefaultChinese();
   const got = await waitInitialRoomSave(2500);
   roomSaveBoot.received = true;
-  if (got && roomSaveBoot.data) {
+  const legacyFreeRoomSave = !!(got && roomSaveBoot.data && (roomSaveBoot.data.free === true || Number(roomSaveBoot.data.saveSchema || 0) < SAVE_SCHEMA));
+  if (got && roomSaveBoot.data && legacyFreeRoomSave) {
+    const normalized = normalizeLegacyRoomSaveData(roomSaveBoot.data);
+    pushLog('save', 'host boot: legacy free room save rev=' + roomSaveBoot.rev + ' -> migrating to normal progression' + (normalized ? ' (kept profile, reset unlocks)' : ' (fresh baseline)'));
+  }
+  if (got && roomSaveBoot.data && !legacyFreeRoomSave) {
     pushLog('save', 'host boot: existing room save rev=' + roomSaveBoot.rev + ' -> applying');
     await applyRoomSaveToGame(roomSaveBoot.data, roomSaveBoot.rev, { refresh: false });
     // Reload the main menu so its start() logic (features/forceLevel) reads the applied save.
@@ -2844,21 +3261,33 @@ async function hostBoot() {
     if (roomSaveBoot.rev > (saveState.ackRev || 0)) saveState.ackRev = roomSaveBoot.rev;
     scheduleHostSave('boot-loaded'); // if mainScene.start rewrote time/version, sync the normalized blob
   } else {
-    pushLog('save', 'host boot: no room save -> creating coop free save');
+    pushLog('save', 'host boot: ' + (legacyFreeRoomSave ? 'legacy free save -> creating normal progression save' : 'no room save -> creating normal progression save'));
     await loadCatalog().catch(() => {});
     if (!state.manualLang) ensureSettingsChinese();
-    patchFreeSaveData();
+    // Normal progression only: use the host's existing normal save if present;
+    // create the game's fresh "New Player" default when there is none, and
+    // replace the legacy forced-free save once. A legacy room save was already
+    // normalized into localStorage above and must not be overwritten here.
+    if (!(legacyFreeRoomSave && localPPArr().length)) normalizeLocalSaveSchema();
     try {
       await waitTweenOk();
       await M.KeyListener.GoToMain();
-      await waitUntil(() => sceneName() === 'mainScene', 20000, 'mainScene after free save', 150);
+      await waitUntil(() => sceneName() === 'mainScene', 20000, 'mainScene after normal save', 150);
       await sleep(250);
     } catch (e) { pushWarn('host boot refresh: ' + (e.message || e)); }
-    roomSaveBoot.data = buildHostSaveData(); roomSaveBoot.rev = 0;
+    if (legacyFreeRoomSave) {
+      // Keep the room-save revision so the server accepts the replacement blob
+      // (rev bumps by one) instead of treating it as a new room.
+      saveState.ackRev = Math.max(saveState.ackRev || 0, roomSaveBoot.rev || 0);
+      saveState.rev = Math.max(saveState.rev || 0, roomSaveBoot.rev || 0);
+    } else {
+      roomSaveBoot.rev = 0;
+    }
+    roomSaveBoot.data = buildHostSaveData();
     saveState.lastPP = roomSaveBoot.data.pp; saveState.dirty = true;
     saveState.bootPhase = false;
     await sleep(150);
-    if (state.paired) flushHostSave('boot-free-save'); else scheduleHostSave('boot-free-save-later');
+    if (state.paired) flushHostSave(legacyFreeRoomSave ? 'boot-migrated-normal-save' : 'boot-normal-save'); else scheduleHostSave('boot-normal-save-later');
   }
   if (!watcherTimer) startSceneWatcher();
   setPhase('menu'); state.hostStarted = false; state.hostChoosing = false;
@@ -3896,8 +4325,9 @@ function installConveyorPatches() {
     C.prototype.chooseCard = function (card, ca) {
       const w = window.__coop;
       if (w && w.role === 'guest' && (w.frozen || w._guestHoldSim) && !w._applyingConveyor) {
-        try { w.sendIntent('selectConveyor', { type: (card && (card.Type || (card.ca && card.ca.Type))) || null }); } catch { /* ignore */ }
-        return;
+        try { w.sendIntent('selectConveyor', { type: (card && (card.Type || (card.ca && card.ca.Type))) || null, index: 8 }); } catch { /* ignore */ }
+        // local highlight only: guest conveyor is frozen and placement is host-side
+        return origChoose.apply(this, arguments);
       }
       return origChoose.apply(this, arguments);
     };

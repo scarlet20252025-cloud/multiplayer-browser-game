@@ -43,30 +43,16 @@ test('pvz2-gardendless rejects mismatched adapter and non-two-seat manifests', a
 });
 
 const EXPECTED_LEVELS = [
-  [0, 'egypt1', '神秘埃及 第 1 天'],
-  [1, 'egypt2', '神秘埃及 第 2 天'],
-  [2, 'egypt3', '神秘埃及 第 3 天'],
-  [3, 'pirate1', '海盗港湾 第 1 天'],
-  [4, 'cowboy1', '狂野西部 第 1 天'],
-  [5, 'kongfu1', '功夫世界 第 1 天'],
-  [6, 'future1', '未来世界 第 1 天'],
-  [7, 'dark1', '黑暗时代 第 1 天'],
-  [8, 'beach1', '巨浪沙滩 第 1 天'],
-  [9, 'iceage1', '冰河世界 第 1 天'],
-  [10, 'lostcity1', '失落之城 第 1 天'],
-  [11, 'sky1', '天空之城 第 1 天'],
-  [12, 'dino1', '恐龙危机 第 1 天'],
-  [13, 'modern1', '摩登世界 第 1 天'],
-  [14, 'eighties1', '摇滚年代 第 1 天'],
+  [0, '原版冒险 · 游戏内自由选关'],
 ];
 
-test('pvz2-gardendless levels.json has 15 lobby entries: Egypt 1-3 + day 1 of each other world', async () => {
+test('pvz2-gardendless levels.json has a single lobby entry (in-game free level select, like pvz-coop)', async () => {
   const levels = JSON.parse(await readFile(levelsPath, 'utf8')).levels;
-  assert.equal(levels.length, 15);
-  assert.deepEqual(levels.map(level => level.id), EXPECTED_LEVELS.map(([id]) => id));
-  assert.deepEqual(levels.map(level => level.name), EXPECTED_LEVELS.map(([, name]) => name));
-  assert.deepEqual(levels.map(level => level.title), EXPECTED_LEVELS.map(([, , title]) => title));
-  assert.ok(levels.every(level => level.type === 'coop'));
+  assert.equal(levels.length, 1);
+  assert.deepEqual(levels.map(level => level.id), [0]);
+  assert.equal(levels[0].title, '原版冒险 · 游戏内自由选关');
+  assert.equal(levels[0].name, undefined);
+  assert.equal(levels[0].type, 'coop');
 });
 
 test('pvz2-gardendless loads through the catalog from extraRoots and exposes its levels', async t => {
@@ -82,16 +68,16 @@ test('pvz2-gardendless loads through the catalog from extraRoots and exposes its
   assert.equal(game.runtime, PVZ2_RUNTIME);
   assert.equal(game.entryPath, '/pvz2-gardendless/index.html');
   assert.equal(game.serveRoot, root);
-  assert.deepEqual(game.levels.map(level => level.id), EXPECTED_LEVELS.map(([id]) => id));
-  assert.deepEqual(game.levels.map(level => level.title), EXPECTED_LEVELS.map(([, , title]) => title));
-  assert.deepEqual(game.levels.map(level => level.name), EXPECTED_LEVELS.map(([, name]) => name));
-  assert.deepEqual(game.levels[0], {id: 0, order: 0, type: 'coop', time: null, title: '神秘埃及 第 1 天', name: 'egypt1'});
+  assert.deepEqual(game.levels.map(level => level.id), [0]);
+  assert.deepEqual(game.levels.map(level => level.title), ['原版冒险 · 游戏内自由选关']);
+  assert.equal(game.levels[0].name, undefined);
+  assert.deepEqual(game.levels[0], {id: 0, order: 0, type: 'coop', time: null, title: '原版冒险 · 游戏内自由选关'});
   assert.equal(game.capabilities.authority, true);
   assert.equal(game.capabilities.levelVote, true);
   const listed = publicCatalog(catalog);
   assert.equal(listed[0].runtime, PVZ2_RUNTIME);
-  assert.equal(listed[0].levels.length, 15);
-  assert.equal(listed[0].levels[14].title, '摇滚年代 第 1 天');
+  assert.equal(listed[0].levels.length, 1);
+  assert.equal(listed[0].levels[0].title, '原版冒险 · 游戏内自由选关');
 });
 
 test('catalog keeps flash level titles optional so old levels.json shapes do not change', async t => {

@@ -7,7 +7,7 @@
 // Options: --port 19643 (local viewer port; lobby = port+1), --headed, --no-game
 //
 // Scope of this script (full platform + co-op acceptance):
-//   lobby cover -> create room -> guest joins -> 15 level cards (Egypt 1-3 + each other world day 1)
+//   lobby cover -> create room -> guest joins -> single free-level-select card
 //   -> pick 神秘埃及 第 1 天 -> confirm
 //   -> both navigate to /pvz2-gardendless/index.html with #token -> mirrored
 //   Cocos build assets load -> same-origin /pvz2-gardendless?token= WebSocket
@@ -301,17 +301,11 @@ try {
   await host.locator('[data-action="level"][data-game="pvz2-gardendless"]').first().waitFor({timeout: 20000});
   const levelCards = await host.evaluate(() => [...document.querySelectorAll('[data-action="level"][data-game="pvz2-gardendless"]')]
     .map(el => ({level: el.dataset.level, text: el.innerText.replace(/\s+/g, ' ').trim()})));
-  // 15 lobby entries: Egypt days 1-3 + day 1 of every other world (see
-  // adapters/pvz2-gardendless/web/levels.json); titles come from catalog
-  // game.levels[].title (server/game-catalog.mjs passes title/name through).
-  const expectedLevels = [
-    [0, '神秘埃及 第 1 天'], [1, '神秘埃及 第 2 天'], [2, '神秘埃及 第 3 天'],
-    [3, '海盗港湾 第 1 天'], [4, '狂野西部 第 1 天'], [5, '功夫世界 第 1 天'], [6, '未来世界 第 1 天'],
-    [7, '黑暗时代 第 1 天'], [8, '巨浪沙滩 第 1 天'], [9, '冰河世界 第 1 天'], [10, '失落之城 第 1 天'],
-    [11, '天空之城 第 1 天'], [12, '恐龙危机 第 1 天'], [13, '摩登世界 第 1 天'], [14, '摇滚年代 第 1 天'],
-  ];
+  // Single lobby entry like pvz-coop: the host picks any world/day inside the
+  // game's own world map / level panel; the room ticket only opens the match.
+  const expectedLevels = [[0, '原版冒险 · 游戏内自由选关']];
   assert.deepEqual(levelCards.map(c => c.level), expectedLevels.map(([id]) => String(id)),
-    'fifteen world/day level entries expected: ' + JSON.stringify(levelCards));
+    'single free-level-select card expected: ' + JSON.stringify(levelCards));
   for (const [id, title] of expectedLevels) {
     assert.ok(levelCards[id].text.includes(title), `level ${id} card should show 「${title}」: ` + levelCards[id].text);
     assert.ok(levelCards[id].text.includes('双人合作'), `level ${id} should be labelled 双人合作: ` + levelCards[id].text);
@@ -682,6 +676,43 @@ try {
     console.log('9a3. connection status ok:', JSON.stringify({host: {statusText: connInfo.host.statusText, rttMs: connInfo.host.rttMs, peerName: connInfo.host.peerName},
       guest: {statusText: connInfo.guest.statusText, rttMs: connInfo.guest.rttMs, peerName: connInfo.guest.peerName}}));
 
+    // 9a1. standard game page shell (round 6): same mini-game layout as pvz-coop.
+    const shellInfo = await waitNode(async () => {
+      const info = await hostEval(() => {
+        const shell = document.getElementById('pvz2-shell');
+        if (!shell) return null;
+        const cv = document.getElementById('GameCanvas');
+        const rect = cv ? cv.getBoundingClientRect() : null;
+        const cards = [...document.querySelectorAll('#pz-players .pz-player')].map(el => el.innerText.replace(/\s+/g, ' ').trim());
+        const navIds = ['pz-copy-invite', 'pz-fullscreen', 'pvz2-return-lobby'].map(id => !!document.getElementById(id));
+        return {
+          h1: shell.querySelector('h1')?.textContent?.trim() || '',
+          navIds,
+          backInNav: !!document.querySelector('#pz-nav #pvz2-return-lobby'),
+          cards,
+          stage: rect ? {x: Math.round(rect.x), y: Math.round(rect.y), w: Math.round(rect.width), h: Math.round(rect.height),
+            vw: window.innerWidth, vh: window.innerHeight} : null,
+          hasGuide: !!document.querySelector('#pz-right') && /玩法/.test(document.querySelector('#pz-right')?.innerText || ''),
+          debugBtn: document.getElementById('coop-debug-btn') ? getComputedStyle(document.getElementById('coop-debug-btn')).display : null,
+          actionsInPanel: !!document.querySelector('#pz-actions #coop-restart-btn') && !!document.querySelector('#pz-actions #coop-level-btn'),
+        };
+      });
+      return info && info.cards.length >= 2 ? info : null;
+    }, 10000, 'standard pvz2 shell').catch(() => null);
+    if (shellInfo) {
+      assert.equal(shellInfo.h1, '植物大战僵尸 2', 'standard shell title');
+      assert.ok(shellInfo.navIds.every(Boolean), 'nav should have copy invite / fullscreen / return room: ' + JSON.stringify(shellInfo.navIds));
+      assert.ok(shellInfo.backInNav, '#pvz2-return-lobby should live in #pz-nav');
+      assert.ok(shellInfo.cards.some(c => c.includes(HOST_NAME)), 'shell player card should show host name: ' + JSON.stringify(shellInfo.cards));
+      assert.ok(shellInfo.cards.some(c => c.includes(GUEST_NAME)), 'shell player card should show guest name: ' + JSON.stringify(shellInfo.cards));
+      assert.ok(shellInfo.stage && shellInfo.stage.w < shellInfo.stage.vw - 200, 'stage should be contained in the standard page, not full-bleed: ' + JSON.stringify(shellInfo.stage));
+      assert.ok(shellInfo.stage && shellInfo.stage.h < shellInfo.stage.vh, 'stage height should fit within the page layout: ' + JSON.stringify(shellInfo.stage));
+      assert.ok(shellInfo.hasGuide, 'right panel should explain gameplay');
+      assert.ok(shellInfo.actionsInPanel, 'restart/level buttons should live in the left panel actions');
+    }
+    result.checks.shell = shellInfo;
+    console.log('9a1. standard page shell:', JSON.stringify(shellInfo));
+
     // 9a2. round-3 adapter surface (non-blocking probe): restart/level buttons,
     // levels-catalog driven #coop-level-panel, remote cursor DOM, and the new
     // state fields (lang/currentLevelId/restartCount/...). Recorded, never asserted.
@@ -771,22 +802,38 @@ try {
       const cf = C.Cards.component.CFs[1];
       return !!(cf && cf.ca && cf.ca.getSelectable());
     }), 35000, 'host card 1 (peashooter) selectable');
+    const hostUiBeforeGuestSelect = await hostEval(async () => {
+      const UI = await System.import('chunks:///_virtual/UI.ts');
+      return UI.UIInGame.component.index;
+    });
     const selectSeq = await guestEval(() => window.__coop.sendIntent('select', {index: 1}));
     assert.ok(selectSeq > 0, 'guest sendIntent(select) returned ' + selectSeq);
-    await waitNode(() => hostEval(async () => {
+    // Round 6: card selection is per-player. The guest's choice is remembered for
+    // the guest (host state().selection.guestIndex) and must NOT change the host's
+    // own UI selection (shared-ui.index was the pre-Round-6 behavior).
+    await waitNode(() => hostEval(() => {
+      const sel = window.__coop.state().selection;
+      return !!(sel && sel.guestIndex === 1);
+    }), 8000, 'host state().selection.guestIndex=1 after guest select intent');
+    const hostUiAfterGuestSelect = await hostEval(async () => {
       const UI = await System.import('chunks:///_virtual/UI.ts');
-      return UI.UIInGame.component.index === 1;
-    }), 8000, 'host ui.index=1 after guest select intent');
+      return UI.UIInGame.component.index;
+    });
+    assert.equal(hostUiAfterGuestSelect, hostUiBeforeGuestSelect,
+      'guest select must not change host UI selection (per-player isolation): ' + JSON.stringify({hostUiBeforeGuestSelect, hostUiAfterGuestSelect}));
     const cellSeq = await guestEval(() => window.__coop.sendIntent('cell', {l: 3, c: 2}));
     assert.ok(cellSeq > 0, 'guest sendIntent(cell) returned ' + cellSeq);
     const hostPeashooter = await waitNode(async () => {
       const plants = await hostPlants();
       return plants.find(x => x.type === 'peashooter' && x.l === 3 && x.c === 2 && x.id != null) || null;
     }, 10000, 'host peashooter at (3,2) via guest intent');
+    // hostApplyGuestCell sets rec.ok after verifying the placed plant (async, ~0.5s):
+    // wait for the intent result before reading the log (the plant itself may appear earlier).
+    await waitNode(() => hostEval(() => (window.__coop.intents || []).some(i => i.kind === 'cell' && i.ok && i.l === 3 && i.c === 2)), 10000, 'host accepted guest cell intent (ok=true)');
     const hostIntents = await hostEval(() => (window.__coop.intents || []).map(i => ({seq: i.seq, kind: i.kind, ok: !!i.ok, index: i.index, l: i.l, c: i.c, err: i.err})));
-    // The host intent log records {seq, kind, ok} for select (the selected index
-    // is reflected in UIInGame.component.index, already asserted above) and adds
-    // {index, l, c} for cell actions.
+    // The host intent log records {seq, kind, ok} for select (Round 6 stores the
+    // guest's choice in state().selection.guestIndex; the host's UI index stays
+    // untouched) and adds {index, l, c} for cell actions.
     assert.ok(hostIntents.some(i => i.kind === 'select' && i.ok), 'host should accept guest select intent: ' + JSON.stringify(hostIntents));
     assert.ok(hostIntents.some(i => i.kind === 'cell' && i.ok && i.l === 3 && i.c === 2), 'host should accept guest cell intent: ' + JSON.stringify(hostIntents));
     const guestPeashooter = await waitNode(() => guestEval((id) => {
@@ -796,7 +843,7 @@ try {
     }, hostPeashooter.id), 10000, 'guest mirror peashooter');
     const sunAfterPeashooter = await waitSunSync('sun after guest-planted peashooter');
     assert.equal(sunAfterPeashooter.host, sunAfterSunflower.host - 100, 'peashooter should cost 100: ' + JSON.stringify({sunAfterSunflower, sunAfterPeashooter}));
-    result.checks.guestIntent = {selectSeq, cellSeq, hostPeashooter, guestPeashooter, hostIntents, sun: sunAfterPeashooter};
+    result.checks.guestIntent = {selectSeq, cellSeq, hostPeashooter, guestPeashooter, hostIntents, hostUiBeforeGuestSelect, hostUiAfterGuestSelect, sun: sunAfterPeashooter};
     console.log('9c. guest intent planted peashooter:', JSON.stringify({selectSeq, cellSeq, host: hostPeashooter, guest: guestPeashooter?.id, sun: sunAfterPeashooter}));
 
     // 9d. host spawns a basic zombie -> guest mirrors it

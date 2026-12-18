@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261218-pvz2-g",
+  "game": "pvz2-gardendless",
+  "sourceCommit": "see next commit (Round 6 code) + d497582 (Round 5 record)",
+  "verifiedAt": "2026-12-18T07:58:00Z",
+  "rounds": "Round 5 sync fidelity (released as 20261218-pvz2-f) + Round 6 UX/isolation/save baseline (released as 20261218-pvz2-g)",
+  "deployed": {
+    "release": "20261218-pvz2-g",
+    "previousRelease": "20261218-pvz2-f",
+    "releaseChain": [
+      "20261218-pvz2-a",
+      "20261218-pvz2-b",
+      "20261218-pvz2-c",
+      "20261218-pvz2-d",
+      "20261218-pvz2-e",
+      "20261218-pvz2-f",
+      "20261218-pvz2-g"
+    ],
+    "publicOrigin": "http://39.108.93.52:10011/",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520747257,
+      "packageZipBytes": 384696161,
+      "packageZipSha256": "bc146cd7eb34ebfa3bc5de3f120744a640b916b1c3224edc1fd4ca0b0cdd4364",
+      "coopBytes": 243315,
+      "coopSha256": "6729cc88c5d1cd735df850c5ec5d4b86b2aa9abb2b13d8a2847c6d00e1179d70",
+      "entryIndexSha256": "533ba469114fc0253e995609c1de4c877e845c58418994c9346bf0924114f7ad"
+    },
+    "overlay": {
+      "bytes": 287412,
+      "entries": 39,
+      "sha256": "2807378d2d9e8bbbfb544213265fbb2ff479eda8f897690bd5145fc71b1e9649"
+    },
+    "rollback": "previous-release.txt=20261218-pvz2-f; rollback-pvz2.ps1; package backup pvz2-gardendless.before-20261218-pvz2-g; restart GameLobby-Lan/Public.",
+    "deployNotes": [
+      "stage-pvz2.ps1 default release updated to 20261218-pvz2-g; refresh stops old workers (stop-pvz2-workers.ps1) before moving the shared private package; candidate verified on 19787 via SSH tunnel then switch-pvz2.ps1; candidate stopped; QA rooms cleaned with clean-qa.js after stopping workers and starting GameLobby-Lan/Public again."
+    ]
+  },
+  "round6": {
+    "page": "scripts/provision-pvz2-gardendless.mjs wraps the Cocos entry in a PvZ1-style standard mini-game page (#pvz2-shell): header title/room + copy-invite/fullscreen/return nav, left players panel, right guide, 16:10 #pz-stage with canvas (SubFrame buffer follows stage), loading curtain, HUD/conn/level/room fields in panels, default fixed debug buttons hidden (coop-hud pointer-events none, coop-debug display none), dedicated #pz-fullscreen + in-stage #pz-exit-fullscreen.",
+    "save": "Fresh rooms use normal progression baseline (coin 0, gem 0, tutorial done, egypt1=1 unlocked, egypt2/lostcity5 locked, world1 only, WM=Egypt, ZH); schema 2 normalizes legacy free saves; host-authoritative room save remains isolated; guest mirrors unlocks/coins live.",
+    "level_entry": "levels.json describes a single lobby card 原版冒险 · 游戏内自由选关 双人合作; in-game level panel still lists 499 days / 13 worlds and only unlocked days are selectable.",
+    "selection": "Per-player card selection isolation: hostGuestSel (state().selection {hostIndex,guestIndex,guestConveyor}); guest select/selectConveyor intents never touch host UI.index; guest cell intents use the guest's own selection via hostApplyGuestCell; host clicks only place host's own card; both can hold different cards simultaneously.",
+    "cursor": "Remote cursor maps guest canvas fraction through the host's actual #GameCanvas CSS rect (canvasViewRect offset/ClientWidth), verified across different viewports and fullscreen.",
+    "sceneSync": "Guest follows almanacScene, zenGardenScene, storeScene; garden refreshed after room-save; guest clicks inside those scenes forwarded; return to main follows.",
+    "acceptance": {
+      "verifyRound6": {
+        "path": "local/pvz2-gardendless/dev/verify-round6.mjs",
+        "result": "PASS 19/19",
+        "seconds": 82.6,
+        "groups": [
+          "A1-A5 standard shell/fullscreen",
+          "B1-B3 cursor rect mapping incl fullscreen",
+          "C1-C2 normal save & locked level panel (499 days)",
+          "D1-D6 per-player selection/placement isolation with real clicks (dynamic selectable-card polling for cooldowns)",
+          "E1-E2 almanac/zenGarden/store scene follow + guest click forwarding",
+          "F1 no page errors/console errors/bad responses"
+        ]
+      }
+    }
+  },
+  "round5Regression": {
+    "verifyRound5": {
+      "result": "PASS 29/29",
+      "seconds": 129.7,
+      "path": "local/pvz2-gardendless/dev/verify-round5.mjs"
+    },
+    "verifyRound4": {
+      "result": "PASS 36/36",
+      "seconds": 147.4,
+      "path": "local/pvz2-gardendless/dev/verify-round4.mjs"
+    },
+    "note": "Both scripts adapted to the normal-save baseline (initial coin/gem 0, shop tests grant currency explicitly)."
+  },
+  "unitTests": "node --test tests/pvz2-match.test.mjs tests/pvz2-room-save.test.mjs tests/pvz2-platform.test.mjs tests/game-adapter.test.mjs tests/game-catalog-manifests.test.mjs -> 36 pass / 0 fail; python scripts/check_utf8.py -> 704 text files passed",
+  "platformVerify": [
+    {
+      "target": "local lobby --port 19653 (provisioned standard page + coop.js 6729cc88)",
+      "result": "PASS",
+      "evidence": "/tmp/r6-platform-local3.log (PASS line + EXIT=0); checks: standard shell 9a1, round-3 surface 9a2, host sunflower 9b, guest select per-player isolation + intent peashooter 9c (updated), zombie 9d, cursor, reconnect, resync, store/award, return-to-lobby"
+    },
+    {
+      "target": "candidate release 20261218-pvz2-g via SSH tunnel http://127.0.0.1:19787/",
+      "result": "PASS",
+      "evidence": "/tmp/r6-platform-candidate.log EXIT=0"
+    },
+    {
+      "target": "public origin http://39.108.93.52:10011/ (release 20261218-pvz2-g)",
+      "result": "PASS",
+      "evidence": "/tmp/r6-platform-public.log: PASS line, 9g host reload restored room-save, 10 return-to-lobby, EXIT=0; coop.js served 200 with 243315 bytes; index.html contains pvz2-shell; /api/rooms 9 rooms after QA cleanup (1 removed + 1 blob)"
+    }
+  ],
+  "knownLimits": [
+    "Conveyor: real mouse click on conveyor card slot still falls back to selectConveyor intent in verify-round5 (cell click is real); only horizontal conveyor (lostcity5) verified.",
+    "Plant-food/gem/coin/sprout/ticket drops mirrored via game APIs and guest click intent; natural zombie-kill drop timing verified in round 5; drops fade/lifetime follow host snapshot.",
+    "Manual language change is per-player localStorage flag PvZ2_Coop_LangManual; room save default stays Chinese.",
+    "Generic async guards swallow only known null/undefined/teardown errors and record guardEvents; other async entry points may still surface.",
+    "Platform verify auto-path still exercises level 0 only (egypt1); Round 5/6 extended scenarios validated via local verify-round5/6 suites against the same coop.js."
+  ]
+}
