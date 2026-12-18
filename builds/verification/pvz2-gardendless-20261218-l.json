@@ -63,7 +63,7 @@
       "result": "PASS 36/36",
       "seconds": 183.1
     },
-    "round7": "PASS 8/8 on release k (not rerun after pause/focus patches; unchanged paths covered by round10/9/6/5/4/platform)",
+    "round7": "PASS 8/8 (48s) rerun on final coop.js after pause/focus patches",
     "platform": [
       {
         "target": "local --port 19653",
@@ -80,11 +80,25 @@
       }
     ],
     "unitTests": "36 pass / 0 fail (5 files)",
-    "utf8": "709 text files passed"
+    "utf8": "709 text files passed",
+    "round12": {
+      "path": "local/pvz2-gardendless/dev/verify-round12.mjs",
+      "result": "PASS 8/8",
+      "covers": [
+        "both in frozen battle",
+        "initial not paused + focus-loss patch installed both seats",
+        "KeyListener.onWindowUnFocused on both seats does NOT pause (focus-loss auto-pause off)",
+        "guest opens pause -> host paused + screen active + guest screen active",
+        "guest resumes -> both resume screens hidden",
+        "host opens pause -> guest auto-opens pause screen",
+        "host cancels/resumes -> guest pause screen auto-closes",
+        "guest PauseScreen.resume() works locally and resumes both sides"
+      ]
+    }
   },
   "knownLimits": [
     "AutoPause is forced off in co-op (checkbox in pause screen may still be toggled for the session but resets at next boot); Esc/pause button still pauses and syncs.",
     "Guest's native pause screen opens when host pauses; pressing 继续游戏 on either side resumes both; guest exit button returns to lobby.",
-    "Round 7 suite not rerun after release l pause/focus patches; its paths (shell/localStorage/hidden tab) unchanged."
+    "Round 12 verification (verify-round12 8/8) and round7 8/8 were run after deployment; products unchanged."
   ]
 }
