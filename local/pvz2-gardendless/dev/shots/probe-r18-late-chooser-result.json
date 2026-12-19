@@ -1,0 +1,113 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "late guest auto-follows host into same native chooser and is interactive (real-mouse picks 4 cards, CFs grows 0->4)",
+      "pass": true,
+      "detail": {
+        "gChooser": true,
+        "gs": {
+          "scene": "inGameScene",
+          "phase": "choosing",
+          "started": false,
+          "chooseMode": true,
+          "max": 4,
+          "laid": true,
+          "cfs": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "frozen": false,
+          "warnings": [],
+          "logs": [
+            "17:51:13.818 guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797702664589",
+            "17:51:14.047 conn status init -> ok",
+            "17:51:16.722 scene guest followed host scene inGameScene level=egypt1#1",
+            "17:51:16.723 guest new level instance detected: level=egypt1 epoch=1 -> reset & wait chooser",
+            "17:51:17.136 phase choosing",
+            "17:51:17.173 guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797702664589",
+            "17:51:20.010 intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+            "17:51:25.728 chooser ready mode=true max=4 laid=true cus=4 seed=true",
+            "17:51:25.728 phase chooser",
+            "17:51:25.741 guest chooser ready level=egypt1 chooserMode=true pendingStart=true ts=1797702664589",
+            "17:51:25.741 phase choosing",
+            "17:51:25.782 guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797702664589",
+            "17:51:27.720 deck guest deck -> [sunflower]",
+            "17:51:28.777 deck guest deck -> [sunflower|peashooter]",
+            "17:51:30.083 deck guest deck -> [sunflower|peashooter|wallnut]",
+            "17:51:31.153 deck guest deck -> [sunflower|peashooter|wallnut|potatomine]"
+          ]
+        }
+      }
+    },
+    {
+      "name": "host receives guest real ready + full 4-card deck; guest remains in chooser (not locally started)",
+      "pass": true,
+      "detail": {
+        "hostGuestReady": true,
+        "hostGuestDeck": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "gStarted": false
+      }
+    },
+    {
+      "name": "guest removing a confirmed card drops readiness on BOTH sides with reject ACK (no silent ready)",
+      "pass": true,
+      "detail": {
+        "gCfs": [
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "hostGuestReady": false,
+        "ack": {
+          "ok": false,
+          "got": 3,
+          "need": 4,
+          "reason": "deck-incomplete",
+          "at": 1797702694276
+        }
+      }
+    },
+    {
+      "name": "guest re-adds 4th card and presses Let's Rock again -> host receives 4/4 and ACKs ok",
+      "pass": true,
+      "detail": {
+        "gCfs": [
+          "peashooter",
+          "wallnut",
+          "potatomine",
+          "sunflower"
+        ],
+        "hostGuestReady": true,
+        "ack": {
+          "ok": true,
+          "got": 4,
+          "need": 4,
+          "reason": "ready",
+          "at": 1797702697382
+        }
+      }
+    },
+    {
+      "name": "host real Let's Rock starts both: guest auto-enters battle frozen with its own 4 selected cards",
+      "pass": true,
+      "detail": {
+        "bothStarted": true
+      }
+    },
+    {
+      "name": "no page errors",
+      "pass": true,
+      "detail": []
+    }
+  ],
+  "verifiedAt": "2026-12-19T17:51:45.179Z",
+  "pageErrors": []
+}

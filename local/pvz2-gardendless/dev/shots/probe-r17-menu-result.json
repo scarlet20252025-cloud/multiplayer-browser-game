@@ -135,13 +135,13 @@
           "h": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -2093.760329189215,
+            "mapX": -2070.580226348026,
             "busy": false
           },
           "g": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -2093.5029794501593,
+            "mapX": -2070.1357830572265,
             "busy": false
           }
         }
@@ -155,13 +155,13 @@
           "h": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -2093.760329189215,
+            "mapX": -2070.580226348026,
             "busy": false
           },
           "g": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -2093.5029794501593,
+            "mapX": -2070.1357830572265,
             "busy": false
           }
         },
@@ -169,13 +169,13 @@
           "h": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -309.92057732845467,
+            "mapX": -484.4350600305505,
             "busy": false
           },
           "g": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -310.37062537112735,
+            "mapX": -484.9439750311718,
             "busy": false
           }
         }
@@ -189,13 +189,13 @@
           "h": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -309.92057732845467,
+            "mapX": -484.4350600305505,
             "busy": false
           },
           "g": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -310.37062537112735,
+            "mapX": -484.9439750311718,
             "busy": false
           }
         },
@@ -203,13 +203,13 @@
           "h": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -9.919072239627155,
+            "mapX": -184.32109987299862,
             "busy": false
           },
           "g": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -9.919072239627155,
+            "mapX": -184.32109987299862,
             "busy": false
           }
         }
@@ -281,6 +281,6 @@
       "detail": []
     }
   ],
-  "verifiedAt": "2026-12-19T15:33:58.183Z",
+  "verifiedAt": "2026-12-19T17:55:32.214Z",
   "pageErrors": []
 }

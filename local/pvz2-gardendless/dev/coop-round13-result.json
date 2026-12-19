@@ -1,6 +1,6 @@
 {
-  "ok": true,
-  "passed": 10,
+  "ok": false,
+  "passed": 9,
   "total": 10,
   "checks": [
     {
@@ -76,7 +76,7 @@
     },
     {
       "name": "host real-mouse select card + click cell -> host plant created and guest mirror receives same id/type/cell",
-      "pass": true,
+      "pass": false,
       "detail": {
         "slot": 0,
         "type": "sunflower",
@@ -90,18 +90,9 @@
           "wx": 665,
           "wy": 269
         },
-        "added": [
-          {
-            "id": 6,
-            "type": "sunflower",
-            "l": 2,
-            "c": 4
-          }
-        ],
-        "mirrored": [
-          true
-        ],
-        "ok": true
+        "added": [],
+        "mirrored": [],
+        "ok": false
       }
     },
     {
@@ -118,7 +109,7 @@
         },
         "added": [
           {
-            "id": 9,
+            "id": 7,
             "type": "potatomine",
             "l": 3,
             "c": 4
@@ -220,18 +211,9 @@
       "wx": 665,
       "wy": 269
     },
-    "added": [
-      {
-        "id": 6,
-        "type": "sunflower",
-        "l": 2,
-        "c": 4
-      }
-    ],
-    "mirrored": [
-      true
-    ],
-    "ok": true
+    "added": [],
+    "mirrored": [],
+    "ok": false
   },
   "guestPlant": {
     "slot": 0,
@@ -244,7 +226,7 @@
     },
     "added": [
       {
-        "id": 9,
+        "id": 7,
         "type": "potatomine",
         "l": 3,
         "c": 4
@@ -281,5 +263,5 @@
     "peashooter"
   ],
   "pageErrors": [],
-  "verifiedAt": "2026-12-18T19:02:59.504Z"
+  "verifiedAt": "2026-12-19T17:32:28.879Z"
 }

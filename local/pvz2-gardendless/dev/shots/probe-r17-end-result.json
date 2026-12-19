@@ -23,7 +23,7 @@
           {
             "type": "RTID(ra@ZombieTypes)",
             "coopType": null,
-            "lane": 3,
+            "lane": 1,
             "armors": []
           }
         ],
@@ -37,7 +37,7 @@
           {
             "type": "RTID(ra@ZombieTypes)",
             "coopType": "RTID(ra@ZombieTypes)",
-            "lane": 3,
+            "lane": 1,
             "armors": []
           }
         ]
@@ -210,6 +210,6 @@
       "detail": []
     }
   ],
-  "verifiedAt": "2026-12-19T17:10:46.763Z",
+  "verifiedAt": "2026-12-19T17:56:09.423Z",
   "pageErrors": []
 }
