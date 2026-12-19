@@ -1,0 +1,286 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "guest real-mouse click on main Settings opens settings window on BOTH host and guest",
+      "pass": true,
+      "detail": {
+        "h": {
+          "setting": true,
+          "players": false
+        },
+        "g": {
+          "setting": true,
+          "players": false
+        }
+      }
+    },
+    {
+      "name": "guest real-mouse click on main PlayerSelector opens players window on BOTH host and guest",
+      "pass": true,
+      "detail": {
+        "h": {
+          "setting": false,
+          "players": true
+        },
+        "g": {
+          "setting": false,
+          "players": true
+        }
+      }
+    },
+    {
+      "name": "guest real-mouse click on world map Settings opens settings window on BOTH host and guest",
+      "pass": true,
+      "detail": {
+        "gs": {
+          "fx": 0.10625000000000001,
+          "fy": 0.05867710918114133
+        },
+        "wp1": {
+          "h": {
+            "scene": "worldMapScene",
+            "setting": true,
+            "arcade": false,
+            "arcadeShown": false
+          },
+          "g": {
+            "scene": "worldMapScene",
+            "setting": true,
+            "arcade": false,
+            "arcadeShown": false
+          }
+        }
+      }
+    },
+    {
+      "name": "guest real-mouse click on world map Arcade opens arcade window on BOTH host and guest",
+      "pass": true,
+      "detail": {
+        "ga": {
+          "fx": 0.17519531249999998,
+          "fy": 0.05696049162531014
+        },
+        "wp2": {
+          "h": {
+            "scene": "worldMapScene",
+            "setting": false,
+            "arcade": true,
+            "arcadeShown": true
+          },
+          "g": {
+            "scene": "worldMapScene",
+            "setting": false,
+            "arcade": true,
+            "arcadeShown": true
+          }
+        }
+      }
+    },
+    {
+      "name": "guest real-mouse click on world map Store (different viewport) opens storeScene on both sides",
+      "pass": true,
+      "detail": {
+        "gst": {
+          "fx": 0.9537109375,
+          "fy": 0.051810638957816235
+        },
+        "sc1": [
+          "storeScene",
+          "storeScene"
+        ]
+      }
+    },
+    {
+      "name": "host real-mouse Store exit returns both to worldMapScene",
+      "pass": true,
+      "detail": {
+        "stExit": {
+          "fx": 0.9443789062500001,
+          "fy": 0.07381124999999977,
+          "wp": {
+            "x": 967,
+            "y": 593
+          },
+          "vis": {
+            "w": 1024,
+            "h": 640
+          }
+        },
+        "sc2": [
+          "worldMapScene",
+          "worldMapScene"
+        ]
+      }
+    },
+    {
+      "name": "guest real-mouse drag moves host world map and guest mapX follows within 2px",
+      "pass": true,
+      "detail": {
+        "m0": {
+          "h": {
+            "scene": "worldMapScene",
+            "wm": 1,
+            "mapX": 0,
+            "busy": false
+          },
+          "g": {
+            "scene": "worldMapScene",
+            "wm": 1,
+            "mapX": 0,
+            "busy": false
+          }
+        },
+        "m1": {
+          "h": {
+            "scene": "worldMapScene",
+            "wm": 1,
+            "mapX": -2093.760329189215,
+            "busy": false
+          },
+          "g": {
+            "scene": "worldMapScene",
+            "wm": 1,
+            "mapX": -2093.5029794501593,
+            "busy": false
+          }
+        }
+      }
+    },
+    {
+      "name": "host real-mouse drag moves map right and guest mapX follows within 2px",
+      "pass": true,
+      "detail": {
+        "m1": {
+          "h": {
+            "scene": "worldMapScene",
+            "wm": 1,
+            "mapX": -2093.760329189215,
+            "busy": false
+          },
+          "g": {
+            "scene": "worldMapScene",
+            "wm": 1,
+            "mapX": -2093.5029794501593,
+            "busy": false
+          }
+        },
+        "m2": {
+          "h": {
+            "scene": "worldMapScene",
+            "wm": 1,
+            "mapX": -309.92057732845467,
+            "busy": false
+          },
+          "g": {
+            "scene": "worldMapScene",
+            "wm": 1,
+            "mapX": -310.37062537112735,
+            "busy": false
+          }
+        }
+      }
+    },
+    {
+      "name": "guest wheel on world map drives host moveBy and guest mapX follows",
+      "pass": true,
+      "detail": {
+        "m2": {
+          "h": {
+            "scene": "worldMapScene",
+            "wm": 1,
+            "mapX": -309.92057732845467,
+            "busy": false
+          },
+          "g": {
+            "scene": "worldMapScene",
+            "wm": 1,
+            "mapX": -310.37062537112735,
+            "busy": false
+          }
+        },
+        "m3": {
+          "h": {
+            "scene": "worldMapScene",
+            "wm": 1,
+            "mapX": -9.919072239627155,
+            "busy": false
+          },
+          "g": {
+            "scene": "worldMapScene",
+            "wm": 1,
+            "mapX": -9.919072239627155,
+            "busy": false
+          }
+        }
+      }
+    },
+    {
+      "name": "host clicks native 2x button -> both gamingSpeed 1.5 and director.gameSpeed 1.5",
+      "pass": true,
+      "detail": {
+        "s0": {
+          "h": {
+            "gs": 1,
+            "director": 1,
+            "paused": false
+          },
+          "g": {
+            "gs": 1,
+            "director": 1,
+            "paused": false
+          }
+        },
+        "s1": {
+          "h": {
+            "gs": 1.5,
+            "director": 1.5,
+            "paused": false
+          },
+          "g": {
+            "gs": 1.5,
+            "director": 1.5,
+            "paused": false
+          }
+        }
+      }
+    },
+    {
+      "name": "guest clicks 2x button -> intent toggles host & guest back to 1x",
+      "pass": true,
+      "detail": {
+        "s1": {
+          "h": {
+            "gs": 1.5,
+            "director": 1.5,
+            "paused": false
+          },
+          "g": {
+            "gs": 1.5,
+            "director": 1.5,
+            "paused": false
+          }
+        },
+        "s2": {
+          "h": {
+            "gs": 1,
+            "director": 1,
+            "paused": false
+          },
+          "g": {
+            "gs": 1,
+            "director": 1,
+            "paused": false
+          }
+        }
+      }
+    },
+    {
+      "name": "no page errors",
+      "pass": true,
+      "detail": []
+    }
+  ],
+  "verifiedAt": "2026-12-19T15:33:58.183Z",
+  "pageErrors": []
+}

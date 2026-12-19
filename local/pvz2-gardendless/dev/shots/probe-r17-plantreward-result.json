@@ -1,0 +1,64 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "host native victory awards unlock_plant jalapeno and coop captures hostAward",
+      "pass": true,
+      "detail": {
+        "award": {
+          "type": "unlock_plant",
+          "param": "jalapeno",
+          "next": null,
+          "toMap": false
+        },
+        "won": true,
+        "jp": 1,
+        "uiAwardScene": true,
+        "err": null
+      }
+    },
+    {
+      "name": "both enter awardScene showing the SAME new-plant reward text (no placeholder mismatch)",
+      "pass": true,
+      "detail": {
+        "awardOk": true,
+        "lh": [
+          "你获得了一株新植物！",
+          "火爆辣椒",
+          "燃烧摧毁一整行的僵尸",
+          "继续"
+        ],
+        "lg": [
+          "你获得了一株新植物！",
+          "火爆辣椒",
+          "燃烧摧毁一整行的僵尸",
+          "继续"
+        ]
+      }
+    },
+    {
+      "name": "guest memory + localStorage mirror host unlock_plant reward (jalapeno progress>0, identical save blob)",
+      "pass": true,
+      "detail": {
+        "hJp": 1,
+        "gJp": 1,
+        "sameRaw": true
+      }
+    },
+    {
+      "name": "guest reload from room-save keeps unlock_plant reward (jalapeno progress>0, raw identical to host)",
+      "pass": true,
+      "detail": {
+        "jp": 1,
+        "sameRaw": true
+      }
+    },
+    {
+      "name": "no page errors",
+      "pass": true,
+      "detail": []
+    }
+  ],
+  "verifiedAt": "2026-12-19T15:49:52.484Z",
+  "pageErrors": []
+}

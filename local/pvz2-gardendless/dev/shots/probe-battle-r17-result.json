@@ -1,0 +1,298 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "guest picked only 3 cards; host deck full 4",
+      "pass": true,
+      "detail": {
+        "hPick": {
+          "picked": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "max": 4
+        },
+        "gPick3": {
+          "picked": [
+            "sunflower",
+            "peashooter",
+            "wallnut"
+          ],
+          "max": 4
+        }
+      }
+    },
+    {
+      "name": "host Let's Rock waits for guest full deck (host not started, hostStartRequested)",
+      "pass": true,
+      "detail": {
+        "hStarted": false,
+        "requested": true,
+        "gStarted": false,
+        "gPhase": "choosing"
+      }
+    },
+    {
+      "name": "guest full 4 cards but not pressed Lets Rock: host still waits (not started)",
+      "pass": true,
+      "detail": {
+        "hStarted": false,
+        "requested": true,
+        "deck": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "gStarted": false
+      }
+    },
+    {
+      "name": "after guest 4th card host auto-starts; both started; guest frozen with 4 cards",
+      "pass": true,
+      "detail": {
+        "hGuestDeck": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "gStartCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "gCf": {
+          "cf": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "chosen": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ]
+        },
+        "hCardBar": {
+          "hostCf": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "hostCus": [
+            null,
+            null,
+            null,
+            null
+          ]
+        },
+        "hPhase": "started",
+        "gPhase": "frozen"
+      }
+    },
+    {
+      "name": "guest card click selects (guest ui + host guestSel both slot 0)",
+      "pass": true,
+      "detail": {
+        "sel1g": {
+          "index": 0,
+          "currentCF": "sunflower"
+        },
+        "sel1h": {
+          "index": 0,
+          "conveyor": null
+        }
+      }
+    },
+    {
+      "name": "guest clicking same card again cancels and stays cancelled on both (ui=-1, hostGuestSel=-1)",
+      "pass": true,
+      "detail": {
+        "sel2g": {
+          "index": -1,
+          "currentCF": null
+        },
+        "sel2h": {
+          "index": -1,
+          "conveyor": null
+        }
+      }
+    },
+    {
+      "name": "shared sun sync: guest visible counter equals host after sun grant",
+      "pass": true,
+      "detail": {
+        "hostSun": 2050,
+        "guestSunLive": 2050,
+        "guestSnapSun": 2050,
+        "before": {
+          "h": 50,
+          "g": 50
+        }
+      }
+    },
+    {
+      "name": "guest real-mouse planting on empty cell creates exactly 1 plant on host and deducts sun once",
+      "pass": true,
+      "detail": {
+        "pBefore": {
+          "n": 0,
+          "types": []
+        },
+        "pAfter": {
+          "n": 1,
+          "types": [
+            "sunflower"
+          ]
+        },
+        "sunBefore": 2050,
+        "sunAfter": 2000
+      }
+    },
+    {
+      "name": "guest planting onto occupied cell is rejected (still 1 plant, sun unchanged, guest snapshot still synced)",
+      "pass": true,
+      "detail": {
+        "pAfter2": {
+          "n": 1,
+          "types": [
+            "sunflower"
+          ]
+        },
+        "sunBefore": 2000,
+        "sunAfter": 2000,
+        "guestSunLive": 2000,
+        "lastIntent": [
+          {
+            "at": 1797695545475,
+            "seq": 6,
+            "kind": "cell",
+            "ok": false,
+            "l": 2,
+            "c": 1,
+            "index": 1,
+            "err": "placement rejected"
+          }
+        ]
+      }
+    },
+    {
+      "name": "host plant + guest trying same cell does not overlap (exactly 1 plant, guest sun matches)",
+      "pass": true,
+      "detail": {
+        "hCellPlants": {
+          "n": 1,
+          "types": [
+            "sunflower"
+          ]
+        },
+        "hCellPlants2": {
+          "n": 1,
+          "types": [
+            "sunflower"
+          ]
+        },
+        "sunHost": 2000,
+        "sunGuest": 2000
+      }
+    },
+    {
+      "name": "zombie mirror keeps host zombie types incl armor variants (host types == guest types, 3 zombies)",
+      "pass": true,
+      "detail": {
+        "host": [
+          {
+            "type": "RTID(mummy@ZombieTypes)",
+            "data": {
+              "Properties": "RTID(mummy@ZombieProps)",
+              "ZombieBasedOn": "mummy"
+            },
+            "armors": []
+          },
+          {
+            "type": "basic",
+            "data": {
+              "Properties": "RTID(tutorial@ZombieProps)",
+              "ZombieBasedOn": "tutorial",
+              "ZombieRedirection": []
+            },
+            "armors": []
+          },
+          {
+            "type": "conehead",
+            "data": {
+              "Properties": "RTID(tutorial@ZombieProps)",
+              "ZombieBasedOn": "tutorial",
+              "ZombieRedirection": []
+            },
+            "armors": []
+          },
+          {
+            "type": "buckethead",
+            "data": {
+              "Properties": "RTID(tutorial@ZombieProps)",
+              "ZombieBasedOn": "tutorial",
+              "ZombieRedirection": []
+            },
+            "armors": []
+          }
+        ],
+        "guest": [
+          {
+            "type": "RTID(mummy@ZombieTypes)",
+            "data": {
+              "Properties": "RTID(mummy@ZombieProps)",
+              "ZombieBasedOn": "mummy"
+            },
+            "coop": "RTID(mummy@ZombieTypes)",
+            "armors": []
+          },
+          {
+            "type": "basic",
+            "data": {
+              "Properties": "RTID(tutorial@ZombieProps)",
+              "ZombieBasedOn": "tutorial",
+              "ZombieRedirection": []
+            },
+            "coop": "basic",
+            "armors": []
+          },
+          {
+            "type": "conehead",
+            "data": {
+              "Properties": "RTID(tutorial@ZombieProps)",
+              "ZombieBasedOn": "tutorial",
+              "ZombieRedirection": []
+            },
+            "coop": "conehead",
+            "armors": []
+          },
+          {
+            "type": "buckethead",
+            "data": {
+              "Properties": "RTID(tutorial@ZombieProps)",
+              "ZombieBasedOn": "tutorial",
+              "ZombieRedirection": []
+            },
+            "coop": "buckethead",
+            "armors": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "no page errors",
+      "pass": true,
+      "detail": []
+    }
+  ],
+  "verifiedAt": "2026-12-19T15:52:37.699Z",
+  "pageErrors": []
+}

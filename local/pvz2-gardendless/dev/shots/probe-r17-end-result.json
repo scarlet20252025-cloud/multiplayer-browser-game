@@ -1,0 +1,215 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "natural wave zombies: guest types AND armor ids match host",
+      "pass": true,
+      "detail": {
+        "hSig": [
+          "mummy/",
+          "ra/"
+        ],
+        "gSig": [
+          "mummy/",
+          "ra/"
+        ],
+        "h": [
+          {
+            "type": "RTID(mummy@ZombieTypes)",
+            "coopType": null,
+            "lane": 4,
+            "armors": []
+          },
+          {
+            "type": "RTID(ra@ZombieTypes)",
+            "coopType": null,
+            "lane": 3,
+            "armors": []
+          }
+        ],
+        "g": [
+          {
+            "type": "RTID(mummy@ZombieTypes)",
+            "coopType": "RTID(mummy@ZombieTypes)",
+            "lane": 4,
+            "armors": []
+          },
+          {
+            "type": "RTID(ra@ZombieTypes)",
+            "coopType": "RTID(ra@ZombieTypes)",
+            "lane": 3,
+            "armors": []
+          }
+        ]
+      }
+    },
+    {
+      "name": "guest mirror recreates host starting armor (egypt_armor1) for the same zombie type",
+      "pass": true,
+      "detail": {
+        "armorH": [
+          {
+            "type": "mummy",
+            "armors": [
+              "egypt_armor1"
+            ]
+          }
+        ],
+        "armorG": [
+          {
+            "type": "mummy",
+            "armors": [
+              "egypt_armor1"
+            ]
+          }
+        ],
+        "armorErr": null
+      }
+    },
+    {
+      "name": "host victory sets AwardScene reward statics and coop captures hostAward",
+      "pass": true,
+      "detail": {
+        "won": true,
+        "uiAwardScene": true,
+        "staticType": "worldtrophy",
+        "staticParam": "map",
+        "hostAward": {
+          "type": "worldtrophy",
+          "param": "map",
+          "next": null,
+          "toMap": false
+        },
+        "victoryErr": null
+      }
+    },
+    {
+      "name": "both enter awardScene with same native reward labels (no placeholder mismatch)",
+      "pass": true,
+      "detail": {
+        "lh": {
+          "title": "",
+          "name": "时空地图",
+          "desc": "一张古老土地的羊皮卷，蕴含着宇宙层面的深意。",
+          "continued": false,
+          "waiting": false,
+          "rewardType": null,
+          "rewardParam": null,
+          "next": null,
+          "toMap": false,
+          "hasComp": true,
+          "texts": [
+            "时空地图",
+            "一张古老土地的羊皮卷，蕴含着宇宙层面的深意。",
+            "继续"
+          ]
+        },
+        "lg": {
+          "title": "",
+          "name": "时空地图",
+          "desc": "一张古老土地的羊皮卷，蕴含着宇宙层面的深意。",
+          "continued": false,
+          "waiting": false,
+          "rewardType": null,
+          "rewardParam": null,
+          "next": null,
+          "toMap": false,
+          "hasComp": true,
+          "texts": [
+            "时空地图",
+            "一张古老土地的羊皮卷，蕴含着宇宙层面的深意。",
+            "继续"
+          ]
+        }
+      }
+    },
+    {
+      "name": "guest memory + localStorage mirror host save after reward (plant ownership, currency identical)",
+      "pass": true,
+      "detail": {
+        "hPlants": {
+          "peashooter": 1,
+          "sunflower": 1,
+          "wallnut": 1,
+          "potatomine": 1
+        },
+        "gPlants": {
+          "peashooter": 1,
+          "sunflower": 1,
+          "wallnut": 1,
+          "potatomine": 1
+        },
+        "hCoin": 0,
+        "gCoin": 0,
+        "sameRaw": true
+      }
+    },
+    {
+      "name": "host native award continue -> guest follows same next scene/level without stale end overlay",
+      "pass": true,
+      "detail": {
+        "nextBefore": {
+          "next": null,
+          "toMap": false
+        },
+        "bothLeft": true,
+        "after": [
+          {
+            "scene": "worldMapScene",
+            "level": "egypt1",
+            "ended": null,
+            "contErr": null
+          },
+          {
+            "scene": "worldMapScene",
+            "level": "egypt1",
+            "ended": null,
+            "contErr": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "store purchase by host syncs plant ownership + currency to guest memory/localStorage (identical save blob)",
+      "pass": true,
+      "detail": {
+        "buyRes": {
+          "bought": "jalapeno",
+          "tab": "Plants",
+          "before": {
+            "coin": 9000,
+            "gem": 500
+          },
+          "after": {
+            "coin": 9000,
+            "gem": 460
+          },
+          "progress": 1
+        },
+        "hCoin": 9000,
+        "gCoin": 9000,
+        "hPlant": 1,
+        "gPlant": 1,
+        "sameRaw": true
+      }
+    },
+    {
+      "name": "guest reload from room-save keeps purchased plant + coin/gem identical to host",
+      "pass": true,
+      "detail": {
+        "bought": "jalapeno",
+        "coin": 9000,
+        "gem": 460,
+        "plant": 1,
+        "sameRaw": true
+      }
+    },
+    {
+      "name": "no page errors",
+      "pass": true,
+      "detail": []
+    }
+  ],
+  "verifiedAt": "2026-12-19T17:10:46.763Z",
+  "pageErrors": []
+}
