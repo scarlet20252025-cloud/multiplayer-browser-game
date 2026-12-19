@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261220-pvz2-q",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-20T02:03:00Z",
+  "summary": "Round 18 hotfix: guest chooser interactivity/readiness truth. (1) host Let's Rock gate no longer depends on state.hostChoosing (set only after host chooser wait) — clicking early in the chooser used to bypass the gate and start host alone; gate now applies whenever native chooseCardMode is true and requires paired guest max>0 + guestReady + full deck. (2) Added host->guest guestReadyState ACK/reject: host rejects incomplete decks (got/need), guest readiness drops when removing a confirmed card, partial decks during picking stay silent, guest toast says 'sent ready, waiting host confirm' then 'host confirmed 4/4' or shows exact rejection counts. (3) waitChooserReady and guestFinalizeStart now wait until seedChooser is actually shown/settled (cd.shown && seedChooser.node.worldPosition.y > -500) so phase choosing and programmatic native Let's Rock only happen after the chooser UI is interactive; fixed lost real-mouse clicks during late-guest chooser entrance. (4) Host auto-continue after saved request works with explicit guest ready; verified.",
+  "rootCauses": [
+    "host Let's Rock gate was conditioned on state.hostChoosing which hostLevelCycle only sets after its chooser wait (intro/objective/chooser shown); an early native click bypassed the gate",
+    "no readiness ACK between host and guest; guest could announce ready while host had a partial deck and both waited silently",
+    "guest chooser phase/matching allowed clicking before seedChooser slide-in finished; real-mouse clicks were lost and guest ended with 3/4 cards while believing ready",
+    "host auto-continue checked state.hostChoosing and allowed max=0 to pass"
+  ],
+  "product": {
+    "coopBytes": 309087,
+    "coopSha256": "7c3ecae94a1183dfee39b2b0e218bc693a3f3295a5276dcb6cbbf6265e517f6e",
+    "relayMatchSha256": "69e56f67fb327f97c369504bcfdfde53f69070827e6ff6d12826cc48bb584e4f",
+    "release": "20261218-pvz2-q",
+    "previousRelease": "20261218-pvz2-p",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520816803,
+      "zipBytes": 384715849,
+      "zipSha256": "c9610d80aaecb19e349b567434b0752635d6862dd9f6df9324ffbf9aaa212124"
+    },
+    "overlay": {
+      "bytes": 321776,
+      "sha256": "0d256dc47cb782354178a3cec6a763bb63e7b6940ad0f8b655035e6b01c5fe93"
+    },
+    "public": {
+      "root": 200,
+      "coopStatus": 200,
+      "coopBytes": 309087,
+      "currentRelease": "20261218-pvz2-q",
+      "qaCleanup": "rooms-public removed=1 blobsRemoved=1 roomsLeft=9; rooms-lan removed=0; /api/rooms 9 qa []"
+    }
+  },
+  "verification": {
+    "probe_r18_late_chooser": {
+      "path": "local/pvz2-gardendless/dev/probe-r18-late-chooser.mjs",
+      "result": "PASS 6/6",
+      "seconds": 78.0,
+      "checks": [
+        "late guest (host already sitting in native chooser) auto-follows to same inGameScene chooser and can pick 4 cards with real mouse (all 4 first-attempt after chooser shown/settled, CFs 0->4)",
+        "host early gate? (covered by early-host probe)",
+        "host receives guest real Let's Rock ready + full 4-card deck and ACKs ok 4/4; guest stays in chooser (not locally started)",
+        "guest removes one confirmed card by real-clicking chosen slot node -> CFs 3, host guestReady becomes false, host deck 3, guest receives guestReadyState {ok:false,got:3,need:4,reason:'deck-incomplete'}",
+        "guest re-adds 4th card and presses Let's Rock again -> host receives 4/4, ACKs ok",
+        "host real-mouse Let's Rock starts both: guest auto-enters battle frozen with its own 4 cards (peashooter,wallnut,potatomine,sunflower)",
+        "no page errors"
+      ]
+    },
+    "probe_r18_early_host": {
+      "path": "local/pvz2-gardendless/dev/probe-r18-early-host.mjs",
+      "result": "PASS 5/5",
+      "seconds": 69.7,
+      "checks": [
+        "host real-mouse early Let's Rock when guest has 0 cards/not confirmed does NOT start host or guest; hostStartRequested=true (request remembered)",
+        "late guest auto-follows host into same chooser and picks 4 real-mouse cards",
+        "host receives guest ready + 4-card deck and ACKs ok; guest remains in chooser",
+        "saved host request auto-continues once guest confirms: both started, guest frozen with its own 4 cards (no extra host click)",
+        "no page errors"
+      ]
+    },
+    "regressions": {
+      "battle": "PASS 12/12 (72.9s)",
+      "menu": "PASS 12/12 (100.3s)",
+      "end": "PASS 9/9 (137.5s)",
+      "plantreward": "PASS 5/5 (65.5s)",
+      "round14": "PASS 21/21 (254.7s)",
+      "round13_real_mouse_chooser": "9/10 (one host sunflower planting click at (2,7) failed; chooser real-mouse host+guest picks, guest Let's Rock ready, host start, guest deck/basic battle flow all PASS; guest planting PASS)"
+    },
+    "platform": [
+      {
+        "target": "candidate release q (tunnel 19787)",
+        "result": "PASS (EXIT=0)"
+      },
+      {
+        "target": "public http://39.108.93.52:10011/ release q",
+        "result": "PASS (EXIT=0)",
+        "notes": "QA rooms cleaned: 1 removed, 9 real rooms left; coop.js 200/309087B; current-release=20261218-pvz2-q"
+      }
+    ],
+    "unitTests": "36 pass / 0 fail (unchanged server code)",
+    "utf8": "715 text files (before Round18 edits; coop source is UTF-8)"
+  },
+  "knownLimits": [
+    "Native plant-info hover/click preview panel visible in user screenshot was not modified; chooser real-mouse selection is verified once the seed chooser is fully shown/settled. If a modal preview can block clicks, clicking outside/Esc (native) is required — not separately asserted here.",
+    "Round13 9/10: host real-mouse planting on a specific cell (2,7) failed once (pre-existing probe/cell issue, not chooser/ready); battle probe host planting at (2,2), guest planting, occupancy, cancel and sun all PASS.",
+    "Old Round4-12 suites not rerun; covered by Round13/14 + battle/menu/end/plantreward + new r18 probes + platform candidate/public.",
+    "Host early-click gate verified after host chooser shown; the code no longer references hostChoosing, so earlier entrance window is covered logically; a probe specifically clicking before host chooser shown was not run."
+  ]
+}

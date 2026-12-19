@@ -140,7 +140,7 @@ const state = {
   restartCount: 0, switchCount: 0,
   // Round 4
   hostChoosing: false, guestStarting: false, chosenCards: [], chooser: null,
-  hostStartRequested: false, hostAward: null,
+  hostStartRequested: false, hostAward: null, guestReadyAck: null,
   // Round 5
   manualLang: false, langForced: true,
 };
@@ -228,6 +228,23 @@ function handleGuestDeck(m) {
     deckState.guestDeck = list;
     deckState.guestSig = newSig;
     if (oldSig !== newSig) { deckState.guestCooldownUntil = []; pushLog('deck', 'host got guest deck [' + newSig + ']'); }
+    try {
+      const max = Number(cardsComp()?.maxSlotCount) || 0;
+      if (state.paired && max > 0 && list.length < max) {
+        // Only notify when the guest had actually confirmed and then removed cards. While the
+        // guest is still picking cards (no ready claim yet), stay silent — sending a reject on
+        // every partial deck made the guest see false "主机只收到你的卡组 2/4" toasts mid-pick.
+        if (deckState.guestReady === true) {
+          deckState.guestReady = false;
+          sendFrame({ t: 'guestReadyState', ok: false, got: list.length, need: max, guestReady: false, reason: 'deck-incomplete' });
+        }
+      } else if (!state.paired) {
+        sendFrame({ t: 'guestReadyState', ok: true, got: list.length, need: max, guestReady: !!deckState.guestReady, reason: 'unpaired' });
+      } else if (deckState.guestReady === true && max > 0 && list.length >= max) {
+        sendFrame({ t: 'guestReadyState', ok: true, got: list.length, need: max, guestReady: true, reason: 'deck' });
+      }
+      // deck just became full but guest has not pressed Let's Rock yet: stay silent (no false reject).
+    } catch (e) { /* ignore */ }
     try { hostMaybeStartRequestedAuto(); } catch (e) { /* ignore */ }
   } catch (e) { /* ignore */ }
 }
@@ -285,7 +302,8 @@ function dumpState() {
     sunLive: sunC ? sunC.CurrentValue : null,
     uiIndex: uiComp()?.index ?? null,
     hostGuestSel: ROLE === 'host' ? { index: hostGuestSel.index, conveyor: hostGuestSel.conveyorType || null } : null,
-    hostStartRequested: !!state.hostStartRequested, hostAward: state.hostAward || null,
+    hostStartRequested: !!state.hostStartRequested,
+  guestReadyAck: state.guestReadyAck || null, hostAward: state.hostAward || null,
     frozen: state.frozen, ready: state.ready, ended: state.ended, hostEnded: state.hostEnded,
     introSkipped: !!state.introSkipped, resyncError: state.resyncError, adoptedEpoch: state.adoptedEpoch,
     peerLeftCount: state.peerLeftCount || 0,
@@ -2858,18 +2876,21 @@ function installGuards() {
       try {
         const w = window.__coop;
         if (w && w.role === 'host' && !co._hostLetsRock) {
-          // Round 17: do not start the paired chooser with a partial guest deck. The guest
-          // reports its selected cards continuously (guestDeck); wait until the deck is full,
-          // then auto-start the saved request.
+          // Round 17/18: a paired chooser level must not start until the guest explicitly
+          // confirmed (guestReady) with a full deck. This gate must be active as soon as the
+          // native chooser mode is known — NOT only after `state.hostChoosing` is set, because
+          // hostLevelCycle sets hostChoosing only after its own chooser wait (which includes
+          // intro/objective/slide animation). Clicking Let's Rock early used to bypass the gate
+          // and start the host alone while the guest was still in the chooser.
           const c = M.LevelPlay && M.LevelPlay.component;
-          if (c && !c.gameStarted && sceneName() === 'inGameScene' && state.hostChoosing) {
+          if (c && !c.gameStarted && sceneName() === 'inGameScene' && M.LevelPlay && M.LevelPlay.chooseCardMode) {
             const max = Number(cardsComp()?.maxSlotCount) || 0;
             const deckLen = (deckState.guestDeck || []).length;
-            const guestOk = max <= 0 || !state.paired || (deckState.guestReady === true && deckLen >= max);
+            const guestOk = !state.paired || (max > 0 && deckState.guestReady === true && deckLen >= max);
             if (!guestOk) {
               state.hostStartRequested = true;
-              showToast('等待队友选好卡并点击「一起摇滚吧」…（' + deckLen + '/' + max + (deckState.guestReady ? ' 已就绪' : ' 未就绪') + '）', 2400);
-              pushLog('deck', "host Let's Rock requested -> waiting for guest deck full (" + deckLen + '/' + max + ')');
+              showToast('等待队友选好卡并在客机点击「一起摇滚吧」确认…（主机收到卡组 ' + deckLen + '/' + (max || '?') + (deckState.guestReady ? ' 已点准备' : ' 未准备') + '）', 2800);
+              pushLog('deck', "host Let's Rock requested -> waiting for guest confirmed full deck (" + deckLen + '/' + max + ' ready=' + !!deckState.guestReady + ')');
               return undefined;
             }
           }
@@ -2890,8 +2911,8 @@ function installGuards() {
             try { sendFrame({ t: 'guestDeck', cards: list, ready: true, max }); } catch (e) { /* ignore */ }
             try { sendFrame({ t: 'guestReady', cards: list.map(x => x.type) }); } catch (e) { /* ignore */ }
             state.guestChooserReady = true;
-            showToast('已选好卡，等待房主点击「一起摇滚吧！」…', 2400);
-            pushLog('deck', 'guest pressed Let\'s Rock -> ready ' + JSON.stringify(list.map(x => x.type)));
+            showToast('已发送准备（' + list.length + '/' + max + '），等待主机确认…', 2400);
+            pushLog('deck', 'guest pressed Let\'s Rock -> ready ' + JSON.stringify(list.map(x => x.type)) + ' (waiting host ack)');
             return undefined;
           }
         }
@@ -2919,15 +2940,16 @@ function hostMaybeStartRequestedAuto() {
   if (ROLE !== 'host' || !state.hostStartRequested) return false;
   try {
     const c = lc();
-    if (!c || c.gameStarted || sceneName() !== 'inGameScene' || !state.hostChoosing) return false;
+    if (!c || c.gameStarted || sceneName() !== 'inGameScene') return false;
+    if (!(M.LevelPlay && M.LevelPlay.chooseCardMode)) return false;
     const max = Number(cardsComp()?.maxSlotCount) || 0;
     const deckLen = (deckState.guestDeck || []).length;
-    if (state.paired && max > 0 && !(deckState.guestReady === true && deckLen >= max)) return false;
+    if (state.paired && (max <= 0 || !(deckState.guestReady === true && deckLen >= max))) return false;
     state.hostStartRequested = false;
     co._hostLetsRock = true;
     try { c.letsRock(); } catch (e) { pushWarn('host auto letsRock: ' + (e.message || e)); }
     co._hostLetsRock = false;
-    pushLog('deck', "host auto Let's Rock after guest deck ready (" + deckLen + '/' + max + ')');
+    pushLog('deck', "host auto Let's Rock after guest confirmed full deck (" + deckLen + '/' + max + ')');
     return true;
   } catch (e) { return false; }
 }
@@ -3333,11 +3355,12 @@ async function waitChooserReady() {
       const moved = !first || !!(c.levelDescriptionLabel && c.levelDescriptionLabel.string);
       return !narrating && !objActive && moved && (cd.maxSlotCount || 0) === 0;
     }
-    if (cd.maxSlotCount > 0 && cd.laid === true && (cd.CUs || []).length >= cd.maxSlotCount) return true;
+    const chooserShown = (() => { try { const sc = cd.seedChooser; return !!(cd.shown && sc && sc.node && sc.node.worldPosition && sc.node.worldPosition.y > -500); } catch (e) { return false; } })();
+    if (cd.maxSlotCount > 0 && cd.laid === true && (cd.CUs || []).length >= cd.maxSlotCount && chooserShown) return true;
     // Slot race: laid toggled true before all slot UIs were created (or Cards.start reset it).
     if (cd.maxSlotCount > 0 && (cd.CUs || []).length < cd.maxSlotCount) { ensureCardSlots(); }
-    return cd.maxSlotCount > 0 && cd.laid === true && (cd.CUs || []).length >= cd.maxSlotCount;
-  }, 45000, 'seed chooser ready (maxSlotCount>0 && laid)', 250);
+    return cd.maxSlotCount > 0 && cd.laid === true && (cd.CUs || []).length >= cd.maxSlotCount && chooserShown;
+  }, 45000, 'seed chooser ready (maxSlotCount>0 && laid && shown)', 250);
   if (chooserMode()) ensureCardSlots();
   try { const cd2 = cardsComp(); pushLog('chooser', 'ready mode=' + chooserMode() + ' max=' + (cd2?.maxSlotCount) + ' laid=' + (cd2?.laid) + ' cus=' + ((cd2?.CUs || []).length) + ' seed=' + !!cd2?.seedChooser); } catch { /* ignore */ }
   // Wait (briefly) for the objective screen fade tween to finish so its mouseBlocker is gone.
@@ -3581,9 +3604,22 @@ function onHostData(m) {
   if (m.t === 'intent') { Promise.resolve(handleIntent(m)).catch((e) => pushWarn('intent handler: ' + (e && e.message || e))); return; }
   if (m.t === 'guestDeck') { handleGuestDeck(m); return; }
   if (m.t === 'guestReady') {
+    const max = Number(cardsComp()?.maxSlotCount) || 0;
+    const deckLen = (deckState.guestDeck || []).length;
+    pushLog('deck', 'guest pressed Let\'s Rock (ready) ' + JSON.stringify(m.cards || []) + ' hostDeck=' + deckLen + '/' + max);
+    if (state.paired && (max <= 0 || deckLen < max)) {
+      // The guest thinks it is ready but the host did not receive a complete deck (lost card
+      // click, partial deck report, or the chooser was not interactive yet). Reject explicitly
+      // and tell the guest the exact counts instead of leaving both sides waiting silently.
+      deckState.guestReady = false;
+      showToast('队友已点准备，但主机只收到卡组 ' + deckLen + '/' + (max || '?') + '，等待队友补选并重新确认…', 3000);
+      pushLog('deck', 'guestReady rejected on host: deck ' + deckLen + '/' + (max || '?'));
+      try { sendFrame({ t: 'guestReadyState', ok: false, got: deckLen, need: max, reason: 'incomplete-deck' }); } catch (e) { /* ignore */ }
+      return;
+    }
     deckState.guestReady = true;
-    pushLog('deck', 'guest pressed Let\'s Rock (ready) ' + JSON.stringify(m.cards || []));
     showToast('队友已选好卡，可以点击「一起摇滚吧！」', 2400);
+    try { sendFrame({ t: 'guestReadyState', ok: true, got: deckLen, need: max, reason: 'ready' }); } catch (e) { /* ignore */ }
     // If the host already began the level (guest pressed ready late), re-broadcast the start
     // and scene so the guest's chooser finalize path runs even if it missed the first start.
     try { if (state.hostStarted && hostStartInfo) { sendHostStart(true); sendSceneBroadcast(true); } } catch (e) { /* ignore */ }
@@ -4680,6 +4716,21 @@ function applySnapshot(snap) {
 }
 
 function onGuestData(m) {
+  if (m.t === 'guestReadyState') {
+    deckState.guestReady = !!m.ok;
+    state.guestReadyAck = { ok: !!m.ok, got: Number(m.got) || 0, need: Number(m.need) || 0, reason: m.reason || null, at: Date.now() };
+    if (!m.ok) {
+      state.guestChooserReady = false;
+      showToast('主机只收到你的卡组 ' + (Number(m.got) || 0) + '/' + (Number(m.need) || 0) + '，请补选后重新点击「一起摇滚吧」', 3200);
+      pushLog('deck', 'host rejected guest ready: got=' + m.got + ' need=' + m.need + (m.reason ? ' ' + m.reason : ''));
+    } else {
+      state.guestChooserReady = true;
+      showToast('主机已确认你的准备（' + (Number(m.got) || 0) + '/' + (Number(m.need) || 0) + '），等待房主开始…', 2600);
+      pushLog('deck', 'host acknowledged guest ready ' + m.got + '/' + m.need);
+    }
+    updateHud();
+    return;
+  }
   if (m.t === 'snapshot') {
     if (state.frozen && state.guestGameStarted) { applySnapshot(m); return; }
     pendingSnapshot = m;
@@ -4816,7 +4867,9 @@ async function guestFinalizeStart(snap) {
           if (!wantsChooser) return true;
           // Chooser level: wait for the local LevelPlay chooser mode + slot count to be
           // parsed. Never fall back to "no chooser" just because chooseCardMode is still false.
-          return !!(M.LevelPlay && M.LevelPlay.chooseCardMode) && Number(cd0.maxSlotCount) > 0 && cd0.laid === true;
+          const sc0 = cd0.seedChooser;
+          const shown0 = !!(cd0.shown && sc0 && sc0.node && sc0.node.worldPosition && sc0.node.worldPosition.y > -500);
+          return !!(M.LevelPlay && M.LevelPlay.chooseCardMode) && Number(cd0.maxSlotCount) > 0 && cd0.laid === true && shown0;
         } catch (e) { return false; }
       }, wantsChooser ? 35000 : 15000, 'guest local chooser ready (late join)', 120);
     } catch (e) { pushWarn('guestFinalizeStart local chooser: ' + (e.message || e)); }
