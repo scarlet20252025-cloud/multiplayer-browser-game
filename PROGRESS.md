@@ -1,3 +1,19 @@
+## 2026-12-19 PvZ2 Gardendless Round 16 热修：两边未进同一关 / 房主先进去客机停在开始页面（发布 20261218-pvz2-o）
+
+- **用户反馈**：「两边直接没进同一个关卡，你给我好好检查」「而且依旧房主先进去客机开始页面不自动进去，应该跳过这个开始界面」。
+- **根因 1（选卡界面内切关/重开被拒）**：`hostLevelCycle(c0)` 从进关开始就把 `hostCycleRunning=true` 一直保持到原生选卡结束（`gameStarted` 或新 LevelPlay，最长 20 分钟）。`hostSwitchLevel` / `hostRestart` 在 `state.awaitingNewLc || hostCycleRunning` 时直接 `return false` 并只写 WARN `host switch ignored: transition already running`。探针证据：点 HUD Egypt2 后日志 `level request switch -> egypt2 (host)` 紧接 `WARN host switch ignored: transition already running`，`switchCount` 仍 0，主机客机都仍 Egypt1 选卡。因此房主在选卡/开始页面点选关或重开时主机根本没切，客机也不会跟随。
+  - **修复**：`hostSwitchLevel` / `hostRestart` 在主机处于原生选卡（`c && !c.gameStarted && state.hostChoosing`）时放行（视为取消当前选卡等待）；旧 `hostLevelCycle` 的等待循环发现 `lc()` 被替换后结束并释放 `hostCycleRunning`，新 LevelPlay 到来后由 `hostMaybeNewLevel` 开新一轮。
+- **根因 2（客机同步判断漏关卡 ID + inGame 切关竞态）**：`guestSceneMatches` 对 `inGameScene` 只比较 `levelEpoch` 不比较关卡 ID；`guestApplyHostScene` 在 inGame 内切关时只调用 `ui.gotoNextLevel(lvl)` 且不等待真正新实例，`guestWaitScene('inGameScene')` 在旧场景上立即返回；`gotoNextLevel` 还可能被 `KeyListener.screenColorTweening` 静默吞掉。
+  - **修复**：`inGameScene` 同步判断要求 epoch 与 `CURRENT_LEVEL===info.levelId` 同时满足；inGame 切关触发后等待新 `LevelPlay` 实例（最多 10s），超时则 `waitTweenOk` + `KeyListener.restartRelease()` + `K.goToLevel([lvl])` 回退，再等新实例。
+- **根因 3（客机自动开局在"开始页面"停 ~4.4s）**：原生 `Cards.letsRock()` 先 `moveCameraToNormal(levelIntroProps.PanMoveLeftTime||2秒)` 做镜头平移，回调 `judgeReadySetPlant -> readySetPlant` 再播 Ready/Set/Plant 警告（~2.4s）才 `gameStarted`；客机镜像已开局主机时仍走完整开场，那 ~4.4s 画面就是选卡/开始页面。
+  - **修复**：`guestFinalizeStart` 在调用 `letsRock()` 前把 `c.levelIntroProps.PanMoveLeftTime=0.02`、`c.alreadyReadySetPlant=true`，跳过平移补间与 Ready/Set/Plant 警告（`readySetPlant` 见 `alreadyReadySetPlant` 直接 `gameStart()`）。实测 host `gameStarted` → guest frozen：修复前 **4.418s**（11:52:46.752→11:52:51.170），修复后 **0.243s / 0.249s / 0.255s**（三次运行）。
+- **验证**：
+  - `probe-switch-chooser.mjs` **PASS**：真 DOM 点 `#coop-level-btn`→Egypt2：双端 Egypt2 chooser（epoch 2）；真 DOM 点 `#coop-restart-btn`：双端 Egypt2 chooser（epoch 2→3，5.3s 内完成）；双方选 4 卡 + 主机 Let's Rock：客机同关 Egypt2 `started=true/frozen=true`、4 张卡、无页面错误。
+  - `probe-late-guest-started.mjs` **PASS 4/4**：先让主机开局进战斗，再打开客机标签页；客机无需任何本地输入自动进同一关 egypt1 `started+frozen`（`guestAutoSecs 5.4`），自带 4 张自动补卡、无 finalize 超时警告、无 pageError；截图 `shots/probe-late-started-guest.png` 为正常战斗画面。
+  - `verify-round14.mjs` **PASS 21/21**（226.3s）：菜单/商店/图鉴/花园/选卡/游戏内切 Egypt2/双端重开/暂停/退出全部通过。
+  - 单测五件套 36 pass/0 fail；`check_utf8.py` 714 files passed；候选 release o（19787 隧道）与公网 release o 平台完整验收 **PASS**（EXIT=0）。
+- **部署**：release o = overlay `82fd2bd8…` + 私有包 8,341 文件 / 520,790,761 B（zip 384,709,223 B sha `071fb0e7…`；coop 283,045 B sha `89fa9ee0…`；index `c5656269…` 未变）；切换后公网 coop.js 200/283,045 B、`current-release.txt=20261218-pvz2-o`、GameLobby-Lan/Public Running；QA 清理删 1 个房间+1 blob，剩 9 个真实房间、无 `qa-*`。记录 `builds/verification/pvz2-gardendless-20261219-o.json`。
+- **给用户的动作**：两个窗口都刷新一次拿到新 `coop.js`（283,045 B）。之后：选卡界面里点选关/重启本关都会真正切关并同步双方；主机点 Let's Rock 后客机约 0.25 秒直接进入冻结镜像战斗，不再停在开始/选卡画面；客机在主机已开打后才进房，也会自动跳到同一关（约 5 秒完成加载+进入）。
 ## 2026-12-19 PvZ2 Gardendless Round 15 热修：客机显示主机掉线但主机看客机正常（发布 20261218-pvz2-n）
 
 - **用户反馈**：「客机显示主机掉线，但是主机看客机正常」。

@@ -1,0 +1,313 @@
+{
+  "ok": true,
+  "passed": 4,
+  "total": 4,
+  "checks": [
+    {
+      "name": "host battle started before guest tab loaded",
+      "pass": true,
+      "detail": {
+        "host": {
+          "version": "coop-1",
+          "role": "host",
+          "seat": 0,
+          "room": "r16late",
+          "levelId": "egypt1",
+          "name": "大傻逼",
+          "names": [
+            "大傻逼",
+            "队友"
+          ],
+          "phase": "started",
+          "wsState": "open",
+          "paired": true,
+          "error": null,
+          "warnings": [],
+          "scene": "inGameScene",
+          "gameStarted": true,
+          "won": false,
+          "lost": false,
+          "over": false,
+          "gamedTime": 15.01,
+          "wave": 0,
+          "sun": 50,
+          "uiIndex": -1,
+          "frozen": false,
+          "ready": true,
+          "ended": null,
+          "hostEnded": null,
+          "introSkipped": true,
+          "resyncError": null,
+          "adoptedEpoch": 0,
+          "peerLeftCount": 0,
+          "startTs": 1797681620881,
+          "hostName": "大傻逼",
+          "seq": 177,
+          "snapshots": 174,
+          "snapAgeMs": 1,
+          "intentsSent": 0,
+          "intentsApplied": 0,
+          "startCards": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "pendingStart": false,
+          "currentLevelId": "egypt1",
+          "awaitingNewLc": false,
+          "restartCount": 0,
+          "switchCount": 0,
+          "transitionError": null,
+          "lang": 1,
+          "cursor": {
+            "x": 0,
+            "y": 0,
+            "vis": false,
+            "name": "",
+            "seat": 1
+          },
+          "mirror": {
+            "plants": [],
+            "zombies": [],
+            "suns": [],
+            "projectiles": [],
+            "drops": [],
+            "tombs": []
+          },
+          "choosing": false,
+          "chosenCards": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "chooser": {
+            "max": 4,
+            "laid": true,
+            "picked": 4,
+            "avail": [
+              "sunflower",
+              "peashooter",
+              "wallnut",
+              "potatomine"
+            ]
+          },
+          "conn": {
+            "status": "ok",
+            "rttMs": 96,
+            "lastPeerAgeMs": 138,
+            "peerName": "队友",
+            "hostPaused": false,
+            "ignorePeerPause": false,
+            "overlay": null,
+            "pings": 43,
+            "pongs": 15
+          },
+          "hostPaused": false,
+          "save": {
+            "rev": 13,
+            "ackRev": 13,
+            "appliedRev": 0,
+            "pending": false,
+            "dirty": false,
+            "error": null,
+            "bytes": 10511,
+            "revisions": 13,
+            "lastSavedAt": 0,
+            "lastAckAt": 1797681627584
+          },
+          "sceneSync": {
+            "hostSeq": 134,
+            "appliedSeq": 0,
+            "hostScene": "inGameScene",
+            "hostLevelId": "egypt1",
+            "hostWorldWM": null,
+            "hostLevelEpoch": 1,
+            "guestLevelEpoch": 0,
+            "applying": false,
+            "failCount": 0,
+            "lastError": null
+          },
+          "resync": {
+            "count": 3,
+            "hostCount": 3,
+            "guestCount": 0,
+            "reqCount": 0,
+            "epoch": 3,
+            "lastReason": "peer-recovered"
+          },
+          "hash": "a4c3a26e",
+          "guestDeck": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "guestReady": false,
+          "guestCards": [
+            {
+              "type": "sunflower",
+              "suncost": 50,
+              "cd": 0,
+              "cooling": false,
+              "aff": true,
+              "sel": true
+            },
+            {
+              "type": "peashooter",
+              "suncost": 100,
+              "cd": 0,
+              "cooling": false,
+              "aff": false,
+              "sel": false
+            },
+            {
+              "type": "wallnut",
+              "suncost": 50,
+              "cd": 0,
+              "cooling": false,
+              "aff": true,
+              "sel": true
+            },
+            {
+              "type": "potatomine",
+              "suncost": 25,
+              "cd": 0,
+              "cooling": false,
+              "aff": true,
+              "sel": true
+            }
+          ],
+          "guestChooserReady": false,
+          "guestReadyAt": 0,
+          "hostLevelEpoch": 1,
+          "peerLeftAt": 0,
+          "guestHoldSim": false,
+          "freeze": {
+            "guestHoldSim": false,
+            "frozen": false,
+            "hostPaused": false
+          },
+          "manualLang": false,
+          "langForced": true,
+          "mirrorErrors": [],
+          "guardEvents": 0,
+          "conveyor": {
+            "host": null,
+            "guest": null,
+            "mirrored": false,
+            "at": 1797681642565
+          },
+          "drops": {
+            "host": [
+              {
+                "id": 5,
+                "kind": "sun",
+                "dt": "sun",
+                "value": 50,
+                "gold": false,
+                "x": 635.6,
+                "y": 214.3,
+                "h": 0
+              },
+              {
+                "id": 6,
+                "kind": "sun",
+                "dt": "sun",
+                "value": 50,
+                "gold": false,
+                "x": 609.6,
+                "y": 133.3,
+                "h": 173.2
+              }
+            ],
+            "guest": null,
+            "counts": {
+              "host": {
+                "sun": 2
+              },
+              "guest": {}
+            },
+            "mirrored": false
+          },
+          "gravestones": {
+            "host": [],
+            "guest": null,
+            "mirrored": false
+          },
+          "dyingZombies": {
+            "host": [],
+            "guest": null
+          },
+          "projectiles": {
+            "host": [],
+            "guest": null
+          },
+          "selection": {
+            "hostIndex": -1,
+            "guestIndex": -1,
+            "guestConveyor": null
+          },
+          "cursorScreen": {
+            "x": 233,
+            "y": 124.390625,
+            "rect": {
+              "left": 233,
+              "top": 124.390625,
+              "width": 980,
+              "height": 612.5,
+              "right": 1213,
+              "bottom": 736.890625
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "late guest auto-enters host battle without any local input: same levelId, started+frozen, scene inGameScene, within 60s of ready",
+      "pass": true,
+      "detail": {
+        "auto": true,
+        "guestAutoSecs": 5.4,
+        "h": {
+          "level": "egypt1",
+          "started": true,
+          "phase": "started"
+        },
+        "g": {
+          "scene": "inGameScene",
+          "level": "egypt1",
+          "started": true,
+          "frozen": true,
+          "phase": "frozen"
+        }
+      }
+    },
+    {
+      "name": "late guest same-level frozen battle has its own auto-filled deck & no chooser overlay",
+      "pass": true,
+      "detail": {
+        "gCards": {
+          "chosen": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "started": true,
+          "chooserActive": true
+        }
+      }
+    },
+    {
+      "name": "late guest no finalize timeout warnings / no uncaught page errors",
+      "pass": true,
+      "detail": {
+        "warnings": [],
+        "pageErrors": []
+      }
+    }
+  ],
+  "verifiedAt": "2026-12-19T12:00:42.897Z"
+}

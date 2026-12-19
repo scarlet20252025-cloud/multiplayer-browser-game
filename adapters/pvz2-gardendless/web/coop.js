@@ -1519,7 +1519,7 @@ function guestSceneMatches(info) {
   const cur = sceneName();
   if (cur !== info.scene) return false;
   if (info.scene === 'worldMapScene') return guestWorldWM() === (Number(info.currentWM) || 0);
-  if (info.scene === 'inGameScene') return sceneState.guestLevelEpoch === (Number(info.levelEpoch) || 0);
+  if (info.scene === 'inGameScene') return sceneState.guestLevelEpoch === (Number(info.levelEpoch) || 0) && String(CURRENT_LEVEL) === String(info.levelId || CURRENT_LEVEL);
   if (info.scene === 'storeScene' && info.tab) { try { const s = M.Store?.component; if (s && s.__coopTab && s.__coopTab !== info.tab) return false; } catch { /* ignore */ } }
   return true;
 }
@@ -1630,7 +1630,8 @@ async function guestApplyHostScene(info) {
   if (target === 'inGameScene') {
     const lvl = String(info.levelId || CURRENT_LEVEL || 'egypt1');
     const epoch = Number(info.levelEpoch) || 0;
-    if (sceneName() === 'inGameScene' && sceneState.guestLevelEpoch === epoch) return;
+    if (sceneName() === 'inGameScene' && sceneState.guestLevelEpoch === epoch && String(CURRENT_LEVEL) === lvl) return;
+    const oldLc = lc();
     const prevEpoch = sceneState.guestLevelEpoch;
     sceneState.guestLevelEpoch = epoch;
     CURRENT_LEVEL = lvl; co.levelId = lvl; state.currentLevelId = lvl;
@@ -1658,6 +1659,22 @@ async function guestApplyHostScene(info) {
       }
     } catch (e) { sceneState.guestLevelEpoch = prevEpoch; throw e; }
     await guestWaitScene('inGameScene', 25000);
+    // Round 16: when the guest is already inGameScene (chooser/battle) and the host switches
+    // to another level, ui.gotoNextLevel() can be a silent no-op (KeyListener.screenColorTweening
+    // guard) while guestWaitScene() returns immediately. Wait for the actual new LevelPlay
+    // instance and fall back to the native goToLevel path if nothing happened.
+    try {
+      await waitUntil(() => { try { const cc0 = lc(); return !!cc0 && (cc0 !== oldLc || String(cc0.thisLevelsID || '') === lvl); } catch (e) { return false; } }, 10000, 'guest level switched to ' + lvl, 150);
+    } catch (e) {
+      pushWarn('guest level switch produced no new LevelPlay -> fallback goToLevel(' + lvl + ')');
+      try {
+        await waitTweenOk(3000);
+        if (M.KeyListener && M.KeyListener.restartRelease) M.KeyListener.restartRelease();
+        await waitTweenOk(3000);
+        await K.goToLevel([lvl], [], false, false);
+        await guestWaitScene('inGameScene', 25000);
+      } catch (e2) { pushWarn('guest level switch fallback failed: ' + (e2.message || e2)); }
+    }
     await waitUntil(() => !!lc(), 10000, 'guest new LevelPlay', 100).catch(() => {});
     return;
   }
@@ -3782,9 +3799,14 @@ function hostNewLcWatchdog(oldLc, targetLevel) {
 }
 function hostRestart(reason) {
   if (ROLE !== 'host') return false;
-  if (state.awaitingNewLc || hostCycleRunning) { pushWarn('host restart ignored: transition already running'); return false; }
   const c = lc(); const ui = uiComp();
   if (!c || !ui || sceneName() !== 'inGameScene') { pushWarn('host restart ignored: not in level'); return false; }
+  // Round 16: hostLevelCycle keeps hostCycleRunning=true while waiting in the native chooser
+  // (until gameStarted). Restart/switch from the chooser (HUD 重开本关 / 选关 before Let's Rock)
+  // must still work; cancelling the pending chooser wait is safe because the cycle ends when
+  // the levelController instance is replaced.
+  const inChooser = !c.gameStarted && !!state.hostChoosing;
+  if (state.awaitingNewLc || (hostCycleRunning && !inChooser)) { pushWarn('host restart ignored: transition already running'); return false; }
   const oldLc = c;
   state.pendingLevelId = CURRENT_LEVEL;
   state.awaitingNewLc = true; state.hostStarted = false; state.hostChoosing = false;
@@ -3803,8 +3825,9 @@ function hostSwitchLevel(levelId, reason) {
   if (ROLE !== 'host') return false;
   const id = String(levelId || '');
   if (!isValidLevelId(id)) { pushWarn('host switch rejected: invalid levelId ' + id); return false; }
-  if (state.awaitingNewLc || hostCycleRunning) { pushWarn('host switch ignored: transition already running'); return false; }
   const c = lc(); const ui = uiComp();
+  const inChooser = !!(c && !c.gameStarted && state.hostChoosing);
+  if (state.awaitingNewLc || (hostCycleRunning && !inChooser)) { pushWarn('host switch ignored: transition already running'); return false; }
   if (!c || sceneName() !== 'inGameScene') {
     // Host quick level panel from a menu scene: go through worldMapScene (LevelJsonAssets.cp) then goToLevel.
     state.pendingLevelId = id; state.switchCount = (state.switchCount || 0) + 1;
@@ -4521,7 +4544,14 @@ async function guestFinalizeStart(snap) {
           try { c.rocked = false; } catch (e) { /* ignore */ }
           pushLog('guest', 'guestFinalizeStart retry letsRock #' + attempt);
         }
-        if (!c.rocked) c.letsRock();
+        if (!c.rocked) {
+          // Round 16: guest mirrors a host that already pressed Let's Rock -> skip the native
+          // camera pan-in and Ready/Set/Plant warnings so the guest does not sit on the chooser
+          // ("开始页面") for ~4s while the host is already playing.
+          try { if (c.levelIntroProps) c.levelIntroProps.PanMoveLeftTime = 0.02; } catch (e) { /* ignore */ }
+          try { c.alreadyReadySetPlant = true; } catch (e) { /* ignore */ }
+          c.letsRock();
+        }
       } catch (e) { pushWarn('guest letsRock[' + attempt + ']: ' + (e.message || e)); }
       try { await waitUntil(() => lc()?.gameStarted === true, attempt === 0 ? 15000 : 12000, 'guest gameStarted#' + attempt, 80); started = true; } catch (e) { pushWarn('guest gameStarted attempt ' + attempt + ': ' + (e.message || e)); }
     }

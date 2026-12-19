@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "result": "PASS",
+  "checks": [
+    "host HUD switch Egypt1->Egypt2 while in native chooser moved both to Egypt2 chooser (epoch 2)",
+    "guest followed host level switch (guestLevelEpoch 2, same levelId/name)",
+    "host HUD 重启本关 while both in Egypt2 chooser reloaded Egypt2 chooser on both sides (epoch 2->3)",
+    "after both picked cards and host Let's Rock, guest auto-entered frozen battle in same Egypt2 (epoch 3, started+frozen, 4 cards)",
+    "guest auto-start latency host gameStarted -> guest frozen = 0.255s (was 4.418s before fast-start patch)",
+    "no page errors"
+  ],
+  "verifiedAt": "2026-12-19T12:07:40Z"
+}

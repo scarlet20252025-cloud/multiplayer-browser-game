@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261219-pvz2-o",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-19T12:15:00Z",
+  "summary": "Round 16: user reported both sides directly not entering the same level, and host already inside while guest stays on the start page and does not auto-enter ('should skip this start screen'). Root causes fixed: (1) hostSwitchLevel/hostRestart were rejected by hostCycleRunning while host was waiting in the native chooser (a 20-min lifecycle lock), so HUD 选关/重启 in chooser did nothing on host; now allowed when host is in chooser (cancels the pending chooser wait; old cycle ends when LevelPlay is replaced). (2) guestSceneMatches only compared levelEpoch, not levelId; guestApplyHostScene now requires both epoch and levelId, waits for an actual new LevelPlay instance after inGame switch and falls back to native goToLevel if ui.gotoNextLevel is a silent no-op. (3) guest auto-start after host Let's Rock sat ~4.4s on chooser/start screen due to native camera pan-in (PanMoveLeftTime=2s) + Ready/Set/Plant warnings; guest now sets PanMoveLeftTime=0.02 and alreadyReadySetPlant=true before letsRock, so guest reaches frozen in ~0.25s after host gameStarted.",
+  "product": {
+    "coopBytes": 283045,
+    "coopSha256": "89fa9ee0ab541e4554aaa4ad8cb991beb9575aab55c9ab422ee25de8de192bfc",
+    "release": "20261218-pvz2-o",
+    "previousRelease": "20261218-pvz2-n",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520790761,
+      "zipBytes": 384709223,
+      "zipSha256": "071fb0e7487b6b4880c7277c4a101fa0e578116782c86be43d6c9720e3ce2a3a"
+    },
+    "overlay": {
+      "entries": 39,
+      "bytes": 312155,
+      "sha256": "82fd2bd8f217ccc2d0c4c0666bfb04b76a877754a08fc0bd968c4a08229f30df"
+    },
+    "entryIndexSha256": "c56562691189e35f5af2849294e74d9ea4aaba4aff5190bf85cc1c7161eecf2f",
+    "publicCoop": "200 / 283045 B",
+    "qaCleanup": "1 QA room + 1 blob removed; 9 real rooms left; /api/rooms no qa-*; root 200; current-release 20261218-pvz2-o"
+  },
+  "rootCauses": [
+    "hostLevelCycle keeps hostCycleRunning=true for the whole chooser wait (until gameStarted/new lc). hostSwitchLevel/hostRestart checked `state.awaitingNewLc || hostCycleRunning` and rejected with 'transition already running', so while host was in the native chooser every HUD 选关 (host or guest intent) and HUD 重启本关 request was silently ignored (only a WARN log). host stayed on Egypt1 while guest followed nothing -> both never reached the requested level / same level.",
+    "guestSceneMatches compared only sceneName + levelEpoch for inGameScene; if epoch matched but level differed, guest considered itself in sync. guestApplyHostScene from inGame triggered ui.gotoNextLevel without verifying a new LevelPlay instance; guestWaitScene returned immediately because old scene was still inGameScene, and gotoNextLevel can be silently dropped by KeyListener.screenColorTweening.",
+    "Even when guestFinalizeStart worked, guest called native letsRock() whose moveCameraToNormal(2s PanMoveLeftTime) + readySetPlant Ready/Set/Plant (~2s) kept the chooser/start page visible ~4.4s while host already played. Guest now skips the pan-in tween and warnings (PanMoveLeftTime=0.02, alreadyReadySetPlant=true)."
+  ],
+  "verification": {
+    "chooser_switch_restart_autostart": {
+      "path": "local/pvz2-gardendless/dev/probe-switch-chooser.mjs",
+      "result": "PASS",
+      "evidence": "host HUD switch in chooser Egypt1->Egypt2: both chooser Egypt2 epoch2; host HUD 重启本关 in chooser: both chooser Egypt2 epoch3; after picks + host Let's Rock: guest same Egypt2 started+frozen with 4 cards; guest latency host gameStarted->guest frozen 0.24-0.26s after patch (4.418s before patch); pageErrors=[]"
+    },
+    "late_guest_after_host_started": {
+      "path": "local/pvz2-gardendless/dev/probe-late-guest-started.mjs",
+      "result": "PASS 4/4",
+      "evidence": "host in started battle before guest tab opened; guest auto-enters same egypt1 started+frozen in 5.4s from guest ready without local input; own 4-card auto-filled deck; no finalize timeout warnings; no page errors; screenshot shots/probe-late-started-guest.png shows battle view"
+    },
+    "round14_real_mouse": {
+      "result": "PASS 21/21",
+      "seconds": 226.3
+    },
+    "unitTests": "36 pass / 0 fail (5 files)",
+    "utf8": "714 text files passed",
+    "platform": [
+      {
+        "target": "candidate release o via tunnel 127.0.0.1:19787",
+        "result": "PASS"
+      },
+      {
+        "target": "public http://39.108.93.52:10011/ release o",
+        "result": "PASS",
+        "notes": "full flow EXIT=0; QA rooms cleaned (1 removed, 9 left); coop.js 200/283045B; current-release=20261218-pvz2-o"
+      }
+    ]
+  },
+  "knownLimits": [
+    "Full Round 4-13 local regression suites were not all re-run after this change; Round 14 real-mouse 21/21, the two Round 16 probes, unit tests and platform candidate/public full flow passed.",
+    "probe-switch-chooser uses API card picks + host API letsRock after real HUD clicks for switch/restart; Round 14 covers real mouse Let's Rock flow.",
+    "Guest HUD 选关/重启 in chooser goes through the same hostSwitchLevel/hostRestart handlers via intent (symmetry), not separately scripted in the probe."
+  ]
+}

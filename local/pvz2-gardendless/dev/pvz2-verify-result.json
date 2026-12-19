@@ -1,5 +1,5 @@
 {
-  "startedAt": "2026-12-19T08:17:13.355Z",
+  "startedAt": "2026-12-19T12:12:19.190Z",
   "checks": {
     "cover": {
       "src": "http://39.108.93.52:10011/__lobby__/art/covers/pvz2-gardendless.webp",
@@ -17,7 +17,7 @@
       "host": {
         "pathname": "/pvz2-gardendless/index.html",
         "query": {
-          "room": "QA-pvz2-mxu594x0",
+          "room": "QA-pvz2-mxudngyl",
           "game": "pvz2-gardendless",
           "level": "0",
           "seat": "0",
@@ -28,7 +28,7 @@
       "guest": {
         "pathname": "/pvz2-gardendless/index.html",
         "query": {
-          "room": "QA-pvz2-mxu594x0",
+          "room": "QA-pvz2-mxudngyl",
           "game": "pvz2-gardendless",
           "level": "0",
           "seat": "1",
@@ -40,7 +40,7 @@
     "ws": {
       "host": [
         {
-          "url": "ws://39.108.93.52:10011/pvz2-gardendless?token=93b53ff69773ee55f9d4eaf3f5696b3c2ccc7b4e3d69d895&seat=0&room=QA-pvz2-mxu594x0",
+          "url": "ws://39.108.93.52:10011/pvz2-gardendless?token=4c73343ca4e808356ff9437e26cfd9e4f1d4d81bf06bd4a0&seat=0&room=QA-pvz2-mxudngyl",
           "events": [
             "open"
           ],
@@ -53,12 +53,13 @@
       ],
       "guest": [
         {
-          "url": "ws://39.108.93.52:10011/pvz2-gardendless?token=36d4b20e6413d95619e558f10d49494ba4d74d8a698feb52&seat=1&room=QA-pvz2-mxu594x0",
+          "url": "ws://39.108.93.52:10011/pvz2-gardendless?token=f81057af54176dd361fdee94a768d6c9917ce0745d52969c&seat=1&room=QA-pvz2-mxudngyl",
           "events": [
             "open"
           ],
           "messages": [
             "peer-joined",
+            "json",
             "json",
             "json",
             "json",
@@ -74,7 +75,7 @@
         "scene": "mainScene",
         "role": "host",
         "seat": 0,
-        "room": "QA-pvz2-mxu594x0",
+        "room": "QA-pvz2-mxudngyl",
         "level": "egypt1",
         "levelParam": "0",
         "names": [
@@ -102,7 +103,7 @@
         "resyncError": null,
         "adoptedEpoch": 0,
         "connStatus": "ok",
-        "rttMs": 61,
+        "rttMs": 77,
         "hostPaused": false,
         "save": {
           "rev": 1,
@@ -110,7 +111,7 @@
           "appliedRev": 0,
           "pending": false,
           "error": null,
-          "bytes": 7604
+          "bytes": 7615
         },
         "resync": {
           "count": 1,
@@ -121,7 +122,7 @@
           "lastReason": "guest-hello-menu"
         },
         "sceneSync": {
-          "hostSeq": 8,
+          "hostSeq": 7,
           "appliedSeq": 0,
           "hostScene": "mainScene",
           "hostLevelId": null,
@@ -143,7 +144,7 @@
         "scene": "mainScene",
         "role": "guest",
         "seat": 1,
-        "room": "QA-pvz2-mxu594x0",
+        "room": "QA-pvz2-mxudngyl",
         "level": "egypt1",
         "levelParam": "0",
         "names": [
@@ -171,7 +172,7 @@
         "resyncError": null,
         "adoptedEpoch": 0,
         "connStatus": "ok",
-        "rttMs": 100,
+        "rttMs": 71,
         "hostPaused": false,
         "save": {
           "rev": 1,
@@ -190,7 +191,7 @@
           "lastReason": "guest-hello-menu"
         },
         "sceneSync": {
-          "hostSeq": 8,
+          "hostSeq": 5,
           "appliedSeq": 0,
           "hostScene": "mainScene",
           "hostLevelId": null,
@@ -248,7 +249,7 @@
           "appliedRev": 0,
           "pending": false,
           "error": null,
-          "bytes": 10536
+          "bytes": 10547
         },
         "guest": {
           "rev": 13,
@@ -296,7 +297,7 @@
         "scene": "inGameScene",
         "role": "host",
         "seat": 0,
-        "room": "QA-pvz2-mxu594x0",
+        "room": "QA-pvz2-mxudngyl",
         "level": "egypt1",
         "levelParam": "0",
         "names": [
@@ -309,7 +310,7 @@
         "frozen": false,
         "sun": 50,
         "uiIndex": -1,
-        "snapshots": 173,
+        "snapshots": 108,
         "intentsApplied": 0,
         "mirror": {
           "plants": [],
@@ -324,7 +325,7 @@
         "resyncError": null,
         "adoptedEpoch": 0,
         "connStatus": "ok",
-        "rttMs": 67,
+        "rttMs": 76,
         "hostPaused": false,
         "save": {
           "rev": 13,
@@ -332,7 +333,7 @@
           "appliedRev": 0,
           "pending": false,
           "error": null,
-          "bytes": 10536
+          "bytes": 10547
         },
         "resync": {
           "count": 1,
@@ -343,7 +344,7 @@
           "lastReason": "guest-hello-menu"
         },
         "sceneSync": {
-          "hostSeq": 105,
+          "hostSeq": 86,
           "appliedSeq": 0,
           "hostScene": "inGameScene",
           "hostLevelId": "egypt1",
@@ -380,7 +381,7 @@
         "scene": "inGameScene",
         "role": "guest",
         "seat": 1,
-        "room": "QA-pvz2-mxu594x0",
+        "room": "QA-pvz2-mxudngyl",
         "level": "egypt1",
         "levelParam": "0",
         "names": [
@@ -408,7 +409,7 @@
         "resyncError": null,
         "adoptedEpoch": 0,
         "connStatus": "ok",
-        "rttMs": 106,
+        "rttMs": 67,
         "hostPaused": false,
         "save": {
           "rev": 13,
@@ -427,8 +428,8 @@
           "lastReason": "guest-hello-menu"
         },
         "sceneSync": {
-          "hostSeq": 103,
-          "appliedSeq": 35,
+          "hostSeq": 84,
+          "appliedSeq": 33,
           "hostScene": "inGameScene",
           "hostLevelId": "egypt1",
           "hostWorldWM": null,
@@ -461,7 +462,7 @@
     },
     "hud": {
       "host": {
-        "text": "联机正常 · 队友:豌豆射手 · 67ms\n房主:向日葵队长 · 队友:豌豆射手",
+        "text": "联机正常 · 队友:豌豆射手 · 76ms\n房主:向日葵队长 · 队友:豌豆射手",
         "pointerEvents": "none",
         "back": {
           "text": "返回房间",
@@ -470,25 +471,25 @@
         "debugDisplay": "none"
       },
       "guest": {
-        "text": "联机正常 · 队友:向日葵队长 · 106ms\n房主:向日葵队长 · 队友:豌豆射手"
+        "text": "联机正常 · 队友:向日葵队长 · 70ms\n房主:向日葵队长 · 队友:豌豆射手"
       }
     },
     "conn": {
       "host": {
         "status": "ok",
-        "rttMs": 67,
+        "rttMs": 76,
         "peerName": "豌豆射手",
         "hostPaused": false,
         "overlay": null,
-        "statusText": "联机正常 · 队友:豌豆射手 · 67ms"
+        "statusText": "联机正常 · 队友:豌豆射手 · 76ms"
       },
       "guest": {
         "status": "ok",
-        "rttMs": 106,
+        "rttMs": 70,
         "peerName": "向日葵队长",
         "hostPaused": false,
         "overlay": null,
-        "statusText": "联机正常 · 队友:向日葵队长 · 106ms"
+        "statusText": "联机正常 · 队友:向日葵队长 · 70ms"
       }
     },
     "shell": {
@@ -592,7 +593,7 @@
         },
         "conn": {
           "status": "ok",
-          "rttMs": 67,
+          "rttMs": 76,
           "peerName": "豌豆射手",
           "hostPaused": false,
           "overlay": null
@@ -606,7 +607,7 @@
           "error": null
         },
         "sceneSync": {
-          "hostSeq": 107,
+          "hostSeq": 88,
           "appliedSeq": 0,
           "hostScene": "inGameScene",
           "hostLevelId": "egypt1",
@@ -640,14 +641,14 @@
     },
     "sunflower": {
       "host": {
-        "id": 6,
+        "id": 5,
         "type": "sunflower",
         "hp": 300,
         "l": 2,
         "c": 2
       },
       "guest": {
-        "id": 6,
+        "id": 5,
         "has": true,
         "l": 2,
         "c": 2,
@@ -739,11 +740,11 @@
         "connStatus": "waiting",
         "overlayShown": true,
         "title": "队友已掉线，已暂停等待重连",
-        "statusText": "等待队友加入…（房间 QA-pvz2-mxu594x0）"
+        "statusText": "等待队友加入…（房间 QA-pvz2-mxudngyl）"
       },
       "hostFreeze": {
-        "t1": 12.52,
-        "t2": 12.52,
+        "t1": 11.7,
+        "t2": 11.7,
         "frozen": true
       },
       "pairedAgain": {
@@ -757,7 +758,7 @@
           "paired": true,
           "wsState": "open",
           "frozen": true,
-          "snapshots": 92
+          "snapshots": 131
         }
       },
       "resumed": {
@@ -772,7 +773,7 @@
           "epoch": 4,
           "lastReason": "guest-req:guest-rejoined"
         },
-        "statusText": "联机正常 · 队友:豌豆射手 · 66ms"
+        "statusText": "联机正常 · 队友:豌豆射手 · 65ms"
       },
       "resyncBefore": {
         "host": {
@@ -810,8 +811,8 @@
           "lastReason": "guest-req:guest-rejoined"
         }
       },
-      "snapshotsBefore": 39,
-      "snapshotsAfter": 4,
+      "snapshotsBefore": 79,
+      "snapshotsAfter": 80,
       "after": {
         "host": {
           "gameStarted": true,
@@ -821,11 +822,11 @@
         },
         "mirrorConverged": {
           "host": [
-            6,
+            5,
             7
           ],
           "guest": [
-            6,
+            5,
             7
           ]
         }
@@ -841,7 +842,7 @@
       "tampered": {
         "ok": true,
         "count": 2,
-        "netId": 6
+        "netId": 5
       },
       "before": {
         "resync": {
@@ -853,13 +854,13 @@
           "lastReason": "guest-req:guest-rejoined"
         },
         "plants": [
-          6,
+          5,
           7
         ]
       },
       "after": {
         "hostIds": [
-          6,
+          5,
           7
         ],
         "guest": {
@@ -869,10 +870,10 @@
             "guestCount": 5,
             "reqCount": 1,
             "epoch": 5,
-            "lastReason": "guest-intent:integrity:plants:dead-node#6"
+            "lastReason": "guest-intent:integrity:plants:dead-node#5"
           },
           "plants": [
-            6,
+            5,
             7
           ],
           "entities": 2,
@@ -897,11 +898,11 @@
       }
     },
     "hostReload": {
-      "hostSaveRevBefore": 17,
+      "hostSaveRevBefore": 18,
       "blobRevBefore": null,
       "hostReloaded": {
-        "rev": 18,
-        "ackRev": 18,
+        "rev": 19,
+        "ackRev": 19,
         "phase": "menu",
         "scene": "mainScene"
       },
@@ -925,13 +926,13 @@
         }
       }
     },
-    "returned": "http://39.108.93.52:10011/?room=QA-pvz2-mxu594x0&game=pvz2-gardendless"
+    "returned": "http://39.108.93.52:10011/?room=QA-pvz2-mxudngyl&game=pvz2-gardendless"
   },
   "lobbyUrl": "http://39.108.93.52:10011/",
-  "roomName": "QA-pvz2-mxu594x0",
+  "roomName": "QA-pvz2-mxudngyl",
   "errors": [],
   "consoleErrors": [],
   "badResponses": [],
   "ok": true,
-  "finishedAt": "2026-12-19T08:18:34.279Z"
+  "finishedAt": "2026-12-19T12:13:46.993Z"
 }
