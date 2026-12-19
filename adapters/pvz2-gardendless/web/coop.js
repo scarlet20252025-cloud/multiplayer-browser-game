@@ -806,6 +806,30 @@ function notePeerMessage() {
     connState.offlineSince = 0;
     if (wasOffline) pushLog('conn', 'peer messages resumed');
   }
+  // Round 15: receiving any data message proves the relay is forwarding from the other seat.
+  // A `peer-joined` control frame can be lost (relay backpressure / reconnect ordering): the
+  // guest then stayed `paired=false` showing "主机已离线，正在重连…" forever while the host
+  // kept seeing the guest online and messages kept flowing. Recover the paired state from the
+  // first peer data message and hide the stale offline overlay.
+  try {
+    if (!state.paired && wsOpen()) {
+      state.paired = true; state.peerLeftAt = 0; connState.offlineSince = 0;
+      pushLog('ws', 'paired restored from peer data message (' + ROLE + ')');
+      if (ROLE === 'guest') {
+        hideReenterButton();
+        try { if (connState.overlayKind === 'guest-wait') hideOfflineOverlay(); } catch (e) { /* ignore */ }
+        if (state.hostStartTs && (state.guestGameStarted || state.guestStarting)) { try { sendFrame({ t: 'resync-req', reason: 'guest-repaired' }); } catch (e) { /* ignore */ } }
+        try { sendSceneAck(sceneState.hostInfo || { seq: 0 }); } catch (e) { /* ignore */ }
+      } else if (ROLE === 'host') {
+        hostIntentState.lastSeq = 0;
+        connState.ignorePeerPause = false;
+        if (connState.hostPaused) { try { setHostPaused(false, 'peer data message'); } catch (e) { /* ignore */ } }
+        try { if (hostStartInfo && (state.hostStarted || state.hostChoosing)) { sendHostStart(true); hostTickSnapshot(true); sendSceneBroadcast(true); } } catch (e) { /* ignore */ }
+      }
+      updateHud();
+      try { updateConnectionState(); } catch (e) { /* ignore */ }
+    }
+  } catch (e) { /* ignore */ }
 }
 function ensureToastEl() {
   if (document.getElementById('coop-toast')) return;

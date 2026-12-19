@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261219-pvz2-n",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-19T08:28:00Z",
+  "summary": "Round 15 hotfix: guest showed '主机已离线，正在重连…' while host saw guest online. Root cause: pairing state (`state.paired`) on guest stayed false when a `peer-joined` control frame was lost/dropped (relay sendText skipped control frames when the target socket bufferedAmount>=512KB; reconnect ordering can also lose it), while data messages from host kept flowing — host had its peer-joined and saw guest online. Fix: (1) client self-heals paired state from any incoming peer data message (notePeerMessage): restores paired, hides stale offline overlay/reenter button, sends resync-req+sceneAck on guest; host resets intent seq/unpauses/resends start/snapshot/scene; (2) relay sendText no longer drops control frames under backpressure.",
+  "product": {
+    "coopBytes": 280876,
+    "coopSha256": "0d8bc9d9dfc09da71859e3ac000ba95ef89df0cce32f42049df012396d4abc38",
+    "relayMatchSha256": "69e56f67fb327f97c369504bcfdfde53f69070827e6ff6d12826cc48bb584e4f",
+    "release": "20261218-pvz2-n",
+    "previousRelease": "20261218-pvz2-m",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520788592,
+      "zipBytes": 384708578,
+      "zipSha256": "fc1f633f54cf3e5326f04a48992317df156ff5841dda5a55148361c6ccf633f3"
+    },
+    "overlay": {
+      "entries": 39,
+      "bytes": 310705,
+      "sha256": "40aae00af064e50849ec56773a368cae73d0750e1e20cfe6d8091fe5873d8333"
+    },
+    "publicCoop": "200 / 280876 B",
+    "qaCleanup": "1 QA room + 1 blob removed; 9 real rooms left; /api/rooms no qa-*; root 200; current-release 20261218-pvz2-n"
+  },
+  "rootCause": "Guest's connection status is 'ok' only when state.paired && lastPeerAt fresh. A missing peer-joined frame (relay sendText used to skip messages when ws.bufferedAmount>=512KB; reconnect/supersede ordering can also lose peer-joined after peer-left) left guest.state.paired=false + peerLeftAt set → updateConnectionState showed guest-wait overlay '主机已离线，正在重连…' forever, even though host→guest data frames (pings/pongs/snapshots) continued and host (which got its own peer-joined) showed guest online. Guest never re-derived paired from incoming data.",
+  "fix": [
+    "coop.js notePeerMessage(): if wsOpen && !state.paired, receiving any data message implies the relay is forwarding from the peer -> set paired=true, clear peerLeftAt/offlineSince, log 'paired restored from peer data message'; guest: hideReenterButton, hide 'guest-wait' overlay, resync-req if in session + sceneAck; host: reset intent seq, clear ignorePeerPause, clear hostPaused + hide overlay, resend hostStart/snapshot/scene; updateHud + updateConnectionState.",
+    "server/pvz2-match.mjs sendText(): control frames (peer-joined/peer-left/room-save/save-error/session-closed) are always sent while OPEN, no bufferedAmount skip."
+  ],
+  "verification": {
+    "probe_lost_peer_joined": {
+      "path": "local/pvz2-gardendless/dev/probe-lost-peer-joined.mjs",
+      "result": "PASS 4/4",
+      "scenario": "guest WS drops all real peer-joined frames and injects a synthetic peer-left after open (lost pairing scenario); host online; guest must recover from host data messages",
+      "evidence": "checks: sawPeerLeft true; guest after 3s paired=true conn=ok overlay=false; host paired=true conn=ok; no page errors"
+    },
+    "unitTests": "36 pass / 0 fail (5 files)",
+    "utf8": "713 text files passed",
+    "platform": [
+      {
+        "target": "candidate release n via tunnel 127.0.0.1:19787",
+        "result": "PASS"
+      },
+      {
+        "target": "public http://39.108.93.52:10011/ release n",
+        "result": "PASS",
+        "notes": "8d auto chooser picks & host Let's Rock, full flow PASS, EXIT=0; QA rooms cleaned (1 removed, 9 left); coop.js 200/280876B; current-release=20261218-pvz2-n"
+      }
+    ]
+  },
+  "knownLimits": [
+    "Full Round 4–14 local regression suites were not all re-run after this narrow pairing/control-frame change; round15 probe, unit tests and platform local-independent candidate/public full flow passed; the change only affects pairing recovery and control-frame sending.",
+    "If both sides genuinely lose the relay connection simultaneously, reconnection still relies on relay pairing; the self-heal only fires when data messages actually arrive from the peer."
+  ]
+}

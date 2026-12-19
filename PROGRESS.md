@@ -1,3 +1,10 @@
+## 2026-12-19 PvZ2 Gardendless Round 15 热修：客机显示主机掉线但主机看客机正常（发布 20261218-pvz2-n）
+
+- **用户反馈**：「客机显示主机掉线，但是主机看客机正常」。
+- **根因**：客机连接状态只有在 `state.paired` 为真且 `lastPeerAt` 新鲜时才为 ok。中继 `sendText` 在目标 ws `bufferedAmount >= 512KB` 时会**静默跳过控制帧**（peer-joined/peer-left 等）；重连/替换 socket 的时序也可能在 `peer-left` 之后丢失 `peer-joined`。于是客机停在 `paired=false` + `peerLeftAt` 有值，`updateConnectionState()` 持续显示 `guest-wait` 覆盖层「主机已离线，正在重连…」，即使 host 的 ping/pong/快照数据帧一直到达客机；主机自己收到了 peer-joined 且一直收到客机消息，所以显示客机正常。
+- **修复**：① `coop.js notePeerMessage()`：只要 `wsOpen() && !state.paired` 收到对端**数据帧**，就视为中继已在转发 → 恢复 `paired=true`、清 `peerLeftAt/offlineSince`、日志 `paired restored from peer data message`；客机隐藏 reenter/离线覆盖层、在会话中发 `resync-req` + sceneAck；主机重置意图序号、清 `ignorePeerPause`/`hostPaused` 与覆盖层，重发 hostStart/快照/场景；最后 updateHud/updateConnectionState。② `server/pvz2-match.mjs sendText()`：控制帧不再因 `bufferedAmount` 被跳过，OPEN 即发送（ws 自身队列）。
+- **验证**：新增 `probe-lost-peer-joined.mjs` **PASS 4/4**（劫持客机 WebSocket 丢弃所有真实 peer-joined，并在 open 后注入一次 peer-left 模拟重连丢失控制帧；主机正常在线；3s 内客机自愈 `paired=true`、`conn=ok`、覆盖层隐藏、主机仍看客机在线、无页面错误）。单测五件套 36 pass/0 fail；`check_utf8.py` 713 files passed。候选 release n（19787 隧道）与公网 release n 完整平台验收均 PASS（EXIT=0）；QA 房间清理 1 个（剩 9 个真实房间），root 200、coop.js 200/280,876 B、`current-release.txt=20261218-pvz2-n`、workers Running。记录：`builds/verification/pvz2-gardendless-20261219-n.json`（coop sha `0d8bc9d9…`，relay `69e56f67…`，overlay `40aae00a…`，package zip `fc1f633f…` 384,708,578 B）。
+- **说明**：本轮仅改配对恢复与控制帧发送；未重跑全部 Round 4–14 本地套件，由新探针、单测、平台候选+公网完整流程覆盖。
 ## 2026-12-19 PvZ2 Gardendless Round 14：菜单/选关/关卡内退出与重开完整真实鼠标验收（release 20261218-pvz2-m 不变）
 
 - 用户要求对菜单功能与点击、选关、关卡内退出与重开做完整真实验收并修复问题。新增 `local/pvz2-gardendless/dev/verify-round14.mjs`（本地）与 `verify-round14-public.mjs`（公网，经大厅建房/加入后用 `coopmenu=1` 重载到原生主菜单，同房间同 token URL），真实 Edge + 真实鼠标点击游戏节点/DOM 按钮 + 真实 Escape 键：**本地 PASS 21/21、公网 PASS 21/21**。

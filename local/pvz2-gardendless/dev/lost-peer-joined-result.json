@@ -1,0 +1,66 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "guest received the synthetic peer-left control frame and all real peer-joined frames were suppressed (lost-pairing scenario)",
+      "pass": true,
+      "detail": {
+        "sawPeerLeft": true
+      }
+    },
+    {
+      "name": "guest self-heals from peer data messages: paired restored, status ok, offline overlay hidden (no permanent 主机离线 while host sees guest online)",
+      "pass": true,
+      "detail": {
+        "paired": true,
+        "wsState": "open",
+        "conn": "ok",
+        "connDetail": {
+          "status": "ok",
+          "rttMs": 5,
+          "lastPeerAgeMs": 134,
+          "peerName": "主机甲",
+          "hostPaused": false,
+          "ignorePeerPause": false,
+          "overlay": null,
+          "pings": 15,
+          "pongs": 15
+        },
+        "rtt": 5,
+        "overlay": false,
+        "overlayText": "主机已离线，正在重连…等待主机 主机甲 恢复… 已等待 0s取消等待，继续单人返回房间",
+        "statusText": "联机正常 · 队友:主机甲 · 5ms"
+      }
+    },
+    {
+      "name": "host sees guest online (paired/conn ok) throughout",
+      "pass": true,
+      "detail": {
+        "paired": true,
+        "wsState": "open",
+        "conn": "ok",
+        "connDetail": {
+          "status": "ok",
+          "rttMs": 9,
+          "lastPeerAgeMs": 324,
+          "peerName": "客机乙",
+          "hostPaused": false,
+          "ignorePeerPause": false,
+          "overlay": null,
+          "pings": 15,
+          "pongs": 15
+        },
+        "rtt": 9,
+        "overlay": false,
+        "overlayText": "",
+        "statusText": "联机正常 · 队友:客机乙 · 9ms"
+      }
+    },
+    {
+      "name": "no page errors",
+      "pass": true,
+      "detail": []
+    }
+  ],
+  "verifiedAt": "2026-12-19T08:07:14.443Z"
+}

@@ -117,7 +117,10 @@ export function createPvz2Match({levelId = 0, playerNames = [], onEnd, loadSave,
   }
 
   function sendText(ws, message) {
-    if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 512 * 1024) {
+    // Control frames (peer-joined/peer-left/room-save/save-error) are tiny and must not be
+    // silently dropped under backpressure: dropping peer-joined left a client permanently
+    // unpaired while the other seat saw it online. ws.send queues on the socket itself.
+    if (ws?.readyState === WebSocket.OPEN) {
       try { ws.send(JSON.stringify(message)); } catch {}
     }
   }
