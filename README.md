@@ -1,5 +1,7 @@
 # 肥鱼乐园多人游戏工程
 
+> PvZ2 Gardendless 联机的工程经验、根因记录、验证脚本与验收档案见 [adapters/pvz2-gardendless/ENGINEERING.md](adapters/pvz2-gardendless/ENGINEERING.md)。
+
 大厅、房间、游戏适配器、网页设计和验收工具集中在这个仓库。玩家游戏在浏览器本地绘制；不同游戏使用经过验证的输入锁步、原生权威引擎或 HTML5 权威适配器。
 
 ## 接手入口

@@ -1,0 +1,166 @@
+{
+  "ok": true,
+  "passed": 8,
+  "total": 8,
+  "checks": [
+    {
+      "name": "auto-start: host+guest enter battle from ?level=0 without manual menu/worldmap/chooser clicks (both gameStarted, guest frozen)",
+      "pass": true,
+      "detail": {
+        "autoStarted": true,
+        "host": {
+          "scene": "inGameScene",
+          "started": true,
+          "phase": "started",
+          "lvl": "egypt1"
+        },
+        "guest": {
+          "scene": "inGameScene",
+          "started": true,
+          "frozen": true,
+          "snapshots": 43
+        },
+        "secs": 38.5
+      }
+    },
+    {
+      "name": "auto-start: host auto-picked the available seed cards and guest mirrors the same list; leftover Let's Rock button hidden",
+      "pass": true,
+      "detail": {
+        "autoChosen": {
+          "chosen": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "btnActive": false,
+          "chooserActive": false
+        },
+        "guestChosen": {
+          "chosen": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "frozen": true,
+          "started": true
+        }
+      }
+    },
+    {
+      "name": "localStorage isolation: each seat game tab uses its own PvZ2_NS:<room>:<seat>: namespace",
+      "pass": true,
+      "detail": {
+        "host": {
+          "shim": {
+            "prefix": "PvZ2_NS:r7auto:0:",
+            "seat": "0"
+          }
+        },
+        "guest": {
+          "shim": {
+            "prefix": "PvZ2_NS:r7auto:1:",
+            "seat": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "host boot: no splash-scene follow storm and no storage-diff save ping-pong",
+      "pass": true,
+      "detail": {
+        "splashFollows": 0,
+        "saveEchoes": 0
+      }
+    },
+    {
+      "name": "host plants while visible -> guest mirrors the same plant at the same cell (id/type)",
+      "pass": true,
+      "detail": {
+        "host": [
+          {
+            "id": 6,
+            "type": "sunflower",
+            "l": 2,
+            "c": 2
+          }
+        ],
+        "guest": [
+          {
+            "id": 6,
+            "type": "sunflower",
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": 2,
+            "c": 2,
+            "x": 529,
+            "y": 261
+          }
+        ]
+      }
+    },
+    {
+      "name": "hidden host tab: worker-driven rAF keeps the Cocos game loop + snapshots alive (gamedTime advances, snapshots ~10+/s, guest receives)",
+      "pass": true,
+      "detail": {
+        "guestSnapshotsBefore": 100,
+        "snapshotsBefore": 146,
+        "snapshotsAfter": 211,
+        "delta": 65,
+        "guestSnapshots": 165,
+        "hostPhase": "started",
+        "hostStarted": true,
+        "gamedTimeBefore": 11.93,
+        "gamedTimeAfter": 17.96,
+        "gtDelta": 6.030000000000001,
+        "hidden": true,
+        "bgLoop": true
+      }
+    },
+    {
+      "name": "hidden host tab: host plants while hidden -> guest (visible tab) receives & mirrors the new plant",
+      "pass": true,
+      "detail": {
+        "hiddenPlant": {
+          "ok": true,
+          "sun": 450,
+          "slot": 0,
+          "type": "sunflower",
+          "uiIndex": -1
+        },
+        "host": [
+          {
+            "id": 8,
+            "type": "sunflower",
+            "l": 2,
+            "c": 4
+          }
+        ],
+        "guest": [
+          {
+            "id": 8,
+            "type": "sunflower",
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": 2,
+            "c": 4,
+            "x": 665,
+            "y": 261
+          }
+        ]
+      }
+    },
+    {
+      "name": "no uncaught page errors during the whole round-7 flow",
+      "pass": true,
+      "detail": {
+        "pageErrors": []
+      }
+    }
+  ],
+  "verifiedAt": "2026-12-18T19:19:28.855Z"
+}

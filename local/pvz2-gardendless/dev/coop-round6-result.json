@@ -1,0 +1,1111 @@
+{
+  "ok": true,
+  "passed": 19,
+  "total": 19,
+  "seconds": 93.69,
+  "checks": [
+    {
+      "name": "A1 shell: standard page wrapper, Chinese title, header/players/actions/guide present",
+      "pass": true,
+      "detail": {
+        "h1": "植物大战僵尸 2",
+        "title": "植物大战僵尸 2 · 网页联机双人合作",
+        "players": [
+          "向日葵队长你 房主 · 在线",
+          "豌豆射手 队友 · 在线"
+        ],
+        "actions": [
+          {
+            "id": "coop-restart-btn",
+            "text": "重启本关",
+            "pos": "static"
+          },
+          {
+            "id": "coop-level-btn",
+            "text": "选关",
+            "pos": "static"
+          },
+          {
+            "id": "coop-debug-btn",
+            "text": "调试",
+            "pos": "static"
+          }
+        ]
+      }
+    },
+    {
+      "name": "A2 shell: canvas contained in the 16:10 stage (not full-bleed) and buffer matches stage (SubFrame)",
+      "pass": true,
+      "detail": {
+        "viewport": {
+          "w": 1440,
+          "h": 900
+        },
+        "stage": {
+          "x": 230,
+          "y": 121,
+          "w": 986,
+          "h": 619
+        },
+        "canvas": {
+          "x": 233,
+          "y": 124,
+          "w": 980,
+          "h": 613
+        },
+        "buf": {
+          "w": 980,
+          "h": 613
+        }
+      }
+    },
+    {
+      "name": "A3 shell: nav has copy/fullscreen/return; action buttons live in panel (no fixed bottom-right cluster); debug hidden; HUD in panel",
+      "pass": true,
+      "detail": {
+        "nav": {
+          "copy": true,
+          "fs": true,
+          "back": true
+        },
+        "fixed": [],
+        "debug": {
+          "position": "static",
+          "display": "none",
+          "pointerEvents": "none"
+        },
+        "hud": {
+          "text": "联机正常 · 队友:豌豆射手 · 19ms 房主:向日葵队长 · 队友:豌豆射手",
+          "pe": "none",
+          "display": "block"
+        },
+        "status": "联机正常 · 队友:豌豆射手 · 19ms",
+        "conn": "在线",
+        "level": "主菜单"
+      }
+    },
+    {
+      "name": "A4 shell: loading curtain hidden after ready; connection/level/room fields filled",
+      "pass": true,
+      "detail": {
+        "loadingHidden": true,
+        "conn": "在线",
+        "level": "主菜单",
+        "room": "r6a"
+      }
+    },
+    {
+      "name": "A5 fullscreen: button enters fullscreen (stage fills screen, canvas grows to ~screen), button text 退出全屏, exit restores the standard layout",
+      "pass": true,
+      "detail": {
+        "fsIn": {
+          "el": "pz-stage",
+          "stage": {
+            "w": 1440,
+            "h": 900
+          },
+          "canvas": {
+            "w": 1440,
+            "h": 900
+          },
+          "exitBtn": "grid",
+          "exitText": "退出全屏"
+        },
+        "fsCanvas": {
+          "w": 1440,
+          "h": 900,
+          "bufW": 1440,
+          "bufH": 900,
+          "vw": 1440,
+          "vh": 900
+        },
+        "fsOut": {
+          "stage": {
+            "w": 986,
+            "h": 619
+          },
+          "btn": "退出全屏"
+        }
+      }
+    },
+    {
+      "name": "C1 save: fresh room uses normal progression baseline (coin/gem 0, tutorial done, egypt1=1 unlocked, egypt2/lostcity5=0 locked, world1 only, WM=Egypt) applied on guest",
+      "pass": true,
+      "detail": {
+        "host": {
+          "coin": 0,
+          "gem": 0,
+          "ticket": 0,
+          "forceLevel": "",
+          "features": {
+            "feature_lod": true,
+            "feature_zengarden": true,
+            "feature_almanac": true,
+            "feature_coins": true,
+            "feature_worldmap": true,
+            "feature_worldkeys": true,
+            "feature_plantfood": true,
+            "feature_powerup": true,
+            "feature_store": true
+          },
+          "tutorial": {
+            "plantfood": true,
+            "worldmap": true,
+            "worldkey": true,
+            "almanac_open": true,
+            "almanac_intro": true,
+            "zengarden_open": true,
+            "zengarden_intro": true,
+            "store_open": true,
+            "store_intro": true,
+            "premium_light_up": true,
+            "premium_bring_out": true,
+            "premium_unlock": true
+          },
+          "egypt1": 1,
+          "egypt2": 0,
+          "w1": true,
+          "w2": false,
+          "curWM": 1,
+          "schema": "2",
+          "warnings": []
+        },
+        "guest": {
+          "coin": 0,
+          "gem": 0,
+          "egypt1": 1,
+          "egypt2": 0,
+          "w2": false
+        }
+      }
+    },
+    {
+      "name": "C2 level panel: 499 days listed; unlocked egypt1 selectable; locked egypt2/lostcity5 disabled (normal progression)",
+      "pass": true,
+      "detail": {
+        "open": true,
+        "days": 499,
+        "worlds": 8,
+        "egypt1": {
+          "disabled": false,
+          "pe": "auto",
+          "color": "rgb(84, 40, 153)"
+        },
+        "egypt2": {
+          "disabled": true,
+          "pe": "none",
+          "color": "rgb(183, 173, 199)"
+        },
+        "lostcity5": {
+          "disabled": true,
+          "pe": "none",
+          "color": "rgb(183, 173, 199)"
+        },
+        "bg": "rgb(255, 255, 255)"
+      }
+    },
+    {
+      "name": "B1 cursor: guest canvas fractions map on host through the HOST canvas rect (not window.innerWidth/Height); element left/top = mapped point",
+      "pass": true,
+      "detail": {
+        "hostRect": {
+          "x": 233,
+          "y": 124.390625,
+          "w": 980,
+          "h": 612.5
+        },
+        "guestRect": {
+          "x": 181,
+          "y": 112.390625,
+          "w": 644,
+          "h": 402.5
+        },
+        "samples": [
+          {
+            "pt": {
+              "x": 0.25,
+              "y": 0.3
+            },
+            "remote": {
+              "x": 0.25,
+              "y": 0.29964999999999997,
+              "vis": true,
+              "screenX": 478,
+              "screenY": 308,
+              "rect": {
+                "left": 478,
+                "top": 308,
+                "width": 24,
+                "height": 24,
+                "display": "block"
+              },
+              "canvasRect": {
+                "left": 233,
+                "top": 124.390625,
+                "width": 980,
+                "height": 612.5
+              }
+            },
+            "expected": {
+              "x": 478,
+              "y": 308
+            },
+            "delta": {
+              "x": 0,
+              "y": 0
+            },
+            "wrongWindow": {
+              "x": 360,
+              "y": 270
+            }
+          },
+          {
+            "pt": {
+              "x": 0.73,
+              "y": 0.62
+            },
+            "remote": {
+              "x": 0.72981,
+              "y": 0.61766,
+              "vis": true,
+              "screenX": 948,
+              "screenY": 503,
+              "rect": {
+                "left": 948,
+                "top": 503,
+                "width": 24,
+                "height": 24,
+                "display": "block"
+              },
+              "canvasRect": {
+                "left": 233,
+                "top": 124.390625,
+                "width": 980,
+                "height": 612.5
+              }
+            },
+            "expected": {
+              "x": 948,
+              "y": 504
+            },
+            "delta": {
+              "x": 0,
+              "y": -1
+            },
+            "wrongWindow": {
+              "x": 1051,
+              "y": 558
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "B2 cursor: guest pointer leaving the canvas hides the host remote cursor",
+      "pass": true,
+      "detail": {
+        "vis": false
+      }
+    },
+    {
+      "name": "B3 cursor: in fullscreen the host remote cursor still maps through the fullscreen canvas rect",
+      "pass": true,
+      "detail": {
+        "remote": {
+          "x": 0.39907,
+          "y": 0.49841,
+          "screenX": 575,
+          "screenY": 449,
+          "rect": {
+            "left": 575,
+            "top": 449,
+            "width": 24,
+            "height": 24,
+            "display": "block"
+          }
+        },
+        "expected": {
+          "x": 576,
+          "y": 450
+        },
+        "canvas": {
+          "x": 0,
+          "y": 0,
+          "w": 1440,
+          "h": 900
+        }
+      }
+    },
+    {
+      "name": "D1 selection isolation: guest picks peashooter -> remembered for guest on host; host UI selection unchanged (guest cannot select for host)",
+      "pass": true,
+      "detail": {
+        "iPea": 1,
+        "selAfterGuestPick": {
+          "hostIndex": -1,
+          "guestIndex": 1,
+          "guestConveyor": null
+        },
+        "hUi0": {
+          "index": -1,
+          "currentCF": null
+        },
+        "hUiAfterGuestPick": {
+          "index": -1,
+          "currentCF": null
+        },
+        "guestCardClick": {
+          "method": "realClick"
+        }
+      }
+    },
+    {
+      "name": "D2 selection isolation: host clicks the lawn with no own card -> guest pending peashooter is NOT placed by the host click",
+      "pass": true,
+      "detail": {
+        "cellA": {
+          "l": 2,
+          "c": 2
+        },
+        "plants": [],
+        "selection": {
+          "hostIndex": -1,
+          "guestIndex": 1,
+          "guestConveyor": null
+        }
+      }
+    },
+    {
+      "name": "D3 selection isolation: host picks sunflower + places it at its own cell; guest pending peashooter stays pending & unplaced",
+      "pass": true,
+      "detail": {
+        "iSun": 0,
+        "hostOwnCardMethod": "realClick",
+        "hUiAfterHostPick": {
+          "index": 0,
+          "currentCF": "sunflower"
+        },
+        "plantsB": [
+          {
+            "id": 7,
+            "type": "sunflower",
+            "l": 2,
+            "c": 4
+          }
+        ],
+        "selAfterHostOwnPlace": {
+          "hostIndex": -1,
+          "guestIndex": 1,
+          "guestConveyor": null
+        }
+      }
+    },
+    {
+      "name": "D4 selection isolation: guest clicks a real cell -> host places the guest peashooter (mirrored on guest); host UI selection stays untouched",
+      "pass": true,
+      "detail": {
+        "plantsC_host": [
+          {
+            "id": 8,
+            "type": "peashooter",
+            "l": 3,
+            "c": 3
+          }
+        ],
+        "plantsC_guest": [
+          {
+            "id": 8,
+            "type": "peashooter",
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": 3,
+            "c": 3,
+            "x": 597,
+            "y": 181
+          }
+        ],
+        "hUiAfterGuestPlace": {
+          "index": -1,
+          "currentCF": null
+        }
+      }
+    },
+    {
+      "name": "D5 selection isolation: both players hold different cards simultaneously; each places its own card at its own cell (neither steals the other)",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "hUiBoth": {
+          "index": 0,
+          "currentCF": "sunflower"
+        },
+        "selBoth": {
+          "hostIndex": 0,
+          "guestIndex": 1,
+          "guestConveyor": null
+        },
+        "pD": [
+          {
+            "id": 9,
+            "type": "sunflower",
+            "l": 1,
+            "c": 2
+          }
+        ],
+        "pE": [
+          {
+            "id": 10,
+            "type": "peashooter",
+            "l": 1,
+            "c": 4
+          }
+        ],
+        "cellD": {
+          "l": 1,
+          "c": 2
+        },
+        "cellE": {
+          "l": 1,
+          "c": 4
+        },
+        "hostType": "sunflower",
+        "guestType": "peashooter",
+        "hUiAfterWallPick": {
+          "index": 0,
+          "currentCF": "sunflower"
+        },
+        "sunNow": 2950,
+        "hostPick": {
+          "i": 0,
+          "type": "sunflower",
+          "sel": true
+        },
+        "guestPick": {
+          "i": 1,
+          "type": "peashooter",
+          "sel": true
+        },
+        "hw": {
+          "fx": 0.38984375,
+          "fy": 0.059517740619902115,
+          "idx": 0
+        }
+      }
+    },
+    {
+      "name": "D6 selection isolation: host holds a card; guest with no selection clicks the lawn -> nothing is placed and host still holds its card",
+      "pass": true,
+      "detail": {
+        "ok": true,
+        "pick": {
+          "i": 3,
+          "type": "potatomine",
+          "sel": true
+        },
+        "hostPickMine": {
+          "index": 3,
+          "currentCF": "potatomine"
+        },
+        "pF": [],
+        "selAfter": {
+          "hostIndex": 3,
+          "guestIndex": -1,
+          "guestConveyor": null
+        },
+        "uiNow": {
+          "index": 3,
+          "currentCF": "potatomine"
+        }
+      }
+    },
+    {
+      "name": "E1 scene sync: host opens almanac/zenGarden/store -> guest follows each scene; host returns to main -> guest follows back",
+      "pass": true,
+      "detail": [
+        {
+          "scene": "almanacScene",
+          "opened": true,
+          "guestFollowed": true,
+          "forwardOk": true,
+          "returnedOk": true
+        },
+        {
+          "scene": "zenGardenScene",
+          "opened": true,
+          "guestFollowed": true,
+          "forwardOk": true,
+          "returnedOk": true
+        },
+        {
+          "scene": "storeScene",
+          "opened": true,
+          "guestFollowed": true,
+          "forwardOk": true,
+          "returnedOk": true
+        }
+      ]
+    },
+    {
+      "name": "E2 scene sync: guest click inside those scenes is forwarded to the host (host click intents increase)",
+      "pass": true,
+      "detail": [
+        {
+          "scene": "almanacScene",
+          "forwardOk": true
+        },
+        {
+          "scene": "zenGardenScene",
+          "forwardOk": true
+        },
+        {
+          "scene": "storeScene",
+          "forwardOk": true
+        }
+      ]
+    },
+    {
+      "name": "F1 no uncaught page errors / real console errors / bad HTTP responses during the whole round-6 flow",
+      "pass": true,
+      "detail": {
+        "pageErrors": [],
+        "consoleErrors": [],
+        "bad": [],
+        "noise": 0
+      }
+    }
+  ],
+  "info": {
+    "startedAt": "2026-12-18T19:19:30.444Z",
+    "timings": {
+      "bootMs": 13062
+    },
+    "extras": {
+      "noiseConsole": [],
+      "pageErrors": [],
+      "consoleErrors": [],
+      "badResponses": []
+    },
+    "coopJs": {
+      "bytes": 279240
+    },
+    "shell": {
+      "shell": true,
+      "h1": "植物大战僵尸 2",
+      "title": "植物大战僵尸 2 · 网页联机双人合作",
+      "nav": {
+        "copy": true,
+        "fs": true,
+        "back": true
+      },
+      "players": [
+        "向日葵队长你 房主 · 在线",
+        "豌豆射手 队友 · 在线"
+      ],
+      "actions": [
+        {
+          "id": "coop-restart-btn",
+          "text": "重启本关",
+          "pos": "static"
+        },
+        {
+          "id": "coop-level-btn",
+          "text": "选关",
+          "pos": "static"
+        },
+        {
+          "id": "coop-debug-btn",
+          "text": "调试",
+          "pos": "static"
+        }
+      ],
+      "hud": {
+        "text": "联机正常 · 队友:豌豆射手 · 19ms 房主:向日葵队长 · 队友:豌豆射手",
+        "pe": "none",
+        "display": "block"
+      },
+      "debug": {
+        "position": "static",
+        "display": "none",
+        "pointerEvents": "none"
+      },
+      "debugBtn": "调试",
+      "status": "联机正常 · 队友:豌豆射手 · 19ms",
+      "conn": "在线",
+      "level": "主菜单",
+      "room": "r6a",
+      "loadingHidden": true,
+      "viewport": {
+        "w": 1440,
+        "h": 900
+      },
+      "stage": {
+        "x": 230,
+        "y": 121,
+        "w": 986,
+        "h": 619
+      },
+      "canvas": {
+        "x": 233,
+        "y": 124,
+        "w": 980,
+        "h": 613
+      },
+      "canvasBuf": {
+        "w": 980,
+        "h": 613
+      },
+      "rightGuide": true,
+      "pzBottom": "房间 r6a · 你是房主 · 切到后台标签页可能降低帧率",
+      "fixedFloating": []
+    },
+    "save": {
+      "host": {
+        "coin": 0,
+        "gem": 0,
+        "ticket": 0,
+        "forceLevel": "",
+        "features": {
+          "feature_lod": true,
+          "feature_zengarden": true,
+          "feature_almanac": true,
+          "feature_coins": true,
+          "feature_worldmap": true,
+          "feature_worldkeys": true,
+          "feature_plantfood": true,
+          "feature_powerup": true,
+          "feature_store": true
+        },
+        "tutorial": {
+          "plantfood": true,
+          "worldmap": true,
+          "worldkey": true,
+          "almanac_open": true,
+          "almanac_intro": true,
+          "zengarden_open": true,
+          "zengarden_intro": true,
+          "store_open": true,
+          "store_intro": true,
+          "premium_light_up": true,
+          "premium_bring_out": true,
+          "premium_unlock": true
+        },
+        "egypt1": 1,
+        "egypt2": 0,
+        "w1": true,
+        "w2": false,
+        "curWM": 1,
+        "schema": "2",
+        "warnings": []
+      },
+      "guest": {
+        "coin": 0,
+        "gem": 0,
+        "egypt1": 1,
+        "egypt2": 0,
+        "w2": false
+      }
+    },
+    "levelPanel": {
+      "open": true,
+      "days": 499,
+      "worlds": 8,
+      "egypt1": {
+        "disabled": false,
+        "pe": "auto",
+        "color": "rgb(84, 40, 153)"
+      },
+      "egypt2": {
+        "disabled": true,
+        "pe": "none",
+        "color": "rgb(183, 173, 199)"
+      },
+      "lostcity5": {
+        "disabled": true,
+        "pe": "none",
+        "color": "rgb(183, 173, 199)"
+      },
+      "bg": "rgb(255, 255, 255)"
+    },
+    "cursor": {
+      "hostRect": {
+        "x": 233,
+        "y": 124.390625,
+        "w": 980,
+        "h": 612.5
+      },
+      "guestRect": {
+        "x": 181,
+        "y": 112.390625,
+        "w": 644,
+        "h": 402.5
+      },
+      "samples": [
+        {
+          "pt": {
+            "x": 0.25,
+            "y": 0.3
+          },
+          "remote": {
+            "x": 0.25,
+            "y": 0.29964999999999997,
+            "vis": true,
+            "screenX": 478,
+            "screenY": 308,
+            "rect": {
+              "left": 478,
+              "top": 308,
+              "width": 24,
+              "height": 24,
+              "display": "block"
+            },
+            "canvasRect": {
+              "left": 233,
+              "top": 124.390625,
+              "width": 980,
+              "height": 612.5
+            }
+          },
+          "expected": {
+            "x": 478,
+            "y": 308
+          },
+          "delta": {
+            "x": 0,
+            "y": 0
+          },
+          "wrongWindow": {
+            "x": 360,
+            "y": 270
+          }
+        },
+        {
+          "pt": {
+            "x": 0.73,
+            "y": 0.62
+          },
+          "remote": {
+            "x": 0.72981,
+            "y": 0.61766,
+            "vis": true,
+            "screenX": 948,
+            "screenY": 503,
+            "rect": {
+              "left": 948,
+              "top": 503,
+              "width": 24,
+              "height": 24,
+              "display": "block"
+            },
+            "canvasRect": {
+              "left": 233,
+              "top": 124.390625,
+              "width": 980,
+              "height": 612.5
+            }
+          },
+          "expected": {
+            "x": 948,
+            "y": 504
+          },
+          "delta": {
+            "x": 0,
+            "y": -1
+          },
+          "wrongWindow": {
+            "x": 1051,
+            "y": 558
+          }
+        }
+      ]
+    },
+    "enter": {
+      "chooserInfo": {
+        "h": {
+          "chooseCardMode": true,
+          "lvl": "神秘埃及 - 第 1 天",
+          "max": 4,
+          "laid": true,
+          "cus": 4,
+          "seed": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "cfs": [],
+          "started": false
+        },
+        "g": {
+          "chooseCardMode": true,
+          "lvl": "神秘埃及 - 第 1 天",
+          "max": 4,
+          "laid": true,
+          "cus": 4,
+          "seed": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "cfs": [],
+          "started": false
+        }
+      },
+      "pick": {
+        "chosen": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "errs": [],
+        "startable": true
+      }
+    },
+    "slots": [
+      {
+        "i": 0,
+        "type": "sunflower"
+      },
+      {
+        "i": 1,
+        "type": "peashooter"
+      },
+      {
+        "i": 2,
+        "type": "wallnut"
+      },
+      {
+        "i": 3,
+        "type": "potatomine"
+      }
+    ],
+    "scenes": [
+      {
+        "scene": "almanacScene",
+        "opened": true,
+        "guestFollowed": true,
+        "forwardOk": true,
+        "returnedOk": true
+      },
+      {
+        "scene": "zenGardenScene",
+        "opened": true,
+        "guestFollowed": true,
+        "forwardOk": true,
+        "returnedOk": true
+      },
+      {
+        "scene": "storeScene",
+        "opened": true,
+        "guestFollowed": true,
+        "forwardOk": true,
+        "returnedOk": true
+      }
+    ]
+  },
+  "logs": {
+    "host": [
+      "log: [coop] patch Character.prototype.update guard installed",
+      "log: [coop] patch levelController.prototype.update guard installed",
+      "log: [coop] patch Conveyor update freeze + guest chooseCard intercept installed",
+      "log: [coop] patch input patches installed",
+      "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+      "log: [coop] patch pause sync (pauseMenu wrapper + guest exit) installed",
+      "log: [coop] patch projectileRes.getProjectile tagging installed",
+      "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+      "log: [coop] patch sunflower.dropOneCoin gold tagging installed",
+      "log: [coop] patch AllPlayerProperties.savePP wrapped (host -> room-save; guest suppressed)",
+      "log: [coop] patch Store tab patch installed",
+      "log: [coop] patch WorldMap async guard installed (18 methods)",
+      "log: [coop] patch WorldMapScene async guard installed (29 methods)",
+      "log: [coop] patch LevelPlay async guard installed (0 methods)",
+      "log: [coop] patch Cards async guard installed (39 methods)",
+      "log: [coop] patch Store async guard installed (16 methods)",
+      "log: [coop] patch AwardScene async guard installed (8 methods)",
+      "log: [coop] patch Conveyor async guard installed (23 methods)",
+      "log: [coop] patch levelController async guard installed (213 methods)",
+      "log: [coop] patch SettingWindow.switchLanguage language-preference hook installed",
+      "log: [coop] lang boot: default Chinese (not manual) -> ML.currentLanguage=1",
+      "log: [coop] boot resolved level=egypt1 lang=1",
+      "log: [coop] save host boot: no room save -> creating normal progression save",
+      "log: [coop] save fresh default save -> co-op Egypt1 baseline",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"menu\",\"levelId\":\"egypt1\",\"scene\":\"mainScene\",\"name\":\"豌豆射手\"}",
+      "log: [coop] save host save sent rev=0 bytes=7612 (boot-normal-save)",
+      "log: [coop] scene watcher started",
+      "log: [coop] phase menu",
+      "log: [coop] host boot ready at main menu (save=created)",
+      "log: [coop] conn status init -> ok",
+      "log: [coop] save host save sent rev=1 bytes=7679 (savePP)",
+      "log: [coop] save host save sent rev=2 bytes=9639 (savePP)",
+      "log: [coop] save host save sent rev=3 bytes=9639 (savePP)",
+      "log: [coop] save host save sent rev=4 bytes=9639 (savePP)",
+      "log: [coop] save host save sent rev=5 bytes=9639 (savePP)",
+      "log: [coop] save host save sent rev=6 bytes=10399 (savePP)",
+      "log: [coop] scene host new inGameScene levelController -> epoch 1 level=egypt1",
+      "log: [coop] phase level",
+      "log: [coop] save host save sent rev=7 bytes=10471 (savePP)",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] chooser ready mode=true max=4 laid=true cus=4 seed=true",
+      "log: [coop] phase chooser",
+      "log: [coop] start host session level=egypt1 ts=1797621606998 chooserMode=true epoch=1",
+      "log: [coop] host snapshot timer started @83ms (rAF-driven)",
+      "log: [coop] phase choosing",
+      "log: [coop] save host save sent rev=8 bytes=10471 (savePP)",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"egypt1\",\"scene\":\"inGameScene\"}",
+      "log: [coop] save host save sent rev=9 bytes=10518 (savePP)",
+      "log: [coop] deck host got guest deck [sunflower|peashooter|wallnut|potatomine]",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=egypt1 ts=1797621606998; snapshots live",
+      "log: [coop] save host save sent rev=10 bytes=10518 (level-started)",
+      "log: [coop] save host save sent rev=11 bytes=10518 (savePP)",
+      "log: [coop] host guest-ready",
+      "log: [coop] intent {\"seq\":1,\"kind\":\"select\",\"ok\":true,\"hostUiIndex\":-1}",
+      "log: [coop] save host save sent rev=12 bytes=10518 (savePP)",
+      "log: [coop] save host save sent rev=13 bytes=10518 (savePP)",
+      "log: [coop] save host save sent rev=14 bytes=10518 (savePP)",
+      "log: [coop] save host save sent rev=15 bytes=10518 (savePP)",
+      "log: [coop] save host save sent rev=16 bytes=10518 (savePP)",
+      "log: [coop] intent {\"seq\":3,\"kind\":\"select\",\"ok\":true,\"hostUiIndex\":0}",
+      "log: [coop] save host save sent rev=17 bytes=10518 (savePP)",
+      "log: [coop] save host save sent rev=18 bytes=10518 (savePP)",
+      "log: [coop] intent {\"seq\":6,\"kind\":\"select\",\"ok\":true,\"hostUiIndex\":-1}",
+      "log: [coop] save host save sent rev=19 bytes=10518 (savePP)",
+      "log: [coop] save host save sent rev=20 bytes=10518 (savePP)",
+      "log: [coop] intent {\"at\":1797621636854,\"seq\":7,\"kind\":\"cell\",\"ok\":false,\"l\":4,\"c\":6,\"index\":-1,\"err\":\"placement rejected\"}",
+      "log: [coop] intent {\"seq\":8,\"kind\":\"select\",\"ok\":true,\"hostUiIndex\":3}",
+      "log: [coop] scene host scene changed to mainScene -> end in-game session state",
+      "log: [coop] save host save sent rev=21 bytes=10518 (scene-mainScene)",
+      "log: [coop] save host save sent rev=22 bytes=10518 (savePP)",
+      "log: [coop] save host save sent rev=23 bytes=27893 (savePP)",
+      "log: [coop] save host save sent rev=24 bytes=27893 (savePP)",
+      "log: [coop] conn status ok -> unstable",
+      "log: [coop] conn status unstable -> ok",
+      "log: [coop] save host save sent rev=25 bytes=30427 (savePP)",
+      "log: [coop] save host save sent rev=26 bytes=30427 (savePP)",
+      "log: [coop] save host save sent rev=27 bytes=31120 (savePP)",
+      "log: [coop] save host save sent rev=28 bytes=31120 (savePP)",
+      "log: [coop] save host save sent rev=29 bytes=31119 (savePP)"
+    ],
+    "guest": [
+      "log: [coop] scene watcher started",
+      "log: [coop] phase menu",
+      "log: [coop] guest boot ready at main menu (save=none)",
+      "log: [coop] save applied room-save rev=1 changed=true bytes=7352",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] conn status init -> ok",
+      "log: [coop] save applied room-save rev=2 changed=true bytes=7419",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=3 changed=true bytes=9379",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=4 changed=false bytes=9379",
+      "log: [coop] scene guest followed host scene worldMapScene WM=1",
+      "log: [coop] save applied room-save rev=5 changed=false bytes=9379",
+      "log: [coop] save applied room-save rev=6 changed=false bytes=9379",
+      "log: [coop] save applied room-save rev=7 changed=true bytes=10139",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=8 changed=true bytes=10211",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] scene guest followed host scene inGameScene level=egypt1#1",
+      "log: [coop] guest new level instance detected: level=egypt1 epoch=1 -> reset & wait chooser",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=false ts=1797621606998",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=false ts=1797621606998",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=false ts=1797621606998",
+      "log: [coop] phase choosing",
+      "log: [coop] save applied room-save rev=9 changed=false bytes=10211",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] chooser ready mode=true max=4 laid=true cus=4 seed=true",
+      "log: [coop] phase chooser",
+      "log: [coop] guest chooser ready level=egypt1 chooserMode=true pendingStart=true ts=1797621606998",
+      "log: [coop] phase choosing",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797621606998",
+      "log: [coop] save applied room-save rev=10 changed=true bytes=10258",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] deck guest deck -> [sunflower|peashooter|wallnut|potatomine]",
+      "log: [coop] phase starting",
+      "log: [coop] guest guestFinalizeStart wantsChooser=true localChooseCardMode=true",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797621606998",
+      "log: [coop] save applied room-save rev=11 changed=false bytes=10258",
+      "log: [coop] save applied room-save rev=12 changed=false bytes=10258",
+      "log: [coop] phase frozen",
+      "log: [coop] guest gameStarted -> frozen & ready; cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797621606998",
+      "log: [coop] save applied room-save rev=13 changed=false bytes=10258",
+      "log: [coop] save applied room-save rev=14 changed=false bytes=10258",
+      "log: [coop] save applied room-save rev=15 changed=true bytes=10258",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=16 changed=true bytes=10258",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=17 changed=false bytes=10258",
+      "log: [coop] save applied room-save rev=18 changed=false bytes=10258",
+      "log: [coop] save applied room-save rev=19 changed=false bytes=10258",
+      "log: [coop] save applied room-save rev=20 changed=false bytes=10258",
+      "log: [coop] save applied room-save rev=21 changed=false bytes=10258",
+      "log: [coop] save applied room-save rev=22 changed=true bytes=10258",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] guest new level instance detected: level=egypt1 epoch=1 -> reset & wait chooser",
+      "log: [coop] scene guest followed host scene mainScene",
+      "log: [coop] save applied room-save rev=23 changed=false bytes=10258",
+      "log: [coop] save applied room-save rev=24 changed=true bytes=27633",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] scene guest followed host scene almanacScene",
+      "log: [coop] scene guest followed host scene mainScene",
+      "log: [coop] save applied room-save rev=25 changed=true bytes=27633",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] conn status ok -> unstable",
+      "log: [coop] conn status unstable -> ok",
+      "log: [coop] scene guest followed host scene zenGardenScene",
+      "log: [coop] save applied room-save rev=26 changed=true bytes=30167",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] scene guest refreshed zenGarden after room-save",
+      "log: [coop] save applied room-save rev=27 changed=true bytes=30167",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] scene guest followed host scene mainScene",
+      "log: [coop] scene guest followed host scene storeScene",
+      "log: [coop] save applied room-save rev=28 changed=true bytes=30860",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=29 changed=false bytes=30860",
+      "log: [coop] save applied room-save rev=30 changed=true bytes=30859",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] scene guest followed host scene mainScene"
+    ],
+    "relay": [
+      "coop relay listening on ws://127.0.0.1:65192/",
+      "19:19:37.398 join r6a seat 0 peer? false",
+      "19:19:37.420 drop frame (no peer) r6a 0",
+      "19:19:37.815 join r6a seat 1 peer? true",
+      "19:19:50.697 room-save r6a rev 1 bytes 8548",
+      "19:19:58.655 room-save r6a rev 2 bytes 8625",
+      "19:19:59.409 room-save r6a rev 3 bytes 10877",
+      "19:20:00.410 room-save r6a rev 4 bytes 10877",
+      "19:20:01.417 room-save r6a rev 5 bytes 10877",
+      "19:20:02.426 room-save r6a rev 6 bytes 10877",
+      "19:20:03.726 room-save r6a rev 7 bytes 11727",
+      "19:20:06.211 room-save r6a rev 8 bytes 11811",
+      "19:20:07.313 room-save r6a rev 9 bytes 11811",
+      "19:20:11.405 room-save r6a rev 10 bytes 11866",
+      "19:20:15.496 room-save r6a rev 11 bytes 11866",
+      "19:20:15.728 room-save r6a rev 12 bytes 11866",
+      "19:20:24.292 room-save r6a rev 13 bytes 11866",
+      "19:20:25.136 room-save r6a rev 14 bytes 11866",
+      "19:20:26.537 room-save r6a rev 15 bytes 11866",
+      "19:20:30.438 room-save r6a rev 16 bytes 11866",
+      "19:20:31.262 room-save r6a rev 17 bytes 11866",
+      "19:20:32.714 room-save r6a rev 18 bytes 11866",
+      "19:20:34.047 room-save r6a rev 19 bytes 11866",
+      "19:20:36.361 room-save r6a rev 20 bytes 11866",
+      "19:20:37.224 room-save r6a rev 21 bytes 11866",
+      "19:20:38.344 room-save r6a rev 22 bytes 11866",
+      "19:20:38.562 room-save r6a rev 23 bytes 11866",
+      "19:20:41.552 room-save r6a rev 24 bytes 31747",
+      "19:20:45.072 room-save r6a rev 25 bytes 31747",
+      "19:20:54.624 room-save r6a rev 26 bytes 34549",
+      "19:20:58.479 room-save r6a rev 27 bytes 34549",
+      "19:21:01.809 room-save r6a rev 28 bytes 35350",
+      "19:21:02.470 room-save r6a rev 29 bytes 35350",
+      "19:21:03.152 room-save r6a rev 30 bytes 35349"
+    ]
+  },
+  "verifiedAt": "2026-12-18T19:21:04.135Z"
+}

@@ -1,0 +1,14 @@
+import {chromium} from 'playwright';
+const browser = await chromium.launch({channel:'msedge', headless:true, args:['--mute-audio','--no-proxy-server','--autoplay-policy=no-user-gesture-required']});
+const page = await browser.newPage({viewport:{width:1280,height:720}});
+const failed=[];
+page.on('requestfailed', r => { if (failed.length<30) failed.push(r.url().slice(-90)+' :: '+(r.failure()?.errorText)); });
+page.on('console', m => { if (m.type()==='error' && failed.length<60) failed.push('CONSOLE: '+m.text().slice(0,160)); });
+page.on('pageerror', e => console.log('PAGEERROR', String(e).slice(0,300)));
+await page.goto('http://39.108.93.52:10011/pvz2-gardendless/index.html?room=probe&game=pvz2-gardendless&level=0&seat=0&names=A%7CB#token=000000000000000000000000000000000000000000000000', {waitUntil:'domcontentloaded', timeout:60000}).catch(e=>console.log('GOTO ERR', String(e).slice(0,200)));
+await page.waitForTimeout(15000);
+const info = await page.evaluate(()=>({coop:typeof window.__coop, scene: window.cc?.director?.getScene?.()?.name||null, sys: typeof System, title: document.title}));
+console.log('INFO', JSON.stringify(info));
+console.log('FAILED', failed.slice(0,20));
+await page.screenshot({path:'local/pvz2-gardendless/dev/probe-public.png'});
+await browser.close();

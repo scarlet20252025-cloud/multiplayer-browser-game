@@ -1,0 +1,387 @@
+{
+  "ok": true,
+  "passed": 12,
+  "total": 12,
+  "checks": [
+    {
+      "name": "auto-start: host+guest enter battle from ?level=0 without manual menu/worldmap/chooser clicks (both gameStarted, guest frozen)",
+      "pass": true,
+      "detail": {
+        "autoStarted": true,
+        "host": {
+          "scene": "inGameScene",
+          "started": true,
+          "phase": "started",
+          "lvl": "egypt1"
+        },
+        "guest": {
+          "scene": "inGameScene",
+          "started": true,
+          "frozen": true,
+          "snapshots": 67
+        },
+        "secs": 28.9
+      }
+    },
+    {
+      "name": "auto-start: host auto-picked the available seed cards and guest mirrors the same list; leftover Let's Rock button hidden",
+      "pass": true,
+      "detail": {
+        "autoChosen": {
+          "chosen": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "btnActive": false,
+          "chooserActive": false
+        },
+        "guestChosen": {
+          "chosen": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "frozen": true,
+          "started": true
+        }
+      }
+    },
+    {
+      "name": "localStorage isolation: each seat game tab uses its own PvZ2_NS:<room>:<seat>: namespace",
+      "pass": true,
+      "detail": {
+        "host": {
+          "shim": {
+            "prefix": "PvZ2_NS:r9plant:0:",
+            "seat": "0"
+          }
+        },
+        "guest": {
+          "shim": {
+            "prefix": "PvZ2_NS:r9plant:1:",
+            "seat": "1"
+          }
+        }
+      }
+    },
+    {
+      "name": "host boot: no splash-scene follow storm and no storage-diff save ping-pong",
+      "pass": true,
+      "detail": {
+        "splashFollows": 0,
+        "saveEchoes": 0
+      }
+    },
+    {
+      "name": "per-player cooldowns: after host plants sunflower+peashooter host slots 0/1 are cooling while guest slots stay selectable (guest uses its own deck cooldown, same classic deck)",
+      "pass": true,
+      "detail": {
+        "h": [
+          {
+            "i": 0,
+            "type": "sunflower",
+            "sel": false,
+            "cooling": true,
+            "aff": true,
+            "dis": 0
+          },
+          {
+            "i": 1,
+            "type": "peashooter",
+            "sel": false,
+            "cooling": true,
+            "aff": true,
+            "dis": 0
+          },
+          {
+            "i": 2,
+            "type": "wallnut",
+            "sel": true,
+            "cooling": false,
+            "aff": true,
+            "dis": 0
+          },
+          {
+            "i": 3,
+            "type": "potatomine",
+            "sel": true,
+            "cooling": false,
+            "aff": true,
+            "dis": 0
+          }
+        ],
+        "g": [
+          {
+            "i": 0,
+            "type": "sunflower",
+            "sel": true,
+            "cooling": false,
+            "aff": true,
+            "dis": 0
+          },
+          {
+            "i": 1,
+            "type": "peashooter",
+            "sel": true,
+            "cooling": false,
+            "aff": true,
+            "dis": 0
+          },
+          {
+            "i": 2,
+            "type": "wallnut",
+            "sel": true,
+            "cooling": false,
+            "aff": true,
+            "dis": 0
+          },
+          {
+            "i": 3,
+            "type": "potatomine",
+            "sel": true,
+            "cooling": false,
+            "aff": true,
+            "dis": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "guest selects wallnut (selectable) -> host guestIndex=2, guest local UI highlights wallnut (gsel mirror, not host ui.index)",
+      "pass": true,
+      "detail": {
+        "hostSel": {
+          "hostIndex": -1,
+          "guestIndex": 2,
+          "guestConveyor": null
+        },
+        "guestUi": {
+          "index": 2,
+          "cf": "wallnut"
+        },
+        "intents": [
+          {
+            "seq": 1,
+            "kind": "select",
+            "ok": true,
+            "index": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "guest real-clicks a cell -> host plants guest wallnut at (2,4), guest mirrors it, selection consumed",
+      "pass": true,
+      "detail": {
+        "hostPlants": [
+          {
+            "id": 7,
+            "type": "sunflower",
+            "l": 1,
+            "c": 0
+          },
+          {
+            "id": 8,
+            "type": "peashooter",
+            "l": 1,
+            "c": 1
+          },
+          {
+            "id": 9,
+            "type": "wallnut",
+            "l": 2,
+            "c": 4
+          }
+        ],
+        "selection": {
+          "hostIndex": -1,
+          "guestIndex": -1,
+          "guestConveyor": null
+        },
+        "guestUi": {
+          "index": -1,
+          "cf": null
+        }
+      }
+    },
+    {
+      "name": "guest clicking its own cooling card (wallnut slot2) sends no select intent (host guestIndex stays -1, guest local UI unselected)",
+      "pass": true,
+      "detail": {
+        "coolingStillCooling": true,
+        "snap": {
+          "hostSel": {
+            "hostIndex": -1,
+            "guestIndex": -1,
+            "guestConveyor": null
+          },
+          "guestUi": {
+            "index": -1,
+            "cf": null
+          },
+          "intents": [
+            {
+              "seq": 1,
+              "kind": "select",
+              "ok": true,
+              "index": 2
+            },
+            {
+              "seq": 2,
+              "kind": "cell",
+              "ok": true,
+              "index": 2,
+              "l": 2,
+              "c": 4
+            }
+          ]
+        },
+        "newIntents": []
+      }
+    },
+    {
+      "name": "guest cell click after refused cooling card places nothing",
+      "pass": true,
+      "detail": {
+        "before": [
+          {
+            "id": 7,
+            "type": "sunflower",
+            "l": 1,
+            "c": 0
+          },
+          {
+            "id": 8,
+            "type": "peashooter",
+            "l": 1,
+            "c": 1
+          },
+          {
+            "id": 9,
+            "type": "wallnut",
+            "l": 2,
+            "c": 4
+          }
+        ],
+        "after": [
+          {
+            "id": 7,
+            "type": "sunflower",
+            "l": 1,
+            "c": 0
+          },
+          {
+            "id": 8,
+            "type": "peashooter",
+            "l": 1,
+            "c": 1
+          },
+          {
+            "id": 9,
+            "type": "wallnut",
+            "l": 2,
+            "c": 4
+          }
+        ]
+      }
+    },
+    {
+      "name": "host holding its own card while guest plants a different card: guest plant is placed & mirrored, host held selection preserved",
+      "pass": true,
+      "detail": {
+        "before": [
+          {
+            "id": 7,
+            "type": "sunflower",
+            "l": 1,
+            "c": 0
+          },
+          {
+            "id": 8,
+            "type": "peashooter",
+            "l": 1,
+            "c": 1
+          },
+          {
+            "id": 9,
+            "type": "wallnut",
+            "l": 2,
+            "c": 4
+          }
+        ],
+        "after": [
+          {
+            "id": 7,
+            "type": "sunflower",
+            "l": 1,
+            "c": 0
+          },
+          {
+            "id": 8,
+            "type": "peashooter",
+            "l": 1,
+            "c": 1
+          },
+          {
+            "id": 9,
+            "type": "wallnut",
+            "l": 2,
+            "c": 4
+          },
+          {
+            "id": 11,
+            "type": "peashooter",
+            "l": 2,
+            "c": 8
+          }
+        ],
+        "hostHoldIdx": 0,
+        "hostHeldType": "sunflower",
+        "hostUiAfter": {
+          "index": 0,
+          "cf": "sunflower"
+        },
+        "guestSlot": 1,
+        "selSlots": [
+          0,
+          1,
+          2,
+          3
+        ]
+      }
+    },
+    {
+      "name": "default audio volume is 50% on both seats (settings MusicVolume/SFXVolume + live MusicController/SoundFXController)",
+      "pass": true,
+      "detail": {
+        "host": {
+          "MusicVolume": 0.5,
+          "SFXVolume": 0.5,
+          "mc": 0.5,
+          "fx": 0.5,
+          "setting": {
+            "MusicVolume": 0.5,
+            "SFXVolume": 0.5
+          }
+        },
+        "guest": {
+          "MusicVolume": 0.5,
+          "SFXVolume": 0.5,
+          "mc": 0.5,
+          "fx": 0.5
+        }
+      }
+    },
+    {
+      "name": "no uncaught page errors during the whole round-9 flow",
+      "pass": true,
+      "detail": {
+        "pageErrors": []
+      }
+    }
+  ],
+  "verifiedAt": "2026-12-18T19:17:55.077Z"
+}

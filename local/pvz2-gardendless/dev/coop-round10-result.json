@@ -1,0 +1,378 @@
+{
+  "ok": true,
+  "passed": 14,
+  "total": 14,
+  "checks": [
+    {
+      "name": "auto-start enters the native chooser instead of skipping it (both inGameScene, chooseCardMode, chooser laid, not started)",
+      "pass": true,
+      "detail": {
+        "secs": 11.6
+      }
+    },
+    {
+      "name": "host has not auto-picked cards nor auto-started the level",
+      "pass": true,
+      "detail": {
+        "gameStarted": false,
+        "startCards": [],
+        "phase": "choosing"
+      }
+    },
+    {
+      "name": "host and guest pick their own independent decks in the native chooser (host=classic 4, guest=cabbage/boomerang/iceburg/bonkchoy)",
+      "pass": true,
+      "detail": {
+        "hostPick": {
+          "chosen": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "max": 4,
+          "startable": true,
+          "errs": []
+        },
+        "guestPick": {
+          "chosen": [
+            "potatomine",
+            "wallnut",
+            "peashooter",
+            "sunflower"
+          ],
+          "max": 4,
+          "startable": true,
+          "errs": []
+        }
+      }
+    },
+    {
+      "name": "host receives guest own deck (guestDeck=cabbagepult|boomerang|iceburg|bonkchoy, not host deck) and guest card metadata",
+      "pass": true,
+      "detail": {
+        "guestDeck": [
+          "potatomine",
+          "wallnut",
+          "peashooter",
+          "sunflower"
+        ],
+        "gcards": [
+          {
+            "type": "potatomine",
+            "suncost": 25,
+            "cd": 0,
+            "cooling": false,
+            "aff": true,
+            "sel": true
+          },
+          {
+            "type": "wallnut",
+            "suncost": 50,
+            "cd": 0,
+            "cooling": false,
+            "aff": true,
+            "sel": true
+          },
+          {
+            "type": "peashooter",
+            "suncost": 100,
+            "cd": 0,
+            "cooling": false,
+            "aff": false,
+            "sel": false
+          },
+          {
+            "type": "sunflower",
+            "suncost": 50,
+            "cd": 0,
+            "cooling": false,
+            "aff": true,
+            "sel": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "guest local seed bank keeps its own deck (not overwritten by host chosen cards)",
+      "pass": true,
+      "detail": {
+        "guestCfsAfterPick": [
+          "potatomine",
+          "wallnut",
+          "peashooter",
+          "sunflower"
+        ]
+      }
+    },
+    {
+      "name": "after host Let's Rock both are gameStarted+guest frozen; guest battle seed bank is its own deck, host battle seed bank is host deck",
+      "pass": true,
+      "detail": {
+        "bothStarted": true,
+        "gCfsStarted": [
+          "potatomine",
+          "wallnut",
+          "peashooter",
+          "sunflower"
+        ],
+        "hCfsStarted": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ]
+      }
+    },
+    {
+      "name": "chooser card availability is not exclusive: both seats offered the same full unlocked seed pool and both picked 4 cards from it (same cards, independent order)",
+      "pass": true,
+      "detail": {
+        "host": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "guest": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ]
+      }
+    },
+    {
+      "name": "host plants its own sunflower (host deck) at (2,2) and guest mirrors it",
+      "pass": true,
+      "detail": {
+        "hostPlant": {
+          "ok": true,
+          "type": "sunflower"
+        },
+        "hp1": [
+          {
+            "id": 6,
+            "type": "sunflower",
+            "l": 2,
+            "c": 2
+          }
+        ],
+        "gm1": [
+          {
+            "id": 6,
+            "type": "sunflower",
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": 2,
+            "c": 2,
+            "x": 529,
+            "y": 261
+          }
+        ]
+      }
+    },
+    {
+      "name": "per-player cooldowns: host sunflower card is cooling on host, while guest card slot0 (potatomine) stays selectable on the guest",
+      "pass": true,
+      "detail": {
+        "hSel0": {
+          "type": "sunflower",
+          "sel": false,
+          "cooling": true
+        },
+        "gSel": {
+          "type": "potatomine",
+          "sel": true,
+          "cooling": false,
+          "aff": true
+        },
+        "gc0": {
+          "type": "potatomine",
+          "suncost": 25,
+          "cd": 0,
+          "cooling": false,
+          "aff": true,
+          "sel": true
+        }
+      }
+    },
+    {
+      "name": "guest selects its own deck slot0 (potatomine; host slot0 is sunflower): host records guestIndex=0 and guest local UI holds potatomine",
+      "pass": true,
+      "detail": {
+        "host": {
+          "hostIndex": -1,
+          "guestIndex": 0,
+          "guestConveyor": null
+        },
+        "guestUi": {
+          "index": 0,
+          "cf": "potatomine"
+        }
+      }
+    },
+    {
+      "name": "guest real-clicks a cell: host spawns guest own deck slot0 type (potatomine) at (2,4) [not host slot0 sunflower], guest mirrors it, shared sun pays guest card cost, guest selection consumed",
+      "pass": true,
+      "detail": {
+        "hostPlants": [
+          {
+            "id": 6,
+            "type": "sunflower",
+            "l": 2,
+            "c": 2
+          },
+          {
+            "id": 7,
+            "type": "potatomine",
+            "l": 2,
+            "c": 4
+          }
+        ],
+        "guestMirror": [
+          {
+            "id": 6,
+            "type": "sunflower",
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": 2,
+            "c": 2,
+            "x": 529,
+            "y": 261
+          },
+          {
+            "id": 7,
+            "type": "potatomine",
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": 2,
+            "c": 4,
+            "x": 665,
+            "y": 261
+          }
+        ],
+        "intents": [
+          {
+            "seq": 1,
+            "kind": "select",
+            "ok": true,
+            "index": 0
+          },
+          {
+            "seq": 2,
+            "kind": "cell",
+            "ok": true,
+            "index": 0,
+            "l": 2,
+            "c": 4
+          }
+        ],
+        "sunBefore": 2000,
+        "sunAfter": 1975,
+        "guestSun": 1975
+      }
+    },
+    {
+      "name": "guest card slot0 is cooling for the guest (gcards cd>0) while the host can still independently select & plant its OWN deck card (placed & mirrored)",
+      "pass": true,
+      "detail": {
+        "guestCards": [
+          {
+            "type": "potatomine",
+            "suncost": 25,
+            "cd": 17.86,
+            "cooling": true,
+            "aff": true,
+            "sel": false
+          },
+          {
+            "type": "wallnut",
+            "suncost": 50,
+            "cd": 0,
+            "cooling": false,
+            "aff": true,
+            "sel": true
+          },
+          {
+            "type": "peashooter",
+            "suncost": 100,
+            "cd": 0,
+            "cooling": false,
+            "aff": true,
+            "sel": true
+          },
+          {
+            "type": "sunflower",
+            "suncost": 50,
+            "cd": 0,
+            "cooling": false,
+            "aff": true,
+            "sel": true
+          }
+        ],
+        "hReady": {
+          "idx": 1,
+          "type": "peashooter",
+          "sel": true,
+          "cooling": false,
+          "aff": true
+        },
+        "hostOwnPlant": {
+          "ok": true,
+          "slot": 1,
+          "type": "peashooter"
+        },
+        "hostPlants": [
+          {
+            "id": 6,
+            "type": "sunflower",
+            "l": 2,
+            "c": 2
+          },
+          {
+            "id": 7,
+            "type": "potatomine",
+            "l": 2,
+            "c": 4
+          },
+          {
+            "id": 9,
+            "type": "peashooter",
+            "l": 3,
+            "c": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "default audio volume is 50% on both seats (settings + live MusicController/SoundFXController)",
+      "pass": true,
+      "detail": {
+        "vol": {
+          "MusicVolume": 0.5,
+          "SFXVolume": 0.5,
+          "mc": 0.5,
+          "fx": 0.5
+        },
+        "volG": {
+          "MusicVolume": 0.5,
+          "SFXVolume": 0.5,
+          "mc": 0.5,
+          "fx": 0.5
+        }
+      }
+    },
+    {
+      "name": "no uncaught page errors during the whole round-10 flow",
+      "pass": true,
+      "detail": {
+        "pageErrors": []
+      }
+    }
+  ],
+  "verifiedAt": "2026-12-18T19:08:27.600Z"
+}

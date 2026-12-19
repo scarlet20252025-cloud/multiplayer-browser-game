@@ -1,0 +1,285 @@
+{
+  "ok": true,
+  "passed": 10,
+  "total": 10,
+  "checks": [
+    {
+      "name": "real mouse chooser flow: both picked 4 cards by clicking the visible seed row, guest pressed Let's Rock (ready only), host pressed its native Let's Rock -> host started, guest frozen with own deck",
+      "pass": true,
+      "detail": {
+        "host": {
+          "started": true
+        },
+        "guest": {
+          "started": true,
+          "frozen": true,
+          "startCards": [
+            "potatomine",
+            "wallnut",
+            "sunflower",
+            "peashooter"
+          ]
+        }
+      }
+    },
+    {
+      "name": "host seed bank has its 4 cards & chooser/start button hidden",
+      "pass": true,
+      "detail": {
+        "cfs": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "max": 4,
+        "cus": 4,
+        "started": true,
+        "btn": false,
+        "chooser": false
+      }
+    },
+    {
+      "name": "guest seed bank has 4 cards after the real-UI start (non-empty seed bank), chooser/start button hidden",
+      "pass": true,
+      "detail": {
+        "cfs": [
+          "potatomine",
+          "wallnut",
+          "sunflower",
+          "peashooter"
+        ],
+        "max": 4,
+        "cus": 4,
+        "started": true,
+        "btn": false,
+        "chooser": false
+      }
+    },
+    {
+      "name": "guest card metadata (gcards) mirrors its 4-card deck on host",
+      "pass": true,
+      "detail": {
+        "startCards": [
+          "potatomine",
+          "wallnut",
+          "sunflower",
+          "peashooter"
+        ],
+        "guestDeck": [
+          "potatomine",
+          "wallnut",
+          "sunflower",
+          "peashooter"
+        ]
+      }
+    },
+    {
+      "name": "host real-mouse select card + click cell -> host plant created and guest mirror receives same id/type/cell",
+      "pass": true,
+      "detail": {
+        "slot": 0,
+        "type": "sunflower",
+        "uiAfterCard": {
+          "index": 0,
+          "cf": "sunflower"
+        },
+        "cellFrac": {
+          "fx": 0.6488184683313033,
+          "fy": 0.5792437500000001,
+          "wx": 665,
+          "wy": 269
+        },
+        "added": [
+          {
+            "id": 6,
+            "type": "sunflower",
+            "l": 2,
+            "c": 4
+          }
+        ],
+        "mirrored": [
+          true
+        ],
+        "ok": true
+      }
+    },
+    {
+      "name": "guest real-mouse select own card + click cell -> host spawns the guest deck card, guest mirror updated, shared sun paid",
+      "pass": true,
+      "detail": {
+        "slot": 0,
+        "type": "potatomine",
+        "cellFrac": {
+          "fx": 0.6488184683313033,
+          "fy": 0.705446875,
+          "wx": 665,
+          "wy": 189
+        },
+        "added": [
+          {
+            "id": 9,
+            "type": "potatomine",
+            "l": 3,
+            "c": 4
+          }
+        ],
+        "hostSel": {
+          "hostIndex": -1,
+          "guestIndex": 0,
+          "guestConveyor": null
+        },
+        "sun": {
+          "before": 50,
+          "after": 25
+        },
+        "guestSun": {
+          "before": 50,
+          "after": 25
+        },
+        "mirrored": [
+          true
+        ],
+        "ok": true
+      }
+    },
+    {
+      "name": "guest pause (Escape) pauses the shared game: host paused + screen, guest paused + screen",
+      "pass": true,
+      "detail": {
+        "method": "keyboard",
+        "guest": {
+          "paused": true,
+          "screen": true
+        },
+        "host": {
+          "paused": true,
+          "screen": true
+        }
+      }
+    },
+    {
+      "name": "host cancels/resumes pause -> guest pause screen auto-closes and both resume",
+      "pass": true,
+      "detail": {
+        "guest": {
+          "paused": false,
+          "screen": false
+        },
+        "host": {
+          "paused": false,
+          "screen": false
+        }
+      }
+    },
+    {
+      "name": "host window resized to 1000x700: cc.view scale auto-updated to frame/design and real mouse card click selects the right slot",
+      "pass": true,
+      "detail": {
+        "view": {
+          "sx": 0.62890625,
+          "frame": {
+            "width": 644,
+            "height": 403
+          },
+          "vis": {
+            "width": 1024,
+            "height": 640.7950310559006
+          }
+        },
+        "wantScale": 0.62890625,
+        "resizeClick": {
+          "slot": 3,
+          "type": "potatomine",
+          "ui": {
+            "index": 3,
+            "cf": "potatomine"
+          },
+          "ok": true
+        }
+      }
+    },
+    {
+      "name": "no uncaught page errors during the whole real-play flow",
+      "pass": true,
+      "detail": {
+        "pageErrors": []
+      }
+    }
+  ],
+  "hostPlant": {
+    "slot": 0,
+    "type": "sunflower",
+    "uiAfterCard": {
+      "index": 0,
+      "cf": "sunflower"
+    },
+    "cellFrac": {
+      "fx": 0.6488184683313033,
+      "fy": 0.5792437500000001,
+      "wx": 665,
+      "wy": 269
+    },
+    "added": [
+      {
+        "id": 6,
+        "type": "sunflower",
+        "l": 2,
+        "c": 4
+      }
+    ],
+    "mirrored": [
+      true
+    ],
+    "ok": true
+  },
+  "guestPlant": {
+    "slot": 0,
+    "type": "potatomine",
+    "cellFrac": {
+      "fx": 0.6488184683313033,
+      "fy": 0.705446875,
+      "wx": 665,
+      "wy": 189
+    },
+    "added": [
+      {
+        "id": 9,
+        "type": "potatomine",
+        "l": 3,
+        "c": 4
+      }
+    ],
+    "hostSel": {
+      "hostIndex": -1,
+      "guestIndex": 0,
+      "guestConveyor": null
+    },
+    "sun": {
+      "before": 50,
+      "after": 25
+    },
+    "guestSun": {
+      "before": 50,
+      "after": 25
+    },
+    "mirrored": [
+      true
+    ],
+    "ok": true
+  },
+  "hostDeck": [
+    "sunflower",
+    "peashooter",
+    "wallnut",
+    "potatomine"
+  ],
+  "guestDeck": [
+    "potatomine",
+    "wallnut",
+    "sunflower",
+    "peashooter"
+  ],
+  "pageErrors": [],
+  "verifiedAt": "2026-12-18T19:02:59.504Z"
+}

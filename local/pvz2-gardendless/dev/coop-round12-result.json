@@ -1,0 +1,590 @@
+{
+  "ok": true,
+  "passed": 8,
+  "total": 8,
+  "checks": [
+    {
+      "name": "both in frozen battle before pause tests",
+      "pass": true,
+      "detail": {
+        "host": {
+          "version": "coop-1",
+          "role": "host",
+          "seat": 0,
+          "room": "r12verify",
+          "levelId": "egypt1",
+          "name": "大傻逼",
+          "names": [
+            "大傻逼",
+            "队友"
+          ],
+          "phase": "started",
+          "wsState": "open",
+          "paired": true,
+          "error": null,
+          "warnings": [],
+          "scene": "inGameScene",
+          "gameStarted": true,
+          "won": false,
+          "lost": false,
+          "over": false,
+          "gamedTime": 4.74,
+          "wave": 0,
+          "sun": 50,
+          "uiIndex": -1,
+          "frozen": false,
+          "ready": true,
+          "ended": null,
+          "hostEnded": null,
+          "introSkipped": false,
+          "resyncError": null,
+          "adoptedEpoch": 0,
+          "peerLeftCount": 0,
+          "startTs": 1797620723299,
+          "hostName": "大傻逼",
+          "seq": 116,
+          "snapshots": 116,
+          "snapAgeMs": 7,
+          "intentsSent": 0,
+          "intentsApplied": 0,
+          "startCards": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "pendingStart": false,
+          "currentLevelId": "egypt1",
+          "awaitingNewLc": false,
+          "restartCount": 0,
+          "switchCount": 0,
+          "transitionError": null,
+          "lang": 1,
+          "cursor": {
+            "x": 0,
+            "y": 0,
+            "vis": false,
+            "name": "",
+            "seat": 1
+          },
+          "mirror": {
+            "plants": [],
+            "zombies": [],
+            "suns": [],
+            "projectiles": [],
+            "drops": [],
+            "tombs": []
+          },
+          "choosing": false,
+          "chosenCards": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "chooser": {
+            "max": 4,
+            "laid": true,
+            "picked": 4,
+            "avail": [
+              "sunflower",
+              "peashooter",
+              "wallnut",
+              "potatomine"
+            ]
+          },
+          "conn": {
+            "status": "ok",
+            "rttMs": 11,
+            "lastPeerAgeMs": 208,
+            "peerName": "队友",
+            "hostPaused": false,
+            "ignorePeerPause": false,
+            "overlay": null,
+            "pings": 41,
+            "pongs": 29
+          },
+          "hostPaused": false,
+          "save": {
+            "rev": 18,
+            "ackRev": 18,
+            "appliedRev": 0,
+            "pending": false,
+            "dirty": false,
+            "error": null,
+            "bytes": 10517,
+            "revisions": 18,
+            "lastSavedAt": 0,
+            "lastAckAt": 1797620731428
+          },
+          "sceneSync": {
+            "hostSeq": 81,
+            "appliedSeq": 0,
+            "hostScene": "inGameScene",
+            "hostLevelId": "egypt1",
+            "hostWorldWM": null,
+            "hostLevelEpoch": 1,
+            "guestLevelEpoch": 0,
+            "applying": false,
+            "failCount": 0,
+            "lastError": null
+          },
+          "resync": {
+            "count": 1,
+            "hostCount": 1,
+            "guestCount": 0,
+            "reqCount": 0,
+            "epoch": 1,
+            "lastReason": "guest-hello-menu"
+          },
+          "hash": "9695534c",
+          "guestDeck": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "guestReady": false,
+          "guestCards": [
+            {
+              "type": "sunflower",
+              "suncost": 50,
+              "cd": 0,
+              "cooling": false,
+              "aff": true,
+              "sel": true
+            },
+            {
+              "type": "peashooter",
+              "suncost": 100,
+              "cd": 0,
+              "cooling": false,
+              "aff": false,
+              "sel": false
+            },
+            {
+              "type": "wallnut",
+              "suncost": 50,
+              "cd": 0,
+              "cooling": false,
+              "aff": true,
+              "sel": true
+            },
+            {
+              "type": "potatomine",
+              "suncost": 25,
+              "cd": 0,
+              "cooling": false,
+              "aff": true,
+              "sel": true
+            }
+          ],
+          "guestChooserReady": false,
+          "guestReadyAt": 0,
+          "hostLevelEpoch": 1,
+          "peerLeftAt": 0,
+          "guestHoldSim": false,
+          "freeze": {
+            "guestHoldSim": false,
+            "frozen": false,
+            "hostPaused": false
+          },
+          "manualLang": false,
+          "langForced": true,
+          "mirrorErrors": [],
+          "guardEvents": 0,
+          "conveyor": {
+            "host": null,
+            "guest": null,
+            "mirrored": false,
+            "at": 1797620736880
+          },
+          "drops": {
+            "host": [
+              {
+                "id": 5,
+                "kind": "sun",
+                "dt": "sun",
+                "value": 50,
+                "gold": false,
+                "x": 616.6,
+                "y": 181.3,
+                "h": 391.9
+              }
+            ],
+            "guest": null,
+            "counts": {
+              "host": {
+                "sun": 1
+              },
+              "guest": {}
+            },
+            "mirrored": false
+          },
+          "gravestones": {
+            "host": [],
+            "guest": null,
+            "mirrored": false
+          },
+          "dyingZombies": {
+            "host": [],
+            "guest": null
+          },
+          "projectiles": {
+            "host": [],
+            "guest": null
+          },
+          "selection": {
+            "hostIndex": -1,
+            "guestIndex": -1,
+            "guestConveyor": null
+          },
+          "cursorScreen": {
+            "x": 232.59375,
+            "y": 123.984375,
+            "rect": {
+              "left": 232.59375,
+              "top": 123.984375,
+              "width": 820.8125,
+              "height": 513,
+              "right": 1053.40625,
+              "bottom": 636.984375
+            }
+          }
+        },
+        "guest": {
+          "version": "coop-1",
+          "role": "guest",
+          "seat": 1,
+          "room": "r12verify",
+          "levelId": "egypt1",
+          "name": "队友",
+          "names": [
+            "大傻逼",
+            "队友"
+          ],
+          "phase": "frozen",
+          "wsState": "open",
+          "paired": true,
+          "error": null,
+          "warnings": [],
+          "scene": "inGameScene",
+          "gameStarted": true,
+          "won": false,
+          "lost": false,
+          "over": false,
+          "gamedTime": 0.1,
+          "wave": 0,
+          "sun": 50,
+          "uiIndex": -1,
+          "frozen": true,
+          "ready": true,
+          "ended": null,
+          "hostEnded": null,
+          "introSkipped": true,
+          "resyncError": null,
+          "adoptedEpoch": 0,
+          "peerLeftCount": 0,
+          "startTs": 1797620723299,
+          "hostName": "大傻逼",
+          "seq": 116,
+          "snapshots": 5,
+          "snapAgeMs": 1,
+          "intentsSent": 0,
+          "intentsApplied": 0,
+          "startCards": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "pendingStart": true,
+          "currentLevelId": "egypt1",
+          "awaitingNewLc": false,
+          "restartCount": 0,
+          "switchCount": 0,
+          "transitionError": null,
+          "lang": 1,
+          "cursor": {
+            "x": 0,
+            "y": 0,
+            "vis": false,
+            "name": "",
+            "seat": 0
+          },
+          "mirror": {
+            "plants": [],
+            "zombies": [],
+            "suns": [],
+            "projectiles": [],
+            "drops": [],
+            "tombs": []
+          },
+          "choosing": false,
+          "chosenCards": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "chooser": {
+            "max": 4,
+            "laid": true,
+            "picked": 4,
+            "avail": [
+              "sunflower",
+              "peashooter",
+              "wallnut",
+              "potatomine"
+            ]
+          },
+          "conn": {
+            "status": "ok",
+            "rttMs": 22,
+            "lastPeerAgeMs": 1,
+            "peerName": "大傻逼",
+            "hostPaused": false,
+            "ignorePeerPause": false,
+            "overlay": null,
+            "pings": 32,
+            "pongs": 32
+          },
+          "hostPaused": false,
+          "save": {
+            "rev": 18,
+            "ackRev": 18,
+            "appliedRev": 18,
+            "pending": false,
+            "dirty": false,
+            "error": null,
+            "bytes": 0,
+            "revisions": 0,
+            "lastSavedAt": 1797620731439,
+            "lastAckAt": 0
+          },
+          "sceneSync": {
+            "hostSeq": 81,
+            "appliedSeq": 31,
+            "hostScene": "inGameScene",
+            "hostLevelId": "egypt1",
+            "hostWorldWM": null,
+            "hostLevelEpoch": 1,
+            "guestLevelEpoch": 1,
+            "applying": false,
+            "failCount": 0,
+            "lastError": null
+          },
+          "resync": {
+            "count": 1,
+            "hostCount": 0,
+            "guestCount": 1,
+            "reqCount": 0,
+            "epoch": 1,
+            "lastReason": "guest-hello-menu"
+          },
+          "hash": "9695534c",
+          "guestDeck": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "guestReady": false,
+          "guestChooserReady": false,
+          "guestReadyAt": 31,
+          "hostLevelEpoch": 0,
+          "peerLeftAt": 0,
+          "guestHoldSim": false,
+          "freeze": {
+            "guestHoldSim": false,
+            "frozen": true,
+            "hostPaused": false
+          },
+          "manualLang": false,
+          "langForced": true,
+          "mirrorErrors": [],
+          "guardEvents": 0,
+          "conveyor": {
+            "host": null,
+            "guest": {
+              "isVertical": false,
+              "cards": [],
+              "drop": 0.02,
+              "sel": null,
+              "frozen": true
+            },
+            "mirrored": false,
+            "at": 1797620736896
+          },
+          "drops": {
+            "host": [],
+            "guest": [],
+            "counts": {
+              "host": {},
+              "guest": {}
+            },
+            "mirrored": true
+          },
+          "gravestones": {
+            "host": [],
+            "guest": [],
+            "mirrored": true
+          },
+          "dyingZombies": {
+            "host": [],
+            "guest": []
+          },
+          "projectiles": {
+            "host": [],
+            "guest": []
+          },
+          "selection": {
+            "hostIndex": -1,
+            "guestIndex": -1,
+            "guestConveyor": null
+          },
+          "cursorScreen": {
+            "x": 232.59375,
+            "y": 123.984375,
+            "rect": {
+              "left": 232.59375,
+              "top": 123.984375,
+              "width": 820.8125,
+              "height": 513,
+              "right": 1053.40625,
+              "bottom": 636.984375
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "initial: both not paused, focus-loss auto-pause patch installed on both seats",
+      "pass": true,
+      "detail": {
+        "host": {
+          "paused": false,
+          "screenActive": false,
+          "focusPatch": true
+        },
+        "guest": {
+          "paused": false,
+          "screenActive": false,
+          "focusPatch": true
+        }
+      }
+    },
+    {
+      "name": "focus loss (KeyListener.onWindowUnFocused on both seats) does NOT open a pause screen in battle",
+      "pass": true,
+      "detail": {
+        "host": {
+          "paused": false,
+          "screenActive": false,
+          "focusPatch": true
+        },
+        "guest": {
+          "paused": false,
+          "screenActive": false,
+          "focusPatch": true
+        }
+      }
+    },
+    {
+      "name": "guest opens pause (pauseMenu) -> host shared pause turns on (host paused+screen active) and guest pause screen is active",
+      "pass": true,
+      "detail": {
+        "host": {
+          "paused": true,
+          "screenActive": true,
+          "focusPatch": true
+        },
+        "guest": {
+          "paused": true,
+          "screenActive": true,
+          "focusPatch": true
+        }
+      }
+    },
+    {
+      "name": "guest resumes (pauseMenu) -> both resume, pause screens hidden",
+      "pass": true,
+      "detail": {
+        "host": {
+          "paused": false,
+          "screenActive": false,
+          "focusPatch": true
+        },
+        "guest": {
+          "paused": false,
+          "screenActive": false,
+          "focusPatch": true
+        }
+      }
+    },
+    {
+      "name": "host opens pause -> guest auto-opens its pause screen (follows host paused snapshot)",
+      "pass": true,
+      "detail": {
+        "host": {
+          "paused": true,
+          "screenActive": true,
+          "focusPatch": true
+        },
+        "guest": {
+          "paused": true,
+          "screenActive": true,
+          "focusPatch": true
+        }
+      }
+    },
+    {
+      "name": "host cancels/resumes pause -> guest pause screen auto-closes (follow host cancel)",
+      "pass": true,
+      "detail": {
+        "host": {
+          "paused": false,
+          "screenActive": false,
+          "focusPatch": true
+        },
+        "guest": {
+          "paused": false,
+          "screenActive": false,
+          "focusPatch": true
+        }
+      }
+    },
+    {
+      "name": "guest PauseScreen.resume() (继续游戏 button handler) works locally and resumes both sides",
+      "pass": true,
+      "detail": {
+        "before": {
+          "host": {
+            "paused": true,
+            "screenActive": true,
+            "focusPatch": true
+          },
+          "guest": {
+            "paused": true,
+            "screenActive": true,
+            "focusPatch": true
+          }
+        },
+        "after": {
+          "host": {
+            "paused": false,
+            "screenActive": false,
+            "focusPatch": true
+          },
+          "guest": {
+            "paused": false,
+            "screenActive": false,
+            "focusPatch": true
+          }
+        }
+      }
+    }
+  ],
+  "pageErrors": [],
+  "verifiedAt": "2026-12-18T19:05:46.475Z"
+}

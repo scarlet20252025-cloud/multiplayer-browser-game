@@ -1,0 +1,4498 @@
+{
+  "startedAt": "2026-12-18T19:21:05.847Z",
+  "timings": {
+    "bootMs": 15934,
+    "lostcity5EnterMs": 9354,
+    "roomBMs": 16086
+  },
+  "ports": {
+    "relayPort": 57775,
+    "servePort": 57776
+  },
+  "coopJs": {
+    "bytes": 279240,
+    "sha256": "ce892e399f395a58fc84b8fab6ccef8e5cb19f62190eb6b90d6912fd9c7f0da4",
+    "mtime": "2026-12-18T18:57:15.333Z"
+  },
+  "probeInstall": {
+    "host": {
+      "lc": true,
+      "ch": true
+    },
+    "guest": {
+      "lc": true,
+      "ch": true
+    }
+  },
+  "nav": {
+    "playPos": {
+      "x": 640,
+      "y": 653,
+      "wp": {
+        "x": 512,
+        "y": 60
+      }
+    },
+    "node": {
+      "x": 640,
+      "y": 350,
+      "n": 41
+    }
+  },
+  "chooser": {
+    "host": {
+      "max": 4,
+      "cus": 4,
+      "seed": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine"
+      ],
+      "lvl": "神秘埃及 - 第 1 天"
+    },
+    "guest": {
+      "max": 4,
+      "cus": 4,
+      "seed": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine"
+      ],
+      "lvl": "神秘埃及 - 第 1 天"
+    }
+  },
+  "freezeWindow": {
+    "holdStart": {
+      "host": {
+        "phase": "choosing",
+        "scene": "inGameScene",
+        "lvl": "egypt1",
+        "gameStarted": false,
+        "choosing": true,
+        "frozen": false,
+        "restartCount": 0,
+        "switchCount": 0,
+        "awaiting": false,
+        "startTs": 1797621699771,
+        "snapshots": 36
+      },
+      "guest": {
+        "phase": "choosing",
+        "scene": "inGameScene",
+        "lvl": "egypt1",
+        "gameStarted": false,
+        "frozen": false,
+        "hold": true,
+        "snapshots": 0,
+        "seq": 0
+      }
+    },
+    "samples": [
+      {
+        "t": 20,
+        "host": {
+          "lcTicks": 3,
+          "charRan": 12,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "snapshots": 37
+        },
+        "guest": {
+          "lcTicks": 0,
+          "charRan": 0,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "hold": true,
+          "snapshots": 0,
+          "seq": 0
+        }
+      },
+      {
+        "t": 347,
+        "host": {
+          "lcTicks": 31,
+          "charRan": 124,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "snapshots": 40
+        },
+        "guest": {
+          "lcTicks": 0,
+          "charRan": 0,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "hold": true,
+          "snapshots": 0,
+          "seq": 0
+        }
+      },
+      {
+        "t": 649,
+        "host": {
+          "lcTicks": 62,
+          "charRan": 248,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "snapshots": 44
+        },
+        "guest": {
+          "lcTicks": 0,
+          "charRan": 0,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "hold": true,
+          "snapshots": 0,
+          "seq": 0
+        }
+      },
+      {
+        "t": 948,
+        "host": {
+          "lcTicks": 88,
+          "charRan": 352,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "snapshots": 47
+        },
+        "guest": {
+          "lcTicks": 0,
+          "charRan": 0,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "hold": true,
+          "snapshots": 0,
+          "seq": 0
+        }
+      },
+      {
+        "t": 1244,
+        "host": {
+          "lcTicks": 116,
+          "charRan": 464,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "snapshots": 50
+        },
+        "guest": {
+          "lcTicks": 0,
+          "charRan": 0,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "hold": true,
+          "snapshots": 0,
+          "seq": 0
+        }
+      },
+      {
+        "t": 1557,
+        "host": {
+          "lcTicks": 147,
+          "charRan": 588,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "snapshots": 54
+        },
+        "guest": {
+          "lcTicks": 0,
+          "charRan": 0,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "hold": true,
+          "snapshots": 0,
+          "seq": 0
+        }
+      },
+      {
+        "t": 1869,
+        "host": {
+          "lcTicks": 177,
+          "charRan": 708,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "snapshots": 58
+        },
+        "guest": {
+          "lcTicks": 0,
+          "charRan": 0,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "hold": true,
+          "snapshots": 0,
+          "seq": 0
+        }
+      },
+      {
+        "t": 2161,
+        "host": {
+          "lcTicks": 207,
+          "charRan": 828,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "snapshots": 61
+        },
+        "guest": {
+          "lcTicks": 0,
+          "charRan": 0,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "hold": true,
+          "snapshots": 0,
+          "seq": 0
+        }
+      },
+      {
+        "t": 2474,
+        "host": {
+          "lcTicks": 237,
+          "charRan": 948,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "snapshots": 64
+        },
+        "guest": {
+          "lcTicks": 0,
+          "charRan": 0,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "hold": true,
+          "snapshots": 0,
+          "seq": 0
+        }
+      }
+    ]
+  },
+  "pick": {
+    "pickInfo": {
+      "chosen": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine"
+      ],
+      "errs": [],
+      "startable": true
+    },
+    "guestAfterPick": {
+      "cfs": [],
+      "gameStarted": false,
+      "hold": true,
+      "gt": 0,
+      "snapshots": 0
+    },
+    "guestProbeAfterPick": {
+      "lcTicks": 0,
+      "charRan": 0
+    }
+  },
+  "afterRock": {
+    "rock": {
+      "native": true,
+      "before": {
+        "started": false,
+        "rocked": false
+      }
+    },
+    "host": {
+      "gt": 6.420800000000763,
+      "started": true,
+      "frozen": false,
+      "choosing": false,
+      "cfs": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine"
+      ]
+    },
+    "guest": {
+      "gt": 0.023099999997764825,
+      "started": true,
+      "frozen": true,
+      "hold": false,
+      "cfs": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine"
+      ]
+    },
+    "hostProbe": {
+      "lcTicks": 116,
+      "charRan": 696
+    },
+    "guestProbe": {
+      "lcTicks": 0,
+      "charRan": 63
+    },
+    "startCards": {
+      "host": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine"
+      ],
+      "guest": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine"
+      ]
+    }
+  },
+  "language": {
+    "before": {
+      "ml": 1,
+      "st": 1,
+      "seq": 24
+    },
+    "setRes": true,
+    "samples": [
+      {
+        "t": 288,
+        "guest": {
+          "ml": 0,
+          "st": 0,
+          "manual": true,
+          "forced": false,
+          "snap": 27,
+          "seq": 210,
+          "ls": "1",
+          "setLang": 0
+        },
+        "host": {
+          "ml": 1,
+          "st": 1,
+          "snap": 210
+        }
+      },
+      {
+        "t": 577,
+        "guest": {
+          "ml": 0,
+          "st": 0,
+          "manual": true,
+          "forced": false,
+          "snap": 30,
+          "seq": 213,
+          "ls": "1",
+          "setLang": 0
+        },
+        "host": {
+          "ml": 1,
+          "st": 1,
+          "snap": 214
+        }
+      },
+      {
+        "t": 871,
+        "guest": {
+          "ml": 0,
+          "st": 0,
+          "manual": true,
+          "forced": false,
+          "snap": 34,
+          "seq": 217,
+          "ls": "1",
+          "setLang": 0
+        },
+        "host": {
+          "ml": 1,
+          "st": 1,
+          "snap": 217
+        }
+      },
+      {
+        "t": 1160,
+        "guest": {
+          "ml": 0,
+          "st": 0,
+          "manual": true,
+          "forced": false,
+          "snap": 37,
+          "seq": 220,
+          "ls": "1",
+          "setLang": 0
+        },
+        "host": {
+          "ml": 1,
+          "st": 1,
+          "snap": 220
+        }
+      },
+      {
+        "t": 1454,
+        "guest": {
+          "ml": 0,
+          "st": 0,
+          "manual": true,
+          "forced": false,
+          "snap": 40,
+          "seq": 223,
+          "ls": "1",
+          "setLang": 0
+        },
+        "host": {
+          "ml": 1,
+          "st": 1,
+          "snap": 223
+        }
+      },
+      {
+        "t": 1746,
+        "guest": {
+          "ml": 0,
+          "st": 0,
+          "manual": true,
+          "forced": false,
+          "snap": 44,
+          "seq": 227,
+          "ls": "1",
+          "setLang": 0
+        },
+        "host": {
+          "ml": 1,
+          "st": 1,
+          "snap": 227
+        }
+      },
+      {
+        "t": 2035,
+        "guest": {
+          "ml": 0,
+          "st": 0,
+          "manual": true,
+          "forced": false,
+          "snap": 47,
+          "seq": 230,
+          "ls": "1",
+          "setLang": 0
+        },
+        "host": {
+          "ml": 1,
+          "st": 1,
+          "snap": 230
+        }
+      },
+      {
+        "t": 2321,
+        "guest": {
+          "ml": 0,
+          "st": 0,
+          "manual": true,
+          "forced": false,
+          "snap": 50,
+          "seq": 233,
+          "ls": "1",
+          "setLang": 0
+        },
+        "host": {
+          "ml": 1,
+          "st": 1,
+          "snap": 234
+        }
+      },
+      {
+        "t": 2620,
+        "guest": {
+          "ml": 0,
+          "st": 0,
+          "manual": true,
+          "forced": false,
+          "snap": 54,
+          "seq": 237,
+          "ls": "1",
+          "setLang": 0
+        },
+        "host": {
+          "ml": 1,
+          "st": 1,
+          "snap": 237
+        }
+      },
+      {
+        "t": 2913,
+        "guest": {
+          "ml": 0,
+          "st": 0,
+          "manual": true,
+          "forced": false,
+          "snap": 57,
+          "seq": 240,
+          "ls": "1",
+          "setLang": 0
+        },
+        "host": {
+          "ml": 1,
+          "st": 1,
+          "snap": 240
+        }
+      }
+    ]
+  },
+  "dropSpawn": {
+    "coin": true,
+    "gold": true,
+    "gem": true,
+    "pf": true,
+    "pos": {
+      "x": 801,
+      "y": 269
+    },
+    "before": {
+      "coin": 0,
+      "gem": 0,
+      "pf": 0
+    }
+  },
+  "drops": {
+    "hDrops": [
+      {
+        "id": 6,
+        "kind": "coinSilver",
+        "value": 10,
+        "x": 800.6,
+        "y": 269.3,
+        "h": 6
+      },
+      {
+        "id": 7,
+        "kind": "coinGold",
+        "value": 100,
+        "x": 799.7,
+        "y": 269.3,
+        "h": 6
+      },
+      {
+        "id": 8,
+        "kind": "gem",
+        "value": 0,
+        "x": 800.9,
+        "y": 269.3,
+        "h": 6
+      },
+      {
+        "id": 9,
+        "kind": "plantfood",
+        "value": 0,
+        "x": 802.8,
+        "y": 267.3,
+        "h": 0
+      }
+    ],
+    "gDrops": {
+      "guest": [
+        {
+          "id": 6,
+          "kind": "coinSilver",
+          "has": true,
+          "pending": false,
+          "failed": false
+        },
+        {
+          "id": 7,
+          "kind": "coinGold",
+          "has": true,
+          "pending": false,
+          "failed": false
+        },
+        {
+          "id": 8,
+          "kind": "gem",
+          "has": true,
+          "pending": false,
+          "failed": false
+        },
+        {
+          "id": 9,
+          "kind": "plantfood",
+          "has": true,
+          "pending": false,
+          "failed": false
+        },
+        {
+          "id": 5,
+          "kind": "sun",
+          "has": true,
+          "pending": false,
+          "failed": false
+        }
+      ],
+      "ents": [
+        {
+          "id": 6,
+          "dt": "coin",
+          "mirror": true
+        },
+        {
+          "id": 7,
+          "dt": "coin",
+          "mirror": true
+        },
+        {
+          "id": 8,
+          "dt": "gem",
+          "mirror": true
+        },
+        {
+          "id": 9,
+          "dt": "plantfood",
+          "mirror": true
+        }
+      ],
+      "info": [
+        {
+          "id": 6,
+          "type": "coinSilver",
+          "has": true
+        },
+        {
+          "id": 7,
+          "type": "coinGold",
+          "has": true
+        },
+        {
+          "id": 8,
+          "type": "gem",
+          "has": true
+        },
+        {
+          "id": 9,
+          "type": "plantfood",
+          "has": true
+        }
+      ]
+    }
+  },
+  "coinCollect": {
+    "kind": "coinSilver",
+    "drop": {
+      "id": 6,
+      "kind": "coinSilver",
+      "value": 10,
+      "x": 800.6,
+      "y": 269.3,
+      "h": 6
+    },
+    "before": {
+      "host": 0,
+      "guest": 0
+    },
+    "sent": {
+      "ok": true,
+      "dt": "coin"
+    },
+    "after": {
+      "cur": 10,
+      "still": false
+    },
+    "guestSynced": {
+      "v": 10,
+      "pp": 10,
+      "still": false
+    },
+    "hostNow": {
+      "drops": [
+        {
+          "id": 5,
+          "kind": "sun"
+        },
+        {
+          "id": 7,
+          "kind": "coinGold"
+        },
+        {
+          "id": 8,
+          "kind": "gem"
+        },
+        {
+          "id": 9,
+          "kind": "plantfood"
+        }
+      ],
+      "cnt": {
+        "coin": 10,
+        "gem": 0,
+        "pf": 0
+      }
+    },
+    "guestNow": {
+      "drops": [
+        {
+          "id": 7,
+          "kind": "coinGold",
+          "has": true
+        },
+        {
+          "id": 8,
+          "kind": "gem",
+          "has": true
+        },
+        {
+          "id": 9,
+          "kind": "plantfood",
+          "has": true
+        },
+        {
+          "id": 5,
+          "kind": "sun",
+          "has": true
+        }
+      ],
+      "mir": [
+        7,
+        8,
+        9
+      ],
+      "cnt": {
+        "coin": 10,
+        "gem": 0,
+        "pf": 0
+      }
+    }
+  },
+  "gemCollect": {
+    "kind": "gem",
+    "drop": {
+      "id": 8,
+      "kind": "gem",
+      "value": 0,
+      "x": 800.9,
+      "y": 269.3,
+      "h": 6
+    },
+    "before": {
+      "host": 0,
+      "guest": 0
+    },
+    "sent": {
+      "ok": true,
+      "dt": "gem"
+    },
+    "after": {
+      "cur": 1,
+      "still": false
+    },
+    "guestSynced": {
+      "v": 1,
+      "pp": 1,
+      "still": false
+    },
+    "hostNow": {
+      "drops": [
+        {
+          "id": 5,
+          "kind": "sun"
+        },
+        {
+          "id": 7,
+          "kind": "coinGold"
+        },
+        {
+          "id": 9,
+          "kind": "plantfood"
+        },
+        {
+          "id": 10,
+          "kind": "sun"
+        }
+      ],
+      "cnt": {
+        "coin": 10,
+        "gem": 1,
+        "pf": 0
+      }
+    },
+    "guestNow": {
+      "drops": [
+        {
+          "id": 7,
+          "kind": "coinGold",
+          "has": true
+        },
+        {
+          "id": 9,
+          "kind": "plantfood",
+          "has": true
+        },
+        {
+          "id": 5,
+          "kind": "sun",
+          "has": true
+        }
+      ],
+      "mir": [
+        7,
+        9
+      ],
+      "cnt": {
+        "coin": 10,
+        "gem": 1,
+        "pf": 0
+      }
+    }
+  },
+  "pfCollect": {
+    "kind": "plantfood",
+    "drop": {
+      "id": 9,
+      "kind": "plantfood",
+      "value": 0,
+      "x": 802.8,
+      "y": 267.3,
+      "h": 0
+    },
+    "before": {
+      "host": 0,
+      "guest": 0
+    },
+    "sent": {
+      "ok": true,
+      "dt": "plantfood"
+    },
+    "after": {
+      "cur": 1,
+      "still": false
+    },
+    "guestSynced": {
+      "v": 1,
+      "still": false
+    },
+    "hostNow": {
+      "drops": [
+        {
+          "id": 5,
+          "kind": "sun"
+        },
+        {
+          "id": 7,
+          "kind": "coinGold"
+        },
+        {
+          "id": 10,
+          "kind": "sun"
+        }
+      ],
+      "cnt": {
+        "coin": 10,
+        "gem": 1,
+        "pf": 1
+      }
+    },
+    "guestNow": {
+      "drops": [
+        {
+          "id": 7,
+          "kind": "coinGold",
+          "has": true
+        },
+        {
+          "id": 5,
+          "kind": "sun",
+          "has": true
+        }
+      ],
+      "mir": [
+        7
+      ],
+      "cnt": {
+        "coin": 10,
+        "gem": 1,
+        "pf": 1
+      }
+    }
+  },
+  "tombSpawn": {
+    "ok": true,
+    "type": "gravestone_egypt",
+    "l": 4,
+    "c": 7,
+    "cell": {
+      "l": 4,
+      "c": 7
+    },
+    "dead": false
+  },
+  "tomb": {
+    "hTomb": {
+      "host": [
+        {
+          "id": 11,
+          "type": "gravestone_egypt",
+          "l": 4,
+          "c": 7,
+          "x": 868.6,
+          "y": 99.7,
+          "hp": 700
+        }
+      ],
+      "t": {
+        "id": 11,
+        "type": "gravestone_egypt",
+        "l": 4,
+        "c": 7,
+        "x": 868.6,
+        "y": 99.7,
+        "hp": 700
+      }
+    },
+    "gTomb": {
+      "guest": [
+        {
+          "id": 11,
+          "type": "gravestone_egypt",
+          "l": 4,
+          "c": 7,
+          "has": true
+        }
+      ],
+      "lncTomb": {
+        "type": "gravestone_egypt",
+        "l": 4,
+        "c": 7
+      },
+      "entity": {
+        "type": "gravestone_egypt",
+        "l": 4,
+        "c": 7
+      },
+      "mirrored": true
+    }
+  },
+  "tombKill": {
+    "tombKill": {
+      "ok": true,
+      "dead": true
+    },
+    "tombGone": {
+      "g": 0,
+      "h": 0,
+      "ts": false,
+      "ents": 0
+    },
+    "tombGoneHost": {
+      "n": 0
+    }
+  },
+  "projSetup": {
+    "featsMatch": [
+      "cabbagepult",
+      "kernelpult",
+      "melonpult",
+      "wintermelon"
+    ],
+    "types": {
+      "cabbage": "cabbagepult",
+      "kernel": "kernelpult",
+      "boomerang": "bloomerang"
+    },
+    "spawned": [
+      {
+        "key": "cabbage",
+        "type": "cabbagepult",
+        "ok": true,
+        "plantType": "cabbagepult",
+        "cell": {
+          "l": 3,
+          "c": 0
+        },
+        "id": 12
+      },
+      {
+        "key": "kernel",
+        "type": "kernelpult",
+        "ok": true,
+        "plantType": "kernelpult",
+        "cell": {
+          "l": 3,
+          "c": 1
+        },
+        "id": 13
+      },
+      {
+        "key": "boomerang",
+        "type": "bloomerang",
+        "ok": true,
+        "plantType": "bloomerang",
+        "cell": {
+          "l": 3,
+          "c": 2
+        },
+        "id": 14
+      }
+    ]
+  },
+  "projectiles": {
+    "fallbackUsed": false,
+    "hostTypes": {
+      "cabbage": {
+        "ids": [
+          {
+            "id": "17",
+            "first": {
+              "id": 17,
+              "type": "cabbage",
+              "x": 495.3,
+              "y": 180.5,
+              "h": 177.8
+            },
+            "last": {
+              "id": 17,
+              "type": "cabbage",
+              "x": 495.3,
+              "y": 180.5,
+              "h": 177.8
+            },
+            "n": 1
+          }
+        ]
+      },
+      "boomerang": {
+        "ids": [
+          {
+            "id": "18",
+            "first": {
+              "id": 18,
+              "type": "boomerang",
+              "x": 623.5,
+              "y": 180.5,
+              "h": 30.1
+            },
+            "last": {
+              "id": 18,
+              "type": "boomerang",
+              "x": 623.5,
+              "y": 180.5,
+              "h": 30.1
+            },
+            "n": 1
+          }
+        ]
+      },
+      "corn": {
+        "ids": [
+          {
+            "id": "19",
+            "first": {
+              "id": 19,
+              "type": "corn",
+              "x": 466.5,
+              "y": 180.5,
+              "h": 81.2
+            },
+            "last": {
+              "id": 19,
+              "type": "corn",
+              "x": 466.5,
+              "y": 180.5,
+              "h": 81.2
+            },
+            "n": 1
+          }
+        ]
+      }
+    },
+    "guest": {
+      "cabbage": {
+        "id": 17,
+        "type": "cabbage",
+        "has": true,
+        "s1": {
+          "x": 468,
+          "y": 181,
+          "h": 151.1,
+          "valid": true
+        },
+        "s2": {
+          "x": 547,
+          "y": 181,
+          "h": 216.5,
+          "valid": true
+        },
+        "moved": true
+      },
+      "boomerang": {
+        "id": 18,
+        "type": "boomerang",
+        "has": true,
+        "s1": {
+          "x": 602,
+          "y": 181,
+          "h": 30.1,
+          "valid": true
+        },
+        "s2": {
+          "x": 665,
+          "y": 181,
+          "h": 30.1,
+          "valid": true
+        },
+        "moved": true
+      },
+      "corn": {
+        "id": 19,
+        "type": "corn",
+        "has": true,
+        "s1": {
+          "x": 467,
+          "y": 181,
+          "h": 81.2,
+          "valid": true
+        },
+        "s2": {
+          "x": 512,
+          "y": 181,
+          "h": 141.2,
+          "valid": true
+        },
+        "moved": true
+      }
+    },
+    "guestTypesSeen": [
+      "cabbage",
+      "boomerang",
+      "corn"
+    ],
+    "projSetup": {
+      "cabbage": "cabbagepult",
+      "kernel": "kernelpult",
+      "boomerang": "bloomerang"
+    }
+  },
+  "zombie": {
+    "spawn": {
+      "id": 15,
+      "x": 988
+    },
+    "zAlive": {
+      "id": 15,
+      "x": 987
+    },
+    "zGuestAlive": {
+      "id": 15,
+      "has": true
+    },
+    "zKill": {
+      "ok": true,
+      "how": "dealDamage",
+      "dmgErr": null,
+      "dead": true,
+      "anim": "Death"
+    },
+    "hurtObs": {
+      "host": {
+        "hurt": 6.66
+      },
+      "guest": {
+        "hurting": 6.66
+      }
+    },
+    "dying": {
+      "hostSeen": 12,
+      "guestSeen": 12,
+      "guestEntitySeen": 12,
+      "hostRemovedAt": 1622,
+      "guestRemovedAt": 1622,
+      "guestDiedMs": 1608,
+      "sample0": [
+        {
+          "t": 14,
+          "host": {
+            "inState": true,
+            "inSnap": true,
+            "n": 1
+          },
+          "guest": {
+            "inState": true,
+            "has": true,
+            "entity": true,
+            "valid": true,
+            "dead": false,
+            "fading": false,
+            "anim": "Death",
+            "mirror": true
+          }
+        },
+        {
+          "t": 140,
+          "host": {
+            "inState": true,
+            "inSnap": true,
+            "n": 1
+          },
+          "guest": {
+            "inState": true,
+            "has": true,
+            "entity": true,
+            "valid": true,
+            "dead": false,
+            "fading": false,
+            "anim": "Death",
+            "mirror": true
+          }
+        },
+        {
+          "t": 275,
+          "host": {
+            "inState": true,
+            "inSnap": true,
+            "n": 1
+          },
+          "guest": {
+            "inState": true,
+            "has": true,
+            "entity": true,
+            "valid": true,
+            "dead": false,
+            "fading": false,
+            "anim": "Death",
+            "mirror": true
+          }
+        }
+      ],
+      "sampleTail": [
+        {
+          "t": 1221,
+          "host": {
+            "inState": true,
+            "inSnap": true,
+            "n": 1
+          },
+          "guest": {
+            "inState": true,
+            "has": true,
+            "entity": true,
+            "valid": true,
+            "dead": false,
+            "fading": true,
+            "anim": "Death",
+            "mirror": true
+          }
+        },
+        {
+          "t": 1358,
+          "host": {
+            "inState": true,
+            "inSnap": true,
+            "n": 1
+          },
+          "guest": {
+            "inState": true,
+            "has": true,
+            "entity": true,
+            "valid": true,
+            "dead": false,
+            "fading": true,
+            "anim": "Death",
+            "mirror": true
+          }
+        },
+        {
+          "t": 1487,
+          "host": {
+            "inState": true,
+            "inSnap": true,
+            "n": 1
+          },
+          "guest": {
+            "inState": true,
+            "has": true,
+            "entity": true,
+            "valid": true,
+            "dead": false,
+            "fading": true,
+            "anim": "Death",
+            "mirror": true
+          }
+        },
+        {
+          "t": 1622,
+          "host": {
+            "inState": false,
+            "inSnap": false,
+            "n": 0
+          },
+          "guest": {
+            "inState": false,
+            "has": false,
+            "entity": false,
+            "valid": false,
+            "dead": null,
+            "fading": null,
+            "anim": null,
+            "mirror": false
+          }
+        }
+      ]
+    }
+  },
+  "conveyor": {
+    "ready": {
+      "h": {
+        "host": {
+          "isVertical": false,
+          "cards": [
+            {
+              "type": "akee",
+              "lane": 1,
+              "slot": 0,
+              "chosen": false,
+              "boosted": false
+            }
+          ],
+          "drop": 4.38,
+          "sel": null,
+          "plantList": [
+            {
+              "type": "akee",
+              "weight": 60,
+              "maxDelivered": null
+            }
+          ],
+          "shown": true,
+          "maxSlots": 10
+        },
+        "guest": null,
+        "mirrored": false,
+        "at": 1797621741092
+      },
+      "g": {
+        "host": {
+          "isVertical": false,
+          "cards": [
+            {
+              "type": "akee",
+              "lane": 1,
+              "slot": 0,
+              "chosen": false,
+              "boosted": false
+            }
+          ],
+          "drop": 4.44,
+          "sel": null,
+          "plantList": [
+            {
+              "type": "akee",
+              "weight": 60,
+              "maxDelivered": null
+            }
+          ],
+          "shown": true,
+          "maxSlots": 10
+        },
+        "guest": {
+          "isVertical": false,
+          "cards": [
+            {
+              "type": "akee",
+              "lane": 1,
+              "slot": 0,
+              "chosen": false,
+              "boosted": false
+            }
+          ],
+          "drop": 4.41,
+          "sel": null,
+          "frozen": true
+        },
+        "mirrored": true,
+        "at": 1797621741088
+      }
+    },
+    "samples": [
+      {
+        "t": 531,
+        "hostCards": "1:0:akee",
+        "guestCards": "1:0:akee",
+        "hostDrop": 3.84,
+        "guestDrop": 3.84,
+        "guestHostDrop": 3.85,
+        "mirrored": true,
+        "guestFrozen": true,
+        "sel": {
+          "h": null,
+          "g": null
+        }
+      },
+      {
+        "t": 1072,
+        "hostCards": "1:0:akee",
+        "guestCards": "1:0:akee",
+        "hostDrop": 3.3,
+        "guestDrop": 3.3,
+        "guestHostDrop": 3.32,
+        "mirrored": true,
+        "guestFrozen": true,
+        "sel": {
+          "h": null,
+          "g": null
+        }
+      },
+      {
+        "t": 1618,
+        "hostCards": "1:0:akee",
+        "guestCards": "1:0:akee",
+        "hostDrop": 2.75,
+        "guestDrop": 2.74,
+        "guestHostDrop": 2.78,
+        "mirrored": true,
+        "guestFrozen": true,
+        "sel": {
+          "h": null,
+          "g": null
+        }
+      },
+      {
+        "t": 2147,
+        "hostCards": "1:0:akee",
+        "guestCards": "1:0:akee",
+        "hostDrop": 2.22,
+        "guestDrop": 2.24,
+        "guestHostDrop": 2.24,
+        "mirrored": true,
+        "guestFrozen": true,
+        "sel": {
+          "h": null,
+          "g": null
+        }
+      },
+      {
+        "t": 2684,
+        "hostCards": "1:0:akee",
+        "guestCards": "1:0:akee",
+        "hostDrop": 1.68,
+        "guestDrop": 1.69,
+        "guestHostDrop": 1.7,
+        "mirrored": true,
+        "guestFrozen": true,
+        "sel": {
+          "h": null,
+          "g": null
+        }
+      },
+      {
+        "t": 3209,
+        "hostCards": "1:0:akee",
+        "guestCards": "1:0:akee",
+        "hostDrop": 1.15,
+        "guestDrop": 1.16,
+        "guestHostDrop": 1.16,
+        "mirrored": true,
+        "guestFrozen": true,
+        "sel": {
+          "h": null,
+          "g": null
+        }
+      },
+      {
+        "t": 3746,
+        "hostCards": "1:0:akee",
+        "guestCards": "1:0:akee",
+        "hostDrop": 0.62,
+        "guestDrop": 0.63,
+        "guestHostDrop": 0.63,
+        "mirrored": true,
+        "guestFrozen": true,
+        "sel": {
+          "h": null,
+          "g": null
+        }
+      },
+      {
+        "t": 4281,
+        "hostCards": "1:0:akee",
+        "guestCards": "1:0:akee",
+        "hostDrop": 0.08,
+        "guestDrop": 0.09,
+        "guestHostDrop": 0.1,
+        "mirrored": true,
+        "guestFrozen": true,
+        "sel": {
+          "h": null,
+          "g": null
+        }
+      },
+      {
+        "t": 4813,
+        "hostCards": "1:0:akee|2:0:akee",
+        "guestCards": "1:0:akee|2:0:akee",
+        "hostDrop": 6.56,
+        "guestDrop": 6.58,
+        "guestHostDrop": 6.59,
+        "mirrored": true,
+        "guestFrozen": true,
+        "sel": {
+          "h": null,
+          "g": null
+        }
+      }
+    ],
+    "sawHostDropEvent": true
+  },
+  "guestSelect": {
+    "posInfo": {
+      "x": 1033,
+      "y": 45,
+      "type": "akee",
+      "wp": {
+        "x": 827,
+        "y": 600
+      }
+    },
+    "method": "intent",
+    "hostSel": {
+      "conveyor": {
+        "sel": null,
+        "cards": [
+          "akee",
+          "akee"
+        ]
+      },
+      "selection": {
+        "hostIndex": -1,
+        "guestIndex": 8,
+        "guestConveyor": "akee"
+      }
+    },
+    "guestPickOk": true,
+    "hostSelectionUntouched": true
+  },
+  "guestPlant": {
+    "cellPick": {
+      "l": 2,
+      "c": 3
+    },
+    "cellPosGuest": {
+      "x": 746,
+      "y": 417,
+      "empty": true,
+      "wp": {
+        "x": 597,
+        "y": 269
+      }
+    },
+    "plantMethod": "realClick",
+    "hostPlant": [
+      {
+        "type": "akee",
+        "id": 24,
+        "l": 2,
+        "c": 3
+      }
+    ],
+    "guestPlant": {
+      "mirror": [
+        {
+          "id": 24,
+          "type": "akee",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 2,
+          "c": 3,
+          "x": 597,
+          "y": 261
+        }
+      ],
+      "ents": [
+        {
+          "id": 24,
+          "type": "akee",
+          "l": 2,
+          "c": 3
+        }
+      ]
+    },
+    "convAfter": {
+      "host": {
+        "isVertical": false,
+        "cards": [
+          {
+            "type": "akee",
+            "lane": 2,
+            "slot": 0,
+            "chosen": false,
+            "boosted": false
+          }
+        ],
+        "drop": 2.55,
+        "sel": null,
+        "plantList": [
+          {
+            "type": "akee",
+            "weight": 60,
+            "maxDelivered": null
+          }
+        ],
+        "shown": true,
+        "maxSlots": 10
+      },
+      "guest": {
+        "isVertical": false,
+        "cards": [
+          {
+            "type": "akee",
+            "lane": 2,
+            "slot": 0,
+            "chosen": false,
+            "boosted": false
+          }
+        ],
+        "drop": 2.55,
+        "sel": null,
+        "frozen": true
+      }
+    },
+    "hostIntents": [
+      {
+        "kind": "collectDrop",
+        "ok": true
+      },
+      {
+        "kind": "collectDrop",
+        "ok": true
+      },
+      {
+        "kind": "collectDrop",
+        "ok": true
+      },
+      {
+        "kind": "select",
+        "ok": true
+      },
+      {
+        "kind": "selectConveyor",
+        "ok": true,
+        "type": "akee"
+      },
+      {
+        "kind": "cell",
+        "ok": true,
+        "l": 2,
+        "c": 3
+      }
+    ]
+  },
+  "hostPlant": {
+    "hostPlantInfo": {
+      "type": "akee",
+      "cell": {
+        "l": 1,
+        "c": 0
+      },
+      "idx": 8,
+      "hadCF": true,
+      "plants": [
+        {
+          "type": "akee",
+          "id": 25
+        }
+      ],
+      "cardsAfter": []
+    },
+    "guestHostPlant": [
+      {
+        "id": 25,
+        "type": "akee",
+        "has": true,
+        "pending": false,
+        "failed": false,
+        "l": 1,
+        "c": 0,
+        "x": 393,
+        "y": 342
+      }
+    ],
+    "convAfter": {
+      "host": {
+        "isVertical": false,
+        "cards": [],
+        "drop": 0.24,
+        "sel": null,
+        "plantList": [
+          {
+            "type": "akee",
+            "weight": 60,
+            "maxDelivered": null
+          }
+        ],
+        "shown": true,
+        "maxSlots": 10
+      },
+      "guest": {
+        "isVertical": false,
+        "cards": [],
+        "drop": 0.25,
+        "sel": null,
+        "frozen": true
+      }
+    }
+  },
+  "robustness": {
+    "cycles": [
+      {
+        "cycle": "restart lostcity5",
+        "host": {
+          "lvl": "lostcity5",
+          "startTs": 1797621757259,
+          "phase": "started",
+          "rc": 1,
+          "sc": 1
+        },
+        "guest": {
+          "lvl": "lostcity5",
+          "frozen": true,
+          "ts": 1797621757259,
+          "snap": 4
+        },
+        "convOk": true
+      },
+      {
+        "cycle": "switch egypt1 chooser",
+        "chooser": true,
+        "pick": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "hostStarted": true,
+        "guest": {
+          "lvl": "egypt1",
+          "frozen": true,
+          "ts": 1797621764980
+        }
+      },
+      {
+        "cycle": "switch back lostcity5",
+        "host": {
+          "lvl": "lostcity5",
+          "startTs": 1797621790247,
+          "phase": "started",
+          "rc": 1,
+          "sc": 3
+        },
+        "guest": {
+          "lvl": "lostcity5",
+          "frozen": true,
+          "ts": 1797621790247
+        },
+        "convOk": true,
+        "convMatch": true
+      }
+    ],
+    "errBeforeCycles": 0,
+    "errAfterCycles": 0
+  },
+  "warnings": {
+    "state": {
+      "host": [],
+      "guest": [
+        "guest boot: no room save yet (will apply when host saves)"
+      ]
+    },
+    "nonWhitelisted": [],
+    "whitelist": [
+      "/^guest boot: no room save yet \\(will apply when host saves\\)$/",
+      "/^worldmap /",
+      "/^worldMapScene\\./",
+      "/^levelController\\./"
+    ],
+    "warnLogCount": 1
+  },
+  "roomB": {
+    "langB": {
+      "host": {
+        "st": 1,
+        "ml": 1,
+        "manual": false,
+        "forced": true,
+        "ls": null
+      },
+      "guest": {
+        "st": 1,
+        "ml": 1,
+        "manual": false,
+        "forced": true,
+        "ls": null
+      }
+    },
+    "room": "r5b"
+  },
+  "errors": {
+    "pageErrors": [],
+    "consoleErrors": [],
+    "badResponses": [],
+    "noiseConsoleCount": 0,
+    "noiseConsole": []
+  },
+  "finalStates": {
+    "host": {
+      "phase": "started",
+      "scene": "inGameScene",
+      "ready": true,
+      "paired": true,
+      "ws": "open",
+      "lvl": "lostcity5",
+      "lvlE": 5,
+      "gE": 0,
+      "started": true,
+      "frozen": false,
+      "hold": false,
+      "choosing": false,
+      "chosen": [],
+      "sun": 50,
+      "lang": 1,
+      "manualLang": false,
+      "langForced": true,
+      "conn": "ok",
+      "paused": false,
+      "save": {
+        "rev": 47,
+        "ack": 47,
+        "app": 0,
+        "err": null
+      },
+      "resync": 1,
+      "err": null,
+      "warnings": []
+    },
+    "guest": {
+      "phase": "frozen",
+      "scene": "inGameScene",
+      "ready": true,
+      "paired": true,
+      "ws": "open",
+      "lvl": "lostcity5",
+      "lvlE": 0,
+      "gE": 5,
+      "started": true,
+      "frozen": true,
+      "hold": false,
+      "choosing": false,
+      "chosen": [],
+      "sun": 50,
+      "lang": 0,
+      "manualLang": true,
+      "langForced": false,
+      "conn": "ok",
+      "paused": false,
+      "save": {
+        "rev": 47,
+        "ack": 47,
+        "app": 47,
+        "err": null
+      },
+      "resync": 1,
+      "err": null,
+      "warnings": [
+        "guest boot: no room save yet (will apply when host saves)"
+      ]
+    },
+    "hostErr": null,
+    "guestErr": null
+  },
+  "completedAt": "2026-12-18T19:23:33.523Z",
+  "durationMs": 147676,
+  "fatal": null,
+  "passed": 29,
+  "failed": 0,
+  "ok": true,
+  "checks": [
+    {
+      "name": "boot: both at main menu (mainScene), paired, adapter ready",
+      "pass": true,
+      "detail": {
+        "bootMs": 15934,
+        "host": {
+          "phase": "menu",
+          "scene": "mainScene",
+          "ready": true,
+          "paired": true,
+          "ws": "open",
+          "lvl": "egypt1",
+          "lvlE": 0,
+          "gE": 0,
+          "started": false,
+          "frozen": false,
+          "hold": false,
+          "choosing": false,
+          "chosen": [],
+          "sun": null,
+          "lang": 1,
+          "manualLang": false,
+          "langForced": true,
+          "conn": "init",
+          "paused": false,
+          "save": {
+            "rev": 1,
+            "ack": 1,
+            "app": 0,
+            "err": null
+          },
+          "resync": 1,
+          "err": null,
+          "warnings": []
+        },
+        "guest": {
+          "phase": "menu",
+          "scene": "mainScene",
+          "ready": true,
+          "paired": true,
+          "ws": "open",
+          "lvl": "egypt1",
+          "lvlE": 0,
+          "gE": 0,
+          "started": false,
+          "frozen": false,
+          "hold": false,
+          "choosing": false,
+          "chosen": [],
+          "sun": null,
+          "lang": 1,
+          "manualLang": false,
+          "langForced": true,
+          "conn": "ok",
+          "paused": false,
+          "save": {
+            "rev": 1,
+            "ack": 1,
+            "app": 1,
+            "err": null
+          },
+          "resync": 1,
+          "err": null,
+          "warnings": [
+            "guest boot: no room save yet (will apply when host saves)"
+          ]
+        }
+      }
+    },
+    {
+      "name": "room save: host normal-progression save (coin 0/gem 0, tutorial done, egypt1 unlocked, egypt2/w2 locked, ZH) applied on guest",
+      "pass": true,
+      "detail": {
+        "saveBoot": {
+          "coin": 0,
+          "gem": 0,
+          "forceLevel": "",
+          "egypt1": 1,
+          "egypt2": 0,
+          "w1": true,
+          "w2": false,
+          "curWM": 1,
+          "free": null,
+          "lang": 1
+        },
+        "gSaveBoot": {
+          "coin": 0,
+          "gem": 0,
+          "egypt1": 1,
+          "egypt2": 0,
+          "w1": true,
+          "w2": false,
+          "curWM": 1
+        },
+        "saveAck": {
+          "rev": 1,
+          "ackRev": 1,
+          "appliedRev": 0,
+          "pending": false,
+          "dirty": false,
+          "error": null,
+          "bytes": 7614,
+          "revisions": 1,
+          "lastSavedAt": 0,
+          "lastAckAt": 1797621683677
+        },
+        "saveApp": {
+          "rev": 1,
+          "ackRev": 1,
+          "appliedRev": 1,
+          "pending": false,
+          "dirty": false,
+          "error": null,
+          "bytes": 0,
+          "revisions": 0,
+          "lastSavedAt": 1797621683678,
+          "lastAckAt": 0
+        }
+      }
+    },
+    {
+      "name": "language: fresh room r5a defaults Chinese on both (state.lang=1, MultiLanguage=1, manualLang=false)",
+      "pass": true,
+      "detail": {
+        "host": {
+          "st": 1,
+          "ml": 1,
+          "manual": false,
+          "forced": true
+        },
+        "guest": {
+          "st": 1,
+          "ml": 1,
+          "manual": false,
+          "forced": true
+        }
+      }
+    },
+    {
+      "name": "chooser: both inGameScene egypt1, native chooser ready with same seed list & slot count",
+      "pass": true,
+      "detail": {
+        "host": {
+          "max": 4,
+          "cus": 4,
+          "seed": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "lvl": "神秘埃及 - 第 1 天"
+        },
+        "guest": {
+          "max": 4,
+          "cus": 4,
+          "seed": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "lvl": "神秘埃及 - 第 1 天"
+        }
+      }
+    },
+    {
+      "name": "freeze window: host choosing (state.choosing=true, gameStarted=false); guest still inGameScene gameStarted=false, guestHoldSim=true, phase choosing",
+      "pass": true,
+      "detail": {
+        "atStart": {
+          "host": {
+            "phase": "choosing",
+            "scene": "inGameScene",
+            "lvl": "egypt1",
+            "gameStarted": false,
+            "choosing": true,
+            "frozen": false,
+            "restartCount": 0,
+            "switchCount": 0,
+            "awaiting": false,
+            "startTs": 1797621699771,
+            "snapshots": 36
+          },
+          "guest": {
+            "phase": "choosing",
+            "scene": "inGameScene",
+            "lvl": "egypt1",
+            "gameStarted": false,
+            "frozen": false,
+            "hold": true,
+            "snapshots": 0,
+            "seq": 0
+          }
+        },
+        "last": {
+          "host": {
+            "lcTicks": 237,
+            "charRan": 948,
+            "choosing": true,
+            "gameStarted": false,
+            "gt": 0,
+            "snapshots": 64
+          },
+          "guest": {
+            "lcTicks": 0,
+            "charRan": 0,
+            "choosing": true,
+            "gameStarted": false,
+            "gt": 0,
+            "hold": true,
+            "snapshots": 0,
+            "seq": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "freeze window: guest local levelController/Character hold (host lcTicks rises while choosing; guest lcTicks=0, guest gamedTime=0, guest charRan=0)",
+      "pass": true,
+      "detail": {
+        "hostStart": {
+          "lcTicks": 3,
+          "charRan": 12,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "snapshots": 37
+        },
+        "hostEnd": {
+          "lcTicks": 237,
+          "charRan": 948,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "snapshots": 64
+        },
+        "guestStart": {
+          "lcTicks": 0,
+          "charRan": 0,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "hold": true,
+          "snapshots": 0,
+          "seq": 0
+        },
+        "guestEnd": {
+          "lcTicks": 0,
+          "charRan": 0,
+          "choosing": true,
+          "gameStarted": false,
+          "gt": 0,
+          "hold": true,
+          "snapshots": 0,
+          "seq": 0
+        },
+        "hostChar": 948,
+        "guestChar": 0
+      }
+    },
+    {
+      "name": "freeze window: while host picks 4 cards the guest keeps its own chooser (independent deck, not host cards) yet stays held (gameStarted=false, guestHoldSim=true, lcTicks=0, gamedTime=0)",
+      "pass": true,
+      "detail": {
+        "pickInfo": {
+          "chosen": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "errs": [],
+          "startable": true
+        },
+        "guestAfterPick": {
+          "cfs": [],
+          "gameStarted": false,
+          "hold": true,
+          "gt": 0,
+          "snapshots": 0
+        },
+        "guestProbeAfterPick": {
+          "lcTicks": 0,
+          "charRan": 0
+        }
+      }
+    },
+    {
+      "name": "Let's Rock: both gameStarted; guest leaves hold into frozen mirror and mirrors all chosen cards",
+      "pass": true,
+      "detail": {
+        "rock": {
+          "native": true,
+          "before": {
+            "started": false,
+            "rocked": false
+          }
+        },
+        "host": {
+          "gt": 6.420800000000763,
+          "started": true,
+          "frozen": false,
+          "choosing": false,
+          "cfs": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ]
+        },
+        "guest": {
+          "gt": 0.023099999997764825,
+          "started": true,
+          "frozen": true,
+          "hold": false,
+          "cfs": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ]
+        },
+        "startCards": {
+          "host": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "guest": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ]
+        }
+      }
+    },
+    {
+      "name": "freeze: after start host simulation advances (levelController ticks + gamedTime) while guest stays frozen (gamedTime stable, lcTicks=0)",
+      "pass": true,
+      "detail": {
+        "hostGt": 6.420800000000763,
+        "guestGt": 0.023099999997764825,
+        "hostProbe": {
+          "lcTicks": 116,
+          "charRan": 696
+        },
+        "guestProbe": {
+          "lcTicks": 0,
+          "charRan": 63
+        }
+      }
+    },
+    {
+      "name": "language: guest manual EN (setLanguage(0,{manual:true})) persists across >=2.4s of flowing snapshots, not forced back; host stays Chinese",
+      "pass": true,
+      "detail": {
+        "before": {
+          "ml": 1,
+          "st": 1,
+          "seq": 24
+        },
+        "first": {
+          "t": 288,
+          "guest": {
+            "ml": 0,
+            "st": 0,
+            "manual": true,
+            "forced": false,
+            "snap": 27,
+            "seq": 210,
+            "ls": "1",
+            "setLang": 0
+          },
+          "host": {
+            "ml": 1,
+            "st": 1,
+            "snap": 210
+          }
+        },
+        "last": {
+          "t": 2913,
+          "guest": {
+            "ml": 0,
+            "st": 0,
+            "manual": true,
+            "forced": false,
+            "snap": 57,
+            "seq": 240,
+            "ls": "1",
+            "setLang": 0
+          },
+          "host": {
+            "ml": 1,
+            "st": 1,
+            "snap": 240
+          }
+        },
+        "snapDelta": 30
+      }
+    },
+    {
+      "name": "drops: host spawned coinSilver+coinGold+gem+plantfood via Sunflower game API -> guest mirrors all 4 kinds as live entities",
+      "pass": true,
+      "detail": {
+        "spawn": {
+          "coin": true,
+          "gold": true,
+          "gem": true,
+          "pf": true,
+          "pos": {
+            "x": 801,
+            "y": 269
+          },
+          "before": {
+            "coin": 0,
+            "gem": 0,
+            "pf": 0
+          }
+        },
+        "host": [
+          {
+            "id": 6,
+            "kind": "coinSilver",
+            "value": 10,
+            "x": 800.6,
+            "y": 269.3,
+            "h": 6
+          },
+          {
+            "id": 7,
+            "kind": "coinGold",
+            "value": 100,
+            "x": 799.7,
+            "y": 269.3,
+            "h": 6
+          },
+          {
+            "id": 8,
+            "kind": "gem",
+            "value": 0,
+            "x": 800.9,
+            "y": 269.3,
+            "h": 6
+          },
+          {
+            "id": 9,
+            "kind": "plantfood",
+            "value": 0,
+            "x": 802.8,
+            "y": 267.3,
+            "h": 0
+          }
+        ],
+        "guest": {
+          "guest": [
+            {
+              "id": 6,
+              "kind": "coinSilver",
+              "has": true,
+              "pending": false,
+              "failed": false
+            },
+            {
+              "id": 7,
+              "kind": "coinGold",
+              "has": true,
+              "pending": false,
+              "failed": false
+            },
+            {
+              "id": 8,
+              "kind": "gem",
+              "has": true,
+              "pending": false,
+              "failed": false
+            },
+            {
+              "id": 9,
+              "kind": "plantfood",
+              "has": true,
+              "pending": false,
+              "failed": false
+            },
+            {
+              "id": 5,
+              "kind": "sun",
+              "has": true,
+              "pending": false,
+              "failed": false
+            }
+          ],
+          "ents": [
+            {
+              "id": 6,
+              "dt": "coin",
+              "mirror": true
+            },
+            {
+              "id": 7,
+              "dt": "coin",
+              "mirror": true
+            },
+            {
+              "id": 8,
+              "dt": "gem",
+              "mirror": true
+            },
+            {
+              "id": 9,
+              "dt": "plantfood",
+              "mirror": true
+            }
+          ],
+          "info": [
+            {
+              "id": 6,
+              "type": "coinSilver",
+              "has": true
+            },
+            {
+              "id": 7,
+              "type": "coinGold",
+              "has": true
+            },
+            {
+              "id": 8,
+              "type": "gem",
+              "has": true
+            },
+            {
+              "id": 9,
+              "type": "plantfood",
+              "has": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "drops: guest collects silver coin -> host CoinCount +value, coin gone on both sides, guest counter syncs (CoinCount + currentPlayer.coin)",
+      "pass": true,
+      "detail": {
+        "kind": "coinSilver",
+        "drop": {
+          "id": 6,
+          "kind": "coinSilver",
+          "value": 10,
+          "x": 800.6,
+          "y": 269.3,
+          "h": 6
+        },
+        "before": {
+          "host": 0,
+          "guest": 0
+        },
+        "sent": {
+          "ok": true,
+          "dt": "coin"
+        },
+        "after": {
+          "cur": 10,
+          "still": false
+        },
+        "guestSynced": {
+          "v": 10,
+          "pp": 10,
+          "still": false
+        },
+        "hostNow": {
+          "drops": [
+            {
+              "id": 5,
+              "kind": "sun"
+            },
+            {
+              "id": 7,
+              "kind": "coinGold"
+            },
+            {
+              "id": 8,
+              "kind": "gem"
+            },
+            {
+              "id": 9,
+              "kind": "plantfood"
+            }
+          ],
+          "cnt": {
+            "coin": 10,
+            "gem": 0,
+            "pf": 0
+          }
+        },
+        "guestNow": {
+          "drops": [
+            {
+              "id": 7,
+              "kind": "coinGold",
+              "has": true
+            },
+            {
+              "id": 8,
+              "kind": "gem",
+              "has": true
+            },
+            {
+              "id": 9,
+              "kind": "plantfood",
+              "has": true
+            },
+            {
+              "id": 5,
+              "kind": "sun",
+              "has": true
+            }
+          ],
+          "mir": [
+            7,
+            8,
+            9
+          ],
+          "cnt": {
+            "coin": 10,
+            "gem": 0,
+            "pf": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "drops: guest collects gem -> host GemCount +1, gem gone on both sides, guest gem counter syncs",
+      "pass": true,
+      "detail": {
+        "kind": "gem",
+        "drop": {
+          "id": 8,
+          "kind": "gem",
+          "value": 0,
+          "x": 800.9,
+          "y": 269.3,
+          "h": 6
+        },
+        "before": {
+          "host": 0,
+          "guest": 0
+        },
+        "sent": {
+          "ok": true,
+          "dt": "gem"
+        },
+        "after": {
+          "cur": 1,
+          "still": false
+        },
+        "guestSynced": {
+          "v": 1,
+          "pp": 1,
+          "still": false
+        },
+        "hostNow": {
+          "drops": [
+            {
+              "id": 5,
+              "kind": "sun"
+            },
+            {
+              "id": 7,
+              "kind": "coinGold"
+            },
+            {
+              "id": 9,
+              "kind": "plantfood"
+            },
+            {
+              "id": 10,
+              "kind": "sun"
+            }
+          ],
+          "cnt": {
+            "coin": 10,
+            "gem": 1,
+            "pf": 0
+          }
+        },
+        "guestNow": {
+          "drops": [
+            {
+              "id": 7,
+              "kind": "coinGold",
+              "has": true
+            },
+            {
+              "id": 9,
+              "kind": "plantfood",
+              "has": true
+            },
+            {
+              "id": 5,
+              "kind": "sun",
+              "has": true
+            }
+          ],
+          "mir": [
+            7,
+            9
+          ],
+          "cnt": {
+            "coin": 10,
+            "gem": 1,
+            "pf": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "drops: guest collects plant food -> host PlantFoodCount +1, drop gone on both sides, guest pf counter syncs",
+      "pass": true,
+      "detail": {
+        "kind": "plantfood",
+        "drop": {
+          "id": 9,
+          "kind": "plantfood",
+          "value": 0,
+          "x": 802.8,
+          "y": 267.3,
+          "h": 0
+        },
+        "before": {
+          "host": 0,
+          "guest": 0
+        },
+        "sent": {
+          "ok": true,
+          "dt": "plantfood"
+        },
+        "after": {
+          "cur": 1,
+          "still": false
+        },
+        "guestSynced": {
+          "v": 1,
+          "still": false
+        },
+        "hostNow": {
+          "drops": [
+            {
+              "id": 5,
+              "kind": "sun"
+            },
+            {
+              "id": 7,
+              "kind": "coinGold"
+            },
+            {
+              "id": 10,
+              "kind": "sun"
+            }
+          ],
+          "cnt": {
+            "coin": 10,
+            "gem": 1,
+            "pf": 1
+          }
+        },
+        "guestNow": {
+          "drops": [
+            {
+              "id": 7,
+              "kind": "coinGold",
+              "has": true
+            },
+            {
+              "id": 5,
+              "kind": "sun",
+              "has": true
+            }
+          ],
+          "mir": [
+            7
+          ],
+          "cnt": {
+            "coin": 10,
+            "gem": 1,
+            "pf": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "gravestones: host SpawnTomb gravestone_egypt -> guest mirrors tomb node at same cell and LnC.tombstone occupies it",
+      "pass": true,
+      "detail": {
+        "spawn": {
+          "ok": true,
+          "type": "gravestone_egypt",
+          "l": 4,
+          "c": 7,
+          "cell": {
+            "l": 4,
+            "c": 7
+          },
+          "dead": false
+        },
+        "host": {
+          "id": 11,
+          "type": "gravestone_egypt",
+          "l": 4,
+          "c": 7,
+          "x": 868.6,
+          "y": 99.7,
+          "hp": 700
+        },
+        "guest": {
+          "guest": [
+            {
+              "id": 11,
+              "type": "gravestone_egypt",
+              "l": 4,
+              "c": 7,
+              "has": true
+            }
+          ],
+          "lncTomb": {
+            "type": "gravestone_egypt",
+            "l": 4,
+            "c": 7
+          },
+          "entity": {
+            "type": "gravestone_egypt",
+            "l": 4,
+            "c": 7
+          },
+          "mirrored": true
+        }
+      }
+    },
+    {
+      "name": "gravestones: host destroys tomb -> guest mirror removed and cell unblocked together",
+      "pass": true,
+      "detail": {
+        "tombKill": {
+          "ok": true,
+          "dead": true
+        },
+        "tombGone": {
+          "g": 0,
+          "h": 0,
+          "ts": false,
+          "ents": 0
+        },
+        "tombGoneHost": {
+          "n": 0
+        }
+      }
+    },
+    {
+      "name": "projectiles: host planted Cabbage-pult/Kernel-pult/Bloomerang via game API -> guest mirrors the plants",
+      "pass": true,
+      "detail": {
+        "setup": {
+          "featsMatch": [
+            "cabbagepult",
+            "kernelpult",
+            "melonpult",
+            "wintermelon"
+          ],
+          "types": {
+            "cabbage": "cabbagepult",
+            "kernel": "kernelpult",
+            "boomerang": "bloomerang"
+          },
+          "spawned": [
+            {
+              "key": "cabbage",
+              "type": "cabbagepult",
+              "ok": true,
+              "plantType": "cabbagepult",
+              "cell": {
+                "l": 3,
+                "c": 0
+              },
+              "id": 12
+            },
+            {
+              "key": "kernel",
+              "type": "kernelpult",
+              "ok": true,
+              "plantType": "kernelpult",
+              "cell": {
+                "l": 3,
+                "c": 1
+              },
+              "id": 13
+            },
+            {
+              "key": "boomerang",
+              "type": "bloomerang",
+              "ok": true,
+              "plantType": "bloomerang",
+              "cell": {
+                "l": 3,
+                "c": 2
+              },
+              "id": 14
+            }
+          ]
+        },
+        "mirror": {
+          "mirror": [
+            {
+              "id": 12,
+              "type": "cabbagepult",
+              "has": true,
+              "l": 3,
+              "c": 0
+            },
+            {
+              "id": 13,
+              "type": "kernelpult",
+              "has": true,
+              "l": 3,
+              "c": 1
+            },
+            {
+              "id": 14,
+              "type": "bloomerang",
+              "has": true,
+              "l": 3,
+              "c": 2
+            }
+          ],
+          "ents": [
+            {
+              "id": 12,
+              "type": "cabbagepult"
+            },
+            {
+              "id": 13,
+              "type": "kernelpult"
+            },
+            {
+              "id": 14,
+              "type": "bloomerang"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "projectiles: host Cabbage-pult/Kernel-pult/Bloomerang fire lobbed/boomerang types -> guest mirrors each type with live entities & motion",
+      "pass": true,
+      "detail": {
+        "hostTypes": [
+          "cabbage",
+          "boomerang",
+          "corn"
+        ],
+        "guest": {
+          "cabbage": {
+            "id": 17,
+            "type": "cabbage",
+            "has": true,
+            "s1": {
+              "x": 468,
+              "y": 181,
+              "h": 151.1,
+              "valid": true
+            },
+            "s2": {
+              "x": 547,
+              "y": 181,
+              "h": 216.5,
+              "valid": true
+            },
+            "moved": true
+          },
+          "boomerang": {
+            "id": 18,
+            "type": "boomerang",
+            "has": true,
+            "s1": {
+              "x": 602,
+              "y": 181,
+              "h": 30.1,
+              "valid": true
+            },
+            "s2": {
+              "x": 665,
+              "y": 181,
+              "h": 30.1,
+              "valid": true
+            },
+            "moved": true
+          },
+          "corn": {
+            "id": 19,
+            "type": "corn",
+            "has": true,
+            "s1": {
+              "x": 467,
+              "y": 181,
+              "h": 81.2,
+              "valid": true
+            },
+            "s2": {
+              "x": 512,
+              "y": 181,
+              "h": 141.2,
+              "valid": true
+            },
+            "moved": true
+          }
+        },
+        "guestTypesSeen": [
+          "cabbage",
+          "boomerang",
+          "corn"
+        ],
+        "observedTypes": [
+          "cabbage",
+          "boomerang",
+          "corn"
+        ],
+        "movingTypes": [
+          "cabbage",
+          "boomerang",
+          "corn"
+        ],
+        "fallbackUsed": false
+      }
+    },
+    {
+      "name": "zombie hit reaction: host non-lethal hit -> snapshot zombies[].hurt>0 -> guest mirror entity hurting>0",
+      "pass": true,
+      "detail": {
+        "host": {
+          "hurt": 6.66
+        },
+        "guest": {
+          "hurting": 6.66
+        }
+      }
+    },
+    {
+      "name": "zombie death: host kill -> dying zombie listed on host snapshot & guest dyingZombies (guest entity present, not instant pop)",
+      "pass": true,
+      "detail": {
+        "zAlive": {
+          "id": 15,
+          "x": 987
+        },
+        "zGuestAlive": {
+          "id": 15,
+          "has": true
+        },
+        "zKill": {
+          "ok": true,
+          "how": "dealDamage",
+          "dmgErr": null,
+          "dead": true,
+          "anim": "Death"
+        },
+        "dying": {
+          "hostSeen": 12,
+          "guestSeen": 12,
+          "guestEntitySeen": 12,
+          "hostRemovedAt": 1622,
+          "guestRemovedAt": 1622,
+          "guestDiedMs": 1608,
+          "sample0": [
+            {
+              "t": 14,
+              "host": {
+                "inState": true,
+                "inSnap": true,
+                "n": 1
+              },
+              "guest": {
+                "inState": true,
+                "has": true,
+                "entity": true,
+                "valid": true,
+                "dead": false,
+                "fading": false,
+                "anim": "Death",
+                "mirror": true
+              }
+            },
+            {
+              "t": 140,
+              "host": {
+                "inState": true,
+                "inSnap": true,
+                "n": 1
+              },
+              "guest": {
+                "inState": true,
+                "has": true,
+                "entity": true,
+                "valid": true,
+                "dead": false,
+                "fading": false,
+                "anim": "Death",
+                "mirror": true
+              }
+            },
+            {
+              "t": 275,
+              "host": {
+                "inState": true,
+                "inSnap": true,
+                "n": 1
+              },
+              "guest": {
+                "inState": true,
+                "has": true,
+                "entity": true,
+                "valid": true,
+                "dead": false,
+                "fading": false,
+                "anim": "Death",
+                "mirror": true
+              }
+            }
+          ],
+          "sampleTail": [
+            {
+              "t": 1221,
+              "host": {
+                "inState": true,
+                "inSnap": true,
+                "n": 1
+              },
+              "guest": {
+                "inState": true,
+                "has": true,
+                "entity": true,
+                "valid": true,
+                "dead": false,
+                "fading": true,
+                "anim": "Death",
+                "mirror": true
+              }
+            },
+            {
+              "t": 1358,
+              "host": {
+                "inState": true,
+                "inSnap": true,
+                "n": 1
+              },
+              "guest": {
+                "inState": true,
+                "has": true,
+                "entity": true,
+                "valid": true,
+                "dead": false,
+                "fading": true,
+                "anim": "Death",
+                "mirror": true
+              }
+            },
+            {
+              "t": 1487,
+              "host": {
+                "inState": true,
+                "inSnap": true,
+                "n": 1
+              },
+              "guest": {
+                "inState": true,
+                "has": true,
+                "entity": true,
+                "valid": true,
+                "dead": false,
+                "fading": true,
+                "anim": "Death",
+                "mirror": true
+              }
+            },
+            {
+              "t": 1622,
+              "host": {
+                "inState": false,
+                "inSnap": false,
+                "n": 0
+              },
+              "guest": {
+                "inState": false,
+                "has": false,
+                "entity": false,
+                "valid": false,
+                "dead": null,
+                "fading": null,
+                "anim": null,
+                "mirror": false
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "zombie death: guest plays fade (dying entity lives >=300ms) and host/guest remove it together",
+      "pass": true,
+      "detail": {
+        "guestDiedMs": 1608,
+        "hostRemovedAt": 1622,
+        "guestRemovedAt": 1622,
+        "samples": [
+          {
+            "t": 14,
+            "host": {
+              "inState": true,
+              "inSnap": true,
+              "n": 1
+            },
+            "guest": {
+              "inState": true,
+              "has": true,
+              "entity": true,
+              "valid": true,
+              "dead": false,
+              "fading": false,
+              "anim": "Death",
+              "mirror": true
+            }
+          },
+          {
+            "t": 140,
+            "host": {
+              "inState": true,
+              "inSnap": true,
+              "n": 1
+            },
+            "guest": {
+              "inState": true,
+              "has": true,
+              "entity": true,
+              "valid": true,
+              "dead": false,
+              "fading": false,
+              "anim": "Death",
+              "mirror": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "conveyor lostcity5: both inGameScene & started, guest frozen mirror, host+guest conveyor state present with matching queue",
+      "pass": true,
+      "detail": {
+        "switch": {
+          "ok": true
+        },
+        "host": {
+          "phase": "started",
+          "scene": "inGameScene",
+          "lvl": "lostcity5",
+          "gameStarted": true,
+          "choosing": false,
+          "frozen": false,
+          "restartCount": 0,
+          "switchCount": 1,
+          "awaiting": false,
+          "startTs": 1797621735675,
+          "snapshots": 394
+        },
+        "guest": {
+          "phase": "frozen",
+          "scene": "inGameScene",
+          "lvl": "lostcity5",
+          "gameStarted": true,
+          "frozen": true,
+          "hold": false,
+          "snapshots": 3,
+          "seq": 394
+        },
+        "hostConv": {
+          "isVertical": false,
+          "cards": [
+            {
+              "type": "akee",
+              "lane": 1,
+              "slot": 0,
+              "chosen": false,
+              "boosted": false
+            }
+          ],
+          "drop": 4.38,
+          "sel": null,
+          "plantList": [
+            {
+              "type": "akee",
+              "weight": 60,
+              "maxDelivered": null
+            }
+          ],
+          "shown": true,
+          "maxSlots": 10
+        },
+        "guestConv": {
+          "isVertical": false,
+          "cards": [
+            {
+              "type": "akee",
+              "lane": 1,
+              "slot": 0,
+              "chosen": false,
+              "boosted": false
+            }
+          ],
+          "drop": 4.41,
+          "sel": null,
+          "frozen": true
+        }
+      }
+    },
+    {
+      "name": "conveyor: host & guest queue/slot cards identical at 9 samples across a host conveyor drop event; guest drop timer mirrors host (no local advance)",
+      "pass": true,
+      "detail": {
+        "samples": [
+          {
+            "t": 531,
+            "host": "1:0:akee",
+            "guest": "1:0:akee",
+            "hd": 3.84,
+            "gd": 3.84,
+            "gf": true,
+            "mir": true
+          },
+          {
+            "t": 1072,
+            "host": "1:0:akee",
+            "guest": "1:0:akee",
+            "hd": 3.3,
+            "gd": 3.3,
+            "gf": true,
+            "mir": true
+          },
+          {
+            "t": 1618,
+            "host": "1:0:akee",
+            "guest": "1:0:akee",
+            "hd": 2.75,
+            "gd": 2.74,
+            "gf": true,
+            "mir": true
+          },
+          {
+            "t": 2147,
+            "host": "1:0:akee",
+            "guest": "1:0:akee",
+            "hd": 2.22,
+            "gd": 2.24,
+            "gf": true,
+            "mir": true
+          },
+          {
+            "t": 2684,
+            "host": "1:0:akee",
+            "guest": "1:0:akee",
+            "hd": 1.68,
+            "gd": 1.69,
+            "gf": true,
+            "mir": true
+          },
+          {
+            "t": 3209,
+            "host": "1:0:akee",
+            "guest": "1:0:akee",
+            "hd": 1.15,
+            "gd": 1.16,
+            "gf": true,
+            "mir": true
+          },
+          {
+            "t": 3746,
+            "host": "1:0:akee",
+            "guest": "1:0:akee",
+            "hd": 0.62,
+            "gd": 0.63,
+            "gf": true,
+            "mir": true
+          },
+          {
+            "t": 4281,
+            "host": "1:0:akee",
+            "guest": "1:0:akee",
+            "hd": 0.08,
+            "gd": 0.09,
+            "gf": true,
+            "mir": true
+          },
+          {
+            "t": 4813,
+            "host": "1:0:akee|2:0:akee",
+            "guest": "1:0:akee|2:0:akee",
+            "hd": 6.56,
+            "gd": 6.58,
+            "gf": true,
+            "mir": true
+          }
+        ],
+        "sawHostDropEvent": true
+      }
+    },
+    {
+      "name": "conveyor: guest selects conveyor card (intent) and plants at (2,3) (realClick) -> host + guest plant exists, card removed, queues still match",
+      "pass": true,
+      "detail": {
+        "select": {
+          "posInfo": {
+            "x": 1033,
+            "y": 45,
+            "type": "akee",
+            "wp": {
+              "x": 827,
+              "y": 600
+            }
+          },
+          "method": "intent",
+          "hostSel": {
+            "conveyor": {
+              "sel": null,
+              "cards": [
+                "akee",
+                "akee"
+              ]
+            },
+            "selection": {
+              "hostIndex": -1,
+              "guestIndex": 8,
+              "guestConveyor": "akee"
+            }
+          },
+          "guestPickOk": true,
+          "hostSelectionUntouched": true
+        },
+        "plantMethod": "realClick",
+        "hostPlant": [
+          {
+            "type": "akee",
+            "id": 24,
+            "l": 2,
+            "c": 3
+          }
+        ],
+        "guestPlant": {
+          "mirror": [
+            {
+              "id": 24,
+              "type": "akee",
+              "has": true,
+              "pending": false,
+              "failed": false,
+              "l": 2,
+              "c": 3,
+              "x": 597,
+              "y": 261
+            }
+          ],
+          "ents": [
+            {
+              "id": 24,
+              "type": "akee",
+              "l": 2,
+              "c": 3
+            }
+          ]
+        },
+        "hostConvAfter": {
+          "isVertical": false,
+          "cards": [
+            {
+              "type": "akee",
+              "lane": 2,
+              "slot": 0,
+              "chosen": false,
+              "boosted": false
+            }
+          ],
+          "drop": 2.55,
+          "sel": null,
+          "plantList": [
+            {
+              "type": "akee",
+              "weight": 60,
+              "maxDelivered": null
+            }
+          ],
+          "shown": true,
+          "maxSlots": 10
+        },
+        "guestConvAfter": {
+          "isVertical": false,
+          "cards": [
+            {
+              "type": "akee",
+              "lane": 2,
+              "slot": 0,
+              "chosen": false,
+              "boosted": false
+            }
+          ],
+          "drop": 2.55,
+          "sel": null,
+          "frozen": true
+        },
+        "intents": [
+          {
+            "kind": "collectDrop",
+            "ok": true
+          },
+          {
+            "kind": "collectDrop",
+            "ok": true
+          },
+          {
+            "kind": "collectDrop",
+            "ok": true
+          },
+          {
+            "kind": "select",
+            "ok": true
+          },
+          {
+            "kind": "selectConveyor",
+            "ok": true,
+            "type": "akee"
+          },
+          {
+            "kind": "cell",
+            "ok": true,
+            "l": 2,
+            "c": 3
+          }
+        ]
+      }
+    },
+    {
+      "name": "conveyor: host selects & plants a conveyor card -> host+guest plant appears, queue decreases, host/guest queues match",
+      "pass": true,
+      "detail": {
+        "hostPlantInfo": {
+          "type": "akee",
+          "cell": {
+            "l": 1,
+            "c": 0
+          },
+          "idx": 8,
+          "hadCF": true,
+          "plants": [
+            {
+              "type": "akee",
+              "id": 25
+            }
+          ],
+          "cardsAfter": []
+        },
+        "guestHostPlant": [
+          {
+            "id": 25,
+            "type": "akee",
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": 1,
+            "c": 0,
+            "x": 393,
+            "y": 342
+          }
+        ],
+        "convAfter": {
+          "host": {
+            "isVertical": false,
+            "cards": [],
+            "drop": 0.24,
+            "sel": null,
+            "plantList": [
+              {
+                "type": "akee",
+                "weight": 60,
+                "maxDelivered": null
+              }
+            ],
+            "shown": true,
+            "maxSlots": 10
+          },
+          "guest": {
+            "isVertical": false,
+            "cards": [],
+            "drop": 0.25,
+            "sel": null,
+            "frozen": true
+          }
+        }
+      }
+    },
+    {
+      "name": "robustness: host restart + 2 level switches (lostcity5 -> egypt1 chooser -> lostcity5) all settle on both sides with guest frozen & conveyor mirrored",
+      "pass": true,
+      "detail": [
+        {
+          "cycle": "restart lostcity5",
+          "host": {
+            "lvl": "lostcity5",
+            "startTs": 1797621757259,
+            "phase": "started",
+            "rc": 1,
+            "sc": 1
+          },
+          "guest": {
+            "lvl": "lostcity5",
+            "frozen": true,
+            "ts": 1797621757259,
+            "snap": 4
+          },
+          "convOk": true
+        },
+        {
+          "cycle": "switch egypt1 chooser",
+          "chooser": true,
+          "pick": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "hostStarted": true,
+          "guest": {
+            "lvl": "egypt1",
+            "frozen": true,
+            "ts": 1797621764980
+          }
+        },
+        {
+          "cycle": "switch back lostcity5",
+          "host": {
+            "lvl": "lostcity5",
+            "startTs": 1797621790247,
+            "phase": "started",
+            "rc": 1,
+            "sc": 3
+          },
+          "guest": {
+            "lvl": "lostcity5",
+            "frozen": true,
+            "ts": 1797621790247
+          },
+          "convOk": true,
+          "convMatch": true
+        }
+      ]
+    },
+    {
+      "name": "robustness: state().warnings only contains documented whitelist entries (teardown guards worldmap/worldMapScene./levelController. + boot save-race notice)",
+      "pass": true,
+      "detail": {
+        "state": {
+          "host": [],
+          "guest": [
+            "guest boot: no room save yet (will apply when host saves)"
+          ]
+        },
+        "nonWhitelisted": [],
+        "whitelist": [
+          "/^guest boot: no room save yet \\(will apply when host saves\\)$/",
+          "/^worldmap /",
+          "/^worldMapScene\\./",
+          "/^levelController\\./"
+        ],
+        "warnLogCount": 1
+      }
+    },
+    {
+      "name": "language: new fresh room r5b (fresh browser contexts) defaults Chinese on both (state.lang=1, MultiLanguage=1, manualLang=false)",
+      "pass": true,
+      "detail": {
+        "langB": {
+          "host": {
+            "st": 1,
+            "ml": 1,
+            "manual": false,
+            "forced": true,
+            "ls": null
+          },
+          "guest": {
+            "st": 1,
+            "ml": 1,
+            "manual": false,
+            "forced": true,
+            "ls": null
+          }
+        },
+        "room": "r5b"
+      }
+    },
+    {
+      "name": "robustness: no uncaught page errors / real console errors / bad HTTP responses during the whole round-5 flow",
+      "pass": true,
+      "detail": {
+        "pageErrors": [],
+        "consoleErrors": [],
+        "badResponses": [],
+        "noiseConsoleCount": 0,
+        "noiseConsole": []
+      }
+    }
+  ],
+  "logs": {
+    "host": [
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"menu\",\"levelId\":\"egypt1\",\"scene\":\"mainScene\",\"name\":\"Guest\"}",
+      "log: [coop] save host save sent rev=0 bytes=7614 (boot-normal-save)",
+      "log: [coop] scene watcher started",
+      "log: [coop] phase menu",
+      "log: [coop] host boot ready at main menu (save=created)",
+      "log: [coop] conn status init -> ok",
+      "log: [coop] save host save sent rev=1 bytes=7681 (savePP)",
+      "log: [coop] save host save sent rev=2 bytes=9641 (pending-after-ack)",
+      "log: [coop] save host save sent rev=3 bytes=9641 (savePP)",
+      "log: [coop] save host save sent rev=4 bytes=9641 (savePP)",
+      "log: [coop] save host save sent rev=5 bytes=9641 (savePP)",
+      "log: [coop] save host save sent rev=6 bytes=9641 (savePP)",
+      "log: [coop] save host save sent rev=7 bytes=9641 (savePP)",
+      "log: [coop] save host save sent rev=8 bytes=10401 (savePP)",
+      "log: [coop] save host save sent rev=9 bytes=10401 (savePP)",
+      "log: [coop] scene host new inGameScene levelController -> epoch 1 level=egypt1",
+      "log: [coop] phase level",
+      "log: [coop] save host save sent rev=10 bytes=10401 (savePP)",
+      "log: [coop] save host save sent rev=11 bytes=10473 (savePP)",
+      "log: [coop] save host save sent rev=12 bytes=10473 (pending-after-ack)",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] chooser ready mode=true max=4 laid=true cus=4 seed=true",
+      "log: [coop] phase chooser",
+      "log: [coop] start host session level=egypt1 ts=1797621699771 chooserMode=true epoch=1",
+      "log: [coop] host snapshot timer started @83ms (rAF-driven)",
+      "log: [coop] phase choosing",
+      "log: [coop] save host save sent rev=13 bytes=10473 (savePP)",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"egypt1\",\"scene\":\"inGameScene\"}",
+      "log: [coop] save host save sent rev=14 bytes=10520 (savePP)",
+      "log: [coop] deck host got guest deck [sunflower|peashooter|wallnut|potatomine]",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=egypt1 ts=1797621699771; snapshots live",
+      "log: [coop] save host save sent rev=15 bytes=10520 (level-started)",
+      "log: [coop] save host save sent rev=16 bytes=10520 (savePP)",
+      "log: [coop] host guest-ready",
+      "log: [coop] save host save sent rev=17 bytes=10521 (savePP)",
+      "log: [coop] save host save sent rev=18 bytes=10521 (savePP)",
+      "log: [coop] save host save sent rev=19 bytes=10521 (savePP)",
+      "log: [coop] save host save sent rev=20 bytes=10618 (savePP)",
+      "log: [coop] save host save sent rev=21 bytes=10644 (savePP)",
+      "log: [coop] save host save sent rev=22 bytes=10644 (savePP)",
+      "log: [coop] save host save sent rev=23 bytes=10644 (savePP)",
+      "log: [coop] save host save sent rev=24 bytes=10644 (savePP)",
+      "log: [coop] host switch level egypt1 -> lostcity5 (api) -> native gotoNextLevel",
+      "log: [coop] scene host new inGameScene levelController -> epoch 2 level=egypt1",
+      "log: [coop] phase level",
+      "log: [coop] deck host got guest deck []",
+      "log: [coop] save host save sent rev=25 bytes=10890 (savePP)",
+      "log: [coop] chooser ready mode=false max=0 laid=false cus=1 seed=false",
+      "log: [coop] phase chooser",
+      "log: [coop] start host session level=lostcity5 ts=1797621735675 chooserMode=false epoch=2",
+      "log: [coop] guard Cards.pullSeedBank race ignored: Cannot read properties of undefined (reading 'node')",
+      "log: [coop] phase starting",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"lostcity5\",\"scene\":\"inGameScene\"}",
+      "log: [coop] save host save sent rev=26 bytes=10843 (savePP)",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=lostcity5 ts=1797621735675; snapshots live",
+      "log: [coop] save host save sent rev=27 bytes=10843 (level-started)",
+      "log: [coop] save host save sent rev=28 bytes=10843 (savePP)",
+      "log: [coop] host guest-ready",
+      "log: [coop] save host save sent rev=29 bytes=10843 (savePP)",
+      "log: [coop] intent {\"seq\":4,\"kind\":\"select\",\"ok\":true,\"hostUiIndex\":-1}",
+      "log: [coop] intent {\"seq\":5,\"kind\":\"selectConveyor\",\"ok\":true,\"type\":\"akee\"}",
+      "log: [coop] save host save sent rev=30 bytes=10843 (savePP)",
+      "log: [coop] save host save sent rev=31 bytes=10843 (savePP)",
+      "log: [coop] host restart requested (api) level=lostcity5 -> native restartNextTick",
+      "log: [coop] save host save sent rev=32 bytes=10843 (savePP)",
+      "log: [coop] scene host new inGameScene levelController -> epoch 3 level=lostcity5",
+      "log: [coop] phase level",
+      "log: [coop] save host save sent rev=33 bytes=10843 (savePP)",
+      "log: [coop] chooser ready mode=false max=0 laid=false cus=1 seed=false",
+      "log: [coop] phase chooser",
+      "log: [coop] start host session level=lostcity5 ts=1797621757259 chooserMode=false epoch=3",
+      "log: [coop] guard Cards.pullSeedBank race ignored: Cannot read properties of undefined (reading 'node')",
+      "log: [coop] phase starting",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"lostcity5\",\"scene\":\"inGameScene\"}",
+      "log: [coop] save host save sent rev=34 bytes=10843 (savePP)",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=lostcity5 ts=1797621757259; snapshots live",
+      "log: [coop] save host save sent rev=35 bytes=10843 (level-started)",
+      "log: [coop] save host save sent rev=36 bytes=10843 (savePP)",
+      "log: [coop] host guest-ready",
+      "log: [coop] host switch level lostcity5 -> egypt1 (api) -> native gotoNextLevel",
+      "log: [coop] scene host new inGameScene levelController -> epoch 4 level=lostcity5",
+      "log: [coop] phase level",
+      "log: [coop] save host save sent rev=37 bytes=10843 (savePP)",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] chooser ready mode=true max=4 laid=true cus=4 seed=true",
+      "log: [coop] phase chooser",
+      "log: [coop] start host session level=egypt1 ts=1797621764980 chooserMode=true epoch=4",
+      "log: [coop] phase choosing",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"egypt1\",\"scene\":\"inGameScene\"}",
+      "log: [coop] save host save sent rev=38 bytes=10843 (savePP)",
+      "log: [coop] save host save sent rev=39 bytes=10890 (savePP)",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=egypt1 ts=1797621764980; snapshots live",
+      "log: [coop] save host save sent rev=40 bytes=10890 (level-started)",
+      "log: [coop] deck host got guest deck [sunflower]",
+      "log: [coop] save host save sent rev=41 bytes=10890 (savePP)",
+      "log: [coop] deck host got guest deck [sunflower|peashooter]",
+      "log: [coop] deck host got guest deck [sunflower|peashooter|wallnut|potatomine]",
+      "log: [coop] host guest-ready",
+      "log: [coop] host switch level egypt1 -> lostcity5 (api) -> native gotoNextLevel",
+      "log: [coop] scene host new inGameScene levelController -> epoch 5 level=egypt1",
+      "log: [coop] phase level",
+      "log: [coop] deck host got guest deck []",
+      "log: [coop] save host save sent rev=42 bytes=10890 (savePP)",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"lostcity5\",\"scene\":\"inGameScene\"}",
+      "log: [coop] chooser ready mode=false max=0 laid=false cus=1 seed=false",
+      "log: [coop] phase chooser",
+      "log: [coop] start host session level=lostcity5 ts=1797621790247 chooserMode=false epoch=5",
+      "log: [coop] guard Cards.pullSeedBank race ignored: Cannot read properties of undefined (reading 'node')",
+      "log: [coop] phase starting",
+      "log: [coop] save host save sent rev=43 bytes=10843 (savePP)",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=lostcity5 ts=1797621790247; snapshots live",
+      "log: [coop] save host save sent rev=44 bytes=10843 (level-started)",
+      "log: [coop] save host save sent rev=45 bytes=10843 (savePP)",
+      "log: [coop] host guest-ready",
+      "log: [coop] save host save sent rev=46 bytes=10843 (savePP)"
+    ],
+    "guest": [
+      "log: [coop] phase starting",
+      "log: [coop] guest guestFinalizeStart wantsChooser=true localChooseCardMode=true",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797621699771",
+      "log: [coop] save applied room-save rev=16 changed=false bytes=10260",
+      "log: [coop] save applied room-save rev=17 changed=false bytes=10260",
+      "log: [coop] phase frozen",
+      "log: [coop] guest gameStarted -> frozen & ready; cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797621699771",
+      "log: [coop] lang setLanguage 0 manual=true",
+      "log: [coop] save applied room-save rev=18 changed=true bytes=10261",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=19 changed=true bytes=10261",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=20 changed=false bytes=10261",
+      "log: [coop] save applied room-save rev=21 changed=true bytes=10358",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=22 changed=true bytes=10384",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=23 changed=true bytes=10384",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=24 changed=false bytes=10384",
+      "log: [coop] save applied room-save rev=25 changed=false bytes=10384",
+      "log: [coop] scene guest followed host scene inGameScene level=lostcity5#2",
+      "log: [coop] deck guest deck -> []",
+      "log: [coop] guest new level instance detected: level=lostcity5 epoch=2 -> reset & wait chooser",
+      "log: [coop] save applied room-save rev=26 changed=true bytes=10630",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=false ts=1797621735675",
+      "log: [coop] phase starting",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=false ts=1797621735675",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=false ts=1797621735675",
+      "log: [coop] chooser ready mode=false max=0 laid=false cus=1 seed=false",
+      "log: [coop] phase chooser",
+      "log: [coop] guest chooser ready level=lostcity5 chooserMode=false pendingStart=true ts=1797621735675",
+      "log: [coop] phase starting",
+      "log: [coop] save applied room-save rev=27 changed=true bytes=10583",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=true ts=1797621735675",
+      "log: [coop] save applied room-save rev=28 changed=false bytes=10583",
+      "log: [coop] save applied room-save rev=29 changed=false bytes=10583",
+      "log: [coop] phase frozen",
+      "log: [coop] guest gameStarted -> frozen & ready; cards=[]",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=true ts=1797621735675",
+      "log: [coop] save applied room-save rev=30 changed=false bytes=10583",
+      "log: [coop] conveyor guest conveyor rebuilt [\"akee\",\"akee\"] (host [\"akee\",\"akee\"])",
+      "log: [coop] conveyor guest conveyor rebuilt [\"akee\"] (host [\"akee\"])",
+      "log: [coop] save applied room-save rev=31 changed=false bytes=10583",
+      "log: [coop] conveyor guest conveyor rebuilt [] (host [])",
+      "log: [coop] save applied room-save rev=32 changed=true bytes=10583",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=33 changed=true bytes=10583",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] scene guest followed host scene inGameScene level=lostcity5#3",
+      "log: [coop] guest new level instance detected: level=lostcity5 epoch=3 -> reset & wait chooser",
+      "log: [coop] save applied room-save rev=34 changed=false bytes=10583",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=false ts=1797621757259",
+      "log: [coop] phase starting",
+      "log: [coop] chooser ready mode=false max=0 laid=false cus=1 seed=false",
+      "log: [coop] phase chooser",
+      "log: [coop] guest chooser ready level=lostcity5 chooserMode=false pendingStart=true ts=1797621757259",
+      "log: [coop] phase starting",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=false ts=1797621757259",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=false ts=1797621757259",
+      "log: [coop] save applied room-save rev=35 changed=false bytes=10583",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=true ts=1797621757259",
+      "log: [coop] save applied room-save rev=36 changed=false bytes=10583",
+      "log: [coop] save applied room-save rev=37 changed=false bytes=10583",
+      "log: [coop] phase frozen",
+      "log: [coop] guest gameStarted -> frozen & ready; cards=[]",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=true ts=1797621757259",
+      "log: [coop] conveyor guest conveyor rebuilt [\"akee\"] (host [\"akee\"])",
+      "log: [coop] scene guest followed host scene inGameScene level=egypt1#4",
+      "log: [coop] guest new level instance detected: level=egypt1 epoch=4 -> reset & wait chooser",
+      "log: [coop] save applied room-save rev=38 changed=false bytes=10583",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=false ts=1797621764980",
+      "log: [coop] chooser ready mode=true max=4 laid=true cus=4 seed=true",
+      "log: [coop] phase chooser",
+      "log: [coop] guest chooser ready level=egypt1 chooserMode=true pendingStart=true ts=1797621764980",
+      "log: [coop] phase choosing",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=false ts=1797621764980",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=false ts=1797621764980",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797621764980",
+      "log: [coop] save applied room-save rev=39 changed=false bytes=10583",
+      "log: [coop] save applied room-save rev=40 changed=true bytes=10630",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] phase starting",
+      "log: [coop] guest guestFinalizeStart wantsChooser=true localChooseCardMode=true",
+      "log: [coop] deck guest deck -> [sunflower]",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797621764980",
+      "log: [coop] save applied room-save rev=41 changed=false bytes=10630",
+      "log: [coop] save applied room-save rev=42 changed=false bytes=10630",
+      "log: [coop] deck guest deck -> [sunflower|peashooter]",
+      "log: [coop] deck guest deck -> [sunflower|peashooter|wallnut|potatomine]",
+      "log: [coop] phase frozen",
+      "log: [coop] guest gameStarted -> frozen & ready; cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797621764980",
+      "log: [coop] scene guest followed host scene inGameScene level=lostcity5#5",
+      "log: [coop] deck guest deck -> []",
+      "log: [coop] guest new level instance detected: level=lostcity5 epoch=5 -> reset & wait chooser",
+      "log: [coop] save applied room-save rev=43 changed=false bytes=10630",
+      "log: [coop] chooser ready mode=false max=0 laid=false cus=1 seed=false",
+      "log: [coop] phase chooser",
+      "log: [coop] guest chooser ready level=lostcity5 chooserMode=false pendingStart=true ts=1797621764980",
+      "log: [coop] phase starting",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=false ts=1797621790247",
+      "log: [coop] phase starting",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=false ts=1797621790247",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=false ts=1797621790247",
+      "log: [coop] save applied room-save rev=44 changed=true bytes=10583",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=true ts=1797621790247",
+      "log: [coop] save applied room-save rev=45 changed=false bytes=10583",
+      "log: [coop] save applied room-save rev=46 changed=false bytes=10583",
+      "log: [coop] phase frozen",
+      "log: [coop] guest gameStarted -> frozen & ready; cards=[]",
+      "log: [coop] guest start level=lostcity5 choosing=false noChooser=true cards=[] resync=true ts=1797621790247",
+      "log: [coop] save applied room-save rev=47 changed=false bytes=10583",
+      "log: [coop] conveyor guest conveyor rebuilt [\"akee\",\"akee\"] (host [\"akee\",\"akee\"])",
+      "log: [coop] conveyor guest conveyor rebuilt [\"akee\",\"akee\",\"akee\"] (host [\"akee\",\"akee\",\"akee\"])"
+    ],
+    "host2": [
+      "log: [coop] boot role=host seat=0 room=r5b level=0(egypt1) names=Host|Guest",
+      "log: [coop] ws open ws://127.0.0.1:57775/?seat=0&room=r5b",
+      "log: [coop] ws peer-joined seat=0 paired=false",
+      "log: [coop] catalog loaded levels-catalog.json worlds=13",
+      "log: [coop] ws peer-joined seat=1 paired=true",
+      "log: [coop] host hello from guest {\"t\":\"hello\",\"seat\":1,\"role\":\"guest\",\"room\":\"r5b\",\"name\":\"Guest\",\"levelId\":\"egypt1\",\"phase\":\"boot\",\"frozen\":false,\"lang\":1}",
+      "log: [coop] resync host sent resync epoch=1 reason=guest-hello-menu levelEpoch=0",
+      "log: [coop] phase modules",
+      "log: [coop] audio default volume set to 50% (music + sfx)",
+      "log: [coop] patch KeyListener.onWindowUnFocused focus-loss auto-pause disabled in battle",
+      "log: [coop] patch Character.prototype.update guard installed",
+      "log: [coop] patch levelController.prototype.update guard installed",
+      "log: [coop] patch Conveyor update freeze + guest chooseCard intercept installed",
+      "log: [coop] patch input patches installed",
+      "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+      "log: [coop] patch pause sync (pauseMenu wrapper + guest exit) installed",
+      "log: [coop] patch projectileRes.getProjectile tagging installed",
+      "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+      "log: [coop] patch sunflower.dropOneCoin gold tagging installed",
+      "log: [coop] patch AllPlayerProperties.savePP wrapped (host -> room-save; guest suppressed)",
+      "log: [coop] patch Store tab patch installed",
+      "log: [coop] patch WorldMap async guard installed (18 methods)",
+      "log: [coop] patch WorldMapScene async guard installed (29 methods)",
+      "log: [coop] patch LevelPlay async guard installed (0 methods)",
+      "log: [coop] patch Cards async guard installed (39 methods)",
+      "log: [coop] patch Store async guard installed (16 methods)",
+      "log: [coop] patch AwardScene async guard installed (8 methods)",
+      "log: [coop] patch Conveyor async guard installed (23 methods)",
+      "log: [coop] patch levelController async guard installed (213 methods)",
+      "log: [coop] patch SettingWindow.switchLanguage language-preference hook installed",
+      "log: [coop] lang boot: default Chinese (not manual) -> ML.currentLanguage=1",
+      "log: [coop] boot resolved level=egypt1 lang=1",
+      "log: [coop] save host boot: no room save -> creating normal progression save",
+      "log: [coop] save fresh default save -> co-op Egypt1 baseline",
+      "log: [coop] save host save sent rev=0 bytes=7614 (boot-normal-save)",
+      "log: [coop] scene watcher started",
+      "log: [coop] phase menu",
+      "log: [coop] host boot ready at main menu (save=created)",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"menu\",\"levelId\":\"egypt1\",\"scene\":\"mainScene\",\"name\":\"Guest\"}",
+      "log: [coop] conn status init -> ok"
+    ],
+    "guest2": [
+      "log: [coop] boot role=guest seat=1 room=r5b level=0(egypt1) names=Host|Guest",
+      "log: [coop] ws open ws://127.0.0.1:57775/?seat=1&room=r5b",
+      "log: [coop] catalog loaded levels-catalog.json worlds=13",
+      "log: [coop] ws peer-joined seat=1 paired=true",
+      "log: [coop] resync guest received resync epoch=1 reason=guest-hello-menu",
+      "log: [coop] phase modules",
+      "log: [coop] audio default volume set to 50% (music + sfx)",
+      "log: [coop] patch KeyListener.onWindowUnFocused focus-loss auto-pause disabled in battle",
+      "log: [coop] patch Character.prototype.update guard installed",
+      "log: [coop] patch levelController.prototype.update guard installed",
+      "log: [coop] patch Conveyor update freeze + guest chooseCard intercept installed",
+      "log: [coop] patch input patches installed",
+      "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+      "log: [coop] patch pause sync (pauseMenu wrapper + guest exit) installed",
+      "log: [coop] patch projectileRes.getProjectile tagging installed",
+      "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+      "log: [coop] patch sunflower.dropOneCoin gold tagging installed",
+      "log: [coop] patch AllPlayerProperties.savePP wrapped (host -> room-save; guest suppressed)",
+      "log: [coop] patch Store tab patch installed",
+      "log: [coop] patch WorldMap async guard installed (18 methods)",
+      "log: [coop] patch WorldMapScene async guard installed (29 methods)",
+      "log: [coop] patch LevelPlay async guard installed (0 methods)",
+      "log: [coop] patch Cards async guard installed (39 methods)",
+      "log: [coop] patch Store async guard installed (16 methods)",
+      "log: [coop] patch AwardScene async guard installed (8 methods)",
+      "log: [coop] patch Conveyor async guard installed (23 methods)",
+      "log: [coop] patch levelController async guard installed (213 methods)",
+      "log: [coop] patch SettingWindow.switchLanguage language-preference hook installed",
+      "log: [coop] patch guest menu click forwarding installed (window capture)",
+      "log: [coop] lang boot: default Chinese (not manual) -> ML.currentLanguage=1",
+      "log: [coop] boot resolved level=egypt1 lang=1",
+      "log: [coop] save guest boot: room save rev=1 -> applying",
+      "log: [coop] save applied room-save rev=1 changed=true bytes=7354",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] scene watcher started",
+      "log: [coop] phase menu",
+      "log: [coop] guest boot ready at main menu (save=rev=1)",
+      "log: [coop] conn status init -> ok"
+    ],
+    "relay": [
+      "19:22:04.975 room-save r5a rev 22 bytes 11999",
+      "19:22:07.354 room-save r5a rev 23 bytes 11999",
+      "19:22:09.312 room-save r5a rev 24 bytes 11999",
+      "19:22:10.006 room-save r5a rev 25 bytes 11999",
+      "19:22:13.240 room-save r5a rev 26 bytes 12279",
+      "19:22:15.990 room-save r5a rev 27 bytes 12224",
+      "19:22:18.500 room-save r5a rev 28 bytes 12224",
+      "19:22:18.752 room-save r5a rev 29 bytes 12224",
+      "19:22:23.290 room-save r5a rev 30 bytes 12224",
+      "19:22:28.174 room-save r5a rev 31 bytes 12224",
+      "19:22:30.595 room-save r5a rev 32 bytes 12224",
+      "19:22:32.632 room-save r5a rev 33 bytes 12224",
+      "19:22:33.956 room-save r5a rev 34 bytes 12224",
+      "19:22:37.580 room-save r5a rev 35 bytes 12224",
+      "19:22:39.397 room-save r5a rev 36 bytes 12224",
+      "19:22:39.579 room-save r5a rev 37 bytes 12224",
+      "19:22:43.372 room-save r5a rev 38 bytes 12224",
+      "19:22:45.292 room-save r5a rev 39 bytes 12224",
+      "19:22:56.978 room-save r5a rev 40 bytes 12279",
+      "19:23:01.053 room-save r5a rev 41 bytes 12279",
+      "19:23:01.243 room-save r5a rev 42 bytes 12279",
+      "19:23:07.075 room-save r5a rev 43 bytes 12279",
+      "19:23:10.568 room-save r5a rev 44 bytes 12224",
+      "19:23:12.292 room-save r5a rev 45 bytes 12224",
+      "19:23:12.596 room-save r5a rev 46 bytes 12224",
+      "19:23:17.135 room-save r5a rev 47 bytes 12224",
+      "19:23:17.730 join r5b seat 0 peer? false",
+      "19:23:17.752 drop frame (no peer) r5b 0",
+      "19:23:18.061 join r5b seat 1 peer? true",
+      "19:23:32.423 room-save r5b rev 1 bytes 8539"
+    ]
+  },
+  "coopJsFinal": {
+    "bytes": 279240,
+    "sha256": "ce892e399f395a58fc84b8fab6ccef8e5cb19f62190eb6b90d6912fd9c7f0da4",
+    "mtime": "2026-12-18T18:57:15.333Z"
+  },
+  "hostStateDump": {
+    "version": "coop-1",
+    "role": "host",
+    "seat": 0,
+    "room": "r5a",
+    "levelId": "egypt1",
+    "name": "Host",
+    "names": [
+      "Host",
+      "Guest"
+    ],
+    "phase": "started",
+    "wsState": "open",
+    "paired": true,
+    "error": null,
+    "warnings": [],
+    "scene": "inGameScene",
+    "gameStarted": true,
+    "won": false,
+    "lost": false,
+    "over": false,
+    "gamedTime": 21.25,
+    "wave": 1,
+    "sun": 50,
+    "uiIndex": -1,
+    "frozen": false,
+    "ready": true,
+    "ended": null,
+    "hostEnded": null,
+    "introSkipped": true,
+    "resyncError": null,
+    "adoptedEpoch": 0,
+    "peerLeftCount": 0,
+    "startTs": 1797621790247,
+    "hostName": "Host",
+    "seq": 1035,
+    "snapshots": 1035,
+    "snapAgeMs": 59,
+    "intentsSent": 0,
+    "intentsApplied": 6,
+    "startCards": [],
+    "pendingStart": false,
+    "currentLevelId": "lostcity5",
+    "awaitingNewLc": false,
+    "restartCount": 1,
+    "switchCount": 3,
+    "transitionError": null,
+    "lang": 1,
+    "cursor": {
+      "x": 0.5828099999999999,
+      "y": 0.57917,
+      "vis": true,
+      "name": "Guest",
+      "seat": 1
+    },
+    "mirror": {
+      "plants": [],
+      "zombies": [],
+      "suns": [],
+      "projectiles": [],
+      "drops": [],
+      "tombs": []
+    },
+    "choosing": false,
+    "chosenCards": [],
+    "chooser": null,
+    "conn": {
+      "status": "ok",
+      "rttMs": 26,
+      "lastPeerAgeMs": 893,
+      "peerName": "Guest",
+      "hostPaused": false,
+      "ignorePeerPause": false,
+      "overlay": null,
+      "pings": 140,
+      "pongs": 140
+    },
+    "hostPaused": false,
+    "save": {
+      "rev": 47,
+      "ackRev": 47,
+      "appliedRev": 0,
+      "pending": false,
+      "dirty": false,
+      "error": null,
+      "bytes": 10843,
+      "revisions": 47,
+      "lastSavedAt": 0,
+      "lastAckAt": 1797621797156
+    },
+    "sceneSync": {
+      "hostSeq": 513,
+      "appliedSeq": 0,
+      "hostScene": "inGameScene",
+      "hostLevelId": "lostcity5",
+      "hostWorldWM": null,
+      "hostLevelEpoch": 5,
+      "guestLevelEpoch": 0,
+      "applying": false,
+      "failCount": 0,
+      "lastError": null
+    },
+    "resync": {
+      "count": 1,
+      "hostCount": 1,
+      "guestCount": 0,
+      "reqCount": 0,
+      "epoch": 1,
+      "lastReason": "guest-hello-menu"
+    },
+    "hash": "63c5e600",
+    "guestDeck": [],
+    "guestReady": false,
+    "guestCards": [],
+    "guestChooserReady": false,
+    "guestReadyAt": 0,
+    "hostLevelEpoch": 5,
+    "peerLeftAt": 0,
+    "guestHoldSim": false,
+    "freeze": {
+      "guestHoldSim": false,
+      "frozen": false,
+      "hostPaused": false
+    },
+    "manualLang": false,
+    "langForced": true,
+    "mirrorErrors": [],
+    "guardEvents": 3,
+    "conveyor": {
+      "host": {
+        "isVertical": false,
+        "cards": [
+          {
+            "type": "akee",
+            "lane": 1,
+            "slot": 0,
+            "chosen": false,
+            "boosted": false
+          },
+          {
+            "type": "akee",
+            "lane": 1,
+            "slot": 1,
+            "chosen": false,
+            "boosted": false
+          },
+          {
+            "type": "akee",
+            "lane": 2,
+            "slot": 0,
+            "chosen": false,
+            "boosted": false
+          },
+          {
+            "type": "akee",
+            "lane": 2,
+            "slot": 1,
+            "chosen": false,
+            "boosted": false
+          }
+        ],
+        "drop": 6.8,
+        "sel": null,
+        "plantList": [
+          {
+            "type": "akee",
+            "weight": 60,
+            "maxDelivered": null
+          }
+        ],
+        "shown": true,
+        "maxSlots": 10
+      },
+      "guest": null,
+      "mirrored": false,
+      "at": 1797621813538
+    },
+    "drops": {
+      "host": [],
+      "guest": null,
+      "counts": {
+        "host": {},
+        "guest": {}
+      },
+      "mirrored": false
+    },
+    "gravestones": {
+      "host": [],
+      "guest": null,
+      "mirrored": false
+    },
+    "dyingZombies": {
+      "host": [],
+      "guest": null
+    },
+    "projectiles": {
+      "host": [],
+      "guest": null
+    },
+    "selection": {
+      "hostIndex": -1,
+      "guestIndex": -1,
+      "guestConveyor": null
+    },
+    "cursorScreen": {
+      "x": 745.9967999999999,
+      "y": 417.00239999999997,
+      "rect": {
+        "left": 0,
+        "top": 0,
+        "width": 1280,
+        "height": 720,
+        "right": 1280,
+        "bottom": 720
+      }
+    }
+  },
+  "guestStateDump": {
+    "version": "coop-1",
+    "role": "guest",
+    "seat": 1,
+    "room": "r5a",
+    "levelId": "egypt1",
+    "name": "Guest",
+    "names": [
+      "Host",
+      "Guest"
+    ],
+    "phase": "frozen",
+    "wsState": "open",
+    "paired": true,
+    "error": null,
+    "warnings": [
+      "guest boot: no room save yet (will apply when host saves)"
+    ],
+    "scene": "inGameScene",
+    "gameStarted": true,
+    "won": false,
+    "lost": false,
+    "over": false,
+    "gamedTime": 0.05,
+    "wave": 0,
+    "sun": 50,
+    "uiIndex": -1,
+    "frozen": true,
+    "ready": true,
+    "ended": null,
+    "hostEnded": null,
+    "introSkipped": true,
+    "resyncError": null,
+    "adoptedEpoch": 0,
+    "peerLeftCount": 0,
+    "startTs": 1797621790247,
+    "hostName": "Host",
+    "seq": 1035,
+    "snapshots": 202,
+    "snapAgeMs": 42,
+    "intentsSent": 6,
+    "intentsApplied": 0,
+    "startCards": [],
+    "pendingStart": true,
+    "currentLevelId": "lostcity5",
+    "awaitingNewLc": false,
+    "restartCount": 0,
+    "switchCount": 0,
+    "transitionError": null,
+    "lang": 0,
+    "cursor": {
+      "x": 0.5,
+      "y": 0.48611,
+      "vis": false,
+      "name": "Host",
+      "seat": 0
+    },
+    "mirror": {
+      "plants": [],
+      "zombies": [
+        {
+          "id": 31,
+          "type": "RTID(lostcity@ZombieTypes)",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 4,
+          "c": 7,
+          "x": 863,
+          "y": 100
+        },
+        {
+          "id": 32,
+          "type": "RTID(lostcity@ZombieTypes)",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 4,
+          "c": 8,
+          "x": 918,
+          "y": 100
+        },
+        {
+          "id": 33,
+          "type": "RTID(lostcity@ZombieTypes)",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 4,
+          "c": 8,
+          "x": 949,
+          "y": 100
+        }
+      ],
+      "suns": [],
+      "projectiles": [],
+      "drops": [],
+      "tombs": []
+    },
+    "choosing": false,
+    "chosenCards": [],
+    "chooser": null,
+    "conn": {
+      "status": "ok",
+      "rttMs": 18,
+      "lastPeerAgeMs": 42,
+      "peerName": "Host",
+      "hostPaused": false,
+      "ignorePeerPause": false,
+      "overlay": null,
+      "pings": 140,
+      "pongs": 140
+    },
+    "hostPaused": false,
+    "save": {
+      "rev": 47,
+      "ackRev": 47,
+      "appliedRev": 47,
+      "pending": false,
+      "dirty": false,
+      "error": null,
+      "bytes": 0,
+      "revisions": 0,
+      "lastSavedAt": 1797621797146,
+      "lastAckAt": 0
+    },
+    "sceneSync": {
+      "hostSeq": 513,
+      "appliedSeq": 406,
+      "hostScene": "inGameScene",
+      "hostLevelId": "lostcity5",
+      "hostWorldWM": null,
+      "hostLevelEpoch": 5,
+      "guestLevelEpoch": 5,
+      "applying": false,
+      "failCount": 0,
+      "lastError": null
+    },
+    "resync": {
+      "count": 1,
+      "hostCount": 0,
+      "guestCount": 1,
+      "reqCount": 0,
+      "epoch": 1,
+      "lastReason": "guest-hello-menu"
+    },
+    "hash": "63c5e600",
+    "guestDeck": [],
+    "guestReady": false,
+    "guestChooserReady": false,
+    "guestReadyAt": 406,
+    "hostLevelEpoch": 0,
+    "peerLeftAt": 0,
+    "guestHoldSim": false,
+    "freeze": {
+      "guestHoldSim": false,
+      "frozen": true,
+      "hostPaused": false
+    },
+    "manualLang": true,
+    "langForced": false,
+    "mirrorErrors": [],
+    "guardEvents": 0,
+    "conveyor": {
+      "host": {
+        "isVertical": false,
+        "cards": [
+          {
+            "type": "akee",
+            "lane": 1,
+            "slot": 0,
+            "chosen": false,
+            "boosted": false
+          },
+          {
+            "type": "akee",
+            "lane": 1,
+            "slot": 1,
+            "chosen": false,
+            "boosted": false
+          },
+          {
+            "type": "akee",
+            "lane": 2,
+            "slot": 0,
+            "chosen": false,
+            "boosted": false
+          },
+          {
+            "type": "akee",
+            "lane": 2,
+            "slot": 1,
+            "chosen": false,
+            "boosted": false
+          }
+        ],
+        "drop": 6.86,
+        "sel": null,
+        "plantList": [
+          {
+            "type": "akee",
+            "weight": 60,
+            "maxDelivered": null
+          }
+        ],
+        "shown": true,
+        "maxSlots": 10
+      },
+      "guest": {
+        "isVertical": false,
+        "cards": [
+          {
+            "type": "akee",
+            "lane": 1,
+            "slot": 0,
+            "chosen": false,
+            "boosted": false
+          },
+          {
+            "type": "akee",
+            "lane": 1,
+            "slot": 1,
+            "chosen": false,
+            "boosted": false
+          },
+          {
+            "type": "akee",
+            "lane": 2,
+            "slot": 0,
+            "chosen": false,
+            "boosted": false
+          }
+        ],
+        "drop": 0,
+        "sel": null,
+        "frozen": true
+      },
+      "mirrored": false,
+      "at": 1797621813544
+    },
+    "drops": {
+      "host": [],
+      "guest": [],
+      "counts": {
+        "host": {},
+        "guest": {}
+      },
+      "mirrored": true
+    },
+    "gravestones": {
+      "host": [],
+      "guest": [],
+      "mirrored": true
+    },
+    "dyingZombies": {
+      "host": [],
+      "guest": []
+    },
+    "projectiles": {
+      "host": [],
+      "guest": []
+    },
+    "selection": {
+      "hostIndex": -1,
+      "guestIndex": -1,
+      "guestConveyor": null
+    },
+    "cursorScreen": {
+      "x": 640,
+      "y": 349.9992,
+      "rect": {
+        "left": 0,
+        "top": 0,
+        "width": 1280,
+        "height": 720,
+        "right": 1280,
+        "bottom": 720
+      }
+    }
+  }
+}

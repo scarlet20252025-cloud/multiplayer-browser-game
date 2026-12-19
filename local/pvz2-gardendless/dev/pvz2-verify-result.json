@@ -1,0 +1,938 @@
+{
+  "startedAt": "2026-12-18T19:13:11.057Z",
+  "checks": {
+    "cover": {
+      "src": "http://39.108.93.52:10011/__lobby__/art/covers/pvz2-gardendless.webp",
+      "loaded": true,
+      "w": 640,
+      "h": 360
+    },
+    "levelCards": [
+      {
+        "level": "0",
+        "text": "原版冒险 · 游戏内自由选关 双人合作"
+      }
+    ],
+    "urls": {
+      "host": {
+        "pathname": "/pvz2-gardendless/index.html",
+        "query": {
+          "room": "QA-pvz2-mxtd8ut9",
+          "game": "pvz2-gardendless",
+          "level": "0",
+          "seat": "0",
+          "names": "向日葵队长|豌豆射手"
+        },
+        "tokenLength": 48
+      },
+      "guest": {
+        "pathname": "/pvz2-gardendless/index.html",
+        "query": {
+          "room": "QA-pvz2-mxtd8ut9",
+          "game": "pvz2-gardendless",
+          "level": "0",
+          "seat": "1",
+          "names": "向日葵队长|豌豆射手"
+        },
+        "tokenLength": 48
+      }
+    },
+    "ws": {
+      "host": [
+        {
+          "url": "ws://39.108.93.52:10011/pvz2-gardendless?token=c5e48fdd52952fd7a8d85c94a6b3a1ee483d3c4c3e25e987&seat=0&room=QA-pvz2-mxtd8ut9",
+          "events": [
+            "open"
+          ],
+          "messages": [
+            "peer-joined",
+            "json",
+            "json",
+            "json"
+          ]
+        }
+      ],
+      "guest": [
+        {
+          "url": "ws://39.108.93.52:10011/pvz2-gardendless?token=b29bab1473e3e7326fb5c032b86fe898f190a35891510013&seat=1&room=QA-pvz2-mxtd8ut9",
+          "events": [
+            "open"
+          ],
+          "messages": [
+            "peer-joined",
+            "json",
+            "json",
+            "json",
+            "json"
+          ]
+        }
+      ]
+    },
+    "coopReady": {
+      "host": {
+        "ready": true,
+        "gameStarted": false,
+        "scene": "mainScene",
+        "role": "host",
+        "seat": 0,
+        "room": "QA-pvz2-mxtd8ut9",
+        "level": "egypt1",
+        "levelParam": "0",
+        "names": [
+          "向日葵队长",
+          "豌豆射手"
+        ],
+        "wsState": "open",
+        "paired": true,
+        "phase": "wait-scene",
+        "frozen": false,
+        "sun": null,
+        "uiIndex": null,
+        "snapshots": 0,
+        "intentsApplied": 0,
+        "mirror": {
+          "plants": [],
+          "zombies": [],
+          "suns": [],
+          "projectiles": [],
+          "drops": [],
+          "tombs": []
+        },
+        "ended": null,
+        "hostEnded": null,
+        "resyncError": null,
+        "adoptedEpoch": 0,
+        "connStatus": "ok",
+        "rttMs": 61,
+        "hostPaused": false,
+        "save": {
+          "rev": 1,
+          "ackRev": 1,
+          "appliedRev": 0,
+          "pending": false,
+          "error": null,
+          "bytes": 7611
+        },
+        "resync": {
+          "count": 1,
+          "hostCount": 1,
+          "guestCount": 0,
+          "reqCount": 0,
+          "epoch": 1,
+          "lastReason": "guest-hello-menu"
+        },
+        "sceneSync": {
+          "hostSeq": 8,
+          "appliedSeq": 0,
+          "hostScene": "mainScene",
+          "hostLevelId": null,
+          "hostWorldWM": null,
+          "hostLevelEpoch": 0,
+          "guestLevelEpoch": 0,
+          "applying": false,
+          "failCount": 0,
+          "lastError": null
+        },
+        "chooser": null,
+        "choosing": false,
+        "chosenCards": [],
+        "hostLevelEpoch": 0
+      },
+      "guest": {
+        "ready": true,
+        "gameStarted": false,
+        "scene": "mainScene",
+        "role": "guest",
+        "seat": 1,
+        "room": "QA-pvz2-mxtd8ut9",
+        "level": "egypt1",
+        "levelParam": "0",
+        "names": [
+          "向日葵队长",
+          "豌豆射手"
+        ],
+        "wsState": "open",
+        "paired": true,
+        "phase": "menu",
+        "frozen": false,
+        "sun": null,
+        "uiIndex": null,
+        "snapshots": 0,
+        "intentsApplied": 0,
+        "mirror": {
+          "plants": [],
+          "zombies": [],
+          "suns": [],
+          "projectiles": [],
+          "drops": [],
+          "tombs": []
+        },
+        "ended": null,
+        "hostEnded": null,
+        "resyncError": null,
+        "adoptedEpoch": 0,
+        "connStatus": "ok",
+        "rttMs": 73,
+        "hostPaused": false,
+        "save": {
+          "rev": 1,
+          "ackRev": 1,
+          "appliedRev": 1,
+          "pending": false,
+          "error": null,
+          "bytes": 0
+        },
+        "resync": {
+          "count": 1,
+          "hostCount": 0,
+          "guestCount": 1,
+          "reqCount": 0,
+          "epoch": 1,
+          "lastReason": "guest-hello-menu"
+        },
+        "sceneSync": {
+          "hostSeq": 8,
+          "appliedSeq": 0,
+          "hostScene": "mainScene",
+          "hostLevelId": null,
+          "hostWorldWM": null,
+          "hostLevelEpoch": 0,
+          "guestLevelEpoch": 0,
+          "applying": false,
+          "failCount": 0,
+          "lastError": null
+        },
+        "chooser": null,
+        "choosing": false,
+        "chosenCards": [],
+        "hostLevelEpoch": 0
+      }
+    },
+    "assets": {
+      "host": 538,
+      "guest": 538
+    },
+    "levelsCatalog": {
+      "worlds": 13,
+      "levels": 499,
+      "perWorld": {
+        "egypt": 35,
+        "pirate": 35,
+        "cowboy": 35,
+        "kongfu": 48,
+        "future": 35,
+        "dark": 30,
+        "beach": 42,
+        "iceage": 40,
+        "lostcity": 42,
+        "sky": 32,
+        "dino": 42,
+        "modern": 41,
+        "eighties": 42
+      }
+    },
+    "roomSave": {
+      "rev": null,
+      "bytes": null,
+      "hostRoomSave": true,
+      "guestRoomSave": true,
+      "v": null,
+      "game": null,
+      "free": null,
+      "hasPp": false,
+      "hostName": null,
+      "room": null,
+      "evolve": {
+        "host": {
+          "rev": 13,
+          "ackRev": 13,
+          "appliedRev": 0,
+          "pending": false,
+          "error": null,
+          "bytes": 10535
+        },
+        "guest": {
+          "rev": 13,
+          "ackRev": 13,
+          "appliedRev": 13,
+          "pending": false,
+          "error": null,
+          "bytes": 0
+        },
+        "bootRev": 1
+      }
+    },
+    "enter": {
+      "chooserEnteredAutomatically": true,
+      "chooserSeen": true,
+      "hostChosen": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine"
+      ],
+      "guestChosen": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine"
+      ],
+      "guestDeckSeen": true,
+      "guestChosenBattle": {
+        "chosen": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "started": true,
+        "btnActive": false,
+        "chooserActive": false
+      }
+    },
+    "game": {
+      "host": {
+        "ready": true,
+        "gameStarted": true,
+        "scene": "inGameScene",
+        "role": "host",
+        "seat": 0,
+        "room": "QA-pvz2-mxtd8ut9",
+        "level": "egypt1",
+        "levelParam": "0",
+        "names": [
+          "向日葵队长",
+          "豌豆射手"
+        ],
+        "wsState": "open",
+        "paired": true,
+        "phase": "started",
+        "frozen": false,
+        "sun": 50,
+        "uiIndex": -1,
+        "snapshots": 158,
+        "intentsApplied": 0,
+        "mirror": {
+          "plants": [],
+          "zombies": [],
+          "suns": [],
+          "projectiles": [],
+          "drops": [],
+          "tombs": []
+        },
+        "ended": null,
+        "hostEnded": null,
+        "resyncError": null,
+        "adoptedEpoch": 0,
+        "connStatus": "ok",
+        "rttMs": 76,
+        "hostPaused": false,
+        "save": {
+          "rev": 13,
+          "ackRev": 13,
+          "appliedRev": 0,
+          "pending": false,
+          "error": null,
+          "bytes": 10535
+        },
+        "resync": {
+          "count": 1,
+          "hostCount": 1,
+          "guestCount": 0,
+          "reqCount": 0,
+          "epoch": 1,
+          "lastReason": "guest-hello-menu"
+        },
+        "sceneSync": {
+          "hostSeq": 102,
+          "appliedSeq": 0,
+          "hostScene": "inGameScene",
+          "hostLevelId": "egypt1",
+          "hostWorldWM": null,
+          "hostLevelEpoch": 1,
+          "guestLevelEpoch": 0,
+          "applying": false,
+          "failCount": 0,
+          "lastError": null
+        },
+        "chooser": {
+          "max": 4,
+          "laid": true,
+          "picked": 4,
+          "avail": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ]
+        },
+        "choosing": false,
+        "chosenCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "hostLevelEpoch": 1
+      },
+      "guest": {
+        "ready": true,
+        "gameStarted": true,
+        "scene": "inGameScene",
+        "role": "guest",
+        "seat": 1,
+        "room": "QA-pvz2-mxtd8ut9",
+        "level": "egypt1",
+        "levelParam": "0",
+        "names": [
+          "向日葵队长",
+          "豌豆射手"
+        ],
+        "wsState": "open",
+        "paired": true,
+        "phase": "frozen",
+        "frozen": true,
+        "sun": 50,
+        "uiIndex": -1,
+        "snapshots": 4,
+        "intentsApplied": 0,
+        "mirror": {
+          "plants": [],
+          "zombies": [],
+          "suns": [],
+          "projectiles": [],
+          "drops": [],
+          "tombs": []
+        },
+        "ended": null,
+        "hostEnded": null,
+        "resyncError": null,
+        "adoptedEpoch": 0,
+        "connStatus": "ok",
+        "rttMs": 85,
+        "hostPaused": false,
+        "save": {
+          "rev": 13,
+          "ackRev": 13,
+          "appliedRev": 13,
+          "pending": false,
+          "error": null,
+          "bytes": 0
+        },
+        "resync": {
+          "count": 1,
+          "hostCount": 0,
+          "guestCount": 1,
+          "reqCount": 0,
+          "epoch": 1,
+          "lastReason": "guest-hello-menu"
+        },
+        "sceneSync": {
+          "hostSeq": 100,
+          "appliedSeq": 33,
+          "hostScene": "inGameScene",
+          "hostLevelId": "egypt1",
+          "hostWorldWM": null,
+          "hostLevelEpoch": 1,
+          "guestLevelEpoch": 1,
+          "applying": false,
+          "failCount": 0,
+          "lastError": null
+        },
+        "chooser": {
+          "max": 4,
+          "laid": true,
+          "picked": 4,
+          "avail": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ]
+        },
+        "choosing": false,
+        "chosenCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "hostLevelEpoch": 0
+      }
+    },
+    "hud": {
+      "host": {
+        "text": "联机正常 · 队友:豌豆射手 · 76ms\n房主:向日葵队长 · 队友:豌豆射手",
+        "pointerEvents": "none",
+        "back": {
+          "text": "返回房间",
+          "pointerEvents": "auto"
+        },
+        "debugDisplay": "none"
+      },
+      "guest": {
+        "text": "联机正常 · 队友:向日葵队长 · 85ms\n房主:向日葵队长 · 队友:豌豆射手"
+      }
+    },
+    "conn": {
+      "host": {
+        "status": "ok",
+        "rttMs": 76,
+        "peerName": "豌豆射手",
+        "hostPaused": false,
+        "overlay": null,
+        "statusText": "联机正常 · 队友:豌豆射手 · 76ms"
+      },
+      "guest": {
+        "status": "ok",
+        "rttMs": 85,
+        "peerName": "向日葵队长",
+        "hostPaused": false,
+        "overlay": null,
+        "statusText": "联机正常 · 队友:向日葵队长 · 85ms"
+      }
+    },
+    "shell": {
+      "h1": "植物大战僵尸 2",
+      "navIds": [
+        true,
+        true,
+        true
+      ],
+      "backInNav": true,
+      "cards": [
+        "向日葵队长你 房主 · 在线",
+        "豌豆射手 队友 · 在线"
+      ],
+      "stage": {
+        "x": 233,
+        "y": 124,
+        "w": 821,
+        "h": 513,
+        "vw": 1280,
+        "vh": 800
+      },
+      "hasGuide": true,
+      "debugBtn": "grid",
+      "actionsInPanel": true
+    },
+    "round3": {
+      "dom": {
+        "coop-hud": {
+          "pointerEvents": "none",
+          "display": "block"
+        },
+        "coop-debug": {
+          "pointerEvents": "none",
+          "display": "none"
+        },
+        "coop-debug-btn": {
+          "pointerEvents": "auto",
+          "display": "grid"
+        },
+        "pvz2-return-lobby": {
+          "pointerEvents": "auto",
+          "display": "block"
+        },
+        "coop-restart-btn": {
+          "pointerEvents": "auto",
+          "display": "grid"
+        },
+        "coop-level-btn": {
+          "pointerEvents": "auto",
+          "display": "grid"
+        },
+        "coop-level-panel": {
+          "pointerEvents": "auto",
+          "display": "none"
+        },
+        "coop-cursor-layer": {
+          "pointerEvents": "none",
+          "display": "block"
+        },
+        "coop-remote-cursor": {
+          "pointerEvents": "none",
+          "display": "none"
+        },
+        "coop-remote-cursor-label": {
+          "pointerEvents": "none",
+          "display": "block"
+        },
+        "coop-status": {
+          "pointerEvents": "none",
+          "display": "block"
+        },
+        "coop-offline-overlay": null,
+        "coop-offline-title": null,
+        "coop-offline-sub": null,
+        "coop-wait-cancel": null,
+        "coop-offline-back": null,
+        "coop-toast": {
+          "pointerEvents": "none",
+          "display": "none"
+        }
+      },
+      "state": {
+        "lang": 1,
+        "currentLevelId": "egypt1",
+        "awaitingNewLc": false,
+        "restartCount": 0,
+        "switchCount": 0,
+        "phase": "started",
+        "choosing": false,
+        "chooser": {
+          "max": 4,
+          "laid": true,
+          "picked": 4,
+          "avail": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ]
+        },
+        "conn": {
+          "status": "ok",
+          "rttMs": 76,
+          "peerName": "豌豆射手",
+          "hostPaused": false,
+          "overlay": null
+        },
+        "hostPaused": false,
+        "save": {
+          "rev": 13,
+          "ackRev": 13,
+          "appliedRev": 0,
+          "pending": false,
+          "error": null
+        },
+        "sceneSync": {
+          "hostSeq": 104,
+          "appliedSeq": 0,
+          "hostScene": "inGameScene",
+          "hostLevelId": "egypt1",
+          "hostWorldWM": null,
+          "hostLevelEpoch": 1,
+          "guestLevelEpoch": 0,
+          "applying": false,
+          "failCount": 0,
+          "lastError": null
+        },
+        "resync": {
+          "count": 1,
+          "hostCount": 1,
+          "guestCount": 0,
+          "reqCount": 0,
+          "epoch": 1,
+          "lastReason": "guest-hello-menu"
+        },
+        "remoteCursor": true,
+        "switchLevelFn": true,
+        "restartLevelFn": true
+      },
+      "levelPanel": {
+        "display": "flex",
+        "pointerEvents": "auto",
+        "dayButtons": 499,
+        "hasEgypt1": true,
+        "hasPirate1": true,
+        "hasLostcity5": true
+      }
+    },
+    "sunflower": {
+      "host": {
+        "id": 6,
+        "type": "sunflower",
+        "hp": 300,
+        "l": 2,
+        "c": 2
+      },
+      "guest": {
+        "id": 6,
+        "has": true,
+        "l": 2,
+        "c": 2,
+        "type": "sunflower"
+      },
+      "sun": {
+        "host": 500,
+        "guest": 500
+      }
+    },
+    "guestIntent": {
+      "selectSeq": 1,
+      "cellSeq": 2,
+      "hostPeashooter": {
+        "id": 7,
+        "type": "peashooter",
+        "hp": 300,
+        "l": 3,
+        "c": 2
+      },
+      "guestPeashooter": {
+        "id": 7,
+        "has": true,
+        "l": 3,
+        "c": 2,
+        "type": "peashooter"
+      },
+      "hostIntents": [
+        {
+          "seq": 1,
+          "kind": "select",
+          "ok": true,
+          "index": 1
+        },
+        {
+          "seq": 2,
+          "kind": "cell",
+          "ok": true,
+          "index": 1,
+          "l": 3,
+          "c": 2
+        }
+      ],
+      "hostUiBeforeGuestSelect": -1,
+      "hostUiAfterGuestSelect": -1,
+      "sun": {
+        "host": 400,
+        "guest": 400
+      }
+    },
+    "zombie": {
+      "host": {
+        "id": 8,
+        "type": "basic",
+        "hp": 190
+      },
+      "guest": {
+        "id": 8,
+        "has": true,
+        "type": "basic"
+      }
+    },
+    "cursors": {
+      "hostCursorOnGuest": {
+        "x": 0.39888,
+        "y": 0.40159,
+        "vis": true,
+        "name": "向日葵队长",
+        "seat": 0
+      },
+      "guestCursorOnHost": {
+        "x": 0.5694400000000001,
+        "y": 0.5770299999999999,
+        "vis": true,
+        "name": "豌豆射手",
+        "seat": 1
+      }
+    },
+    "reconnect": {
+      "mode": "cdp-offline",
+      "dropDetected": {
+        "paired": false,
+        "ws": "open",
+        "hostPaused": true,
+        "connStatus": "waiting"
+      },
+      "hostWaiting": {
+        "hostPaused": true,
+        "connStatus": "waiting",
+        "overlayShown": true,
+        "title": "队友已掉线，已暂停等待重连",
+        "statusText": "等待队友加入…（房间 QA-pvz2-mxtd8ut9）"
+      },
+      "hostFreeze": {
+        "t1": 12.53,
+        "t2": 12.53,
+        "frozen": true
+      },
+      "pairedAgain": {
+        "host": {
+          "paired": true,
+          "wsState": "open",
+          "gameStarted": true,
+          "ready": true
+        },
+        "guest": {
+          "paired": true,
+          "wsState": "open",
+          "frozen": true,
+          "snapshots": 1
+        }
+      },
+      "resumed": {
+        "hostPaused": false,
+        "connStatus": "ok",
+        "overlayShown": false,
+        "resync": {
+          "count": 4,
+          "hostCount": 4,
+          "guestCount": 0,
+          "reqCount": 0,
+          "epoch": 4,
+          "lastReason": "guest-req:guest-rejoined"
+        },
+        "statusText": "联机正常 · 队友:豌豆射手 · 72ms"
+      },
+      "resyncBefore": {
+        "host": {
+          "count": 1,
+          "hostCount": 1,
+          "guestCount": 0,
+          "reqCount": 0,
+          "epoch": 1,
+          "lastReason": "guest-hello-menu"
+        },
+        "guest": {
+          "count": 1,
+          "hostCount": 0,
+          "guestCount": 1,
+          "reqCount": 0,
+          "epoch": 1,
+          "lastReason": "guest-hello-menu"
+        }
+      },
+      "resyncAfter": {
+        "host": {
+          "count": 4,
+          "hostCount": 4,
+          "guestCount": 0,
+          "reqCount": 0,
+          "epoch": 4,
+          "lastReason": "guest-req:guest-rejoined"
+        },
+        "guest": {
+          "count": 4,
+          "hostCount": 0,
+          "guestCount": 4,
+          "reqCount": 0,
+          "epoch": 4,
+          "lastReason": "guest-req:guest-rejoined"
+        }
+      },
+      "snapshotsBefore": 39,
+      "snapshotsAfter": 40,
+      "after": {
+        "host": {
+          "gameStarted": true,
+          "ready": true,
+          "paired": true,
+          "scene": "inGameScene"
+        },
+        "mirrorConverged": {
+          "host": [
+            6,
+            7
+          ],
+          "guest": [
+            6,
+            7
+          ]
+        }
+      },
+      "offlineConsoleErrors": [
+        "guest: Failed to load resource: net::ERR_INTERNET_DISCONNECTED @ http://39.108.93.52:10011/pvz2-gardendless/audio/Sounds/Zombies/Modern/Basic/Groan1.mp3:0",
+        "guest: [audio] load error: http://39.108.93.52:10011/pvz2-gardendless/audio/Sounds/Zombies/Modern/Basic/Groan1.mp3 @ http://39.108.93.52:10011/pvz2-gardendless/game-audio.js:91",
+        "guest: Failed to load resource: net::ERR_INTERNET_DISCONNECTED @ http://39.108.93.52:10011/pvz2-gardendless/audio/Music/VOID.mp3:0",
+        "guest: [audio] load error: http://39.108.93.52:10011/pvz2-gardendless/audio/Music/VOID.mp3 @ http://39.108.93.52:10011/pvz2-gardendless/game-audio.js:91"
+      ]
+    },
+    "mirrorTamper": {
+      "tampered": {
+        "ok": true,
+        "count": 2,
+        "netId": 6
+      },
+      "before": {
+        "resync": {
+          "count": 4,
+          "hostCount": 0,
+          "guestCount": 4,
+          "reqCount": 0,
+          "epoch": 4,
+          "lastReason": "guest-req:guest-rejoined"
+        },
+        "plants": [
+          6,
+          7
+        ]
+      },
+      "after": {
+        "hostIds": [
+          6,
+          7
+        ],
+        "guest": {
+          "resync": {
+            "count": 5,
+            "hostCount": 0,
+            "guestCount": 5,
+            "reqCount": 1,
+            "epoch": 5,
+            "lastReason": "guest-intent:integrity:plants:dead-node#6"
+          },
+          "plants": [
+            6,
+            7
+          ],
+          "entities": 2,
+          "toast": "同步已修正 (#5)"
+        },
+        "grew": true
+      }
+    },
+    "settlement": {
+      "supported": true,
+      "tested": true,
+      "endedBefore": {
+        "ended": null,
+        "overlayPresent": false
+      },
+      "endedState": {
+        "ended": "win",
+        "overlayShown": true,
+        "title": "胜利",
+        "backInOverlay": true,
+        "backPointerEvents": "auto"
+      }
+    },
+    "hostReload": {
+      "hostSaveRevBefore": 18,
+      "blobRevBefore": null,
+      "hostReloaded": {
+        "rev": 19,
+        "ackRev": 19,
+        "phase": "menu",
+        "scene": "mainScene"
+      },
+      "coinBefore": 0,
+      "coinAfter": 0,
+      "guestFollowed": {
+        "scene": "mainScene",
+        "phase": "level",
+        "paired": true,
+        "ended": null,
+        "hostScene": "mainScene"
+      },
+      "pairedAfterReload": {
+        "host": {
+          "paired": true,
+          "wsState": "open"
+        },
+        "guest": {
+          "paired": true,
+          "wsState": "open"
+        }
+      }
+    },
+    "returned": "http://39.108.93.52:10011/?room=QA-pvz2-mxtd8ut9&game=pvz2-gardendless"
+  },
+  "lobbyUrl": "http://39.108.93.52:10011/",
+  "roomName": "QA-pvz2-mxtd8ut9",
+  "errors": [],
+  "consoleErrors": [],
+  "badResponses": [],
+  "ok": true,
+  "finishedAt": "2026-12-18T19:14:35.849Z"
+}

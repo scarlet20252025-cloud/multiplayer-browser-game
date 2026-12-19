@@ -1,0 +1,460 @@
+{
+  "ok": true,
+  "passed": 21,
+  "total": 21,
+  "checks": [
+    {
+      "name": "A0 both pages boot to main menu at mainScene",
+      "pass": true,
+      "detail": {
+        "host": "mainScene",
+        "guest": "mainScene"
+      }
+    },
+    {
+      "name": "A1 main menu SettingButton real click opens settings window; clicking its exit button (real click) closes it",
+      "pass": true,
+      "detail": {
+        "setBtn": {
+          "fx": 0.9658203125,
+          "fy": 0.9453571064437193,
+          "wp": {
+            "x": 989,
+            "y": 35
+          },
+          "vis": {
+            "w": 1024,
+            "h": 640.5224489795918
+          }
+        },
+        "afterSetting": {
+          "setting": true,
+          "players": false
+        },
+        "closeBtn": {
+          "fx": 0.856743359375,
+          "fy": 0.20077551488580747,
+          "wp": {
+            "x": 877,
+            "y": 512
+          },
+          "vis": {
+            "w": 1024,
+            "h": 640.5224489795918
+          }
+        },
+        "afterSettingClose": {
+          "setting": false,
+          "players": false
+        }
+      }
+    },
+    {
+      "name": "A2 guest real-mouse click on main menu PlayerSelectorButton is forwarded to host (host player selector window opens)",
+      "pass": true,
+      "detail": {
+        "gPl": {
+          "fx": 0.5,
+          "fy": 0.7758185919657423,
+          "wp": {
+            "x": 512,
+            "y": 144
+          },
+          "vis": {
+            "w": 1024,
+            "h": 640.5224489795918
+          }
+        },
+        "afterGuestPlayers": {
+          "setting": false,
+          "players": true
+        }
+      }
+    },
+    {
+      "name": "A3 host real mouse click on PlayButton enters worldMapScene; guest follows scene",
+      "pass": true,
+      "detail": {
+        "playBtn": {
+          "fx": 0.5,
+          "fy": 0.9066321179139479,
+          "wp": {
+            "x": 512,
+            "y": 60
+          },
+          "vis": {
+            "w": 1024,
+            "h": 640.5224489795918
+          }
+        }
+      }
+    },
+    {
+      "name": "A4 world map: real click on a locked level node does nothing (host stays worldMapScene, guest stays worldMapScene)",
+      "pass": true,
+      "detail": {
+        "fx": 0.6159765625,
+        "fy": 0.6184935830444536,
+        "ids": "normalLEVELNODE",
+        "n": 41
+      }
+    },
+    {
+      "name": "A5 main/world menu Almanac: host real click on almanac button -> almanacScene, guest follows; real Escape key returns both to worldMapScene",
+      "pass": true,
+      "detail": {
+        "almanacBoth": true,
+        "hostScene": "worldMapScene",
+        "guestScene": "worldMapScene"
+      }
+    },
+    {
+      "name": "A6 world menu Zen Garden: host real click on zengarden button -> zenGardenScene, guest follows; real Escape key returns both to worldMapScene",
+      "pass": true,
+      "detail": {
+        "zenBoth": true,
+        "hostScene": "worldMapScene",
+        "guestScene": "worldMapScene"
+      }
+    },
+    {
+      "name": "A7 guest real-mouse click on world map Store button is forwarded to host -> storeScene opens on host and guest follows",
+      "pass": true,
+      "detail": {
+        "wm3": {
+          "almanac": {
+            "fx": 0.24296875,
+            "fy": 0.05870207993474719
+          },
+          "zen": {
+            "fx": 0.3119140625,
+            "fy": 0.05870207993474719
+          },
+          "store": {
+            "fx": 0.9537109375,
+            "fy": 0.051832687601957694
+          }
+        },
+        "hostScene": "storeScene",
+        "guestScene": "storeScene"
+      }
+    },
+    {
+      "name": "A8 Store tabs via real mouse clicks: host clicks Coin tab -> host tab changes; guest clicks Gem tab (forwarded) -> host & guest tab become Gem/Gem",
+      "pass": true,
+      "detail": {
+        "before": "Plants",
+        "afterHostCoin": "Coin",
+        "afterGuestGemHost": "Gem",
+        "guestTab": "Gem"
+      }
+    },
+    {
+      "name": "A9 Store exit button real click -> both host & guest back to worldMapScene",
+      "pass": true,
+      "detail": {
+        "hostScene": "worldMapScene",
+        "guestScene": "worldMapScene"
+      }
+    },
+    {
+      "name": "B0 host real click on Egypt1 world node -> inGameScene chooser on both; both pick 4 cards & start battle (host+guest gameStarted/frozen)",
+      "pass": true,
+      "detail": {
+        "chooserReady": true,
+        "hPick": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "gPick": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ]
+      }
+    },
+    {
+      "name": "C1 in-game level panel (HUD 选关 real click): lists 13 worlds & all days, only unlocked egypt1 enabled, locked egypt2 disabled; real click on locked day does not switch level; close button works",
+      "pass": true,
+      "detail": {
+        "levelBtn": {
+          "x": 118,
+          "y": 492.390625,
+          "width": 46,
+          "height": 32
+        },
+        "panel0": {
+          "visible": true,
+          "worlds": 13,
+          "days": 499,
+          "enabled": 1,
+          "e1": {
+            "disabled": false,
+            "text": "1"
+          },
+          "e2": {
+            "disabled": true,
+            "pointer": "none"
+          }
+        },
+        "lvlBefore0": "egypt1",
+        "lvlAfterLockedClick": "egypt1",
+        "panelClosed": true
+      }
+    },
+    {
+      "name": "C2 level panel real click on unlocked Egypt2 (after normal save unlock + room-save sync): both host & guest switch to Egypt2 chooser (guest follows in-game level switch)",
+      "pass": true,
+      "detail": {
+        "hostPanelE2": {
+          "disabled": false
+        },
+        "guestPanelE2": {
+          "disabled": false
+        },
+        "swLevels": {
+          "h": "egypt2",
+          "g": "egypt2",
+          "hScene": "inGameScene",
+          "gScene": "inGameScene"
+        }
+      }
+    },
+    {
+      "name": "C3 Egypt2 battle started on both after level-panel switch",
+      "pass": true,
+      "detail": {
+        "host": {
+          "level": "egypt2",
+          "started": true
+        },
+        "guest": {
+          "level": "egypt2",
+          "started": true,
+          "frozen": true
+        }
+      }
+    },
+    {
+      "name": "D1 HUD 重启本关 real click on GUEST -> host executes restart (new startTs + restartCount increases); guest follows the restart and both return to battle after picking cards in the chooser",
+      "pass": true,
+      "detail": {
+        "before": {
+          "h": 0,
+          "g": 0
+        },
+        "after": {
+          "h": 1,
+          "g": 0
+        },
+        "d1State": "picked-and-started",
+        "d1Levels": {
+          "h": "egypt2",
+          "g": "egypt2"
+        },
+        "startTsBefore": 1797629225057,
+        "startTsAfter": 1797629244288
+      }
+    },
+    {
+      "name": "D2 HUD 重启本关 real click on HOST -> host executes restart again (new startTs + restartCount increases); guest follows and both return to battle after chooser re-pick",
+      "pass": true,
+      "detail": {
+        "before": {
+          "h": 1,
+          "g": 0
+        },
+        "after": {
+          "h": 2,
+          "g": 0
+        },
+        "d2State": "picked-and-started",
+        "startTsBefore": 1797629244288,
+        "startTsAfter": 1797629263405
+      }
+    },
+    {
+      "name": "D3 Pause menu real clicks: guest Esc pauses both; host real-clicks 继续游戏 (rightmost pause button) -> both resume & guest pause screen closes",
+      "pass": true,
+      "detail": {
+        "pause": {
+          "paused": true,
+          "rootActive": true,
+          "kids": [
+            {
+              "name": "ExitButton",
+              "fx": 0.3125,
+              "fy": 0.6662474510603589,
+              "active": true
+            },
+            {
+              "name": "RestartButton",
+              "fx": 0.5,
+              "fy": 0.6662474510603589,
+              "active": true
+            },
+            {
+              "name": "ResumeButton",
+              "fx": 0.6875,
+              "fy": 0.6662474510603589,
+              "active": true
+            }
+          ],
+          "exitSure": {
+            "fx": 0.578125,
+            "fy": 0.630333018964111,
+            "active": false
+          },
+          "restartSure": {
+            "fx": 0.578125,
+            "fy": 0.630333018964111,
+            "active": false
+          },
+          "activeSure": {
+            "exit": false,
+            "restart": false
+          }
+        },
+        "after": {
+          "h": {
+            "paused": false,
+            "rootActive": false,
+            "kids": [
+              {
+                "name": "ExitButton",
+                "fx": 0.3125,
+                "fy": 0.6662474510603589,
+                "active": false
+              },
+              {
+                "name": "RestartButton",
+                "fx": 0.5,
+                "fy": 0.6662474510603589,
+                "active": false
+              },
+              {
+                "name": "ResumeButton",
+                "fx": 0.6875,
+                "fy": 0.6662474510603589,
+                "active": false
+              }
+            ],
+            "exitSure": {
+              "fx": 0.578125,
+              "fy": 0.630333018964111,
+              "active": false
+            },
+            "restartSure": {
+              "fx": 0.578125,
+              "fy": 0.630333018964111,
+              "active": false
+            },
+            "activeSure": {
+              "exit": false,
+              "restart": false
+            }
+          },
+          "g": {
+            "paused": false,
+            "rootActive": false,
+            "kids": [
+              {
+                "name": "ExitButton",
+                "fx": 0.3125,
+                "fy": 0.6662474510603589,
+                "active": false
+              },
+              {
+                "name": "RestartButton",
+                "fx": 0.5,
+                "fy": 0.6662474510603589,
+                "active": false
+              },
+              {
+                "name": "ResumeButton",
+                "fx": 0.6875,
+                "fy": 0.6662474510603589,
+                "active": false
+              }
+            ],
+            "exitSure": {
+              "fx": 0.578125,
+              "fy": 0.630333018964111,
+              "active": false
+            },
+            "restartSure": {
+              "fx": 0.578125,
+              "fy": 0.630333018964111,
+              "active": false
+            },
+            "activeSure": {
+              "exit": false,
+              "restart": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "D4 native pause menu 重新开始 via host real clicks (middle restart button -> confirm window Delete) restarts the level; both host & guest go through the chooser and return to battle",
+      "pass": true,
+      "detail": {
+        "rcBefore": {
+          "h": 2,
+          "g": 0
+        },
+        "rcAfter": {
+          "h": 2,
+          "g": 0
+        },
+        "d4State": "picked-and-started",
+        "restartSure": {
+          "fx": 0.578125,
+          "fy": 0.630333018964111,
+          "active": true
+        }
+      }
+    },
+    {
+      "name": "D5 native pause menu 退出游戏 via host real clicks (exit button -> confirm window Delete): host exits the level and guest follows to the same non-game scene",
+      "pass": true,
+      "detail": {
+        "before": "inGameScene",
+        "after": {
+          "h": "worldMapScene",
+          "g": "worldMapScene"
+        },
+        "exitSure": {
+          "fx": 0.578125,
+          "fy": 0.630333018964111,
+          "active": true
+        }
+      }
+    },
+    {
+      "name": "E1 guest native pause 退出游戏 via real clicks (exit -> confirm Delete): guest navigates back to lobby; host shows offline/waiting state",
+      "pass": true,
+      "detail": {
+        "guestUrl": "http://39.108.93.52:10011/?room=QA-pvz2-mxthya2k&game=pvz2-gardendless",
+        "hostWaitAfterGuestExit": {
+          "conn": "waiting",
+          "hostPaused": true,
+          "overlay": true,
+          "overlayText": "队友已掉线，已暂停等待重连\n等待队友 Guest47 重连… 已等待 0s\n取消等待，继续单人\n返回房间"
+        }
+      }
+    },
+    {
+      "name": "E2 HUD 返回房间 real click on host navigates host to lobby URL (/?room=...)",
+      "pass": true,
+      "detail": {
+        "hostUrl": "http://39.108.93.52:10011/?room=QA-pvz2-mxthya2k&game=pvz2-gardendless"
+      }
+    }
+  ],
+  "pageErrors": [],
+  "verifiedAt": "2026-12-18T21:29:37.375Z"
+}

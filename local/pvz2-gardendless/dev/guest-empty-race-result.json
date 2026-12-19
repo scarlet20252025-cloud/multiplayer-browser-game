@@ -1,0 +1,94 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "name": "host starts right after opening guest; guest eventually reaches gameStarted+frozen",
+      "pass": true,
+      "detail": {
+        "host": true,
+        "guest": {
+          "started": true,
+          "frozen": true,
+          "phase": "frozen"
+        }
+      }
+    },
+    {
+      "name": "guest has a non-empty seed bank after the slow/racing start (4 cards, not 0)",
+      "pass": true,
+      "detail": {
+        "gCards": {
+          "cfs": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "max": 4,
+          "cus": 4,
+          "started": true,
+          "btnActive": false,
+          "chooserActive": false
+        },
+        "startCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ]
+      }
+    },
+    {
+      "name": "host received guest deck (4 cards) and guest start button/chooser are closed",
+      "pass": true,
+      "detail": {
+        "hInfo": {
+          "guestDeck": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "startCards": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ]
+        },
+        "gCards": {
+          "cfs": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "max": 4,
+          "cus": 4,
+          "started": true,
+          "btnActive": false,
+          "chooserActive": false
+        }
+      }
+    },
+    {
+      "name": "no uncaught page errors during the racing start",
+      "pass": true,
+      "detail": {
+        "pageErrors": []
+      }
+    }
+  ],
+  "logs": [
+    "[coop] guest new level instance detected: level=egypt1 epoch=1 -> reset & wait chooser",
+    "[coop] guest guestFinalizeStart wantsChooser=true localChooseCardMode=false",
+    "[coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797620320418",
+    "[coop] chooser ready mode=true max=4 laid=true cus=4 seed=true",
+    "[coop] phase chooser",
+    "[coop] guest chooser ready level=egypt1 chooserMode=true pendingStart=true ts=1797620320418",
+    "[coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797620320418",
+    "[coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797620320418"
+  ],
+  "errors": [],
+  "verifiedAt": "2026-12-18T18:59:04.354Z"
+}

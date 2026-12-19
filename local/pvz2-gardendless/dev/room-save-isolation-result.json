@@ -1,0 +1,23 @@
+{
+  "startedAt": "2026-12-18T03:14:51.872Z",
+  "checks": {
+    "roomA": {
+      "key": "isoa-mxsf0dok",
+      "rev": 2,
+      "initialRev": 1,
+      "hasMarker": true
+    },
+    "roomB": {
+      "key": "isob-mxsf0s70",
+      "rev": 1,
+      "room": "ISOB-mxsf0s70",
+      "hasMarker": false
+    },
+    "api": {
+      "exposesMarker": false
+    }
+  },
+  "lobbyUrl": "http://127.0.0.1:19663/",
+  "ok": true,
+  "finishedAt": "2026-12-18T03:15:30.647Z"
+}

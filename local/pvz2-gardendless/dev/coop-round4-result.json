@@ -1,0 +1,1906 @@
+{
+  "startedAt": "2026-12-18T19:23:35.146Z",
+  "ports": {
+    "relayPort": 49686,
+    "servePort": 49687
+  },
+  "bootMs": 13317,
+  "boot": {
+    "host": {
+      "phase": "menu",
+      "scene": "mainScene",
+      "ready": true,
+      "paired": true,
+      "ws": "open",
+      "lvl": "egypt1",
+      "lvlE": 0,
+      "gE": 0,
+      "started": false,
+      "frozen": false,
+      "choosing": false,
+      "chosen": [],
+      "sun": null,
+      "conn": "init",
+      "paused": false,
+      "save": {
+        "rev": 1,
+        "ack": 1,
+        "app": 0,
+        "err": null
+      },
+      "resync": 1,
+      "err": null
+    },
+    "guest": {
+      "phase": "menu",
+      "scene": "mainScene",
+      "ready": true,
+      "paired": true,
+      "ws": "open",
+      "lvl": "egypt1",
+      "lvlE": 0,
+      "gE": 0,
+      "started": false,
+      "frozen": false,
+      "choosing": false,
+      "chosen": [],
+      "sun": null,
+      "conn": "ok",
+      "paused": false,
+      "save": {
+        "rev": 1,
+        "ack": 1,
+        "app": 1,
+        "err": null
+      },
+      "resync": 1,
+      "err": null
+    }
+  },
+  "saveBoot": {
+    "saveBoot": {
+      "coin": 0,
+      "gem": 0,
+      "forceLevel": "",
+      "tut1": 3,
+      "egypt1": 1,
+      "egypt2": 0,
+      "w1": true,
+      "w2": false,
+      "curWM": 1,
+      "features": {
+        "feature_lod": true,
+        "feature_zengarden": true,
+        "feature_almanac": true,
+        "feature_coins": true,
+        "feature_worldmap": true,
+        "feature_worldkeys": true,
+        "feature_plantfood": true,
+        "feature_powerup": true,
+        "feature_store": true
+      },
+      "lang": 1
+    },
+    "guestSaveBoot": {
+      "coin": 0,
+      "gem": 0,
+      "egypt1": 1,
+      "egypt2": 0,
+      "w2": false,
+      "curWM": 1
+    }
+  },
+  "worldmap": {
+    "wmInfo": {
+      "hostWM": 1,
+      "hostWMInScene": 1
+    },
+    "guestWM": {
+      "guestWM": 1,
+      "scene": "worldMapScene",
+      "coins": 0
+    }
+  },
+  "chooser": {
+    "host": {
+      "max": 4,
+      "cus": 4,
+      "seed": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine"
+      ],
+      "lvl": "神秘埃及 - 第 1 天"
+    },
+    "guest": {
+      "max": 4,
+      "cus": 4,
+      "seed": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine"
+      ],
+      "lvl": "神秘埃及 - 第 1 天"
+    }
+  },
+  "pick": {
+    "pick": {
+      "chosen": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine"
+      ],
+      "errs": [],
+      "startable": true
+    },
+    "letsRockBtn": {
+      "x": 1146,
+      "y": 675,
+      "wp": {
+        "x": 917,
+        "y": 40
+      }
+    }
+  },
+  "chooserAfter": {
+    "host": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine"
+    ],
+    "guest": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine"
+    ],
+    "hostStartCards": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine"
+    ],
+    "guestStartCards": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine"
+    ]
+  },
+  "sunSyncDetail": {
+    "sunBefore": 350,
+    "sunReady": true,
+    "collected": {
+      "cur": 400,
+      "beforeSent": 5,
+      "afterSent": 6,
+      "sunReady": true,
+      "retried": false
+    }
+  },
+  "snapInfo": {
+    "snapInfo": {
+      "prog": 0.1,
+      "hash": "6f17077e",
+      "phase": "playing",
+      "levelId": "egypt1",
+      "levelEpoch": 1,
+      "cards": 4,
+      "zombies": 2,
+      "plants": 3,
+      "animT": true,
+      "zAnimT": true,
+      "hashRecomputed": null
+    },
+    "guestSnap": {
+      "hash": "6f17077e",
+      "seq": 417,
+      "snapAgeMs": 39,
+      "snapshots": 132
+    }
+  },
+  "awardContinue": {
+    "ok": true
+  },
+  "buy": {
+    "name": "jalapeno",
+    "cur": "gem",
+    "req": 40,
+    "before": {
+      "coin": 5000,
+      "gem": 500
+    },
+    "after": {
+      "coin": 5000,
+      "gem": -40
+    },
+    "n": 12
+  },
+  "expectAfterBuy": {
+    "coin": 5000,
+    "gem": -40,
+    "name": "jalapeno"
+  },
+  "noiseConsole": [
+    {
+      "key": "guest",
+      "offline": true,
+      "line": "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "key": "guest",
+      "offline": true,
+      "line": "error: [audio] load error: http://127.0.0.1:49687/audio/Music/VOID.mp3"
+    },
+    {
+      "key": "host",
+      "offline": true,
+      "line": "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "key": "host",
+      "offline": true,
+      "line": "error: [audio] load error: http://127.0.0.1:49687/audio/Sounds/Game/UI/Awooga.mp3"
+    },
+    {
+      "key": "host",
+      "offline": true,
+      "line": "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "key": "host",
+      "offline": true,
+      "line": "error: [audio] load error: http://127.0.0.1:49687/audio/Sounds/Zombies/Egypt/Basic/Groan3.mp3"
+    }
+  ],
+  "errors": {
+    "pageErrs": [],
+    "consoleErrs": [],
+    "noisyCount": 6
+  },
+  "finalStates": {
+    "host": {
+      "phase": "started",
+      "scene": "inGameScene",
+      "ready": true,
+      "paired": true,
+      "ws": "open",
+      "lvl": "egypt1",
+      "lvlE": 1,
+      "gE": 0,
+      "started": true,
+      "frozen": false,
+      "choosing": false,
+      "chosen": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine",
+        "jalapeno"
+      ],
+      "sun": 200,
+      "conn": "ok",
+      "paused": false,
+      "save": {
+        "rev": 49,
+        "ack": 49,
+        "app": 34,
+        "err": null
+      },
+      "resync": 4,
+      "err": null
+    },
+    "guest": {
+      "phase": "frozen",
+      "scene": "inGameScene",
+      "ready": true,
+      "paired": true,
+      "ws": "open",
+      "lvl": "egypt1",
+      "lvlE": 0,
+      "gE": 1,
+      "started": true,
+      "frozen": true,
+      "choosing": false,
+      "chosen": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine",
+        "jalapeno"
+      ],
+      "sun": 200,
+      "conn": "ok",
+      "paused": false,
+      "save": {
+        "rev": 49,
+        "ack": 49,
+        "app": 49,
+        "err": null
+      },
+      "resync": 4,
+      "err": null
+    }
+  },
+  "completedAt": "2026-12-18T19:26:26.252Z",
+  "durationMs": 171106,
+  "fatal": null,
+  "passed": 36,
+  "failed": 0,
+  "ok": true,
+  "checks": [
+    {
+      "name": "boot: both at main menu (no auto-skip), paired, adapter ready",
+      "pass": true,
+      "detail": {
+        "bootMs": 13317,
+        "host": {
+          "phase": "menu",
+          "scene": "mainScene",
+          "ready": true,
+          "paired": true,
+          "ws": "open",
+          "lvl": "egypt1",
+          "lvlE": 0,
+          "gE": 0,
+          "started": false,
+          "frozen": false,
+          "choosing": false,
+          "chosen": [],
+          "sun": null,
+          "conn": "init",
+          "paused": false,
+          "save": {
+            "rev": 1,
+            "ack": 1,
+            "app": 0,
+            "err": null
+          },
+          "resync": 1,
+          "err": null
+        },
+        "guest": {
+          "phase": "menu",
+          "scene": "mainScene",
+          "ready": true,
+          "paired": true,
+          "ws": "open",
+          "lvl": "egypt1",
+          "lvlE": 0,
+          "gE": 0,
+          "started": false,
+          "frozen": false,
+          "choosing": false,
+          "chosen": [],
+          "sun": null,
+          "conn": "ok",
+          "paused": false,
+          "save": {
+            "rev": 1,
+            "ack": 1,
+            "app": 1,
+            "err": null
+          },
+          "resync": 1,
+          "err": null
+        }
+      }
+    },
+    {
+      "name": "room save: host created normal progression save (coin 0/gem 0, tutorial done, egypt1=1 unlocked, egypt2 & w2 locked, WM=Egypt, ZH) and guest applied same pp",
+      "pass": true,
+      "detail": {
+        "saveBoot": {
+          "coin": 0,
+          "gem": 0,
+          "forceLevel": "",
+          "tut1": 3,
+          "egypt1": 1,
+          "egypt2": 0,
+          "w1": true,
+          "w2": false,
+          "curWM": 1,
+          "features": {
+            "feature_lod": true,
+            "feature_zengarden": true,
+            "feature_almanac": true,
+            "feature_coins": true,
+            "feature_worldmap": true,
+            "feature_worldkeys": true,
+            "feature_plantfood": true,
+            "feature_powerup": true,
+            "feature_store": true
+          },
+          "lang": 1
+        },
+        "guestSaveBoot": {
+          "coin": 0,
+          "gem": 0,
+          "egypt1": 1,
+          "egypt2": 0,
+          "w2": false,
+          "curWM": 1
+        }
+      }
+    },
+    {
+      "name": "room save: rev ack/applied on both sides, HUD status green + rtt",
+      "pass": true,
+      "detail": {
+        "hostSave": {
+          "rev": 1,
+          "ackRev": 1,
+          "appliedRev": 0,
+          "pending": false,
+          "dirty": false,
+          "error": null,
+          "bytes": 7606,
+          "revisions": 1,
+          "lastSavedAt": 0,
+          "lastAckAt": 1797621829595
+        },
+        "guestSave": {
+          "rev": 1,
+          "ackRev": 1,
+          "appliedRev": 1,
+          "pending": false,
+          "dirty": false,
+          "error": null,
+          "bytes": 0,
+          "revisions": 0,
+          "lastSavedAt": 1797621829595,
+          "lastAckAt": 0
+        }
+      }
+    },
+    {
+      "name": "HUD status bar shows 联机正常 + peer name + latency",
+      "pass": true,
+      "detail": {
+        "hudStatus": {
+          "text": "联机正常 · 队友:Guest · 8ms",
+          "color": "rgb(76, 175, 80)"
+        },
+        "rtt": 8
+      }
+    },
+    {
+      "name": "guest local savePP is suppressed (no room-save echo, guest authoritative pp untouched)",
+      "pass": true,
+      "detail": {
+        "revBefore": 1,
+        "hostAfter": {
+          "rev": 1,
+          "ackRev": 1,
+          "appliedRev": 0,
+          "pending": false,
+          "dirty": false,
+          "error": null,
+          "bytes": 7606,
+          "revisions": 1,
+          "lastSavedAt": 0,
+          "lastAckAt": 1797621829595
+        },
+        "guestSuppressed": [
+          "guest boot: no room save yet (will apply when host saves)"
+        ]
+      }
+    },
+    {
+      "name": "GUEST real click on Play forwarded to host -> host Play -> world map; guest follows into Egypt world (WM=1)",
+      "pass": true,
+      "detail": {
+        "wmInfo": {
+          "hostWM": 1,
+          "hostWMInScene": 1
+        },
+        "guestWM": {
+          "guestWM": 1,
+          "scene": "worldMapScene",
+          "coins": 0
+        }
+      }
+    },
+    {
+      "name": "world map real click Egypt1 -> both inGameScene; chooser mode on both with same seed list & slot count",
+      "pass": true,
+      "detail": {
+        "host": {
+          "max": 4,
+          "cus": 4,
+          "seed": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "lvl": "神秘埃及 - 第 1 天"
+        },
+        "guest": {
+          "max": 4,
+          "cus": 4,
+          "seed": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "lvl": "神秘埃及 - 第 1 天"
+        }
+      }
+    },
+    {
+      "name": "guest chooser: enters choosing phase with empty chosen list before host picks (snapshot-driven mirroring)",
+      "pass": true,
+      "detail": {
+        "phase": "choosing",
+        "chosen": []
+      }
+    },
+    {
+      "name": "host Let's Rock -> gameStarted; guest mirrors all chosen cards, calls letsRock, freezes & reports frozen",
+      "pass": true,
+      "detail": {
+        "pick": {
+          "chosen": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine"
+          ],
+          "errs": [],
+          "startable": true
+        },
+        "cfs": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "guestCfs": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "startCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ]
+      }
+    },
+    {
+      "name": "in game: host gamedTime advances, guest gamedTime frozen",
+      "pass": true,
+      "detail": {
+        "gtA": 6.1071000000015,
+        "gtB": 7.1288000000007585,
+        "ggtA": 0.08440000000223519,
+        "ggtB": 0.08440000000223519
+      }
+    },
+    {
+      "name": "plant mirror: host sunflower (2,2) -> guest mirrored by netId",
+      "pass": true,
+      "detail": {
+        "p1": {
+          "id": 6
+        },
+        "g1": {
+          "id": 6,
+          "type": "sunflower",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 2,
+          "c": 2,
+          "x": 529,
+          "y": 261
+        }
+      }
+    },
+    {
+      "name": "zombie mirror: host basic zombie (moved into lawn x=900) -> guest zombie by netId with visible body",
+      "pass": true,
+      "detail": {
+        "hz2": {
+          "id": 8,
+          "x": 897
+        },
+        "gz": {
+          "id": 8,
+          "type": "basic",
+          "l": 3,
+          "x": 898
+        }
+      }
+    },
+    {
+      "name": "position smoothing: guest zombie position changes smoothly between 12.5Hz snapshots (mid-snapshot samples differ)",
+      "pass": true,
+      "detail": {
+        "smoothSamples": [
+          898.3,
+          896.8,
+          895.2,
+          893.7
+        ]
+      }
+    },
+    {
+      "name": "projectile mirror: host peashooter shot -> guest projectile appears (type carried) & moves",
+      "pass": true,
+      "detail": {
+        "hProj": {
+          "type": "pea",
+          "x": 571
+        },
+        "gProj": {
+          "id": 9,
+          "type": "pea",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 3,
+          "c": null,
+          "x": 576,
+          "y": 181
+        }
+      }
+    },
+    {
+      "name": "guest intents: select+cell via sendIntent -> host wallnut (4,4) planted -> guest mirrors it",
+      "pass": true,
+      "detail": {
+        "gi": {
+          "before": 3,
+          "after": 5
+        },
+        "hostWall": {
+          "id": 12
+        },
+        "guestWall": {
+          "id": 12,
+          "type": "wallnut",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 4,
+          "c": 4,
+          "x": 665,
+          "y": 100
+        }
+      }
+    },
+    {
+      "name": "sun sync: host produceSun -> guest mirror -> guest collect intent -> host +50 -> guest synced",
+      "pass": true,
+      "detail": {
+        "sunBefore": 350,
+        "hSunObj": {
+          "id": 11
+        },
+        "gSunObj": {
+          "id": 11,
+          "type": null,
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": null,
+          "c": null,
+          "x": 520,
+          "y": 261
+        },
+        "collected": {
+          "cur": 400,
+          "beforeSent": 5,
+          "afterSent": 6,
+          "sunReady": true,
+          "retried": false
+        },
+        "guestSunSync": 400
+      }
+    },
+    {
+      "name": "snapshot quality: includes phase/levelEpoch/prog/hash/cards, plant+zombie animT; guest tracks seq/snapshots & hash",
+      "pass": true,
+      "detail": {
+        "snapInfo": {
+          "prog": 0.1,
+          "hash": "6f17077e",
+          "phase": "playing",
+          "levelId": "egypt1",
+          "levelEpoch": 1,
+          "cards": 4,
+          "zombies": 2,
+          "plants": 3,
+          "animT": true,
+          "zAnimT": true,
+          "hashRecomputed": null
+        },
+        "guestSnap": {
+          "hash": "6f17077e",
+          "seq": 417,
+          "snapAgeMs": 39,
+          "snapshots": 132
+        }
+      }
+    },
+    {
+      "name": "Chinese default on both (MultiLanguage=1, pause menu 游戏暂停/继续游戏/重新开始)",
+      "pass": true,
+      "detail": {
+        "langHost": {
+          "lang": 1,
+          "title": "游戏暂停",
+          "resume": "继续游戏",
+          "restart": "重新开始"
+        },
+        "langGuest": {
+          "lang": 1
+        }
+      }
+    },
+    {
+      "name": "bidirectional cursor: host->guest & guest->host visible with names/colors and normalized coordinates",
+      "pass": true,
+      "detail": {
+        "cg": {
+          "x": 0.5476599999999999,
+          "y": 0.48611,
+          "vis": true,
+          "name": "Host",
+          "color": "#4caf50",
+          "el": "block"
+        },
+        "ch2": {
+          "x": 0.25,
+          "y": 0.72222,
+          "vis": true,
+          "name": "Guest",
+          "color": "#ff9800",
+          "el": "block"
+        }
+      }
+    },
+    {
+      "name": "win: host victory() -> guest ended=win + overlay visible with return-to-lobby",
+      "pass": true,
+      "detail": {
+        "ended": "win"
+      }
+    },
+    {
+      "name": "award scene sync: host -> awardScene, guest follows, ended overlay cleared",
+      "pass": true,
+      "detail": {
+        "ended": null,
+        "display": "none"
+      }
+    },
+    {
+      "name": "award continue -> next level egypt2: both inGameScene, currentLevelId=egypt2, chooser ready on both",
+      "pass": true,
+      "detail": {
+        "hNext": {
+          "lvl": "egypt2",
+          "phase": "level"
+        },
+        "gNextScene": {
+          "lvl": "egypt2",
+          "phase": "level"
+        }
+      }
+    },
+    {
+      "name": "leave level -> world map: both back at worldMapScene (guest follows)",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "store scene sync: both storeScene, coins/gems equal",
+      "pass": true,
+      "detail": {
+        "sh": {
+          "coin": 0,
+          "gem": 0,
+          "tab": "Plants",
+          "scene": "storeScene"
+        },
+        "sg": {
+          "coin": 0,
+          "gem": 0,
+          "tab": "Plants",
+          "scene": "storeScene"
+        }
+      }
+    },
+    {
+      "name": "store purchase: host buy changes currency, save rev++ broadcast, guest applies room-save (coins/gems equal)",
+      "pass": true,
+      "detail": {
+        "buy": {
+          "name": "jalapeno",
+          "cur": "gem",
+          "req": 40,
+          "before": {
+            "coin": 5000,
+            "gem": 500
+          },
+          "after": {
+            "coin": 5000,
+            "gem": -40
+          },
+          "n": 12
+        },
+        "saveAfterBuy": {
+          "host": {
+            "rev": 27,
+            "ack": 27,
+            "app": 0,
+            "err": null
+          },
+          "guest": {
+            "rev": 27,
+            "ack": 27,
+            "app": 27,
+            "err": null
+          }
+        },
+        "ph": {
+          "coin": 5000,
+          "gem": -40,
+          "tab": "Plants",
+          "scene": "storeScene"
+        },
+        "pg": {
+          "scene": "storeScene",
+          "tab": "Plants",
+          "coin": 5000,
+          "gem": -40
+        }
+      }
+    },
+    {
+      "name": "GUEST click forwarding: guest real click on store Upgrades icon -> host switches tab (Upgrades) & guest tab follows",
+      "pass": true,
+      "detail": {
+        "tabPos": {
+          "x": 296,
+          "y": 52,
+          "wp": {
+            "x": 237,
+            "y": 594
+          }
+        },
+        "host": {
+          "tab": "Upgrades"
+        },
+        "guest": {
+          "tab": "Upgrades",
+          "scene": "storeScene"
+        }
+      }
+    },
+    {
+      "name": "HOST reload: room save restored from relay (same rev/coins/plant), guest follows new host back to main menu & stays paired",
+      "pass": true,
+      "detail": {
+        "hostAfterReload": {
+          "save": {
+            "rev": 35,
+            "ackRev": 35,
+            "appliedRev": 34,
+            "pending": false,
+            "dirty": false,
+            "error": null,
+            "bytes": 15097,
+            "revisions": 1,
+            "lastSavedAt": 1797621908608,
+            "lastAckAt": 1797621909222
+          },
+          "coin": 5000,
+          "gem": -40,
+          "scene": "mainScene",
+          "plant": {
+            "medal": false,
+            "progress": 1,
+            "tutorialLevel": 0,
+            "costume": -1,
+            "costumes": [],
+            "boost": 0
+          }
+        },
+        "guestBackMenu": {
+          "scene": "mainScene",
+          "paired": true,
+          "conn": "ok"
+        }
+      }
+    },
+    {
+      "name": "GUEST reload: room-save re-sent on attach -> guest restores coins/gem/plant & rev",
+      "pass": true,
+      "detail": {
+        "save": {
+          "rev": 36,
+          "ackRev": 36,
+          "appliedRev": 36,
+          "pending": false,
+          "dirty": false,
+          "error": null,
+          "bytes": 0,
+          "revisions": 0,
+          "lastSavedAt": 1797621910186,
+          "lastAckAt": 0
+        },
+        "coin": 5000,
+        "gem": -40,
+        "plant": {
+          "medal": false,
+          "progress": 1,
+          "tutorialLevel": 0,
+          "costume": -1,
+          "costumes": [],
+          "boost": 0
+        },
+        "scene": "mainScene"
+      }
+    },
+    {
+      "name": "new room gets its own fresh normal save (not the old room blob): coin 0/gem 0, purchased plant not owned, rev starts at 1",
+      "pass": true,
+      "detail": {
+        "save": {
+          "rev": 1,
+          "ackRev": 1,
+          "appliedRev": 0,
+          "pending": false,
+          "dirty": false,
+          "error": null,
+          "bytes": 7610,
+          "revisions": 1,
+          "lastSavedAt": 0,
+          "lastAckAt": 1797621932098
+        },
+        "coin": 0,
+        "gem": 0,
+        "room": "r4new"
+      }
+    },
+    {
+      "name": "re-entered egypt1 after reloads: both gameStarted, guest frozen",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "guest offline -> host status turns offline/red, wait overlay shown, host simulation PAUSED (gamedTime frozen)",
+      "pass": true,
+      "detail": {
+        "hostPaused": {
+          "hostPaused": true,
+          "conn": "offline",
+          "overlay": "host-wait",
+          "text": "队友已离线，已暂停等待重连…（0s）",
+          "overlayText": "等待队友 Guest 重连… 已等待 0s"
+        },
+        "gtP1": 11.266699999999258,
+        "gtP2": 11.266699999999258
+      }
+    },
+    {
+      "name": "guest back online -> host auto unpauses, overlay hidden, simulation advances, guest re-synced (resync/resync-req counted)",
+      "pass": true,
+      "detail": {
+        "hostResumed": {
+          "conn": "ok",
+          "hostPaused": false,
+          "resync": 2
+        },
+        "gtR1": 11.557300000000746,
+        "gtR2": 12.46880000000074,
+        "guest": {
+          "phase": "frozen",
+          "scene": "inGameScene",
+          "ready": true,
+          "paired": true,
+          "ws": "open",
+          "lvl": "egypt1",
+          "lvlE": 0,
+          "gE": 1,
+          "started": true,
+          "frozen": true,
+          "choosing": false,
+          "chosen": [
+            "sunflower",
+            "peashooter",
+            "wallnut",
+            "potatomine",
+            "jalapeno"
+          ],
+          "sun": 200,
+          "conn": "ok",
+          "paused": false,
+          "save": {
+            "rev": 48,
+            "ack": 48,
+            "app": 48,
+            "err": null
+          },
+          "resync": 2,
+          "err": null
+        },
+        "hostOverlayAfter": true
+      }
+    },
+    {
+      "name": "host offline -> guest shows waiting/offline UI; host back -> guest reconnects, overlay hidden, state resynced",
+      "pass": true,
+      "detail": {
+        "guestWait": {
+          "conn": "offline",
+          "overlayShown": true,
+          "text": "主机已离线，正在重连…（0s）",
+          "sub": "等待主机 Host 恢复… 已等待 0s"
+        },
+        "guestRecovered": {
+          "conn": "ok",
+          "hidden": true,
+          "resync": 3,
+          "req": 0,
+          "frozen": true,
+          "started": true
+        },
+        "hostRecovered": {
+          "conn": "ok",
+          "started": true,
+          "resync": 3,
+          "paused": false
+        }
+      }
+    },
+    {
+      "name": "tamper injection: guest mirror entity destroyed -> integrity watchdog requests resync -> host sends full state -> mirror restored, resync counter incremented",
+      "pass": true,
+      "detail": {
+        "tamper": {
+          "destroyed": 6
+        },
+        "beforeResyncCount": 3,
+        "hostResyncBeforeTamper": 3,
+        "afterTamper": {
+          "resync": 4,
+          "req": 1,
+          "has": true,
+          "entities": 1,
+          "toast": "同步已修正 (#4)"
+        },
+        "hostResync": {
+          "count": 4,
+          "hostCount": 4,
+          "guestCount": 0,
+          "reqCount": 0,
+          "epoch": 4,
+          "lastReason": "guest-intent:integrity:plants:dead-node#6"
+        }
+      }
+    },
+    {
+      "name": "bad/unknown frames & invalid intents are ignored safely (pages alive, no new pageerror)",
+      "pass": true,
+      "detail": {
+        "errCountBefore": 0,
+        "errCountAfter": 0
+      }
+    },
+    {
+      "name": "no uncaught page errors / real console errors during whole round-4 flow (offline network/audio noise classified separately)",
+      "pass": true,
+      "detail": {
+        "pageErrs": [],
+        "consoleErrs": [],
+        "noisyCount": 6
+      }
+    }
+  ],
+  "logs": {
+    "host": [
+      "log: [coop] audio default volume set to 50% (music + sfx)",
+      "log: [coop] patch KeyListener.onWindowUnFocused focus-loss auto-pause disabled in battle",
+      "log: [coop] patch Character.prototype.update guard installed",
+      "log: [coop] patch levelController.prototype.update guard installed",
+      "log: [coop] patch Conveyor update freeze + guest chooseCard intercept installed",
+      "log: [coop] patch input patches installed",
+      "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+      "log: [coop] patch pause sync (pauseMenu wrapper + guest exit) installed",
+      "log: [coop] patch projectileRes.getProjectile tagging installed",
+      "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+      "log: [coop] patch sunflower.dropOneCoin gold tagging installed",
+      "log: [coop] patch AllPlayerProperties.savePP wrapped (host -> room-save; guest suppressed)",
+      "log: [coop] patch Store tab patch installed",
+      "log: [coop] patch WorldMap async guard installed (18 methods)",
+      "log: [coop] patch WorldMapScene async guard installed (29 methods)",
+      "log: [coop] patch LevelPlay async guard installed (0 methods)",
+      "log: [coop] patch Cards async guard installed (39 methods)",
+      "log: [coop] patch Store async guard installed (16 methods)",
+      "log: [coop] patch AwardScene async guard installed (8 methods)",
+      "log: [coop] patch Conveyor async guard installed (23 methods)",
+      "log: [coop] patch levelController async guard installed (213 methods)",
+      "log: [coop] patch SettingWindow.switchLanguage language-preference hook installed",
+      "log: [coop] lang boot: default Chinese (not manual) -> ML.currentLanguage=1",
+      "log: [coop] boot resolved level=egypt1 lang=1",
+      "log: [coop] save host boot: no room save -> creating normal progression save",
+      "log: [coop] save fresh default save -> co-op Egypt1 baseline",
+      "log: [coop] scene watcher started",
+      "log: [coop] phase menu",
+      "log: [coop] host boot ready at main menu (save=created)",
+      "log: [coop] conn status init -> waiting",
+      "log: [coop] save host save sent rev=0 bytes=7610 (boot-normal-save-later)",
+      "log: [coop] save host save sent rev=1 bytes=7610 (pagehide)",
+      "log: [coop] save host save sent rev=36 bytes=15097 (savePP)",
+      "log: [coop] save host save sent rev=37 bytes=15097 (savePP)",
+      "log: [coop] save host save sent rev=38 bytes=15097 (savePP)",
+      "log: [coop] save host save sent rev=39 bytes=15097 (savePP)",
+      "log: [coop] save host save sent rev=40 bytes=15097 (savePP)",
+      "log: [coop] save host save sent rev=41 bytes=15097 (savePP)",
+      "log: [coop] scene host new inGameScene levelController -> epoch 1 level=egypt1",
+      "log: [coop] phase level",
+      "log: [coop] save host save sent rev=42 bytes=15097 (savePP)",
+      "log: [coop] chooser ready mode=true max=5 laid=true cus=5 seed=true",
+      "log: [coop] phase chooser",
+      "log: [coop] start host session level=egypt1 ts=1797621945400 chooserMode=true epoch=1",
+      "log: [coop] host snapshot timer started @83ms (rAF-driven)",
+      "log: [coop] phase choosing",
+      "log: [coop] save host save sent rev=43 bytes=15097 (savePP)",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"egypt1\",\"scene\":\"inGameScene\"}",
+      "log: [coop] deck host got guest deck [sunflower|peashooter|wallnut|potatomine]",
+      "log: [coop] save host save sent rev=44 bytes=15108 (savePP)",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=egypt1 ts=1797621945400; snapshots live",
+      "log: [coop] save host save sent rev=45 bytes=15108 (level-started)",
+      "log: [coop] deck host got guest deck [sunflower|peashooter|wallnut|potatomine|jalapeno]",
+      "log: [coop] save host save sent rev=46 bytes=15108 (savePP)",
+      "log: [coop] host guest-ready",
+      "log: [coop] save host save sent rev=47 bytes=15108 (savePP)",
+      "log: [coop] conn status ok -> unstable",
+      "log: [coop] conn HOST PAUSED (peer offline (offline))",
+      "log: [coop] conn overlay host-wait",
+      "log: [coop] conn status unstable -> offline",
+      "log: [coop] conn peer messages resumed",
+      "log: [coop] conn HOST RESUMED (peer recovered)",
+      "log: [coop] resync host sent resync epoch=2 reason=peer-recovered levelEpoch=1",
+      "log: [coop] conn status offline -> ok",
+      "log: [coop] conn status ok -> unstable",
+      "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+      "error: [audio] load error: http://127.0.0.1:49687/audio/Sounds/Game/UI/Awooga.mp3",
+      "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+      "error: [audio] load error: http://127.0.0.1:49687/audio/Sounds/Zombies/Egypt/Basic/Groan3.mp3",
+      "log: [coop] save host save sent rev=48 bytes=15108 (savePP)",
+      "log: [coop] conn HOST PAUSED (peer offline (offline))",
+      "log: [coop] conn overlay host-wait",
+      "log: [coop] conn status unstable -> offline",
+      "log: [coop] conn peer messages resumed",
+      "log: [coop] conn HOST RESUMED (peer recovered)",
+      "log: [coop] resync host sent resync epoch=3 reason=peer-recovered levelEpoch=1",
+      "log: [coop] conn status offline -> ok",
+      "log: [coop] intent {\"seq\":1,\"kind\":\"resync\",\"ok\":true,\"reason\":\"integrity:plants:dead-node#6\"}",
+      "log: [coop] resync host sent resync epoch=4 reason=guest-intent:integrity:plants:dead-node#6 levelEpoch=1"
+    ],
+    "guest": [
+      "log: [coop] patch Character.prototype.update guard installed",
+      "log: [coop] patch levelController.prototype.update guard installed",
+      "log: [coop] patch Conveyor update freeze + guest chooseCard intercept installed",
+      "log: [coop] patch input patches installed",
+      "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+      "log: [coop] patch pause sync (pauseMenu wrapper + guest exit) installed",
+      "log: [coop] patch projectileRes.getProjectile tagging installed",
+      "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+      "log: [coop] patch sunflower.dropOneCoin gold tagging installed",
+      "log: [coop] patch AllPlayerProperties.savePP wrapped (host -> room-save; guest suppressed)",
+      "log: [coop] patch Store tab patch installed",
+      "log: [coop] patch WorldMap async guard installed (18 methods)",
+      "log: [coop] patch WorldMapScene async guard installed (29 methods)",
+      "log: [coop] patch LevelPlay async guard installed (0 methods)",
+      "log: [coop] patch Cards async guard installed (39 methods)",
+      "log: [coop] patch Store async guard installed (16 methods)",
+      "log: [coop] patch AwardScene async guard installed (8 methods)",
+      "log: [coop] patch Conveyor async guard installed (23 methods)",
+      "log: [coop] patch levelController async guard installed (213 methods)",
+      "log: [coop] patch SettingWindow.switchLanguage language-preference hook installed",
+      "log: [coop] patch guest menu click forwarding installed (window capture)",
+      "log: [coop] lang boot: default Chinese (not manual) -> ML.currentLanguage=1",
+      "log: [coop] boot resolved level=egypt1 lang=1",
+      "log: [coop] save guest boot: room save rev=35 -> applying",
+      "log: [coop] scene watcher started",
+      "log: [coop] phase menu",
+      "log: [coop] guest boot ready at main menu (save=rev=36)",
+      "log: [coop] conn status init -> ok",
+      "log: [coop] save applied room-save rev=37 changed=false bytes=14837",
+      "log: [coop] save applied room-save rev=38 changed=false bytes=14837",
+      "log: [coop] save applied room-save rev=39 changed=false bytes=14837",
+      "log: [coop] scene guest followed host scene worldMapScene WM=1",
+      "log: [coop] save applied room-save rev=40 changed=true bytes=14837",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] save applied room-save rev=41 changed=false bytes=14837",
+      "log: [coop] save applied room-save rev=42 changed=false bytes=14837",
+      "log: [coop] save applied room-save rev=43 changed=false bytes=14837",
+      "log: [coop] scene guest followed host scene inGameScene level=egypt1#1",
+      "log: [coop] guest new level instance detected: level=egypt1 epoch=1 -> reset & wait chooser",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=false ts=1797621945400",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=false ts=1797621945400",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=false ts=1797621945400",
+      "log: [coop] phase choosing",
+      "log: [coop] save applied room-save rev=44 changed=false bytes=14837",
+      "log: [coop] chooser ready mode=true max=5 laid=true cus=5 seed=true",
+      "log: [coop] phase chooser",
+      "log: [coop] guest chooser ready level=egypt1 chooserMode=true pendingStart=true ts=1797621945400",
+      "log: [coop] phase choosing",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797621945400",
+      "log: [coop] deck guest deck -> [sunflower|peashooter|wallnut|potatomine]",
+      "log: [coop] save applied room-save rev=45 changed=true bytes=14848",
+      "log: [coop] save save UI refreshed in place (room-save)",
+      "log: [coop] phase starting",
+      "log: [coop] guest guestFinalizeStart wantsChooser=true localChooseCardMode=true",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797621945400",
+      "log: [coop] save applied room-save rev=46 changed=false bytes=14848",
+      "log: [coop] deck guest deck -> [sunflower|peashooter|wallnut|potatomine|jalapeno]",
+      "log: [coop] save applied room-save rev=47 changed=false bytes=14848",
+      "log: [coop] phase frozen",
+      "log: [coop] guest gameStarted -> frozen & ready; cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\",\"jalapeno\"]",
+      "log: [coop] guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797621945400",
+      "log: [coop] conn status ok -> unstable",
+      "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+      "error: [audio] load error: http://127.0.0.1:49687/audio/Music/VOID.mp3",
+      "log: [coop] conn overlay guest-wait",
+      "log: [coop] conn status unstable -> offline",
+      "log: [coop] conn peer messages resumed",
+      "log: [coop] save applied room-save rev=48 changed=false bytes=14848",
+      "log: [coop] resync guest received resync epoch=2 reason=peer-recovered",
+      "log: [coop] conn status offline -> ok",
+      "log: [coop] conn status ok -> unstable",
+      "log: [coop] conn overlay guest-wait",
+      "log: [coop] conn status unstable -> offline",
+      "log: [coop] conn peer messages resumed",
+      "log: [coop] save applied room-save rev=49 changed=false bytes=14848",
+      "log: [coop] conn status offline -> ok",
+      "log: [coop] resync guest received resync epoch=3 reason=peer-recovered",
+      "log: [coop] resync integrity mismatch: plants:dead-node#6",
+      "log: [coop] resync guest request resync (integrity:plants:dead-node#6)",
+      "log: [coop] resync guest received resync epoch=4 reason=guest-intent:integrity:plants:dead-node#6"
+    ],
+    "relay": [
+      "19:25:31.501 drop frame (no peer) r4new 0",
+      "19:25:31.796 drop frame (no peer) r4new 0",
+      "19:25:32.097 room-save r4new rev 1 bytes 8537",
+      "19:25:32.503 drop frame (no peer) r4new 0",
+      "19:25:32.546 drop frame (no peer) r4new 0",
+      "19:25:32.753 room-save r4new rev 2 bytes 8537",
+      "19:25:32.771 leave r4new seat 0",
+      "19:25:35.590 room-save r4 rev 37 bytes 17099",
+      "19:25:36.310 room-save r4 rev 38 bytes 17099",
+      "19:25:37.325 room-save r4 rev 39 bytes 17099",
+      "19:25:38.328 room-save r4 rev 40 bytes 17099",
+      "19:25:39.321 room-save r4 rev 41 bytes 17099",
+      "19:25:40.440 room-save r4 rev 42 bytes 17099",
+      "19:25:42.917 room-save r4 rev 43 bytes 17099",
+      "19:25:45.716 room-save r4 rev 44 bytes 17099",
+      "19:25:59.997 room-save r4 rev 45 bytes 17112",
+      "19:26:04.022 room-save r4 rev 46 bytes 17112",
+      "19:26:04.281 room-save r4 rev 47 bytes 17112",
+      "19:26:10.772 room-save r4 rev 48 bytes 17112",
+      "19:26:23.027 room-save r4 rev 49 bytes 17112"
+    ],
+    "noiseConsole": [
+      {
+        "key": "guest",
+        "offline": true,
+        "line": "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      },
+      {
+        "key": "guest",
+        "offline": true,
+        "line": "error: [audio] load error: http://127.0.0.1:49687/audio/Music/VOID.mp3"
+      },
+      {
+        "key": "host",
+        "offline": true,
+        "line": "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      },
+      {
+        "key": "host",
+        "offline": true,
+        "line": "error: [audio] load error: http://127.0.0.1:49687/audio/Sounds/Game/UI/Awooga.mp3"
+      },
+      {
+        "key": "host",
+        "offline": true,
+        "line": "error: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+      },
+      {
+        "key": "host",
+        "offline": true,
+        "line": "error: [audio] load error: http://127.0.0.1:49687/audio/Sounds/Zombies/Egypt/Basic/Groan3.mp3"
+      }
+    ]
+  },
+  "hostStateDump": {
+    "version": "coop-1",
+    "role": "host",
+    "seat": 0,
+    "room": "r4",
+    "levelId": "egypt1",
+    "name": "Host",
+    "names": [
+      "Host",
+      "Guest"
+    ],
+    "phase": "started",
+    "wsState": "open",
+    "paired": true,
+    "error": null,
+    "warnings": [],
+    "scene": "inGameScene",
+    "gameStarted": true,
+    "won": false,
+    "lost": false,
+    "over": false,
+    "gamedTime": 20.26,
+    "wave": 1,
+    "sun": 200,
+    "uiIndex": -1,
+    "frozen": false,
+    "ready": true,
+    "ended": null,
+    "hostEnded": null,
+    "introSkipped": false,
+    "resyncError": null,
+    "adoptedEpoch": 0,
+    "peerLeftCount": 0,
+    "startTs": 1797621945400,
+    "hostName": "Host",
+    "seq": 442,
+    "snapshots": 439,
+    "snapAgeMs": 44,
+    "intentsSent": 0,
+    "intentsApplied": 1,
+    "startCards": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine",
+      "jalapeno"
+    ],
+    "pendingStart": false,
+    "currentLevelId": "egypt1",
+    "awaitingNewLc": false,
+    "restartCount": 0,
+    "switchCount": 0,
+    "transitionError": null,
+    "lang": 1,
+    "cursor": {
+      "x": 0,
+      "y": 1,
+      "vis": false,
+      "name": "Guest",
+      "seat": 1
+    },
+    "mirror": {
+      "plants": [],
+      "zombies": [],
+      "suns": [],
+      "projectiles": [],
+      "drops": [],
+      "tombs": []
+    },
+    "choosing": false,
+    "chosenCards": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine",
+      "jalapeno"
+    ],
+    "chooser": {
+      "max": 5,
+      "laid": true,
+      "picked": 5,
+      "avail": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine",
+        "jalapeno"
+      ]
+    },
+    "conn": {
+      "status": "ok",
+      "rttMs": 344,
+      "lastPeerAgeMs": 619,
+      "peerName": "Guest",
+      "hostPaused": false,
+      "ignorePeerPause": false,
+      "overlay": null,
+      "pings": 84,
+      "pongs": 85
+    },
+    "hostPaused": false,
+    "save": {
+      "rev": 49,
+      "ackRev": 49,
+      "appliedRev": 34,
+      "pending": false,
+      "dirty": false,
+      "error": null,
+      "bytes": 15108,
+      "revisions": 15,
+      "lastSavedAt": 1797621908608,
+      "lastAckAt": 1797621983040
+    },
+    "sceneSync": {
+      "hostSeq": 312,
+      "appliedSeq": 0,
+      "hostScene": "inGameScene",
+      "hostLevelId": "egypt1",
+      "hostWorldWM": null,
+      "hostLevelEpoch": 1,
+      "guestLevelEpoch": 0,
+      "applying": false,
+      "failCount": 0,
+      "lastError": null
+    },
+    "resync": {
+      "count": 4,
+      "hostCount": 4,
+      "guestCount": 0,
+      "reqCount": 0,
+      "epoch": 4,
+      "lastReason": "guest-intent:integrity:plants:dead-node#6"
+    },
+    "hash": "7ef03a3d",
+    "guestDeck": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine",
+      "jalapeno"
+    ],
+    "guestReady": false,
+    "guestCards": [
+      {
+        "type": "sunflower",
+        "suncost": 50,
+        "cd": 0,
+        "cooling": false,
+        "aff": true,
+        "sel": true
+      },
+      {
+        "type": "peashooter",
+        "suncost": 100,
+        "cd": 0,
+        "cooling": false,
+        "aff": true,
+        "sel": true
+      },
+      {
+        "type": "wallnut",
+        "suncost": 50,
+        "cd": 0,
+        "cooling": false,
+        "aff": true,
+        "sel": true
+      },
+      {
+        "type": "potatomine",
+        "suncost": 25,
+        "cd": 0,
+        "cooling": false,
+        "aff": true,
+        "sel": true
+      },
+      {
+        "type": "jalapeno",
+        "suncost": 125,
+        "cd": 0,
+        "cooling": false,
+        "aff": true,
+        "sel": true
+      }
+    ],
+    "guestChooserReady": false,
+    "guestReadyAt": 0,
+    "hostLevelEpoch": 1,
+    "peerLeftAt": 0,
+    "guestHoldSim": false,
+    "freeze": {
+      "guestHoldSim": false,
+      "frozen": false,
+      "hostPaused": false
+    },
+    "manualLang": false,
+    "langForced": true,
+    "mirrorErrors": [],
+    "guardEvents": 0,
+    "conveyor": {
+      "host": null,
+      "guest": null,
+      "mirrored": false,
+      "at": 1797621986265
+    },
+    "drops": {
+      "host": [
+        {
+          "id": 7,
+          "kind": "sun",
+          "dt": "sun",
+          "value": 50,
+          "gold": false,
+          "x": 665.6,
+          "y": 196.3,
+          "h": 0
+        },
+        {
+          "id": 8,
+          "kind": "sun",
+          "dt": "sun",
+          "value": 50,
+          "gold": false,
+          "x": 481.9,
+          "y": 261.3,
+          "h": 0
+        },
+        {
+          "id": 5,
+          "kind": "sun",
+          "dt": "sun",
+          "value": 50,
+          "gold": false,
+          "x": 768.6,
+          "y": 275.3,
+          "h": 484.1
+        }
+      ],
+      "guest": null,
+      "counts": {
+        "host": {
+          "sun": 3
+        },
+        "guest": {}
+      },
+      "mirrored": false
+    },
+    "gravestones": {
+      "host": [],
+      "guest": null,
+      "mirrored": false
+    },
+    "dyingZombies": {
+      "host": [],
+      "guest": null
+    },
+    "projectiles": {
+      "host": [],
+      "guest": null
+    },
+    "selection": {
+      "hostIndex": -1,
+      "guestIndex": -1,
+      "guestConveyor": null
+    },
+    "cursorScreen": {
+      "x": 0,
+      "y": 720,
+      "rect": {
+        "left": 0,
+        "top": 0,
+        "width": 1280,
+        "height": 720,
+        "right": 1280,
+        "bottom": 720
+      }
+    }
+  },
+  "guestStateDump": {
+    "version": "coop-1",
+    "role": "guest",
+    "seat": 1,
+    "room": "r4",
+    "levelId": "egypt1",
+    "name": "Guest",
+    "names": [
+      "Host",
+      "Guest"
+    ],
+    "phase": "frozen",
+    "wsState": "open",
+    "paired": true,
+    "error": null,
+    "warnings": [],
+    "scene": "inGameScene",
+    "gameStarted": true,
+    "won": false,
+    "lost": false,
+    "over": false,
+    "gamedTime": 0.07,
+    "wave": 0,
+    "sun": 200,
+    "uiIndex": -1,
+    "frozen": true,
+    "ready": true,
+    "ended": null,
+    "hostEnded": null,
+    "introSkipped": false,
+    "resyncError": null,
+    "adoptedEpoch": 0,
+    "peerLeftCount": 0,
+    "startTs": 1797621945400,
+    "hostName": "Host",
+    "seq": 442,
+    "snapshots": 23,
+    "snapAgeMs": 26,
+    "intentsSent": 1,
+    "intentsApplied": 0,
+    "startCards": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine",
+      "jalapeno"
+    ],
+    "pendingStart": true,
+    "currentLevelId": "egypt1",
+    "awaitingNewLc": false,
+    "restartCount": 0,
+    "switchCount": 0,
+    "transitionError": null,
+    "lang": 1,
+    "cursor": {
+      "x": 0.8953099999999999,
+      "y": 0.9375,
+      "vis": true,
+      "name": "Host",
+      "seat": 0
+    },
+    "mirror": {
+      "plants": [
+        {
+          "id": 6,
+          "type": "sunflower",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 2,
+          "c": 2,
+          "x": 529,
+          "y": 261
+        }
+      ],
+      "zombies": [
+        {
+          "id": 4,
+          "type": "RTID(mummy@ZombieTypes)",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 0,
+          "c": 9,
+          "x": 1033,
+          "y": 423
+        }
+      ],
+      "suns": [
+        {
+          "id": 7,
+          "type": null,
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": null,
+          "c": null,
+          "x": 666,
+          "y": 196
+        },
+        {
+          "id": 8,
+          "type": null,
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": null,
+          "c": null,
+          "x": 482,
+          "y": 261
+        }
+      ],
+      "projectiles": [],
+      "drops": [],
+      "tombs": []
+    },
+    "choosing": false,
+    "chosenCards": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine",
+      "jalapeno"
+    ],
+    "chooser": {
+      "max": 5,
+      "laid": true,
+      "picked": 5,
+      "avail": [
+        "sunflower",
+        "peashooter",
+        "wallnut",
+        "potatomine",
+        "jalapeno"
+      ]
+    },
+    "conn": {
+      "status": "ok",
+      "rttMs": 351,
+      "lastPeerAgeMs": 26,
+      "peerName": "Host",
+      "hostPaused": false,
+      "ignorePeerPause": false,
+      "overlay": null,
+      "pings": 74,
+      "pongs": 74
+    },
+    "hostPaused": false,
+    "save": {
+      "rev": 49,
+      "ackRev": 49,
+      "appliedRev": 49,
+      "pending": false,
+      "dirty": false,
+      "error": null,
+      "bytes": 0,
+      "revisions": 0,
+      "lastSavedAt": 1797621983059,
+      "lastAckAt": 0
+    },
+    "sceneSync": {
+      "hostSeq": 312,
+      "appliedSeq": 133,
+      "hostScene": "inGameScene",
+      "hostLevelId": "egypt1",
+      "hostWorldWM": null,
+      "hostLevelEpoch": 1,
+      "guestLevelEpoch": 1,
+      "applying": false,
+      "failCount": 0,
+      "lastError": null
+    },
+    "resync": {
+      "count": 4,
+      "hostCount": 0,
+      "guestCount": 4,
+      "reqCount": 1,
+      "epoch": 4,
+      "lastReason": "guest-intent:integrity:plants:dead-node#6"
+    },
+    "hash": "7ef03a3d",
+    "guestDeck": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine",
+      "jalapeno"
+    ],
+    "guestReady": false,
+    "guestChooserReady": false,
+    "guestReadyAt": 133,
+    "hostLevelEpoch": 0,
+    "peerLeftAt": 0,
+    "guestHoldSim": false,
+    "freeze": {
+      "guestHoldSim": false,
+      "frozen": true,
+      "hostPaused": false
+    },
+    "manualLang": false,
+    "langForced": true,
+    "mirrorErrors": [],
+    "guardEvents": 0,
+    "conveyor": {
+      "host": null,
+      "guest": {
+        "isVertical": false,
+        "cards": [],
+        "drop": 0.02,
+        "sel": null,
+        "frozen": true
+      },
+      "mirrored": false,
+      "at": 1797621986273
+    },
+    "drops": {
+      "host": [
+        {
+          "id": 7,
+          "kind": "sun",
+          "value": 50,
+          "x": 665.6,
+          "y": 196.3,
+          "h": 0
+        },
+        {
+          "id": 8,
+          "kind": "sun",
+          "value": 50,
+          "x": 481.9,
+          "y": 261.3,
+          "h": 0
+        }
+      ],
+      "guest": [
+        {
+          "id": 7,
+          "kind": "sun",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "x": 665.6,
+          "y": 196.3,
+          "h": 0
+        },
+        {
+          "id": 8,
+          "kind": "sun",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "x": 481.9,
+          "y": 261.3,
+          "h": 0
+        }
+      ],
+      "counts": {
+        "host": {
+          "sun": 2
+        },
+        "guest": {
+          "sun": 2
+        }
+      },
+      "mirrored": true
+    },
+    "gravestones": {
+      "host": [],
+      "guest": [],
+      "mirrored": true
+    },
+    "dyingZombies": {
+      "host": [],
+      "guest": []
+    },
+    "projectiles": {
+      "host": [],
+      "guest": []
+    },
+    "selection": {
+      "hostIndex": -1,
+      "guestIndex": -1,
+      "guestConveyor": null
+    },
+    "cursorScreen": {
+      "x": 1145.9968,
+      "y": 675,
+      "rect": {
+        "left": 0,
+        "top": 0,
+        "width": 1280,
+        "height": 720,
+        "right": 1280,
+        "bottom": 720
+      }
+    }
+  }
+}

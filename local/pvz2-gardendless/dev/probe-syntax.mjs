@@ -1,0 +1,13 @@
+import http from 'http'; import fs from 'fs'; import path from 'path'; import { chromium } from 'playwright';
+const PKG = path.resolve('local/private-games/pvz2-gardendless');
+const MIME = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json','.wasm':'application/wasm'};
+const srv = http.createServer((req,res)=>{ try{ let f=path.join(PKG, decodeURIComponent(new URL(req.url,'http://x').pathname)); if(fs.existsSync(f)&&fs.statSync(f).isDirectory()) f=path.join(f,'index.html'); fs.readFile(f,(e,b)=>{ if(e){res.writeHead(404);res.end();return;} res.writeHead(200,{'content-type':MIME[path.extname(f)]||'application/octet-stream'}); res.end(b); }); }catch(e){res.writeHead(500);res.end();} });
+await new Promise(r=>srv.listen(0,'127.0.0.1',r)); const port=srv.address().port;
+const b = await chromium.launch({channel:'msedge',headless:true,args:['--no-proxy-server']});
+const p = await b.newPage();
+p.on('pageerror', e => console.log('PAGEERROR:', e.message, '\n', (e.stack||'').split('\n').slice(0,6).join('\n')));
+await p.addInitScript(() => { window.addEventListener('error', (e) => { try { console.log('WINERR ' + e.filename + ':' + e.lineno + ':' + e.colno + ' ' + e.message); } catch (x) {} }); });
+p.on('console', m => { const t=m.text(); if (/WINERR|Syntax|Uncaught/.test(t)) console.log('CONSOLE:', t.slice(0,400)); });
+await p.goto(`http://127.0.0.1:${port}/index.html?seat=0&room=dbg&names=A|B&level=0`, {waitUntil:'domcontentloaded'});
+await new Promise(r=>setTimeout(r,15000));
+await b.close(); srv.close();

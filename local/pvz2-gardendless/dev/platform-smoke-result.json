@@ -1,0 +1,135 @@
+{
+  "startedAt": "2026-12-17T18:04:48.733Z",
+  "checks": {
+    "cover": {
+      "src": "http://127.0.0.1:19633/__lobby__/art/covers/pvz2-gardendless.webp",
+      "loaded": true,
+      "w": 640,
+      "h": 360
+    },
+    "levelCards": [
+      {
+        "level": "0",
+        "text": "古埃及 第 1 天 双人合作"
+      },
+      {
+        "level": "1",
+        "text": "古埃及 第 2 天 双人合作"
+      },
+      {
+        "level": "2",
+        "text": "古埃及 第 3 天 双人合作"
+      }
+    ],
+    "urls": {
+      "host": {
+        "pathname": "/pvz2-gardendless/index.html",
+        "query": {
+          "room": "QA-pvz2-mxrvd2sv",
+          "game": "pvz2-gardendless",
+          "level": "0",
+          "seat": "0",
+          "names": "玉米加农炮|寒冰射手"
+        },
+        "tokenLength": 48
+      },
+      "guest": {
+        "pathname": "/pvz2-gardendless/index.html",
+        "query": {
+          "room": "QA-pvz2-mxrvd2sv",
+          "game": "pvz2-gardendless",
+          "level": "0",
+          "seat": "1",
+          "names": "玉米加农炮|寒冰射手"
+        },
+        "tokenLength": 48
+      }
+    },
+    "coop": {
+      "host": {
+        "ready": true,
+        "stub": true,
+        "wsState": "open",
+        "peerJoined": true,
+        "peerSeat": 1,
+        "received": [
+          "peer-joined",
+          "hello"
+        ],
+        "peerHello": {
+          "type": "hello",
+          "protocol": 1,
+          "seat": 1,
+          "room": "QA-pvz2-mxrvd2sv",
+          "level": 0,
+          "levelName": "egypt1",
+          "names": [
+            "玉米加农炮",
+            "寒冰射手"
+          ]
+        },
+        "gameStarted": false,
+        "scene": null,
+        "levelName": "egypt1",
+        "seat": 0,
+        "room": "QA-pvz2-mxrvd2sv",
+        "tokenLength": 48,
+        "lastError": null,
+        "sent": 1
+      },
+      "guest": {
+        "ready": true,
+        "stub": true,
+        "wsState": "open",
+        "peerJoined": true,
+        "peerSeat": 0,
+        "received": [
+          "peer-joined",
+          "hello"
+        ],
+        "peerHello": {
+          "type": "hello",
+          "protocol": 1,
+          "seat": 0,
+          "room": "QA-pvz2-mxrvd2sv",
+          "level": 0,
+          "levelName": "egypt1",
+          "names": [
+            "玉米加农炮",
+            "寒冰射手"
+          ]
+        },
+        "gameStarted": false,
+        "scene": null,
+        "levelName": "egypt1",
+        "seat": 1,
+        "room": "QA-pvz2-mxrvd2sv",
+        "tokenLength": 48,
+        "lastError": null,
+        "sent": 1
+      }
+    },
+    "scenes": {
+      "host": "mainScene",
+      "guest": "mainScene",
+      "gameStarted": {
+        "host": true,
+        "guest": true
+      }
+    },
+    "assets": {
+      "host": 543,
+      "guest": 544,
+      "uniqueHost": 534,
+      "uniqueGuest": 535
+    },
+    "returned": "http://127.0.0.1:19633/?room=QA-pvz2-mxrvd2sv"
+  },
+  "lobbyUrl": "http://127.0.0.1:19633/",
+  "roomName": "QA-pvz2-mxrvd2sv",
+  "errors": [],
+  "consoleErrors": [],
+  "badResponses": [],
+  "ok": true,
+  "finishedAt": "2026-12-17T18:05:06.514Z"
+}

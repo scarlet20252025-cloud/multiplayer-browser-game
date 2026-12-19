@@ -1,0 +1,836 @@
+{
+  "ports": {
+    "relayPort": 53519,
+    "servePort": 53520
+  },
+  "lang": {
+    "host": {
+      "lang": 1,
+      "levelName": "神秘埃及 - 第 1 天",
+      "desc": "New Player的神秘埃及之旅！",
+      "pause": {
+        "title": "游戏暂停",
+        "resume": "继续游戏",
+        "restart": "重新开始",
+        "exit": "退出游戏",
+        "restartSure": "重来",
+        "exitSure": "退出",
+        "restartTitle": "重新开始？"
+      },
+      "strs": {
+        "gpTitle": "游戏暂停",
+        "gpRestart": "重新开始",
+        "gpResume": "继续游戏"
+      }
+    },
+    "guest": {
+      "lang": 1,
+      "levelName": "神秘埃及 - 第 1 天",
+      "desc": "New Player的神秘埃及之旅！",
+      "pause": {
+        "title": "游戏暂停",
+        "resume": "继续游戏",
+        "restart": "重新开始",
+        "exit": "退出游戏",
+        "restartSure": "重来",
+        "exitSure": "退出",
+        "restartTitle": "重新开始？"
+      },
+      "strs": {
+        "gpTitle": "游戏暂停",
+        "gpRestart": "重新开始",
+        "gpResume": "继续游戏"
+      }
+    }
+  },
+  "cursorHostToGuest": {
+    "c": {
+      "x": 0.5476599999999999,
+      "y": 0.48611,
+      "vis": true,
+      "name": "Host",
+      "seat": 0,
+      "color": "#4caf50",
+      "updatedAt": 1797556607456,
+      "screenX": 701.0047999999999,
+      "screenY": 349.9992,
+      "rect": {
+        "left": 701,
+        "top": 350,
+        "width": 24,
+        "height": 24,
+        "display": "block"
+      }
+    },
+    "display": "block",
+    "label": "Host",
+    "arrowFill": "#4caf50"
+  },
+  "cursorGuestToHost": {
+    "c": {
+      "x": 0.25,
+      "y": 0.72222,
+      "vis": true,
+      "name": "Guest",
+      "seat": 1,
+      "color": "#ff9800",
+      "updatedAt": 1797556607887,
+      "screenX": 320,
+      "screenY": 519.9984,
+      "rect": {
+        "left": 320,
+        "top": 520,
+        "width": 24,
+        "height": 24,
+        "display": "block"
+      }
+    },
+    "display": "block",
+    "label": "Guest",
+    "arrowFill": "#ff9800"
+  },
+  "guestRestartClick": {
+    "paused": true,
+    "windowOpen": true,
+    "intentsSent": 3,
+    "intent": {
+      "at": 1797556610207,
+      "t": "intent",
+      "seq": 3,
+      "kind": "restart"
+    }
+  },
+  "afterGuestRestart": {
+    "host": {
+      "ts": 1797556617202,
+      "sun": 50,
+      "gt": 8.12,
+      "restartCount": 1,
+      "started": true,
+      "lvl": "egypt1"
+    },
+    "guest": {
+      "ts": 1797556617202,
+      "sun": 50,
+      "frozen": true,
+      "started": true,
+      "plants": 0,
+      "ended": null
+    },
+    "ms": 19404
+  },
+  "afterHostRestart": {
+    "ms": 19516,
+    "host": {
+      "ts": 1797556639749,
+      "sun": 100,
+      "gt": 8.25,
+      "restartCount": 2
+    },
+    "guest": {
+      "ts": 1797556639749,
+      "sun": 100,
+      "frozen": true,
+      "plants": 0
+    }
+  },
+  "levelPanel": {
+    "display": "flex",
+    "btns": 385,
+    "worlds": 13
+  },
+  "afterPirate": {
+    "ms": 21141,
+    "host": {
+      "lvl": "pirate1",
+      "sun": 50,
+      "gt": 8.74
+    },
+    "guest": {
+      "lvl": "pirate1",
+      "frozen": true,
+      "started": true
+    }
+  },
+  "afterLostCity": {
+    "ms": 9899,
+    "host": {
+      "lvl": "lostcity5",
+      "sun": 50,
+      "gt": 3.17
+    },
+    "guest": {
+      "lvl": "lostcity5",
+      "frozen": true,
+      "started": true
+    }
+  },
+  "final": {
+    "host": {
+      "lvl": "lostcity5",
+      "started": true,
+      "sun": 300
+    },
+    "guest": {
+      "lvl": "lostcity5",
+      "started": true,
+      "frozen": true,
+      "sun": 300,
+      "plants": 1,
+      "zombies": 4
+    }
+  },
+  "completedAt": "2026-12-18T01:18:11.142Z",
+  "durationMs": 113914,
+  "fatal": null,
+  "passed": 19,
+  "failed": 0,
+  "ok": true,
+  "checks": [
+    {
+      "name": "initial: both ready in egypt1",
+      "pass": true,
+      "detail": {
+        "h": "started",
+        "g": "frozen",
+        "lvl": "egypt1",
+        "hl": 1,
+        "gl": 1
+      }
+    },
+    {
+      "name": "language ZH on host (MultiLanguage=1, Chinese level name & pause menu)",
+      "pass": true,
+      "detail": {
+        "lang": 1,
+        "levelName": "神秘埃及 - 第 1 天",
+        "desc": "New Player的神秘埃及之旅！",
+        "pause": {
+          "title": "游戏暂停",
+          "resume": "继续游戏",
+          "restart": "重新开始",
+          "exit": "退出游戏",
+          "restartSure": "重来",
+          "exitSure": "退出",
+          "restartTitle": "重新开始？"
+        },
+        "strs": {
+          "gpTitle": "游戏暂停",
+          "gpRestart": "重新开始",
+          "gpResume": "继续游戏"
+        }
+      }
+    },
+    {
+      "name": "language ZH on guest (MultiLanguage=1, Chinese level name & pause menu)",
+      "pass": true,
+      "detail": {
+        "lang": 1,
+        "levelName": "神秘埃及 - 第 1 天",
+        "desc": "New Player的神秘埃及之旅！",
+        "pause": {
+          "title": "游戏暂停",
+          "resume": "继续游戏",
+          "restart": "重新开始",
+          "exit": "退出游戏",
+          "restartSure": "重来",
+          "exitSure": "退出",
+          "restartTitle": "重新开始？"
+        },
+        "strs": {
+          "gpTitle": "游戏暂停",
+          "gpRestart": "重新开始",
+          "gpResume": "继续游戏"
+        }
+      }
+    },
+    {
+      "name": "cursor host->guest: guest remote cursor visible, moved, labelled & colored",
+      "pass": true,
+      "detail": {
+        "c": {
+          "x": 0.5476599999999999,
+          "y": 0.48611,
+          "vis": true,
+          "name": "Host",
+          "seat": 0,
+          "color": "#4caf50",
+          "updatedAt": 1797556607456,
+          "screenX": 701.0047999999999,
+          "screenY": 349.9992,
+          "rect": {
+            "left": 701,
+            "top": 350,
+            "width": 24,
+            "height": 24,
+            "display": "block"
+          }
+        },
+        "display": "block",
+        "label": "Host",
+        "arrowFill": "#4caf50"
+      }
+    },
+    {
+      "name": "cursor guest->host: host remote cursor visible, moved, labelled & colored",
+      "pass": true,
+      "detail": {
+        "c": {
+          "x": 0.25,
+          "y": 0.72222,
+          "vis": true,
+          "name": "Guest",
+          "seat": 1,
+          "color": "#ff9800",
+          "updatedAt": 1797556607887,
+          "screenX": 320,
+          "screenY": 519.9984,
+          "rect": {
+            "left": 320,
+            "top": 520,
+            "width": 24,
+            "height": 24,
+            "display": "block"
+          }
+        },
+        "display": "block",
+        "label": "Guest",
+        "arrowFill": "#ff9800"
+      }
+    },
+    {
+      "name": "pre-restart: host planted sunflower",
+      "pass": true,
+      "detail": {
+        "id": 1,
+        "l": 2,
+        "c": 2,
+        "type": "sunflower",
+        "mode": "card"
+      }
+    },
+    {
+      "name": "GUEST restart (pause->restart->confirm) -> host restarted & guest auto re-entered/frozen (new epoch)",
+      "pass": true,
+      "detail": {
+        "ms": 19404,
+        "hostSun": 50,
+        "guestSun": 50,
+        "guestPlants": 0,
+        "overlay": null,
+        "intent": {
+          "at": 1797556610207,
+          "t": "intent",
+          "seq": 3,
+          "kind": "restart"
+        }
+      }
+    },
+    {
+      "name": "after guest restart: host simulation advancing, guest frozen, sun synced & reset",
+      "pass": true,
+      "detail": {
+        "gtA": 8.138399999998514,
+        "gtB": 8.859299999997011,
+        "hostSun": 50,
+        "guestSun": 50
+      }
+    },
+    {
+      "name": "after guest restart: host plant mirrored on guest again",
+      "pass": true,
+      "detail": {
+        "id": 3,
+        "type": "sunflower",
+        "has": true,
+        "pending": false,
+        "failed": false,
+        "l": 2,
+        "c": 2,
+        "x": 529,
+        "y": 261
+      }
+    },
+    {
+      "name": "HOST restart (HUD 重启本关) -> guest follows into new session, frozen & mirrors cleared",
+      "pass": true,
+      "detail": {
+        "ms": 19516,
+        "host": {
+          "ts": 1797556639749,
+          "sun": 100,
+          "gt": 8.25,
+          "restartCount": 2
+        },
+        "guest": {
+          "ts": 1797556639749,
+          "sun": 100,
+          "frozen": true,
+          "plants": 0
+        }
+      }
+    },
+    {
+      "name": "level panel: catalog loaded, 13 worlds & day buttons rendered",
+      "pass": true,
+      "detail": {
+        "display": "flex",
+        "btns": 385,
+        "worlds": 13
+      }
+    },
+    {
+      "name": "guest switch level pirate1 (HUD 选关 -> intent -> host) -> both in pirate1, gameStarted, guest frozen",
+      "pass": true,
+      "detail": {
+        "ms": 21141,
+        "host": {
+          "lvl": "pirate1",
+          "sun": 50,
+          "gt": 8.74
+        },
+        "guest": {
+          "lvl": "pirate1",
+          "frozen": true,
+          "started": true
+        }
+      }
+    },
+    {
+      "name": "pirate1: host plants sunflower -> guest mirrors it & suns match",
+      "pass": true,
+      "detail": {
+        "p3": {
+          "id": 6,
+          "l": 2,
+          "c": 2,
+          "type": "sunflower",
+          "mode": "card"
+        },
+        "gm3": {
+          "id": 6,
+          "type": "sunflower",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 2,
+          "c": 2,
+          "x": 529,
+          "y": 261
+        }
+      }
+    },
+    {
+      "name": "pirate1: sun synced",
+      "pass": true,
+      "detail": {
+        "hSunP": 250,
+        "gSunP": 250
+      }
+    },
+    {
+      "name": "host switch level lostcity5 (HUD 选关) -> guest follows into lostcity5, frozen",
+      "pass": true,
+      "detail": {
+        "ms": 9899,
+        "host": {
+          "lvl": "lostcity5",
+          "sun": 50,
+          "gt": 3.17
+        },
+        "guest": {
+          "lvl": "lostcity5",
+          "frozen": true,
+          "started": true
+        }
+      }
+    },
+    {
+      "name": "lostcity5 (conveyor level, no seed chooser): host plant spawned & mirrored on guest",
+      "pass": true,
+      "detail": {
+        "p4": {
+          "id": 10,
+          "l": 2,
+          "c": 2,
+          "type": "sunflower",
+          "mode": "spawn"
+        },
+        "gm4": {
+          "id": 10,
+          "type": "sunflower",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 2,
+          "c": 2,
+          "x": 529,
+          "y": 261
+        },
+        "mode": "spawn"
+      }
+    },
+    {
+      "name": "lostcity5: host zombie mirrored on guest",
+      "pass": true,
+      "detail": {
+        "hz": {
+          "id": 7,
+          "type": "RTID(lostcity@ZombieTypes)"
+        },
+        "gz": {
+          "id": 7,
+          "type": "RTID(lostcity@ZombieTypes)",
+          "l": 4
+        }
+      }
+    },
+    {
+      "name": "no page errors during round3 test",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "no console errors during round3 test",
+      "pass": true,
+      "detail": []
+    }
+  ],
+  "logs": {
+    "host": [
+      "log: [coop] boot role=host seat=0 room=r3 level=0(egypt1) names=Host|Guest",
+      "log: [coop] ws open ws://127.0.0.1:53519/?seat=0&room=r3",
+      "log: [coop] ws peer-joined seat=0 paired=false",
+      "log: [coop] catalog loaded levels-catalog.json worlds=13",
+      "log: [coop] ws peer-joined seat=1 paired=true",
+      "log: [coop] host hello from guest {\"t\":\"hello\",\"seat\":1,\"role\":\"guest\",\"room\":\"r3\",\"name\":\"Guest\",\"levelId\":\"egypt1\",\"phase\":\"boot\",\"frozen\":false}",
+      "log: [coop] phase modules",
+      "log: [coop] patch Character.prototype.update guard installed",
+      "log: [coop] patch levelController.prototype.update guard installed",
+      "log: [coop] patch input patches installed",
+      "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+      "log: [coop] patch projectileRes.getProjectile tagging installed",
+      "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+      "log: [coop] boot resolved level=egypt1 lang=1",
+      "log: [coop] phase wait-scene",
+      "log: [coop] phase level",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] phase chooser",
+      "log: [coop] start send start level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] chooserMode=true",
+      "log: [coop] start host cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"egypt1\"}",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=egypt1 ts=1797556602227; snapshots live",
+      "log: [coop] host snapshot timer started @83ms",
+      "log: [coop] scene watcher started",
+      "log: [coop] host guest-ready",
+      "log: [coop] intent {\"seq\":1,\"kind\":\"select\",\"ok\":true,\"hostUiIndex\":-1}",
+      "log: [coop] intent {\"seq\":2,\"kind\":\"select\",\"ok\":true,\"hostUiIndex\":-1}",
+      "log: [coop] host restart requested (guest intent) level=egypt1 -> native restartNextTick",
+      "log: [coop] intent {\"at\":1797556610231,\"seq\":3,\"kind\":\"restart\",\"ok\":true}",
+      "log: [coop] scene new inGameScene levelController detected on host -> new host cycle",
+      "log: [coop] phase transition",
+      "log: [coop] phase chooser",
+      "log: [coop] start send start level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] chooserMode=true",
+      "log: [coop] start host cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=egypt1 ts=1797556617202; snapshots live",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"egypt1\"}",
+      "log: [coop] host guest-ready",
+      "log: [coop] restart request (hud, host)",
+      "log: [coop] host restart requested (hud) level=egypt1 -> native restartNextTick",
+      "log: [coop] scene new inGameScene levelController detected on host -> new host cycle",
+      "log: [coop] phase transition",
+      "log: [coop] phase chooser",
+      "log: [coop] start send start level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] chooserMode=true",
+      "log: [coop] start host cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=egypt1 ts=1797556639749; snapshots live",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"egypt1\"}",
+      "log: [coop] host guest-ready",
+      "log: [coop] host switch level egypt1 -> pirate1 (guest intent) -> native gotoNextLevel",
+      "log: [coop] intent {\"at\":1797556653804,\"seq\":4,\"kind\":\"switchLevel\",\"ok\":true,\"levelId\":\"pirate1\"}",
+      "log: [coop] scene new inGameScene levelController detected on host -> new host cycle",
+      "log: [coop] phase transition",
+      "log: [coop] intro skipped narrative flow (steps=4, isIntroNarrating=false)",
+      "log: [coop] phase chooser",
+      "log: [coop] start send start level=pirate1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] chooserMode=true",
+      "log: [coop] start host cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=pirate1 ts=1797556661907; snapshots live",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"pirate1\"}",
+      "log: [coop] host guest-ready",
+      "log: [coop] level request switch -> lostcity5 (host)",
+      "log: [coop] host switch level pirate1 -> lostcity5 (hud) -> native gotoNextLevel",
+      "log: [coop] scene new inGameScene levelController detected on host -> new host cycle",
+      "log: [coop] phase transition",
+      "log: [coop] phase chooser",
+      "log: [coop] start send start level=lostcity5 cards=[] chooserMode=false",
+      "log: [coop] start host no-chooser level: cards preset by game, waiting for auto gameStart",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"lostcity5\"}",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=lostcity5 ts=1797556680938; snapshots live",
+      "log: [coop] host guest-ready"
+    ],
+    "guest": [
+      "log: [coop] boot role=guest seat=1 room=r3 level=0(egypt1) names=Host|Guest",
+      "log: [coop] ws open ws://127.0.0.1:53519/?seat=1&room=r3",
+      "log: [coop] catalog loaded levels-catalog.json worlds=13",
+      "log: [coop] ws peer-joined seat=1 paired=true",
+      "log: [coop] phase modules",
+      "log: [coop] patch Character.prototype.update guard installed",
+      "log: [coop] patch levelController.prototype.update guard installed",
+      "log: [coop] patch input patches installed",
+      "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+      "log: [coop] patch projectileRes.getProjectile tagging installed",
+      "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+      "log: [coop] boot resolved level=egypt1 lang=1",
+      "log: [coop] phase wait-scene",
+      "log: [coop] phase level",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] phase chooser",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=false ts=1797556602227",
+      "log: [coop] phase starting",
+      "log: [coop] guest cards chosen=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=false ts=1797556602227",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=false ts=1797556602227",
+      "log: [coop] scene watcher started",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=true ts=1797556602227",
+      "log: [coop] phase frozen",
+      "log: [coop] guest frozen & ready, snapshots=2",
+      "log: [coop] guest PauseScreen.restartSure intercepted -> intent restart",
+      "log: [coop] guest NEW SESSION start ts=1797556617202 level=egypt1 -> native gotoNextLevel (from inGameScene)",
+      "log: [coop] scene new inGameScene levelController detected on guest -> guest new-level flow",
+      "log: [coop] guest new level instance detected: level=egypt1 -> reset & wait chooser",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] phase chooser",
+      "log: [coop] phase chooser",
+      "log: [coop] guest chooser ready level=egypt1 pendingStart=true ts=1797556617202",
+      "log: [coop] phase starting",
+      "log: [coop] guest cards chosen=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=true ts=1797556617202",
+      "log: [coop] phase frozen",
+      "log: [coop] guest frozen & ready, snapshots=1",
+      "log: [coop] guest NEW SESSION start ts=1797556639749 level=egypt1 -> native gotoNextLevel (from inGameScene)",
+      "log: [coop] scene new inGameScene levelController detected on guest -> guest new-level flow",
+      "log: [coop] guest new level instance detected: level=egypt1 -> reset & wait chooser",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] phase chooser",
+      "log: [coop] phase chooser",
+      "log: [coop] guest chooser ready level=egypt1 pendingStart=true ts=1797556639749",
+      "log: [coop] phase starting",
+      "log: [coop] guest cards chosen=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=true ts=1797556639749",
+      "log: [coop] phase frozen",
+      "log: [coop] guest frozen & ready, snapshots=1",
+      "log: [coop] level request switch -> pirate1 (guest)",
+      "log: [coop] guest NEW SESSION start ts=1797556661907 level=pirate1 -> native gotoNextLevel (from inGameScene)",
+      "log: [coop] scene new inGameScene levelController detected on guest -> guest new-level flow",
+      "log: [coop] guest new level instance detected: level=pirate1 -> reset & wait chooser",
+      "log: [coop] intro skipped narrative flow (steps=4, isIntroNarrating=false)",
+      "log: [coop] WARN guest level transition timeout",
+      "log: [coop] phase chooser",
+      "log: [coop] phase chooser",
+      "log: [coop] guest chooser ready level=pirate1 pendingStart=true ts=1797556661907",
+      "log: [coop] phase starting",
+      "log: [coop] guest cards chosen=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] guest start received level=pirate1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=true ts=1797556661907",
+      "log: [coop] phase frozen",
+      "log: [coop] guest frozen & ready, snapshots=1",
+      "log: [coop] guest NEW SESSION start ts=1797556680938 level=lostcity5 -> native gotoNextLevel (from inGameScene)",
+      "log: [coop] scene new inGameScene levelController detected on guest -> guest new-level flow",
+      "log: [coop] guest new level instance detected: level=lostcity5 -> reset & wait chooser",
+      "log: [coop] phase chooser",
+      "log: [coop] phase chooser",
+      "log: [coop] guest chooser ready level=lostcity5 pendingStart=true ts=1797556680938",
+      "log: [coop] phase starting",
+      "log: [coop] guest no-chooser level: cards preset by game",
+      "log: [coop] guest start received level=lostcity5 cards=[] resync=true ts=1797556680938",
+      "log: [coop] phase frozen",
+      "log: [coop] guest frozen & ready, snapshots=1"
+    ]
+  },
+  "hostStateDump": {
+    "version": "coop-1",
+    "role": "host",
+    "seat": 0,
+    "room": "r3",
+    "levelId": "egypt1",
+    "name": "Host",
+    "names": [
+      "Host",
+      "Guest"
+    ],
+    "phase": "started",
+    "wsState": "open",
+    "paired": true,
+    "error": null,
+    "warnings": [],
+    "scene": "inGameScene",
+    "gameStarted": true,
+    "won": false,
+    "lost": false,
+    "over": false,
+    "gamedTime": 6.14,
+    "wave": 1,
+    "sun": 300,
+    "uiIndex": -1,
+    "frozen": false,
+    "ready": true,
+    "ended": null,
+    "hostEnded": null,
+    "introSkipped": true,
+    "resyncError": null,
+    "adoptedEpoch": 0,
+    "peerLeftCount": 0,
+    "startTs": 1797556680938,
+    "hostName": "Host",
+    "seq": 519,
+    "snapshots": 519,
+    "snapAgeMs": 86,
+    "intentsSent": 0,
+    "intentsApplied": 4,
+    "startCards": [],
+    "pendingStart": false,
+    "currentLevelId": "lostcity5",
+    "awaitingNewLc": false,
+    "restartCount": 2,
+    "switchCount": 2,
+    "transitionError": null,
+    "lang": 1,
+    "cursor": {
+      "x": 0.25,
+      "y": 0.72222,
+      "vis": false,
+      "name": "Guest",
+      "seat": 1
+    },
+    "mirror": {
+      "plants": [],
+      "zombies": [],
+      "suns": [],
+      "projectiles": []
+    }
+  },
+  "guestStateDump": {
+    "version": "coop-1",
+    "role": "guest",
+    "seat": 1,
+    "room": "r3",
+    "levelId": "egypt1",
+    "name": "Guest",
+    "names": [
+      "Host",
+      "Guest"
+    ],
+    "phase": "frozen",
+    "wsState": "open",
+    "paired": true,
+    "error": null,
+    "warnings": [
+      "guest level transition timeout"
+    ],
+    "scene": "inGameScene",
+    "gameStarted": true,
+    "won": false,
+    "lost": false,
+    "over": false,
+    "gamedTime": 0.05,
+    "wave": 0,
+    "sun": 300,
+    "uiIndex": -1,
+    "frozen": true,
+    "ready": true,
+    "ended": null,
+    "hostEnded": null,
+    "introSkipped": true,
+    "resyncError": null,
+    "adoptedEpoch": 4,
+    "peerLeftCount": 0,
+    "startTs": 1797556680938,
+    "hostName": "Host",
+    "seq": 519,
+    "snapshots": 44,
+    "snapAgeMs": 79,
+    "intentsSent": 4,
+    "intentsApplied": 0,
+    "startCards": [],
+    "pendingStart": true,
+    "currentLevelId": "lostcity5",
+    "awaitingNewLc": false,
+    "restartCount": 0,
+    "switchCount": 0,
+    "transitionError": null,
+    "lang": 1,
+    "cursor": {
+      "x": 0.5476599999999999,
+      "y": 0.48611,
+      "vis": false,
+      "name": "Host",
+      "seat": 0
+    },
+    "mirror": {
+      "plants": [
+        {
+          "id": 10,
+          "type": "sunflower",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 2,
+          "c": 2,
+          "x": 529,
+          "y": 261
+        }
+      ],
+      "zombies": [
+        {
+          "id": 7,
+          "type": "RTID(lostcity@ZombieTypes)",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 4,
+          "c": 9,
+          "x": 1174,
+          "y": 100
+        },
+        {
+          "id": 8,
+          "type": "RTID(lostcity@ZombieTypes)",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 4,
+          "c": 9,
+          "x": 1315,
+          "y": 100
+        },
+        {
+          "id": 9,
+          "type": "RTID(lostcity@ZombieTypes)",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 4,
+          "c": 9,
+          "x": 1446,
+          "y": 100
+        },
+        {
+          "id": 11,
+          "type": "basic",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 2,
+          "c": 9,
+          "x": 1198,
+          "y": 261
+        }
+      ],
+      "suns": [],
+      "projectiles": []
+    }
+  }
+}

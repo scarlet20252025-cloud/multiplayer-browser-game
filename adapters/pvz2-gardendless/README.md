@@ -1,5 +1,7 @@
 # PvZ2 Gardendless adapter (`pvz2-gardendless`)
 
+> 工程经验、根因档案、验证脚本与验收工具索引见 [ENGINEERING.md](ENGINEERING.md)。
+
 Runtime / adapter id: `pvz2-gardendless` · relay socket: `/pvz2-gardendless` ·
 protocol: `PVZ2_PROTOCOL = 1` · seats: 2 (host seat 0 + guest seat 1).
 

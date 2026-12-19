@@ -1,0 +1,1132 @@
+{
+  "startedAt": "2026-12-18T01:15:12.516Z",
+  "completedAt": "2026-12-18T01:16:15.987Z",
+  "durationMs": 63471,
+  "fatal": null,
+  "levels": [
+    {
+      "levelParam": 1,
+      "checks": [
+        {
+          "name": "both ready: inGameScene + gameStarted + guest frozen",
+          "pass": true,
+          "detail": {
+            "levelId": "egypt2",
+            "phaseHost": "started",
+            "phaseGuest": "frozen",
+            "frozen": true,
+            "bootMs": 28015
+          }
+        },
+        {
+          "name": "same card slots on host & guest (4 cards)",
+          "pass": true,
+          "detail": {
+            "host": [
+              "sunflower",
+              "peashooter",
+              "wallnut",
+              "potatomine"
+            ],
+            "guest": [
+              "sunflower",
+              "peashooter",
+              "wallnut",
+              "potatomine"
+            ]
+          }
+        },
+        {
+          "name": "clean entry on both pages (no NPC/bubble/description/name/objective)",
+          "pass": true,
+          "detail": [
+            {
+              "intro": false,
+              "flow": false,
+              "npcActive": false,
+              "desc": false,
+              "name": false,
+              "obj": false,
+              "skipped": false
+            },
+            {
+              "intro": false,
+              "flow": false,
+              "npcActive": false,
+              "desc": false,
+              "name": false,
+              "obj": false,
+              "skipped": false
+            }
+          ]
+        },
+        {
+          "name": "host planted sunflower on an available cell",
+          "pass": true,
+          "detail": {
+            "id": 2,
+            "l": 2,
+            "c": 3,
+            "type": "sunflower",
+            "hp": 300
+          }
+        },
+        {
+          "name": "guest mirrored sunflower by netId at the same cell",
+          "pass": true,
+          "detail": {
+            "id": 2,
+            "type": "sunflower",
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": 2,
+            "c": 3,
+            "x": 597,
+            "y": 261
+          }
+        },
+        {
+          "name": "sun value synced after planting",
+          "pass": true,
+          "detail": {
+            "hSun": 250,
+            "sunSync": {
+              "sun": 250
+            }
+          }
+        },
+        {
+          "name": "host spawned a collectable sun",
+          "pass": true,
+          "detail": {
+            "id": 3,
+            "value": 50
+          }
+        },
+        {
+          "name": "guest mirrored sun",
+          "pass": true,
+          "detail": {
+            "id": 3,
+            "type": null,
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": null,
+            "c": null,
+            "x": 735,
+            "y": 269
+          }
+        },
+        {
+          "name": "guest collectSun intent -> host sun +50 -> guest synced",
+          "pass": true,
+          "detail": {
+            "sunBeforeCollect": 250,
+            "collected": {
+              "cur": 300
+            }
+          }
+        },
+        {
+          "name": "guest sun synced after collection",
+          "pass": true,
+          "detail": {
+            "sun": 300
+          }
+        },
+        {
+          "name": "host spawned a basic zombie",
+          "pass": true,
+          "detail": {
+            "id": 4,
+            "type": "basic"
+          }
+        },
+        {
+          "name": "guest mirrored zombie by netId",
+          "pass": true,
+          "detail": {
+            "id": 4,
+            "type": "basic",
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": 2,
+            "c": 9,
+            "x": 1203,
+            "y": 261
+          }
+        },
+        {
+          "name": "no uncaught page errors",
+          "pass": true,
+          "detail": []
+        },
+        {
+          "name": "no console errors",
+          "pass": true,
+          "detail": []
+        }
+      ],
+      "logs": {
+        "host": [
+          "log: [coop] boot role=host seat=0 room=lvl1 level=1(egypt2) names=Host|Guest",
+          "log: [coop] ws open ws://127.0.0.1:54139/?seat=0&room=lvl1",
+          "log: [coop] ws peer-joined seat=0 paired=false",
+          "log: [coop] catalog loaded levels-catalog.json worlds=13",
+          "log: [coop] ws peer-joined seat=1 paired=true",
+          "log: [coop] host hello from guest {\"t\":\"hello\",\"seat\":1,\"role\":\"guest\",\"room\":\"lvl1\",\"name\":\"Guest\",\"levelId\":\"egypt2\",\"phase\":\"boot\",\"frozen\":false}",
+          "log: [coop] phase modules",
+          "log: [coop] patch Character.prototype.update guard installed",
+          "log: [coop] patch levelController.prototype.update guard installed",
+          "log: [coop] patch input patches installed",
+          "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+          "log: [coop] patch projectileRes.getProjectile tagging installed",
+          "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+          "log: [coop] boot resolved level=egypt2 lang=1",
+          "log: [coop] phase wait-scene",
+          "log: [coop] phase level",
+          "log: [coop] phase chooser",
+          "log: [coop] start send start level=egypt2 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] chooserMode=true",
+          "log: [coop] start host cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+          "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"egypt2\"}",
+          "log: [coop] phase started",
+          "log: [coop] host gameStarted level=egypt2 ts=1797556537426; snapshots live",
+          "log: [coop] host snapshot timer started @83ms",
+          "log: [coop] scene watcher started",
+          "log: [coop] host guest-ready"
+        ],
+        "guest": [
+          "log: [coop] boot role=guest seat=1 room=lvl1 level=1(egypt2) names=Host|Guest",
+          "log: [coop] ws open ws://127.0.0.1:54139/?seat=1&room=lvl1",
+          "log: [coop] catalog loaded levels-catalog.json worlds=13",
+          "log: [coop] ws peer-joined seat=1 paired=true",
+          "log: [coop] phase modules",
+          "log: [coop] patch Character.prototype.update guard installed",
+          "log: [coop] patch levelController.prototype.update guard installed",
+          "log: [coop] patch input patches installed",
+          "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+          "log: [coop] patch projectileRes.getProjectile tagging installed",
+          "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+          "log: [coop] boot resolved level=egypt2 lang=1",
+          "log: [coop] phase wait-scene",
+          "log: [coop] phase level",
+          "log: [coop] guest start received level=egypt2 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=false ts=1797556537426",
+          "log: [coop] guest start received level=egypt2 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=false ts=1797556537426",
+          "log: [coop] guest start received level=egypt2 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=false ts=1797556537426",
+          "log: [coop] phase chooser",
+          "log: [coop] phase starting",
+          "log: [coop] guest cards chosen=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+          "log: [coop] guest start received level=egypt2 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=true ts=1797556537426",
+          "log: [coop] phase frozen",
+          "log: [coop] guest frozen & ready, snapshots=3",
+          "log: [coop] scene watcher started",
+          "log: [coop] ws peer-left seat=0"
+        ]
+      },
+      "bootMs": 28015,
+      "hostStateAtReady": {
+        "version": "coop-1",
+        "role": "host",
+        "seat": 0,
+        "room": "lvl1",
+        "levelId": "egypt2",
+        "name": "Host",
+        "names": [
+          "Host",
+          "Guest"
+        ],
+        "phase": "started",
+        "wsState": "open",
+        "paired": true,
+        "error": null,
+        "warnings": [],
+        "scene": "inGameScene",
+        "gameStarted": true,
+        "won": false,
+        "lost": false,
+        "over": false,
+        "gamedTime": 0.56,
+        "wave": 0,
+        "sun": 50,
+        "uiIndex": -1,
+        "frozen": false,
+        "ready": true,
+        "ended": null,
+        "hostEnded": null,
+        "introSkipped": false,
+        "resyncError": null,
+        "adoptedEpoch": 0,
+        "peerLeftCount": 0,
+        "startTs": 1797556537426,
+        "hostName": "Host",
+        "seq": 6,
+        "snapshots": 6,
+        "snapAgeMs": 1,
+        "intentsSent": 0,
+        "intentsApplied": 0,
+        "startCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "pendingStart": false,
+        "currentLevelId": "egypt2",
+        "awaitingNewLc": false,
+        "restartCount": 0,
+        "switchCount": 0,
+        "transitionError": null,
+        "lang": 1,
+        "cursor": {
+          "x": 0,
+          "y": 0,
+          "vis": false,
+          "name": "",
+          "seat": 1
+        },
+        "mirror": {
+          "plants": [],
+          "zombies": [],
+          "suns": [],
+          "projectiles": []
+        }
+      },
+      "guestStateAtReady": {
+        "version": "coop-1",
+        "role": "guest",
+        "seat": 1,
+        "room": "lvl1",
+        "levelId": "egypt2",
+        "name": "Guest",
+        "names": [
+          "Host",
+          "Guest"
+        ],
+        "phase": "frozen",
+        "wsState": "open",
+        "paired": true,
+        "error": null,
+        "warnings": [],
+        "scene": "inGameScene",
+        "gameStarted": true,
+        "won": false,
+        "lost": false,
+        "over": false,
+        "gamedTime": 0.03,
+        "wave": 0,
+        "sun": 50,
+        "uiIndex": -1,
+        "frozen": true,
+        "ready": true,
+        "ended": null,
+        "hostEnded": null,
+        "introSkipped": false,
+        "resyncError": null,
+        "adoptedEpoch": 0,
+        "peerLeftCount": 0,
+        "startTs": 1797556537426,
+        "hostName": "Host",
+        "seq": 6,
+        "snapshots": 6,
+        "snapAgeMs": 1,
+        "intentsSent": 0,
+        "intentsApplied": 0,
+        "startCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "pendingStart": true,
+        "currentLevelId": "egypt2",
+        "awaitingNewLc": false,
+        "restartCount": 0,
+        "switchCount": 0,
+        "transitionError": null,
+        "lang": 1,
+        "cursor": {
+          "x": 0,
+          "y": 0,
+          "vis": false,
+          "name": "",
+          "seat": 0
+        },
+        "mirror": {
+          "plants": [
+            {
+              "id": 1,
+              "type": "peashooter",
+              "has": true,
+              "pending": false,
+              "failed": false,
+              "l": 2,
+              "c": 2,
+              "x": 529,
+              "y": 261
+            }
+          ],
+          "zombies": [],
+          "suns": [],
+          "projectiles": []
+        }
+      },
+      "clean": [
+        {
+          "intro": false,
+          "flow": false,
+          "npcActive": false,
+          "desc": false,
+          "name": false,
+          "obj": false,
+          "skipped": false
+        },
+        {
+          "intro": false,
+          "flow": false,
+          "npcActive": false,
+          "desc": false,
+          "name": false,
+          "obj": false,
+          "skipped": false
+        }
+      ],
+      "hostStateFinal": {
+        "version": "coop-1",
+        "role": "host",
+        "seat": 0,
+        "room": "lvl1",
+        "levelId": "egypt2",
+        "name": "Host",
+        "names": [
+          "Host",
+          "Guest"
+        ],
+        "phase": "started",
+        "wsState": "open",
+        "paired": true,
+        "error": null,
+        "warnings": [],
+        "scene": "inGameScene",
+        "gameStarted": true,
+        "won": false,
+        "lost": false,
+        "over": false,
+        "gamedTime": 2.72,
+        "wave": 0,
+        "sun": 300,
+        "uiIndex": -1,
+        "frozen": false,
+        "ready": true,
+        "ended": null,
+        "hostEnded": null,
+        "introSkipped": false,
+        "resyncError": null,
+        "adoptedEpoch": 0,
+        "peerLeftCount": 0,
+        "startTs": 1797556537426,
+        "hostName": "Host",
+        "seq": 32,
+        "snapshots": 32,
+        "snapAgeMs": 1,
+        "intentsSent": 0,
+        "intentsApplied": 1,
+        "startCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "pendingStart": false,
+        "currentLevelId": "egypt2",
+        "awaitingNewLc": false,
+        "restartCount": 0,
+        "switchCount": 0,
+        "transitionError": null,
+        "lang": 1,
+        "cursor": {
+          "x": 0,
+          "y": 0,
+          "vis": false,
+          "name": "",
+          "seat": 1
+        },
+        "mirror": {
+          "plants": [],
+          "zombies": [],
+          "suns": [],
+          "projectiles": []
+        }
+      },
+      "guestStateFinal": {
+        "version": "coop-1",
+        "role": "guest",
+        "seat": 1,
+        "room": "lvl1",
+        "levelId": "egypt2",
+        "name": "Guest",
+        "names": [
+          "Host",
+          "Guest"
+        ],
+        "phase": "frozen",
+        "wsState": "open",
+        "paired": true,
+        "error": null,
+        "warnings": [],
+        "scene": "inGameScene",
+        "gameStarted": true,
+        "won": false,
+        "lost": false,
+        "over": false,
+        "gamedTime": 0.03,
+        "wave": 0,
+        "sun": 300,
+        "uiIndex": -1,
+        "frozen": true,
+        "ready": true,
+        "ended": null,
+        "hostEnded": null,
+        "introSkipped": false,
+        "resyncError": null,
+        "adoptedEpoch": 0,
+        "peerLeftCount": 0,
+        "startTs": 1797556537426,
+        "hostName": "Host",
+        "seq": 31,
+        "snapshots": 31,
+        "snapAgeMs": 89,
+        "intentsSent": 1,
+        "intentsApplied": 0,
+        "startCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "pendingStart": true,
+        "currentLevelId": "egypt2",
+        "awaitingNewLc": false,
+        "restartCount": 0,
+        "switchCount": 0,
+        "transitionError": null,
+        "lang": 1,
+        "cursor": {
+          "x": 0,
+          "y": 0,
+          "vis": false,
+          "name": "",
+          "seat": 0
+        },
+        "mirror": {
+          "plants": [
+            {
+              "id": 1,
+              "type": "peashooter",
+              "has": true,
+              "pending": false,
+              "failed": false,
+              "l": 2,
+              "c": 2,
+              "x": 529,
+              "y": 261
+            },
+            {
+              "id": 2,
+              "type": "sunflower",
+              "has": true,
+              "pending": false,
+              "failed": false,
+              "l": 2,
+              "c": 3,
+              "x": 597,
+              "y": 261
+            }
+          ],
+          "zombies": [
+            {
+              "id": 4,
+              "type": "basic",
+              "has": true,
+              "pending": false,
+              "failed": false,
+              "l": 2,
+              "c": 9,
+              "x": 1185,
+              "y": 261
+            }
+          ],
+          "suns": [],
+          "projectiles": []
+        }
+      },
+      "screenshots": [
+        "shots/level1-host.png",
+        "shots/level1-guest.png"
+      ],
+      "passed": 14,
+      "failed": 0,
+      "ok": true
+    },
+    {
+      "levelParam": 2,
+      "checks": [
+        {
+          "name": "both ready: inGameScene + gameStarted + guest frozen",
+          "pass": true,
+          "detail": {
+            "levelId": "egypt3",
+            "phaseHost": "started",
+            "phaseGuest": "frozen",
+            "frozen": true,
+            "bootMs": 27268
+          }
+        },
+        {
+          "name": "same card slots on host & guest (4 cards)",
+          "pass": true,
+          "detail": {
+            "host": [
+              "sunflower",
+              "peashooter",
+              "wallnut",
+              "potatomine"
+            ],
+            "guest": [
+              "sunflower",
+              "peashooter",
+              "wallnut",
+              "potatomine"
+            ]
+          }
+        },
+        {
+          "name": "clean entry on both pages (no NPC/bubble/description/name/objective)",
+          "pass": true,
+          "detail": [
+            {
+              "intro": false,
+              "flow": false,
+              "npcActive": false,
+              "desc": false,
+              "name": false,
+              "obj": false,
+              "skipped": false
+            },
+            {
+              "intro": false,
+              "flow": false,
+              "npcActive": false,
+              "desc": false,
+              "name": false,
+              "obj": false,
+              "skipped": false
+            }
+          ]
+        },
+        {
+          "name": "host planted sunflower on an available cell",
+          "pass": true,
+          "detail": {
+            "id": 1,
+            "l": 2,
+            "c": 2,
+            "type": "sunflower",
+            "hp": 300
+          }
+        },
+        {
+          "name": "guest mirrored sunflower by netId at the same cell",
+          "pass": true,
+          "detail": {
+            "id": 1,
+            "type": "sunflower",
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": 2,
+            "c": 2,
+            "x": 529,
+            "y": 261
+          }
+        },
+        {
+          "name": "sun value synced after planting",
+          "pass": true,
+          "detail": {
+            "hSun": 250,
+            "sunSync": {
+              "sun": 250
+            }
+          }
+        },
+        {
+          "name": "host spawned a collectable sun",
+          "pass": true,
+          "detail": {
+            "id": 2,
+            "value": 50
+          }
+        },
+        {
+          "name": "guest mirrored sun",
+          "pass": true,
+          "detail": {
+            "id": 2,
+            "type": null,
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": null,
+            "c": null,
+            "x": 746,
+            "y": 269
+          }
+        },
+        {
+          "name": "guest collectSun intent -> host sun +50 -> guest synced",
+          "pass": true,
+          "detail": {
+            "sunBeforeCollect": 250,
+            "collected": {
+              "cur": 300
+            }
+          }
+        },
+        {
+          "name": "guest sun synced after collection",
+          "pass": true,
+          "detail": {
+            "sun": 300
+          }
+        },
+        {
+          "name": "host spawned a basic zombie",
+          "pass": true,
+          "detail": {
+            "id": 3,
+            "type": "basic"
+          }
+        },
+        {
+          "name": "guest mirrored zombie by netId",
+          "pass": true,
+          "detail": {
+            "id": 3,
+            "type": "basic",
+            "has": true,
+            "pending": false,
+            "failed": false,
+            "l": 2,
+            "c": 9,
+            "x": 1197,
+            "y": 261
+          }
+        },
+        {
+          "name": "no uncaught page errors",
+          "pass": true,
+          "detail": []
+        },
+        {
+          "name": "no console errors",
+          "pass": true,
+          "detail": []
+        }
+      ],
+      "logs": {
+        "host": [
+          "log: [coop] boot role=host seat=0 room=lvl2 level=2(egypt3) names=Host|Guest",
+          "log: [coop] ws open ws://127.0.0.1:54139/?seat=0&room=lvl2",
+          "log: [coop] catalog loaded levels-catalog.json worlds=13",
+          "log: [coop] ws peer-joined seat=0 paired=false",
+          "log: [coop] ws peer-joined seat=1 paired=true",
+          "log: [coop] host hello from guest {\"t\":\"hello\",\"seat\":1,\"role\":\"guest\",\"room\":\"lvl2\",\"name\":\"Guest\",\"levelId\":\"egypt3\",\"phase\":\"boot\",\"frozen\":false}",
+          "log: [coop] phase modules",
+          "log: [coop] patch Character.prototype.update guard installed",
+          "log: [coop] patch levelController.prototype.update guard installed",
+          "log: [coop] patch input patches installed",
+          "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+          "log: [coop] patch projectileRes.getProjectile tagging installed",
+          "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+          "log: [coop] boot resolved level=egypt3 lang=1",
+          "log: [coop] phase wait-scene",
+          "log: [coop] phase level",
+          "log: [coop] phase chooser",
+          "log: [coop] start send start level=egypt3 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] chooserMode=true",
+          "log: [coop] start host cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+          "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"egypt3\"}",
+          "log: [coop] phase started",
+          "log: [coop] host gameStarted level=egypt3 ts=1797556568492; snapshots live",
+          "log: [coop] host snapshot timer started @83ms",
+          "log: [coop] scene watcher started",
+          "log: [coop] host guest-ready"
+        ],
+        "guest": [
+          "log: [coop] boot role=guest seat=1 room=lvl2 level=2(egypt3) names=Host|Guest",
+          "log: [coop] catalog loaded levels-catalog.json worlds=13",
+          "log: [coop] ws open ws://127.0.0.1:54139/?seat=1&room=lvl2",
+          "log: [coop] ws peer-joined seat=1 paired=true",
+          "log: [coop] phase modules",
+          "log: [coop] patch Character.prototype.update guard installed",
+          "log: [coop] patch levelController.prototype.update guard installed",
+          "log: [coop] patch input patches installed",
+          "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+          "log: [coop] patch projectileRes.getProjectile tagging installed",
+          "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+          "log: [coop] boot resolved level=egypt3 lang=1",
+          "log: [coop] phase wait-scene",
+          "log: [coop] phase level",
+          "log: [coop] phase chooser",
+          "log: [coop] guest start received level=egypt3 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=false ts=1797556568492",
+          "log: [coop] phase starting",
+          "log: [coop] guest cards chosen=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+          "log: [coop] guest start received level=egypt3 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=false ts=1797556568492",
+          "log: [coop] guest start received level=egypt3 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=false ts=1797556568492",
+          "log: [coop] scene watcher started",
+          "log: [coop] guest start received level=egypt3 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=true ts=1797556568492",
+          "log: [coop] phase frozen",
+          "log: [coop] guest frozen & ready, snapshots=1",
+          "log: [coop] ws peer-left seat=0"
+        ]
+      },
+      "bootMs": 27268,
+      "hostStateAtReady": {
+        "version": "coop-1",
+        "role": "host",
+        "seat": 0,
+        "room": "lvl2",
+        "levelId": "egypt3",
+        "name": "Host",
+        "names": [
+          "Host",
+          "Guest"
+        ],
+        "phase": "started",
+        "wsState": "open",
+        "paired": true,
+        "error": null,
+        "warnings": [],
+        "scene": "inGameScene",
+        "gameStarted": true,
+        "won": false,
+        "lost": false,
+        "over": false,
+        "gamedTime": 0.6,
+        "wave": 0,
+        "sun": 50,
+        "uiIndex": -1,
+        "frozen": false,
+        "ready": true,
+        "ended": null,
+        "hostEnded": null,
+        "introSkipped": false,
+        "resyncError": null,
+        "adoptedEpoch": 0,
+        "peerLeftCount": 0,
+        "startTs": 1797556568492,
+        "hostName": "Host",
+        "seq": 7,
+        "snapshots": 7,
+        "snapAgeMs": 41,
+        "intentsSent": 0,
+        "intentsApplied": 0,
+        "startCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "pendingStart": false,
+        "currentLevelId": "egypt3",
+        "awaitingNewLc": false,
+        "restartCount": 0,
+        "switchCount": 0,
+        "transitionError": null,
+        "lang": 1,
+        "cursor": {
+          "x": 0,
+          "y": 0,
+          "vis": false,
+          "name": "",
+          "seat": 1
+        },
+        "mirror": {
+          "plants": [],
+          "zombies": [],
+          "suns": [],
+          "projectiles": []
+        }
+      },
+      "guestStateAtReady": {
+        "version": "coop-1",
+        "role": "guest",
+        "seat": 1,
+        "room": "lvl2",
+        "levelId": "egypt3",
+        "name": "Guest",
+        "names": [
+          "Host",
+          "Guest"
+        ],
+        "phase": "frozen",
+        "wsState": "open",
+        "paired": true,
+        "error": null,
+        "warnings": [],
+        "scene": "inGameScene",
+        "gameStarted": true,
+        "won": false,
+        "lost": false,
+        "over": false,
+        "gamedTime": 0.06,
+        "wave": 0,
+        "sun": 50,
+        "uiIndex": -1,
+        "frozen": true,
+        "ready": true,
+        "ended": null,
+        "hostEnded": null,
+        "introSkipped": false,
+        "resyncError": null,
+        "adoptedEpoch": 0,
+        "peerLeftCount": 0,
+        "startTs": 1797556568492,
+        "hostName": "Host",
+        "seq": 7,
+        "snapshots": 7,
+        "snapAgeMs": 38,
+        "intentsSent": 0,
+        "intentsApplied": 0,
+        "startCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "pendingStart": true,
+        "currentLevelId": "egypt3",
+        "awaitingNewLc": false,
+        "restartCount": 0,
+        "switchCount": 0,
+        "transitionError": null,
+        "lang": 1,
+        "cursor": {
+          "x": 0,
+          "y": 0,
+          "vis": false,
+          "name": "",
+          "seat": 0
+        },
+        "mirror": {
+          "plants": [],
+          "zombies": [],
+          "suns": [],
+          "projectiles": []
+        }
+      },
+      "clean": [
+        {
+          "intro": false,
+          "flow": false,
+          "npcActive": false,
+          "desc": false,
+          "name": false,
+          "obj": false,
+          "skipped": false
+        },
+        {
+          "intro": false,
+          "flow": false,
+          "npcActive": false,
+          "desc": false,
+          "name": false,
+          "obj": false,
+          "skipped": false
+        }
+      ],
+      "hostStateFinal": {
+        "version": "coop-1",
+        "role": "host",
+        "seat": 0,
+        "room": "lvl2",
+        "levelId": "egypt3",
+        "name": "Host",
+        "names": [
+          "Host",
+          "Guest"
+        ],
+        "phase": "started",
+        "wsState": "open",
+        "paired": true,
+        "error": null,
+        "warnings": [],
+        "scene": "inGameScene",
+        "gameStarted": true,
+        "won": false,
+        "lost": false,
+        "over": false,
+        "gamedTime": 2.31,
+        "wave": 0,
+        "sun": 300,
+        "uiIndex": -1,
+        "frozen": false,
+        "ready": true,
+        "ended": null,
+        "hostEnded": null,
+        "introSkipped": false,
+        "resyncError": null,
+        "adoptedEpoch": 0,
+        "peerLeftCount": 0,
+        "startTs": 1797556568492,
+        "hostName": "Host",
+        "seq": 28,
+        "snapshots": 28,
+        "snapAgeMs": 13,
+        "intentsSent": 0,
+        "intentsApplied": 1,
+        "startCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "pendingStart": false,
+        "currentLevelId": "egypt3",
+        "awaitingNewLc": false,
+        "restartCount": 0,
+        "switchCount": 0,
+        "transitionError": null,
+        "lang": 1,
+        "cursor": {
+          "x": 0,
+          "y": 0,
+          "vis": false,
+          "name": "",
+          "seat": 1
+        },
+        "mirror": {
+          "plants": [],
+          "zombies": [],
+          "suns": [],
+          "projectiles": []
+        }
+      },
+      "guestStateFinal": {
+        "version": "coop-1",
+        "role": "guest",
+        "seat": 1,
+        "room": "lvl2",
+        "levelId": "egypt3",
+        "name": "Guest",
+        "names": [
+          "Host",
+          "Guest"
+        ],
+        "phase": "frozen",
+        "wsState": "open",
+        "paired": true,
+        "error": null,
+        "warnings": [],
+        "scene": "inGameScene",
+        "gameStarted": true,
+        "won": false,
+        "lost": false,
+        "over": false,
+        "gamedTime": 0.06,
+        "wave": 0,
+        "sun": 300,
+        "uiIndex": -1,
+        "frozen": true,
+        "ready": true,
+        "ended": null,
+        "hostEnded": null,
+        "introSkipped": false,
+        "resyncError": null,
+        "adoptedEpoch": 0,
+        "peerLeftCount": 0,
+        "startTs": 1797556568492,
+        "hostName": "Host",
+        "seq": 28,
+        "snapshots": 28,
+        "snapAgeMs": 12,
+        "intentsSent": 1,
+        "intentsApplied": 0,
+        "startCards": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "pendingStart": true,
+        "currentLevelId": "egypt3",
+        "awaitingNewLc": false,
+        "restartCount": 0,
+        "switchCount": 0,
+        "transitionError": null,
+        "lang": 1,
+        "cursor": {
+          "x": 0,
+          "y": 0,
+          "vis": false,
+          "name": "",
+          "seat": 0
+        },
+        "mirror": {
+          "plants": [
+            {
+              "id": 1,
+              "type": "sunflower",
+              "has": true,
+              "pending": false,
+              "failed": false,
+              "l": 2,
+              "c": 2,
+              "x": 529,
+              "y": 261
+            }
+          ],
+          "zombies": [
+            {
+              "id": 3,
+              "type": "basic",
+              "has": true,
+              "pending": false,
+              "failed": false,
+              "l": 2,
+              "c": 9,
+              "x": 1179,
+              "y": 261
+            }
+          ],
+          "suns": [],
+          "projectiles": []
+        }
+      },
+      "screenshots": [
+        "shots/level2-host.png",
+        "shots/level2-guest.png"
+      ],
+      "passed": 14,
+      "failed": 0,
+      "ok": true
+    }
+  ],
+  "relayLogs": [
+    "coop relay listening on ws://127.0.0.1:54139/\n",
+    "01:15:14.147 join lvl1 seat 0 peer? false\n",
+    "01:15:14.156 drop frame (no peer) lvl1 0\n",
+    "01:15:14.277 join lvl1 seat 1 peer? true\n",
+    "01:15:45.427 leave lvl1 seat 0\n",
+    "01:15:45.480 drop frame (no peer) lvl1 1\n",
+    "01:15:45.494 leave lvl1 seat 1\n",
+    "01:15:46.114 join lvl2 seat 0 peer? false\n",
+    "01:15:46.118 drop frame (no peer) lvl2 0\n",
+    "01:15:46.129 join lvl2 seat 1 peer? true\n",
+    "01:16:15.922 leave lvl2 seat 0\n",
+    "01:16:15.973 drop frame (no peer) lvl2 1\n"
+  ],
+  "ok": true
+}

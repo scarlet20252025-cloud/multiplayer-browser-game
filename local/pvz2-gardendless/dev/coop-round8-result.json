@@ -1,0 +1,79 @@
+{
+  "ok": true,
+  "passed": 5,
+  "total": 5,
+  "checks": [
+    {
+      "name": "late guest: host auto-start entered the native chooser before guest tab opened (host not started yet when guest loads)",
+      "pass": true,
+      "detail": {
+        "hostChooserEarlier": true,
+        "hDeck": [
+          "sunflower",
+          "peashooter",
+          "wallnut",
+          "potatomine"
+        ],
+        "gDeck": [
+          "wallnut",
+          "potatomine",
+          "sunflower",
+          "peashooter"
+        ]
+      }
+    },
+    {
+      "name": "late guest: guest reaches the chooser within 60s of ready and both reach gameStarted+frozen after both picked decks & host Let's Rock",
+      "pass": true,
+      "detail": {
+        "guestChooserSecs": 3.8,
+        "lateSecs": 16.8,
+        "gs": {
+          "started": true,
+          "frozen": true,
+          "phase": "frozen",
+          "snapshots": 5
+        }
+      }
+    },
+    {
+      "name": "late guest: chooser closed, Let's Rock hidden; guest keeps its OWN chooser deck order (independent deck, not host deck)",
+      "pass": true,
+      "detail": {
+        "gCards": {
+          "chosen": [
+            "wallnut",
+            "potatomine",
+            "sunflower",
+            "peashooter"
+          ],
+          "started": true,
+          "rocked": true,
+          "btnActive": false,
+          "chooserActive": false
+        },
+        "gDeck": [
+          "wallnut",
+          "potatomine",
+          "sunflower",
+          "peashooter"
+        ]
+      }
+    },
+    {
+      "name": "late guest: no guestFinalizeNoChooser/Start timeout warning logged",
+      "pass": true,
+      "detail": {
+        "warnings": []
+      }
+    },
+    {
+      "name": "late guest: no uncaught page errors",
+      "pass": true,
+      "detail": {
+        "pageErrors": []
+      }
+    }
+  ],
+  "verifiedAt": "2026-12-18T19:09:37.228Z"
+}

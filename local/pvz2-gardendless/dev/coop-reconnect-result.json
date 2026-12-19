@@ -1,0 +1,622 @@
+{
+  "startedAt": "2026-12-18T01:13:39.941Z",
+  "node": "v24.21.0",
+  "ports": {
+    "relayPort": 55912,
+    "servePort": 55913
+  },
+  "guestReloadMs": 25505,
+  "sawPeerLeftDuringHostReload": true,
+  "peerLeftSeen": {
+    "sawPeerLeftDuringReload": true,
+    "peerLeftCount": {
+      "peerLeftCount": 1,
+      "paired": true,
+      "phase": "frozen",
+      "scene": "inGameScene",
+      "frozen": true
+    },
+    "guestStayedFrozen": true
+  },
+  "hostReloadMs": 25957,
+  "hostStateFinal": {
+    "version": "coop-1",
+    "role": "host",
+    "seat": 0,
+    "room": "reconnect",
+    "levelId": "egypt1",
+    "name": "Host",
+    "names": [
+      "Host",
+      "Guest"
+    ],
+    "phase": "started",
+    "wsState": "open",
+    "paired": true,
+    "error": null,
+    "warnings": [],
+    "scene": "inGameScene",
+    "gameStarted": true,
+    "won": false,
+    "lost": false,
+    "over": false,
+    "gamedTime": 7.94,
+    "wave": 0,
+    "sun": 500,
+    "uiIndex": -1,
+    "frozen": false,
+    "ready": true,
+    "ended": null,
+    "hostEnded": null,
+    "introSkipped": true,
+    "resyncError": null,
+    "adoptedEpoch": 0,
+    "peerLeftCount": 0,
+    "startTs": 1797556497425,
+    "hostName": "Host",
+    "seq": 94,
+    "snapshots": 94,
+    "snapAgeMs": 62,
+    "intentsSent": 0,
+    "intentsApplied": 0,
+    "startCards": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine"
+    ],
+    "pendingStart": false,
+    "currentLevelId": "egypt1",
+    "awaitingNewLc": false,
+    "restartCount": 0,
+    "switchCount": 0,
+    "transitionError": null,
+    "lang": 1,
+    "cursor": {
+      "x": 0,
+      "y": 0,
+      "vis": false,
+      "name": "",
+      "seat": 1
+    },
+    "mirror": {
+      "plants": [],
+      "zombies": [],
+      "suns": [],
+      "projectiles": []
+    }
+  },
+  "guestStateFinal": {
+    "version": "coop-1",
+    "role": "guest",
+    "seat": 1,
+    "room": "reconnect",
+    "levelId": "egypt1",
+    "name": "Guest",
+    "names": [
+      "Host",
+      "Guest"
+    ],
+    "phase": "frozen",
+    "wsState": "open",
+    "paired": true,
+    "error": null,
+    "warnings": [],
+    "scene": "inGameScene",
+    "gameStarted": true,
+    "won": false,
+    "lost": false,
+    "over": false,
+    "gamedTime": 0.05,
+    "wave": 0,
+    "sun": 500,
+    "uiIndex": -1,
+    "frozen": true,
+    "ready": true,
+    "ended": null,
+    "hostEnded": null,
+    "introSkipped": true,
+    "resyncError": null,
+    "adoptedEpoch": 1,
+    "peerLeftCount": 1,
+    "startTs": 1797556497425,
+    "hostName": "Host",
+    "seq": 94,
+    "snapshots": 8,
+    "snapAgeMs": 31,
+    "intentsSent": 0,
+    "intentsApplied": 0,
+    "startCards": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine"
+    ],
+    "pendingStart": true,
+    "currentLevelId": "egypt1",
+    "awaitingNewLc": false,
+    "restartCount": 0,
+    "switchCount": 0,
+    "transitionError": null,
+    "lang": 1,
+    "cursor": {
+      "x": 0,
+      "y": 0,
+      "vis": false,
+      "name": "",
+      "seat": 0
+    },
+    "mirror": {
+      "plants": [
+        {
+          "id": 2,
+          "type": "sunflower",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 2,
+          "c": 3,
+          "x": 597,
+          "y": 261
+        }
+      ],
+      "zombies": [],
+      "suns": [
+        {
+          "id": 1,
+          "type": null,
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": null,
+          "c": null,
+          "x": 705,
+          "y": 124
+        }
+      ],
+      "projectiles": []
+    }
+  },
+  "screenshots": [
+    "shots/reconnect-host.png",
+    "shots/reconnect-guest.png"
+  ],
+  "completedAt": "2026-12-18T01:15:11.020Z",
+  "durationMs": 91079,
+  "fatal": null,
+  "passed": 13,
+  "failed": 0,
+  "ok": true,
+  "checks": [
+    {
+      "name": "initial: host + guest ready in egypt1",
+      "pass": true,
+      "detail": {
+        "host": {
+          "phase": "started",
+          "scene": "inGameScene"
+        },
+        "guest": {
+          "phase": "frozen",
+          "frozen": true
+        }
+      }
+    },
+    {
+      "name": "guest reload: new guest auto-entered & ready (25.5s)",
+      "pass": true,
+      "detail": {
+        "reloadMs": 25505,
+        "guest": {
+          "phase": "frozen",
+          "scene": "inGameScene",
+          "frozen": true
+        }
+      }
+    },
+    {
+      "name": "guest reload: host NOT restarted (same session ts, gamedTime kept advancing)",
+      "pass": true,
+      "detail": {
+        "hostStartTsBefore": 1797556445803,
+        "hostStartTsAfter": 1797556445803,
+        "hostGtBeforeGuestReload": 0.4,
+        "hostGtAfterGuestReload": 26
+      }
+    },
+    {
+      "name": "guest reload: host sunflower re-mirrored by __netId after re-entry",
+      "pass": true,
+      "detail": {
+        "id": 1,
+        "type": "sunflower",
+        "has": true,
+        "pending": false,
+        "failed": false,
+        "l": 2,
+        "c": 2,
+        "x": 529,
+        "y": 261
+      }
+    },
+    {
+      "name": "guest reload: host still has exactly the sunflower at (2,2)",
+      "pass": true,
+      "detail": [
+        "sunflower"
+      ]
+    },
+    {
+      "name": "host reload: guest observed peer-left and stayed frozen in the same inGameScene",
+      "pass": true,
+      "detail": {
+        "sawPeerLeftDuringReload": true,
+        "peerLeftCount": {
+          "peerLeftCount": 1,
+          "paired": true,
+          "phase": "frozen",
+          "scene": "inGameScene",
+          "frozen": true
+        },
+        "guestStayedFrozen": true
+      }
+    },
+    {
+      "name": "host reload: new host session ready (26.0s) with a NEW start ts",
+      "pass": true,
+      "detail": {
+        "oldHostStartTs": 1797556445803,
+        "newStartTs": 1797556497425,
+        "reloadMs": 25957
+      }
+    },
+    {
+      "name": "host reload: guest adopted the new host session (adoptedEpoch>0, still frozen & ready)",
+      "pass": true,
+      "detail": {
+        "adoptedEpoch": 1,
+        "ready": true,
+        "frozen": true,
+        "resyncError": null,
+        "scene": "inGameScene",
+        "phase": "frozen"
+      }
+    },
+    {
+      "name": "host reload: guest cleared old mirrors (new host has no plants yet)",
+      "pass": true,
+      "detail": {
+        "plants": 0
+      }
+    },
+    {
+      "name": "host reload: guest mirrors new-host-planted sunflower at (2,3)",
+      "pass": true,
+      "detail": {
+        "id": 2,
+        "type": "sunflower",
+        "has": true,
+        "pending": false,
+        "failed": false,
+        "l": 2,
+        "c": 3,
+        "x": 597,
+        "y": 261
+      }
+    },
+    {
+      "name": "after host reload: guest still frozen (gamedTime frozen) & mirroring new session",
+      "pass": true,
+      "detail": {
+        "guestGt": 0.05240000000596046,
+        "resyncError": null,
+        "adoptedEpoch": 1
+      }
+    },
+    {
+      "name": "no uncaught page errors during reconnect test",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "name": "no console errors during reconnect test",
+      "pass": true,
+      "detail": []
+    }
+  ],
+  "logs": {
+    "host": [
+      "log: [coop] boot role=host seat=0 room=reconnect level=0(egypt1) names=Host|Guest",
+      "log: [coop] ws open ws://127.0.0.1:55912/?seat=0&room=reconnect",
+      "log: [coop] ws peer-joined seat=0 paired=false",
+      "log: [coop] catalog loaded levels-catalog.json worlds=13",
+      "log: [coop] ws peer-joined seat=1 paired=true",
+      "log: [coop] host hello from guest {\"t\":\"hello\",\"seat\":1,\"role\":\"guest\",\"room\":\"reconnect\",\"name\":\"Guest\",\"levelId\":\"egypt1\",\"phase\":\"boot\",\"frozen\":false}",
+      "log: [coop] phase modules",
+      "log: [coop] patch Character.prototype.update guard installed",
+      "log: [coop] patch levelController.prototype.update guard installed",
+      "log: [coop] patch input patches installed",
+      "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+      "log: [coop] patch projectileRes.getProjectile tagging installed",
+      "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+      "log: [coop] boot resolved level=egypt1 lang=1",
+      "log: [coop] phase wait-scene",
+      "log: [coop] phase level",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"egypt1\"}",
+      "log: [coop] phase chooser",
+      "log: [coop] start send start level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] chooserMode=true",
+      "log: [coop] start host cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=egypt1 ts=1797556445803; snapshots live",
+      "log: [coop] host snapshot timer started @83ms",
+      "log: [coop] scene watcher started",
+      "log: [coop] host guest-ready",
+      "log: [coop] ws peer-left seat=1",
+      "log: [coop] ws peer-joined seat=1 paired=true",
+      "log: [coop] host hello from guest {\"t\":\"hello\",\"seat\":1,\"role\":\"guest\",\"room\":\"reconnect\",\"name\":\"Guest\",\"levelId\":\"egypt1\",\"phase\":\"boot\",\"frozen\":false}",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"egypt1\"}",
+      "log: [coop] host guest-ready",
+      "log: [coop] boot role=host seat=0 room=reconnect level=0(egypt1) names=Host|Guest",
+      "log: [coop] catalog loaded levels-catalog.json worlds=13",
+      "log: [coop] ws open ws://127.0.0.1:55912/?seat=0&room=reconnect",
+      "log: [coop] ws peer-joined seat=0 paired=true",
+      "log: [coop] phase modules",
+      "log: [coop] patch Character.prototype.update guard installed",
+      "log: [coop] patch levelController.prototype.update guard installed",
+      "log: [coop] patch input patches installed",
+      "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+      "log: [coop] patch projectileRes.getProjectile tagging installed",
+      "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+      "log: [coop] boot resolved level=egypt1 lang=1",
+      "log: [coop] phase wait-scene",
+      "log: [coop] phase level",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] phase chooser",
+      "log: [coop] start send start level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] chooserMode=true",
+      "log: [coop] start host cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] phase started",
+      "log: [coop] host gameStarted level=egypt1 ts=1797556497425; snapshots live",
+      "log: [coop] host snapshot timer started @83ms",
+      "log: [coop] scene watcher started",
+      "log: [coop] host status from guest {\"t\":\"status\",\"seat\":1,\"phase\":\"chooser\",\"levelId\":\"egypt1\"}",
+      "log: [coop] host guest-ready"
+    ],
+    "guest": [
+      "log: [coop] boot role=guest seat=1 room=reconnect level=0(egypt1) names=Host|Guest",
+      "log: [coop] ws open ws://127.0.0.1:55912/?seat=1&room=reconnect",
+      "log: [coop] catalog loaded levels-catalog.json worlds=13",
+      "log: [coop] ws peer-joined seat=1 paired=true",
+      "log: [coop] phase modules",
+      "log: [coop] patch Character.prototype.update guard installed",
+      "log: [coop] patch levelController.prototype.update guard installed",
+      "log: [coop] patch input patches installed",
+      "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+      "log: [coop] patch projectileRes.getProjectile tagging installed",
+      "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+      "log: [coop] boot resolved level=egypt1 lang=1",
+      "log: [coop] phase wait-scene",
+      "log: [coop] phase level",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] phase chooser",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=false ts=1797556445803",
+      "log: [coop] phase starting",
+      "log: [coop] guest cards chosen=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=false ts=1797556445803",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=false ts=1797556445803",
+      "log: [coop] scene watcher started",
+      "log: [coop] phase frozen",
+      "log: [coop] guest frozen & ready, snapshots=1",
+      "log: [coop] boot role=guest seat=1 room=reconnect level=0(egypt1) names=Host|Guest",
+      "log: [coop] ws open ws://127.0.0.1:55912/?seat=1&room=reconnect",
+      "log: [coop] catalog loaded levels-catalog.json worlds=13",
+      "log: [coop] ws peer-joined seat=1 paired=true",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=true ts=1797556445803",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=true ts=1797556445803",
+      "log: [coop] phase modules",
+      "log: [coop] patch Character.prototype.update guard installed",
+      "log: [coop] patch levelController.prototype.update guard installed",
+      "log: [coop] patch input patches installed",
+      "log: [coop] patch PauseScreen.restartSure guest intercept installed",
+      "log: [coop] patch projectileRes.getProjectile tagging installed",
+      "log: [coop] patch PrjFunctions.shootOnePea guest guard installed",
+      "log: [coop] boot resolved level=egypt1 lang=1",
+      "log: [coop] phase wait-scene",
+      "log: [coop] phase level",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] phase chooser",
+      "log: [coop] phase starting",
+      "log: [coop] guest cards chosen=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=true ts=1797556445803",
+      "log: [coop] phase frozen",
+      "log: [coop] guest frozen & ready, snapshots=1",
+      "log: [coop] scene watcher started",
+      "log: [coop] ws peer-left seat=0",
+      "log: [coop] ws peer-joined seat=0 paired=true",
+      "log: [coop] guest NEW SESSION start ts=1797556497425 level=egypt1 -> native gotoNextLevel (from inGameScene)",
+      "log: [coop] scene new inGameScene levelController detected on guest -> guest new-level flow",
+      "log: [coop] guest new level instance detected: level=egypt1 -> reset & wait chooser",
+      "log: [coop] intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+      "log: [coop] phase chooser",
+      "log: [coop] phase chooser",
+      "log: [coop] guest chooser ready level=egypt1 pendingStart=true ts=1797556497425",
+      "log: [coop] phase starting",
+      "log: [coop] guest cards chosen=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"]",
+      "log: [coop] guest start received level=egypt1 cards=[\"sunflower\",\"peashooter\",\"wallnut\",\"potatomine\"] resync=true ts=1797556497425",
+      "log: [coop] phase frozen",
+      "log: [coop] guest frozen & ready, snapshots=1"
+    ],
+    "relay": [
+      "coop relay listening on ws://127.0.0.1:55912/\n",
+      "01:13:41.551 join reconnect seat 0 peer? false\n",
+      "01:13:41.569 drop frame (no peer) reconnect 0\n",
+      "01:13:41.704 join reconnect seat 1 peer? true\n",
+      "01:14:10.557 leave reconnect seat 1\n",
+      "01:14:10.601 join reconnect seat 1 peer? true\n",
+      "01:14:36.117 leave reconnect seat 0\n",
+      "01:14:36.157 join reconnect seat 0 peer? true\n"
+    ],
+    "serve": [
+      "PvZ2 dev server (coop injected): http://127.0.0.1:55913/\n",
+      "site: E:\\肥鱼不乐园\\Codex111\\Multiplegame\\local\\pvz2-gardendless\\site\ncoop.js: E:\\肥鱼不乐园\\Codex111\\Multiplegame\\adapters\\pvz2-gardendless\\web\\coop.js\n"
+    ]
+  },
+  "hostStateDump": {
+    "version": "coop-1",
+    "role": "host",
+    "seat": 0,
+    "room": "reconnect",
+    "levelId": "egypt1",
+    "name": "Host",
+    "names": [
+      "Host",
+      "Guest"
+    ],
+    "phase": "started",
+    "wsState": "open",
+    "paired": true,
+    "error": null,
+    "warnings": [],
+    "scene": "inGameScene",
+    "gameStarted": true,
+    "won": false,
+    "lost": false,
+    "over": false,
+    "gamedTime": 9.28,
+    "wave": 0,
+    "sun": 500,
+    "uiIndex": -1,
+    "frozen": false,
+    "ready": true,
+    "ended": null,
+    "hostEnded": null,
+    "introSkipped": true,
+    "resyncError": null,
+    "adoptedEpoch": 0,
+    "peerLeftCount": 0,
+    "startTs": 1797556497425,
+    "hostName": "Host",
+    "seq": 111,
+    "snapshots": 111,
+    "snapAgeMs": 0,
+    "intentsSent": 0,
+    "intentsApplied": 0,
+    "startCards": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine"
+    ],
+    "pendingStart": false,
+    "currentLevelId": "egypt1",
+    "awaitingNewLc": false,
+    "restartCount": 0,
+    "switchCount": 0,
+    "transitionError": null,
+    "lang": 1,
+    "cursor": {
+      "x": 0,
+      "y": 0,
+      "vis": false,
+      "name": "",
+      "seat": 1
+    },
+    "mirror": {
+      "plants": [],
+      "zombies": [],
+      "suns": [],
+      "projectiles": []
+    }
+  },
+  "guestStateDump": {
+    "version": "coop-1",
+    "role": "guest",
+    "seat": 1,
+    "room": "reconnect",
+    "levelId": "egypt1",
+    "name": "Guest",
+    "names": [
+      "Host",
+      "Guest"
+    ],
+    "phase": "frozen",
+    "wsState": "open",
+    "paired": true,
+    "error": null,
+    "warnings": [],
+    "scene": "inGameScene",
+    "gameStarted": true,
+    "won": false,
+    "lost": false,
+    "over": false,
+    "gamedTime": 0.05,
+    "wave": 0,
+    "sun": 500,
+    "uiIndex": -1,
+    "frozen": true,
+    "ready": true,
+    "ended": null,
+    "hostEnded": null,
+    "introSkipped": true,
+    "resyncError": null,
+    "adoptedEpoch": 1,
+    "peerLeftCount": 1,
+    "startTs": 1797556497425,
+    "hostName": "Host",
+    "seq": 111,
+    "snapshots": 25,
+    "snapAgeMs": 11,
+    "intentsSent": 0,
+    "intentsApplied": 0,
+    "startCards": [
+      "sunflower",
+      "peashooter",
+      "wallnut",
+      "potatomine"
+    ],
+    "pendingStart": true,
+    "currentLevelId": "egypt1",
+    "awaitingNewLc": false,
+    "restartCount": 0,
+    "switchCount": 0,
+    "transitionError": null,
+    "lang": 1,
+    "cursor": {
+      "x": 0,
+      "y": 0,
+      "vis": false,
+      "name": "",
+      "seat": 0
+    },
+    "mirror": {
+      "plants": [
+        {
+          "id": 2,
+          "type": "sunflower",
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": 2,
+          "c": 3,
+          "x": 597,
+          "y": 261
+        }
+      ],
+      "zombies": [],
+      "suns": [
+        {
+          "id": 1,
+          "type": null,
+          "has": true,
+          "pending": false,
+          "failed": false,
+          "l": null,
+          "c": null,
+          "x": 705,
+          "y": 124
+        }
+      ],
+      "projectiles": []
+    }
+  }
+}
