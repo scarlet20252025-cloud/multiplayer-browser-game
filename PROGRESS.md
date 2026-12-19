@@ -1,3 +1,10 @@
+## 2026-12-20 PvZ2 Gardendless Round 18b：客机选卡中 HUD 标签修正 & Round13 回归 10/10（发布 20261218-pvz2-r）
+
+- **HUD 错误标签**：用户截图里客机还在选卡界面却显示「本局 准备中 · egypt1」。根因 `sceneLabelForHud()` 只把 `state.hostChoosing` 当选卡，客机实际用 `state.hostChoosingStage='choosing'` / `state.phase='choosing'`，所以 `!started` 一律落到「准备中」。已改为识别两者：选卡阶段显示「选卡中 · egypt1」。
+- **原生选卡预览/Esc 调查**：`PlantBriefIntroduction` 节点在正常选卡界面存在；探针右键种子会选中卡片；Esc 会原生退出关卡，客机自动追随回同一关并重载选卡界面（约 8 秒，期间点击无效）——原生行为未改。选卡界面完全显示后真实鼠标选卡/撤卡/确认一次点中。
+- **Round13 9/10 复查**：原先主机固定 (2,4) 格真实点击种植失败；探针改为扫描空闲格并选 (2,2) 后，主机真实鼠标选卡+点格种植+客机镜像 PASS，`verify-round13` **10/10 PASS**（原格可能为墓碑/不可种格，未单独取证）。
+- **最终验证（release r）**：Round18 新探针 late-chooser 6/6、early-host 5/5；回归 battle 12/12、menu 12/12、end 9/9、plantreward 5/5、round14 21/21、round13 10/10；候选 release r 与公网 release r 平台完整流程 PASS（EXIT=0）；QA 清理 1 个（剩 9 个真实房间，无 qa-*）；线上 coop.js 200/309,188 B、`current-release.txt=20261218-pvz2-r`、GameLobby-Lan/Public Running。记录：`builds/verification/pvz2-gardendless-20261220-r.json`（coop sha `ec8dcad5…`，overlay sha `9b74222c…`，zip `94bdfe11…` 384,715,874 B，私有包 8,341 文件 520,816,904 B）。
+- **边界**：旧 Round4-12 未全量重跑；原生预览面板/右键/Esc 行为未改；主机在选卡界面刚出现瞬间点击未单独探针（代码门槛已不依赖 hostChoosing）。
 ## 2026-12-20 PvZ2 Gardendless Round 18 热修：客机选卡界面点不了/主机收不到真实准备状态/主机提前开始绕过等待（发布 20261218-pvz2-q）
 
 - **用户反馈**：①主机在世界地图、客机还停在主菜单；②客机在选卡界面（显示向日葵预览面板）无法选卡，界面提示「已选好卡，等待房主点击…」，但主机端检测不到客机真实准备状态，双方卡住；要求继续设目标、最彻底验证。

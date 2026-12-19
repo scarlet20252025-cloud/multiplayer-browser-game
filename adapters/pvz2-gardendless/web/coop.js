@@ -414,7 +414,10 @@ function sceneLabelForHud() {
   if (sc === 'worldMapScene') return '世界地图';
   if (sc === 'inGameScene') {
     let started = false; try { started = !!(lc() && lc().gameStarted); } catch { /* ignore */ }
-    if (state.hostChoosing || !started) return (state.hostChoosing || co.hostChoosing ? '选卡中 · ' : '准备中 · ') + lvl;
+    if (!started) {
+      const choosing = !!(state.hostChoosing || co.hostChoosing || state.hostChoosingStage === 'choosing' || state.phase === 'choosing');
+      return (choosing ? '选卡中 · ' : '准备中 · ') + lvl;
+    }
     return '对战中 · ' + lvl;
   }
   if (sc === 'storeScene') return '商店';

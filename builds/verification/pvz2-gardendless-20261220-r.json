@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261220-pvz2-r",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-20T02:20:00Z",
+  "summary": "Round 18b hotfix: guest chooser HUD showed '准备中 · egypt1' instead of '选卡中 · egypt1' because sceneLabelForHud only checked state.hostChoosing (guest uses hostChoosingStage/phase); fixed. Round13 host planting probe now scans a free cell (2,2) and passes 10/10. Native chooser preview/right-click/Escape investigated and documented as native behavior.",
+  "product": {
+    "coopBytes": 309188,
+    "coopSha256": "ec8dcad59b5ad75e4aa85e81a3f5187bead3ba4d64b7cc3ffa6fa07a542815cf",
+    "release": "20261218-pvz2-r",
+    "previousRelease": "20261218-pvz2-q",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520816904,
+      "zipBytes": 384715874,
+      "zipSha256": "94bdfe11be6f1467e8da7f8ec4d36047c57a6c1b1d55c31493dbab5860af72e7"
+    },
+    "overlay": {
+      "bytes": 322672,
+      "sha256": "9b74222c4da6a5de5b88c9317be0388815c69d0e21179f1f7e392c099144ca0e"
+    },
+    "public": {
+      "root": 200,
+      "coopStatus": 200,
+      "coopBytes": 309188,
+      "currentRelease": "20261218-pvz2-r",
+      "qaCleanup": "rooms-public removed=1 blobsRemoved=1 roomsLeft=9; rooms-lan removed=0; /api/rooms 9 qa []"
+    }
+  },
+  "verification": {
+    "probes": {
+      "r18_late_chooser": "PASS 6/6",
+      "r18_early_host": "PASS 5/5",
+      "battle": "PASS 12/12",
+      "menu": "PASS 12/12",
+      "end": "PASS 9/9",
+      "plantreward": "PASS 5/5",
+      "round14": "PASS 21/21",
+      "round13": "PASS 10/10"
+    },
+    "platform": [
+      {
+        "target": "candidate release r",
+        "result": "PASS (EXIT=0)"
+      },
+      {
+        "target": "public release r",
+        "result": "PASS (EXIT=0)"
+      }
+    ],
+    "unitTests": "36/0 (unchanged server)"
+  },
+  "knownLimits": [
+    "Native PlantBriefIntroduction preview and Escape/right-click behavior unchanged; Escape in chooser exits level and guest auto-follow reloads chooser (~8s, clicks during reload lost)",
+    "Old Round4-12 suites not rerun",
+    "Original fixed cell (2,4) failure in Round13 not separately investigated; scanned free cell (2,2) passes"
+  ]
+}

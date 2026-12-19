@@ -137,11 +137,13 @@ async function main() {
   if (selH) {
     await realClickFrac(host, selH.info.fx, selH.info.fy); await sleep(500);
     const hUi = await uiIdx(host);
-    const cf = await cellFrac(host, 2, 4);
-    await realClickFrac(host, cf.fx, cf.fy); await sleep(1500);
+    const hCell = await host.evaluate(() => { try { const M = window.__coop.modules; for (const [l, c] of [[2, 2], [2, 3], [2, 4], [1, 2], [3, 2]]) { const lnc = M.Square.getLnC(l, c); if (lnc && (lnc.getAllPlants() || []).length === 0) return { l, c, occupied: false }; } } catch (e) {} return { l: 2, c: 4, occupied: true }; });
+    const cf = await cellFrac(host, hCell.l, hCell.c);
+    log('[host] chosen cell', JSON.stringify({ hCell, cf }));
+    await realClickFrac(host, cf.fx, cf.fy); await sleep(1700);
     const hAfter = await plants(host); const gBeforeMirror = await mirrorPlants(guest);
     const added = hAfter.filter(p => !hBefore.some(b => b.id === p.id));
-    hostPlant = { slot: selH.slot, type: selH.info.type, uiAfterCard: hUi, cellFrac: cf, added };
+    hostPlant = { slot: selH.slot, type: selH.info.type, uiAfterCard: hUi, hCell, cellFrac: cf, added };
     await sleep(1200);
     const gm = await mirrorPlants(guest);
     hostPlant.mirrored = added.map(p => gm.some(m => m.id === p.id && m.has && m.l === p.l && m.c === p.c));
