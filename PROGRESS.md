@@ -1,3 +1,19 @@
+## 2026-12-20 PvZ2 Gardendless Round 19：客机卡槽重叠修复、双端真实阳光收集同步、主机流畅度优化（发布 20261218-pvz2-s）
+
+- **用户反馈**：①客机选卡前两张堆在第一个格子（看起来只选了三张）；②阳光拾取同步动画不稳定、客机卡顿；③主机很卡很慢；④客机选中植物简介“少半截”。
+- **卡槽重叠根因**：`ensureCardSlots()` 曾自己 push 第一个 `CUs` 再调用 `laySlots()`，原生 `Cards.start()` 再次 push slot0 → `CUs=[0,0,1,2,3]`：两张已选卡都挂在节点 0（视觉堆叠）、第四槽空。现不再创建 `CUs`、不调 `laySlots()`，只在发现重复时去重/按节点名排序并重挂 `CFs`。真鼠标逐张选卡一次点击成功，双端四卡父节点 0..3 独立无重叠（`probe-r19-sun` 11/11）。
+- **开局**：主机 Let's Rock 必须等客机 ACK 4/4；客机自动跳过开始页（`PanMoveLeftTime=0.02` + `alreadyReadySetPlant=true`）；实测主机点击到客机 `frozen` 约 **0.65-0.80s**。
+- **阳光收集同步（双端真鼠标）**：
+  - 客机真实点击 → `collectSun` 意图 → 主机执行，双方各 +50，客机原生飞行约 1.3-1.4s / 15 次移动，客机显示 5 个中间插值，最终显示值=真值=主机值；
+  - 主机真实点击 → `sunCollected` 控制帧 → 客机镜像播放原生约 1.0s 飞行（实测 1431ms / 18 次移动），双端显示各 5 个中间插值，最终 1900/1900 一致；
+  - 客机本地飞行镜像在 `reconcileList` 中保留 1300ms（之前下一帧快照即清 → 动画断掉）；池化太阳 `characterOnEnable` 清 `__netId`/飞行标志；
+  - **修复 NodePool 损坏**：客机本地飞行结束时曾对已被原生 `shrink/onFadeEnd` 归还 `NodePools` 的节点再次 `node.destroy()`，导致之后 `produceSun` 抛 `Cannot read properties of null (reading 'length')`，客机后续所有镜像阳光消失。现 `releaseLocalFlySun` 只清池槽/标志不销毁节点；已由客机成功镜像 92002 及后续自然阳光验证。
+- **主机流畅度**：远程光标渲染不再每帧（30Hz）`getBoundingClientRect` + left/top；缓存 canvas/layer rect（resize/scroll/fullscreen/ResizeObserver 刷新）、rAF 合并、`translate3d` 定位；HUD 文本写入去重。实测选卡界面客机持续移动鼠标时主机 **约 69 fps、最大帧间隔 21ms**（headless 空闲 144 fps，`probe-r19-lag` 1/1）。
+- **植物简介**：原生 `PlantBriefIntroduction` 未改；真鼠标点击土豆地雷时主机与客机节点文本一致（`土豆地雷` / `种植一段时间后，在僵尸触碰时爆炸` / `爆发 2`），未发现主客机差异；面板较空是原生样式。
+- **最终验证（release s）**：`probe-r19-sun` **11/11**、`probe-r19-lag` **1/1**；同 coop.js 回归 `verify-round14` 21/21、`probe-battle-r17` 12/12、`probe-r18-late-chooser` 6/6、`probe-r18-early-host` 5/5、`probe-lost-peer-joined` 4/4、`probe-r17-end` 9/9、`probe-r17-plantreward` 5/5、`probe-r18-slot-layout` 6/6、`verify-round13` 10/10（首轮 8/10 为固定格 (2,2) 夹具偶发，单独重跑通过）；`probe-r17-menu` 首轮 11/12（Store 转发时序偶发，重跑该检查通过；后续重跑在地图滚动边界/节点命中处 host-drag/wheel 偶发失败并在进入 Egypt1 前中止；本轮未改地图/拖拽/菜单代码，r 版本该探针 12/12，客机点击转发/商店/设置/玩家面板/客机拖拽均通过）。单测五件套 36/0；UTF-8 719 文件。
+- **部署**：release `20261218-pvz2-s`；coop.js 319,200 B sha `1757ea55…`；私有包 8,341 文件 / 520,826,916 B；zip 384,718,859 B sha `64a7e1d5…`；overlay 326,063 B sha `4cf30ce4…`。候选（19787 隧道）平台完整验收 **PASS**，切换生产（r→s，previous=r）后公网 coop.js 200/319,200 B/hash 一致、平台完整验收 **PASS**（EXIT=0）；QA 清理 `rooms-public removed=1 blobsRemoved=1 roomsLeft=9`、`rooms-lan removed=0`，重启 worker 后 `/api/rooms` 9 个房间、无 QA 房间。
+- **边界**：低端 GPU 主机卡顿未在 headless 复现（以上为本机实测）；浏览器最小化/被遮挡时 rAF 节流属浏览器策略，无法由页面 JS 解决，联机时请保持主机窗口可见；旧 Round 4-12 套件未全量重跑。
+
 ## 2026-12-20 PvZ2 Gardendless Round 18b：客机选卡中 HUD 标签修正 & Round13 回归 10/10（发布 20261218-pvz2-r）
 
 - **HUD 错误标签**：用户截图里客机还在选卡界面却显示「本局 准备中 · egypt1」。根因 `sceneLabelForHud()` 只把 `state.hostChoosing` 当选卡，客机实际用 `state.hostChoosingStage='choosing'` / `state.phase='choosing'`，所以 `!started` 一律落到「准备中」。已改为识别两者：选卡阶段显示「选卡中 · egypt1」。

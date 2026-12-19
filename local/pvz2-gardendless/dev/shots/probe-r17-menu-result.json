@@ -1,5 +1,5 @@
 {
-  "ok": true,
+  "ok": false,
   "checks": [
     {
       "name": "guest real-mouse click on main Settings opens settings window on BOTH host and guest",
@@ -79,7 +79,7 @@
     },
     {
       "name": "guest real-mouse click on world map Store (different viewport) opens storeScene on both sides",
-      "pass": true,
+      "pass": false,
       "detail": {
         "gst": {
           "fx": 0.9537109375,
@@ -87,7 +87,7 @@
         },
         "sc1": [
           "storeScene",
-          "storeScene"
+          "worldMapScene"
         ]
       }
     },
@@ -135,13 +135,13 @@
           "h": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -2070.580226348026,
+            "mapX": -1803.2115310567474,
             "busy": false
           },
           "g": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -2070.1357830572265,
+            "mapX": -1802.3507618763704,
             "busy": false
           }
         }
@@ -155,13 +155,13 @@
           "h": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -2070.580226348026,
+            "mapX": -1803.2115310567474,
             "busy": false
           },
           "g": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -2070.1357830572265,
+            "mapX": -1802.3507618763704,
             "busy": false
           }
         },
@@ -169,13 +169,13 @@
           "h": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -484.4350600305505,
+            "mapX": -227.39142633370145,
             "busy": false
           },
           "g": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -484.9439750311718,
+            "mapX": -227.56439879342165,
             "busy": false
           }
         }
@@ -189,13 +189,13 @@
           "h": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -484.4350600305505,
+            "mapX": -227.39142633370145,
             "busy": false
           },
           "g": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -484.9439750311718,
+            "mapX": -227.56439879342165,
             "busy": false
           }
         },
@@ -203,13 +203,13 @@
           "h": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -184.32109987299862,
+            "mapX": 0,
             "busy": false
           },
           "g": {
             "scene": "worldMapScene",
             "wm": 1,
-            "mapX": -184.32109987299862,
+            "mapX": 0,
             "busy": false
           }
         }
@@ -281,6 +281,6 @@
       "detail": []
     }
   ],
-  "verifiedAt": "2026-12-19T17:55:32.214Z",
+  "verifiedAt": "2026-12-19T21:16:30.246Z",
   "pageErrors": []
 }

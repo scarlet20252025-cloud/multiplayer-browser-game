@@ -338,7 +338,8 @@ function dumpState() {
     resync: { count: resyncState.hostCount || resyncState.guestCount, hostCount: resyncState.hostCount, guestCount: resyncState.guestCount, reqCount: resyncState.reqCount, epoch: resyncState.hostEpoch || resyncState.guestEpoch, lastReason: resyncState.lastReason || null },
     hash: state.lastHash || null,
     // Round 10: independent decks / guest card state (test + HUD diagnostics)
-    guestDeck: (deckState.guestDeck || []).map(d => d.type), guestReady: !!deckState.guestReady,
+    guestDeck: (deckState.guestDeck || []).map(d => d.type),
+    guestDeckCosts: (deckState.guestDeck || []).map(d => ({ type: d.type, suncost: d.suncost, cooldown: d.cooldown })), guestReady: !!deckState.guestReady,
     guestCards: ROLE === 'host' ? guestCardsView() : undefined,
     guestChooserReady: !!state.guestChooserReady,
     guestReadyAt: sceneState.lastAckSeq, hostLevelEpoch: sceneState.hostLevelEpoch, peerLeftAt: state.peerLeftAt || 0,
@@ -743,15 +744,15 @@ function cursorInit() {
     document.addEventListener('mouseleave', hide, true);
     window.addEventListener('blur', hide);
     window.addEventListener('mouseout', (ev) => { if (!ev.relatedTarget) hide(); }, true);
-    window.addEventListener('resize', () => { try { renderRemoteCursor(); } catch { /* ignore */ } });
-    window.addEventListener('scroll', () => { try { renderRemoteCursor(); } catch { /* ignore */ } }, true);
-    document.addEventListener('fullscreenchange', () => { setTimeout(() => { try { renderRemoteCursor(); } catch { /* ignore */ } }, 120); });
-    document.addEventListener('webkitfullscreenchange', () => { setTimeout(() => { try { renderRemoteCursor(); } catch { /* ignore */ } }, 120); });
+    window.addEventListener('resize', () => { try { refreshRemoteCursorRect(true); renderRemoteCursor(); } catch { /* ignore */ } });
+    window.addEventListener('scroll', () => { try { refreshRemoteCursorRect(true); renderRemoteCursor(); } catch { /* ignore */ } }, true);
+    document.addEventListener('fullscreenchange', () => { setTimeout(() => { try { refreshRemoteCursorRect(true); renderRemoteCursor(); } catch { /* ignore */ } }, 120); });
+    document.addEventListener('webkitfullscreenchange', () => { setTimeout(() => { try { refreshRemoteCursorRect(true); renderRemoteCursor(); } catch { /* ignore */ } }, 120); });
     // The stage/canvas can change size without a window resize (fullscreen /
     // layout changes); keep the remote cursor aligned via ResizeObserver.
     try {
       const cv = document.getElementById('GameCanvas');
-      if (cv && typeof ResizeObserver === 'function') new ResizeObserver(() => { try { renderRemoteCursor(); } catch { /* ignore */ } }).observe(cv);
+      if (cv && typeof ResizeObserver === 'function') new ResizeObserver(() => { try { refreshRemoteCursorRect(true); renderRemoteCursor(); } catch { /* ignore */ } }).observe(cv);
     } catch { /* ignore */ }
   } catch (e) { pushWarn('cursorInit: ' + (e.message || e)); }
 }
@@ -800,8 +801,22 @@ function onRemoteCursor(m) {
     cursor.remote.name = String(m.name || NAMES[1 - SEAT] || ('P' + (1 - SEAT))).slice(0, 24);
     cursor.remote.seat = 1 - SEAT;
     cursor.remote.updatedAt = Date.now();
-    renderRemoteCursor();
+    scheduleRemoteCursorRender();
   } catch { /* ignore */ }
+}
+function scheduleRemoteCursorRender() {
+  if (cursor._raf) return;
+  const run = () => { cursor._raf = 0; try { renderRemoteCursor(); } catch (e) { /* ignore */ } };
+  cursor._raf = (typeof requestAnimationFrame === 'function') ? requestAnimationFrame(run) : setTimeout(run, 16);
+}
+function refreshRemoteCursorRect(force) {
+  const now = Date.now();
+  if (force || !cursor._rect || now - (cursor._rectAt || 0) > 800) {
+    cursor._rect = canvasViewRect(); cursor._rectAt = now;
+    const el = document.getElementById('coop-remote-cursor');
+    const layer = document.getElementById('coop-cursor-layer');
+    cursor._layerRect = layer ? layer.getBoundingClientRect() : null;
+  }
 }
 function renderRemoteCursor() {
   const el = document.getElementById('coop-remote-cursor'); if (!el) return;
@@ -813,12 +828,21 @@ function renderRemoteCursor() {
   if (!c.vis || stale || state.wsState !== 'open' || !state.paired) { el.style.display = 'none'; return; }
   const color = c.seat === 0 ? '#4caf50' : '#ff9800';
   el.style.display = 'block';
-  const p = canvasPointFromFrac(c.x, c.y);
-  el.style.left = Math.round(p.x) + 'px';
-  el.style.top = Math.round(p.y) + 'px';
-  const arrow = document.getElementById('coop-remote-cursor-arrow'); if (arrow) arrow.setAttribute('fill', color);
+  // Perf (Round 19): avoid forcing a layout read via getBoundingClientRect on every cursor
+  // frame (30 Hz from the peer); cache the canvas/layer rect and position via transform.
+  refreshRemoteCursorRect(false);
+  const r = cursor._rect;
+  if (!r) return;
+  const lr = cursor._layerRect;
+  const ox = lr ? lr.left : 0, oy = lr ? lr.top : 0;
+  const px = r.left + Math.max(0, Math.min(1, c.x)) * r.width - ox;
+  const py = r.top + Math.max(0, Math.min(1, c.y)) * r.height - oy;
+  if (el.style.left !== '0px') el.style.left = '0px';
+  if (el.style.top !== '0px') el.style.top = '0px';
+  if (el.__tx !== Math.round(px) || el.__ty !== Math.round(py)) { el.__tx = Math.round(px); el.__ty = Math.round(py); el.style.transform = 'translate3d(' + Math.round(px) + 'px,' + Math.round(py) + 'px,0)'; }
+  const arrow = document.getElementById('coop-remote-cursor-arrow'); if (arrow && arrow.__fill !== color) { arrow.__fill = color; arrow.setAttribute('fill', color); }
   const label = document.getElementById('coop-remote-cursor-label');
-  if (label) { label.textContent = c.name || ('P' + c.seat); label.style.background = color; }
+  if (label) { const nm = c.name || ('P' + c.seat); if (label.__nm !== nm) { label.__nm = nm; label.textContent = nm; } if (label.__bg !== color) { label.__bg = color; label.style.background = color; } }
 }
 
 // ---------------------------------------------------------------------------
@@ -2071,6 +2095,7 @@ function guestCheckMirrorIntegrity() {
         }
       }
       for (const [id, e] of map) {
+        if (e && e.entity && e.entity.__coopLocalFly) continue; // guest is playing the ~1s collect flight; host already removed it from the list
         if (!arr.some(x => x && x.id === id)) { problems.push(kind + ':stale#' + id); if (problems.length > 6) break; }
       }
     }
@@ -2574,7 +2599,8 @@ function updateHud() {
       if (debugEl && debugOpen) { try { debugEl.textContent = JSON.stringify(dumpState(), null, 1).slice(0, 2500); } catch { /* ignore */ } }
       return;
     }
-    hudLineEl.textContent = line1 + '\n' + line2 + extra;
+    const _hudTxt = line1 + '\n' + line2 + extra;
+    if (hudLineEl.__txt !== _hudTxt) { hudLineEl.__txt = _hudTxt; hudLineEl.textContent = _hudTxt; }
     if (debugEl && debugOpen) {
       const st2 = dumpState();
       debugEl.textContent = JSON.stringify(st2, null, 1).slice(0, 2500);
@@ -2805,19 +2831,29 @@ function ensureCardSlots() {
     const cards = cardsComp(); if (!cards) return false;
     const max = Number(cards.maxSlotCount) || 0;
     if (!Array.isArray(cards.CUs)) cards.CUs = [];
-    if (cards.CUs.length === 0) {
-      const c0 = cards.node.getChildByName('0');
-      if (c0 && M.CardUIUpper) { const ui = c0.getComponent(M.CardUIUpper); if (ui) cards.CUs.push(ui); }
+    // Round 19: NEVER push slot components or call laySlots() ourselves. Native Cards.start()
+    // pushes CUs[0] and laySlots() pushes CUs[1..max-1]; seeding CUs before native start ran
+    // caused [0,0,1,2,3]: two chosen cards both parented to node "0" (slot 1 visibly stacked)
+    // and the last slot left empty. Only repair duplicates if an older build already did it.
+    const seen = new Set(); const uniq = [];
+    for (const cu of cards.CUs) {
+      const n = cu && cu.node;
+      if (!n || seen.has(n)) continue;
+      seen.add(n); uniq.push(cu);
     }
-    if (max > 0 && cards.CUs.length < max) {
-      cards.laid = false;
-      try { cards.laySlots(); } catch (e) { pushWarn('ensureCardSlots laySlots: ' + (e.message || e)); }
-      cards.laid = true;
+    if (uniq.length !== cards.CUs.length || cards.CUs.some((cu, i) => uniq[i] !== cu)) {
+      uniq.sort((a, b) => (Number(a.node.name) || 0) - (Number(b.node.name) || 0));
+      cards.CUs.length = 0; for (const cu of uniq) cards.CUs.push(cu);
+      for (let i = 0; i < (cards.CFs || []).length && i < cards.CUs.length; i++) {
+        const cf = cards.CFs[i]; const n = cf && cf.node; const slot = cards.CUs[i] && cards.CUs[i].node;
+        if (n && slot && n.parent !== slot) {
+          try { n.setParent(slot, true); n.setPosition(0, 0, 0); } catch (e) { /* ignore */ }
+        }
+      }
     }
-    return cards.CUs.length >= Math.max(1, max);
+    return cards.CUs.length > 0;
   } catch (e) { pushWarn('ensureCardSlots: ' + (e.message || e)); return false; }
 }
-
 async function waitUntil(fn, timeoutMs, label, interval = 200) {
   const t0 = Date.now(); let lastErr = null;
   for (;;) {
@@ -2919,6 +2955,16 @@ function installGuards() {
             return undefined;
           }
         }
+        if (w && w.role === 'host' && !co._hostLetsRock) {
+          // Round 19: host start is perceived as the trigger for the guest; skip the native
+          // 2s camera pan + Ready/Set/Plant warnings on the host too (same fields guest fast-start
+          // uses) so both sides reach battle in ~0.3s instead of ~4.5s.
+          const c = M.LevelPlay && M.LevelPlay.component;
+          if (c && !c.gameStarted && sceneName() === 'inGameScene') {
+            try { if (c.levelIntroProps) c.levelIntroProps.PanMoveLeftTime = 0.02; } catch (e) { /* ignore */ }
+            try { c.alreadyReadySetPlant = true; } catch (e) { /* ignore */ }
+          }
+        }
       } catch (e) { /* ignore */ }
       return origRock.apply(this, arguments);
     };
@@ -3018,18 +3064,48 @@ function installInputPatches() {
     };
     lncProto.__coopPatch = true;
   }
+  const sunProto = M.sun && M.sun.prototype;
+  if (sunProto && !sunProto.__coopSunIdReset) {
+    // Pooled sun objects are reused; a stale __netId made a newly spawned sun collide with an
+    // old mirror id (new suns were mistaken for already-collected ones). Clear it on every enable.
+    const origSunEnable = sunProto.characterOnEnable;
+    if (origSunEnable) {
+      sunProto.characterOnEnable = function () {
+        try { this.__netId = 0; this.__coopFly = false; this.__coopLocalFly = false; } catch (e) { /* ignore */ }
+        return origSunEnable.apply(this, arguments);
+      };
+      sunProto.__coopSunIdReset = true;
+    }
+  }
+  if (sunProto && !sunProto.__coopSunHook) {
+    const origSunGo = sunProto.specialGoToUI;
+    if (origSunGo) {
+      sunProto.specialGoToUI = function () {
+        try {
+          const w = window.__coop;
+          if (w && w.role === 'host' && this && this.__netId != null) {
+            sendFrame({ t: 'sunCollected', id: this.__netId, ts: Date.now() });
+          }
+        } catch (e) { /* ignore */ }
+        return origSunGo.apply(this, arguments);
+      };
+      sunProto.__coopSunHook = true;
+    }
+  }
   const dropProto = M.dropping && M.dropping.prototype;
   if (dropProto && !dropProto.__coopPatch) {
     const orig = dropProto.collect;
     dropProto.collect = function () {
       const w = window.__coop;
       if (w && w.role === 'guest' && w.frozen) {
+        if (this.__coopFly) return; // host is already flying this sun to the counter
         if (this.__netId != null) {
           const dt = this.DroppingType || 'sun';
           if (dt === 'sun') {
             if (!this.__coopIntentSent || Date.now() - (this.__coopIntentAt || 0) > 700) {
               this.__coopIntentSent = true; this.__coopIntentAt = Date.now();
               w.sendIntent('collectSun', { id: this.__netId });
+              playGuestSunCollectVisual(this);
             }
           } else {
             if (!this.__coopIntentSent || Date.now() - (this.__coopIntentAt || 0) > 700) {
@@ -3480,9 +3556,9 @@ function buildSnapshot() {
   }
   const suns = [];
   for (const s of (getDroppingsController()?.sunPool || [])) {
-    if (!s || s.collected) continue;
+    if (!s || !s.node || !s.node.isValid) continue;
     if (!s.__netId) s.__netId = ++netSeq;
-    suns.push({ id: s.__netId, v: s.value, x: round1(s.worldPositionX), y: round1(s.worldPositionY), h: round1(s.height || 0), mode: s.mode || 'Normal' });
+    suns.push({ id: s.__netId, v: s.value, x: round1(s.worldPositionX), y: round1(s.worldPositionY), h: round1(s.height || 0), mode: s.mode || 'Normal', fly: !!s.collected });
   }
   // Projectiles: type id is tagged in projectileRes.getProjectile (installProjectileTagging).
   let projectiles = [];
@@ -3543,7 +3619,7 @@ function buildSnapshot() {
     phase: c.gameStarted ? 'playing' : (chooserMode ? 'choosing' : 'starting'),
     gt: round2(c.gamedTime), wave: c.currentWave, waves: c.waveManagerProps?.Waves?.length ?? 0,
     started: !!c.gameStarted, won: !!c.gameWon, lost: !!c.gameLost, over: !!c.gameOver,
-    sun: sunC?.CurrentValue ?? 0, pf: pfC?.plantFoodNum ?? 0, ui: ui?.index ?? -1,
+    sun: sunC?.CurrentValue ?? 0, sunTarget: round1(sunC?.TargetValue ?? sunC?.CurrentValue ?? 0), sunShown: round1(sunC?.ShownValue ?? sunC?.CurrentValue ?? 0), pf: pfC?.plantFoodNum ?? 0, ui: ui?.index ?? -1,
     plants, zombies, suns, projectiles, mowers, cards: cardList, prog,
     chosen, chooser: chooserMode ? { max: cards?.maxSlotCount || 0, laid: !!cards?.laid, picked: (cards?.CFs || []).length, avail: (cards?.seedChooser?.CFs || []).map(cf => cf.Type) } : null,
     // Round 9: the host is the authority for the guest's own card/tool selection
@@ -4326,8 +4402,18 @@ function applyAnim(e, animName) {
   e.__coopAnim = animName;
   try { e.db.playAnimation(animName, 1 / 0); } catch { /* ignore */ }
 }
+function releaseLocalFlySun(e) {
+  if (!e) return;
+  // A guest local-fly sun already ran the native goToUI -> shrink -> onFadeEnd path, which
+  // returns its node to NodePools. Destroying it again here corrupted the pool so the NEXT
+  // mirror sun spawn (produceSun) failed with "Cannot read properties of null (reading 'length')"
+  // -> all later suns missing on the guest. Only clear our mirror flags & pool slot.
+  try { if (M.droppings && e.DroppingType === 'sun') M.droppings.deleteSun(e); } catch { /* ignore */ }
+  try { e.__coopMirror = false; e.__coopLocalFly = false; e.__coopMirrorKind = null; } catch (e2) { /* ignore */ }
+}
 function destroyMirror(e) {
   if (!e) return;
+  if (e.__coopLocalFly) { releaseLocalFlySun(e); return; }
   try { if (e.__coopMirrorKind === 'sun' || (M.droppings && e.DroppingType === 'sun')) M.droppings.deleteSun(e); } catch { /* ignore */ }
   try { if (e.__coopMirrorKind === 'projectile' && M.projectileHelper) M.projectileHelper.deleteProjectile?.(e); } catch { /* ignore */ }
   try { e.__coopMirror = true; e.__coopDead = true; if (e.node && e.node.isValid) e.node.destroy(); } catch { /* ignore */ }
@@ -4339,6 +4425,10 @@ async function spawnPlantMirror(p) {
   const ent = await lnc.SpawnPlantByType(p.type, false, false, false, true, false, true);
   if (!ent) throw new Error('SpawnPlantByType returned null for ' + p.type);
   ent.__coopMirror = true; ent.__coopMirrorKind = 'plant'; ent.__netId = p.id;
+  // Round 19: guest mirror plants must not run native animation EVENT scripts (sunflower
+  // _produce/produceSun threw setParent errors & spawned local suns, other plants could
+  // spawn duplicate projectiles/sounds). Keep the animation playback visual-only.
+  try { ent.animationListener = function () { }; } catch (e) { /* ignore */ }
   try { ent.unscheduleAllCallbacks?.(); } catch { /* ignore */ }
   updatePlantMirror(ent, p);
   return ent;
@@ -4481,6 +4571,7 @@ function spawnSunMirror(s) {
 }
 function updateSunMirror(ent, s) {
   try {
+    if (ent.__coopLocalFly) return;
     ent.__coopSmooth = true;
     ent.__coopTx = s.x; ent.__coopTy = s.y; ent.__coopTz = s.h || 0;
     const dx = Math.abs((ent.worldPositionX ?? s.x) - s.x), dy = Math.abs((ent.worldPositionY ?? s.y) - s.y);
@@ -4490,8 +4581,9 @@ function updateSunMirror(ent, s) {
       ent.mode = s.mode || 'Normal'; ent.__coopMode = ent.mode;
       try { ent.db?.playAnimation(ent.mode === 'Red' ? 'N-R' : ent.mode === 'Blue' ? 'N-B' : 'Normal', 1 / 0); } catch { /* ignore */ }
     }
+    ent.__coopFly = !!s.fly;
     // allow a re-click if the host did not collect it in a while
-    if (ent.__coopIntentSent && Date.now() - (ent.__coopIntentAt || 0) > 600) ent.__coopIntentSent = false;
+    if (!ent.__coopFly && ent.__coopIntentSent && Date.now() - (ent.__coopIntentAt || 0) > 600) ent.__coopIntentSent = false;
   } catch { /* ignore */ }
 }
 
@@ -4581,8 +4673,20 @@ function reconcileList(map, list, spawn, update, opts) {
   }
   for (const [id, e] of [...map]) {
     if (!seen.has(id)) {
+      const deadEnt = e.entity;
+      if (deadEnt && deadEnt.__coopLocalFly && deadEnt.node && deadEnt.node.isValid) {
+        // Guest already started the native 1s collect flight locally; keep the map entry
+        // (updateSunMirror ignores it) so debug/mirrorInfo still sees it until the tween ends.
+        if (!e.__coopFlyPending) {
+          e.__coopFlyPending = true;
+          pushLog('mirror', 'local-flying sun kept in map id=' + id);
+          setTimeout(() => { try { if (map.get(id) === e) map.delete(id); } catch (e2) { /* ignore */ } try { releaseLocalFlySun(deadEnt); } catch (e2) { /* ignore */ } pushLog('mirror', 'local-flying sun flight ended id=' + id); }, 1300);
+        }
+        continue;
+      }
+      if (deadEnt && deadEnt.__coopMirrorKind === 'sun') pushLog('mirror', 'sun mirror removed id=' + id + ' localFly=' + !!deadEnt.__coopLocalFly + ' isValid=' + !!(deadEnt.node && deadEnt.node.isValid));
       e.removed = true; map.delete(id);
-      if (e.entity) destroyMirror(e.entity);
+      if (deadEnt) destroyMirror(deadEnt);
     }
   }
 }
@@ -4656,6 +4760,46 @@ function guestApplyHostSpeed(snap) {
     pushLog('speed', 'guest followed host speed=' + (Number(M.UIExports?.gamingSpeed) || 1));
   } catch (e) { /* ignore */ }
 }
+function playGuestSunCollectVisual(ent) {
+  try {
+    if (!ent || ROLE !== 'guest' || !ent.node || !ent.node.isValid || ent.collected || ent.__coopLocalFly) { pushLog('sun', 'local collect visual skipped'); return false; }
+    // Pooled mirror suns may have been created before SunCount.icon was active, leaving ent.ui
+    // undefined; fall back to the current SunCount icon node so the native 1s flight still plays.
+    let target = ent.ui;
+    if (!target || !target.parent) {
+      try { const sc = sunComp(); const ic = sc && sc.icon && sc.icon.node; if (ic && ic.parent) { target = ic; ent.ui = ic; } } catch (e) { /* ignore */ }
+    }
+    if (!target || !target.parent) { pushLog('sun', 'local collect visual skipped: no target'); return false; }
+    ent.__coopLocalFly = true;
+    // Suppress sun-specific side effects (deleteSun/SunAdd) so only the visual flight plays
+    // locally; the host remains authoritative for the counter and spawn/remove lifecycle.
+    try { ent.specialGoToUI = function () { try { this.absorber = null; } catch (e) { /* ignore */ } }; } catch (e) { /* ignore */ }
+    try { ent.specialUICall = function () { }; } catch (e) { /* ignore */ }
+    try { ent.goToUI(target); pushLog('sun', 'local collect visual start id=' + ent.__netId + ' ui=' + (target && target.name) + ' collected=' + !!ent.collected); } catch (e) { pushLog('sun', 'local collect visual err: ' + (e && e.message || e)); }
+    return true;
+  } catch (e) { return false; }
+}
+function applyGuestSunValues(sun, target, shown) {
+  try {
+    const sc = sunComp(); if (!sc || typeof sun !== 'number') return;
+    sc.CurrentValue = sun;
+    const t = (typeof target === 'number' && isFinite(target)) ? target : sun;
+    sc.TargetValue = t;
+    // Round 19: do not snap ShownValue to every 12.5Hz snapshot (visible stair-stepping).
+    // Set logical CurrentValue/TargetValue and let native SunCount.update() lerp ShownValue
+    // smoothly on the guest, exactly like the host does. Snap only on a large discontinuity
+    // (new level/resync) or when an explicit target-equal shown is passed for reset.
+    if (typeof shown === 'number' && isFinite(shown)) {
+      if (Math.abs((Number(sc.ShownValue) || 0) - t) > 150 || Math.abs(shown - t) < 0.01) {
+        sc.ShownValue = shown;
+        try { if (sc.ValueLabel) sc.ValueLabel.string = String(Math.round(shown)); } catch (e) { /* ignore */ }
+      }
+    } else if (!Number.isFinite(Number(sc.ShownValue)) || Math.abs((Number(sc.ShownValue) || 0) - t) > 150) {
+      sc.ShownValue = t;
+      try { if (sc.ValueLabel) sc.ValueLabel.string = String(Math.round(t)); } catch (e) { /* ignore */ }
+    }
+  } catch (e) { /* ignore */ }
+}
 function applySnapshot(snap) {
   if (ROLE !== 'guest') return;
   if (!snap || typeof snap !== 'object') return;
@@ -4667,7 +4811,7 @@ function applySnapshot(snap) {
   state.snapshot = snap; co.snapshot = snap; co.lastSnapshot = snap;
   state.lastHash = snap.hash || computeSnapHash(snap);
   try {
-    const sunC = sunComp(); if (sunC && typeof snap.sun === 'number' && sunC.CurrentValue !== snap.sun) sunC.setSunCount(snap.sun);
+    applyGuestSunValues(snap.sun, snap.sunTarget, null);
     const pfC = pfComp(); if (pfC && typeof snap.pf === 'number' && pfC.plantFoodNum !== snap.pf && pfC.setPlantFoodNum) pfC.setPlantFoodNum(snap.pf);
     const c = lc(); if (c && typeof snap.prog === 'number' && Math.abs((Number(c.levelProgressPercentage) || 0) - snap.prog) > 0.02) { try { c.levelProgressPercentage = snap.prog; } catch { /* ignore */ } }
   } catch (e) { pushWarn('apply sun/pf/prog: ' + (e.message || e)); }
@@ -4719,6 +4863,16 @@ function applySnapshot(snap) {
 }
 
 function onGuestData(m) {
+  if (m.t === 'sunCollected') {
+    // Host (or its native hover auto-collect) started collecting a sun: play the same ~1s
+    // native flight on the guest mirror. Counter/target still come from host snapshots.
+    try {
+      const id = Number(m.id);
+      const e = mirror.suns.get(id);
+      if (e && e.entity) playGuestSunCollectVisual(e.entity);
+    } catch (err) { /* ignore */ }
+    return;
+  }
   if (m.t === 'guestReadyState') {
     deckState.guestReady = !!m.ok;
     state.guestReadyAck = { ok: !!m.ok, got: Number(m.got) || 0, need: Number(m.need) || 0, reason: m.reason || null, at: Date.now() };
@@ -5009,7 +5163,7 @@ async function tryGuestStart() {
     } else {
       state.startCards = []; pushLog('guest', 'no-chooser level: cards preset by game');
     }
-    if (typeof m.sun === 'number' && sunComp()) { try { sunComp().setSunCount(m.sun); } catch { /* ignore */ } }
+    applyGuestSunValues(m.sun, (typeof m.sunTarget === 'number' ? m.sunTarget : m.sun), (typeof m.sunShown === 'number' ? m.sunShown : m.sun));
     // Guest clicks are ignored from here on (no local logic); but stay unfrozen until
     // gameStarted so letsRock's own internal calls and camera tween run normally.
     co._guestLetsRock = true;
@@ -5157,7 +5311,7 @@ async function guestAdoptNewHost(m) {
     state.startCards = Array.isArray(m.cards) ? m.cards.slice() : [];
     state.ready = false; co.ready = false;
     state.resyncError = null;
-    if (typeof m.sun === 'number' && sunComp()) { try { sunComp().setSunCount(m.sun); } catch { /* ignore */ } }
+    applyGuestSunValues(m.sun, (typeof m.sunTarget === 'number' ? m.sunTarget : m.sun), (typeof m.sunShown === 'number' ? m.sunShown : m.sun));
     if (pfComp() && typeof m.pf === 'number' && pfComp().setPlantFoodNum) { try { pfComp().setPlantFoodNum(m.pf); } catch { /* ignore */ } }
     co._applyingUi = true;
     try { M.UI.prototype.tryChangingIndex.call(uiComp(), -1); } catch { /* ignore */ }

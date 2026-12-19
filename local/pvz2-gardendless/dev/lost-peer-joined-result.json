@@ -17,19 +17,19 @@
         "conn": "ok",
         "connDetail": {
           "status": "ok",
-          "rttMs": 5,
-          "lastPeerAgeMs": 134,
+          "rttMs": 11,
+          "lastPeerAgeMs": 205,
           "peerName": "主机甲",
           "hostPaused": false,
           "ignorePeerPause": false,
           "overlay": null,
-          "pings": 15,
-          "pongs": 15
+          "pings": 17,
+          "pongs": 17
         },
-        "rtt": 5,
+        "rtt": 11,
         "overlay": false,
         "overlayText": "主机已离线，正在重连…等待主机 主机甲 恢复… 已等待 0s取消等待，继续单人返回房间",
-        "statusText": "联机正常 · 队友:主机甲 · 5ms"
+        "statusText": "联机正常 · 队友:主机甲 · 11ms"
       }
     },
     {
@@ -41,19 +41,19 @@
         "conn": "ok",
         "connDetail": {
           "status": "ok",
-          "rttMs": 9,
-          "lastPeerAgeMs": 324,
+          "rttMs": 14,
+          "lastPeerAgeMs": 215,
           "peerName": "客机乙",
           "hostPaused": false,
           "ignorePeerPause": false,
           "overlay": null,
-          "pings": 15,
-          "pongs": 15
+          "pings": 19,
+          "pongs": 18
         },
-        "rtt": 9,
+        "rtt": 14,
         "overlay": false,
         "overlayText": "",
-        "statusText": "联机正常 · 队友:客机乙 · 9ms"
+        "statusText": "联机正常 · 队友:客机乙 · 14ms"
       }
     },
     {
@@ -62,5 +62,5 @@
       "detail": []
     }
   ],
-  "verifiedAt": "2026-12-19T08:07:14.443Z"
+  "verifiedAt": "2026-12-19T21:22:31.734Z"
 }

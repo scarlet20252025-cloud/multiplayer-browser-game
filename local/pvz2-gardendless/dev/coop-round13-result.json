@@ -136,11 +136,11 @@
         },
         "sun": {
           "before": 50,
-          "after": 75
+          "after": 25
         },
         "guestSun": {
           "before": 50,
-          "after": 75
+          "after": 25
         },
         "mirrored": [
           true
@@ -194,11 +194,11 @@
         },
         "wantScale": 0.62890625,
         "resizeClick": {
-          "slot": 0,
-          "type": "sunflower",
+          "slot": 3,
+          "type": "potatomine",
           "ui": {
-            "index": 0,
-            "cf": "sunflower"
+            "index": 3,
+            "cf": "potatomine"
           },
           "ok": true
         }
@@ -267,11 +267,11 @@
     },
     "sun": {
       "before": 50,
-      "after": 75
+      "after": 25
     },
     "guestSun": {
       "before": 50,
-      "after": 75
+      "after": 25
     },
     "mirrored": [
       true
@@ -291,5 +291,5 @@
     "peashooter"
   ],
   "pageErrors": [],
-  "verifiedAt": "2026-12-19T18:12:14.682Z"
+  "verifiedAt": "2026-12-19T21:26:11.111Z"
 }

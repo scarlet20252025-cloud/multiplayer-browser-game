@@ -171,7 +171,7 @@
         "guestSunLive": 2000,
         "lastIntent": [
           {
-            "at": 1797702505296,
+            "at": 1797715101282,
             "seq": 6,
             "kind": "cell",
             "ok": false,
@@ -199,8 +199,8 @@
             "sunflower"
           ]
         },
-        "sunHost": 2000,
-        "sunGuest": 2000
+        "sunHost": 1950,
+        "sunGuest": 1950
       }
     },
     {
@@ -293,6 +293,6 @@
       "detail": []
     }
   ],
-  "verifiedAt": "2026-12-19T17:48:37.477Z",
+  "verifiedAt": "2026-12-19T21:18:33.923Z",
   "pageErrors": []
 }

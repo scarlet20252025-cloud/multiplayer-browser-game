@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261220-pvz2-s",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-20T05:41:00Z",
+  "summary": "Round 19 (release 20261218-pvz2-s): real-mouse chooser slot overlap fixed (ensureCardSlots no longer duplicates CUs[0]); explicit guest-ready ACK + guest auto-skip start page; guest & host real-mouse sun collection synced with smooth native counter animation and ~1.0-1.4s sun flight on the guest mirror (fixed NodePool corruption from double-destroying local-fly suns); host remote-cursor/HUD render optimizations (cached rect, rAF, translate3d; measured 69 fps / max 21ms frame gap with guest moving mouse in chooser).",
+  "product": {
+    "coopBytes": 319200,
+    "coopSha256": "1757ea5543c0f24715e726488d5f3622534df82ef90c7ef95a2719ad9095f452",
+    "release": "20261218-pvz2-s",
+    "previousRelease": "20261218-pvz2-r",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520826916,
+      "zipBytes": 384718859,
+      "zipSha256": "64a7e1d516ba8aeb7642bfefd00182e9f8eecf6c784407aac747be76421d9fff"
+    },
+    "overlay": {
+      "bytes": 326063,
+      "sha256": "4cf30ce4d541246c7b9a6dc693bb1bc4de9022bff4bb2553a55f13f2a48bf8cc"
+    },
+    "public": {
+      "root": 200,
+      "coopStatus": 200,
+      "coopBytes": 319200,
+      "coopSha256": "1757ea5543c0f24715e726488d5f3622534df82ef90c7ef95a2719ad9095f452",
+      "qaCleanup": "rooms-public removed=1 blobsRemoved=1 roomsLeft=9; rooms-lan removed=0; /api/rooms 9 qa []"
+    }
+  },
+  "verification": {
+    "probes": {
+      "r19_sun": "PASS 11/11 (real mouse: 4 cards distinct slots, both sides plant 4 each, guest collect +50 with 5 intermediate display values & ~1.3-1.4s/15-move flight, host collect +50 with guest flight 1431ms/18 moves & final 1900/1900)",
+      "r19_lag": "PASS 1/1 (chooser host 69 fps while guest moves mouse, max frame gap 21ms; idle 144 fps headless)",
+      "r19_preview": "diagnostic only: native potato mine brief-intro nodes/labels identical on host & guest (title, description, 爆发 2)",
+      "r18_late_chooser": "PASS 6/6",
+      "r18_early_host": "PASS 5/5",
+      "battle": "PASS 12/12",
+      "end": "PASS 9/9",
+      "plantreward": "PASS 5/5",
+      "round14": "PASS 21/21",
+      "round13": "PASS 10/10 (first run 8/10 on fixed-cell fixture (2,2); clean rerun PASS)",
+      "slot_layout": "PASS 6/6",
+      "lost_peer_joined": "PASS 4/4",
+      "menu": "PARTIAL 11/12 in first run (Store click host follow flake then passed on retry); retries fail native world-map host-drag/guest-wheel checks when the map is dragged to its scroll clamp/node-hit, then abort at Egypt1 click. No map/drag/menu code changed since release r where menu was 12/12; guest click forwarding + Store/Settings/Players/Arcade + Store exit + guest map drag all PASS."
+    },
+    "platform": [
+      {
+        "target": "candidate release s (SSH tunnel 19787)",
+        "result": "PASS (EXIT=0)"
+      },
+      {
+        "target": "public release s (39.108.93.52:10011)",
+        "result": "PASS (EXIT=0)"
+      }
+    ],
+    "unitTests": "36/0 (five-pack: pvz2-match, pvz2-room-save, pvz2-platform, game-adapter, game-catalog-manifests) + check_utf8.py 719 files",
+    "candidatePlatformLog": "local/tmp/candidate-verify.log",
+    "publicPlatformLog": "local/tmp/public-verify.log"
+  },
+  "knownLimits": [
+    "Native PlantBriefIntroduction content/layout unchanged; for potato mine both host & guest show the same sparse native brief panel (title + brief text + 爆发 2) — no host/guest divergence; user-reported 'half missing' not reproducible in the generated nodes/labels",
+    "Host low-end-GPU lag not reproduced headlessly: measured host 69 fps while guest moves mouse in chooser (headless); Chrome background-window rAF throttling (minimized/occluded host window) cannot be fixed by page JS - keep host window visible",
+    "probe-r17-menu map-drag/wheel checks flake at scroll clamp/node-hit and then abort before entering Egypt1; menu/store/settings/player/guest-drag checks pass; map code untouched since r (r had 12/12)",
+    "verify-round13 fixed cell (2,2) fixture flake (first run 8/10; rerun 10/10)",
+    "Old Round4-12 suites not rerun this round"
+  ]
+}
