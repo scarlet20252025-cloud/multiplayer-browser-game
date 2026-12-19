@@ -1,6 +1,6 @@
 {
-  "ok": false,
-  "passed": 9,
+  "ok": true,
+  "passed": 10,
   "total": 10,
   "checks": [
     {
@@ -76,7 +76,7 @@
     },
     {
       "name": "host real-mouse select card + click cell -> host plant created and guest mirror receives same id/type/cell",
-      "pass": false,
+      "pass": true,
       "detail": {
         "slot": 0,
         "type": "sunflower",
@@ -84,15 +84,29 @@
           "index": 0,
           "cf": "sunflower"
         },
+        "hCell": {
+          "l": 2,
+          "c": 2,
+          "occupied": false
+        },
         "cellFrac": {
-          "fx": 0.6488184683313033,
+          "fx": 0.5160383221680878,
           "fy": 0.5792437500000001,
-          "wx": 665,
+          "wx": 529,
           "wy": 269
         },
-        "added": [],
-        "mirrored": [],
-        "ok": false
+        "added": [
+          {
+            "id": 5,
+            "type": "sunflower",
+            "l": 2,
+            "c": 2
+          }
+        ],
+        "mirrored": [
+          true
+        ],
+        "ok": true
       }
     },
     {
@@ -109,7 +123,7 @@
         },
         "added": [
           {
-            "id": 7,
+            "id": 9,
             "type": "potatomine",
             "l": 3,
             "c": 4
@@ -122,11 +136,11 @@
         },
         "sun": {
           "before": 50,
-          "after": 25
+          "after": 75
         },
         "guestSun": {
           "before": 50,
-          "after": 25
+          "after": 75
         },
         "mirrored": [
           true
@@ -180,11 +194,11 @@
         },
         "wantScale": 0.62890625,
         "resizeClick": {
-          "slot": 3,
-          "type": "potatomine",
+          "slot": 0,
+          "type": "sunflower",
           "ui": {
-            "index": 3,
-            "cf": "potatomine"
+            "index": 0,
+            "cf": "sunflower"
           },
           "ok": true
         }
@@ -205,15 +219,29 @@
       "index": 0,
       "cf": "sunflower"
     },
+    "hCell": {
+      "l": 2,
+      "c": 2,
+      "occupied": false
+    },
     "cellFrac": {
-      "fx": 0.6488184683313033,
+      "fx": 0.5160383221680878,
       "fy": 0.5792437500000001,
-      "wx": 665,
+      "wx": 529,
       "wy": 269
     },
-    "added": [],
-    "mirrored": [],
-    "ok": false
+    "added": [
+      {
+        "id": 5,
+        "type": "sunflower",
+        "l": 2,
+        "c": 2
+      }
+    ],
+    "mirrored": [
+      true
+    ],
+    "ok": true
   },
   "guestPlant": {
     "slot": 0,
@@ -226,7 +254,7 @@
     },
     "added": [
       {
-        "id": 7,
+        "id": 9,
         "type": "potatomine",
         "l": 3,
         "c": 4
@@ -239,11 +267,11 @@
     },
     "sun": {
       "before": 50,
-      "after": 25
+      "after": 75
     },
     "guestSun": {
       "before": 50,
-      "after": 25
+      "after": 75
     },
     "mirrored": [
       true
@@ -263,5 +291,5 @@
     "peashooter"
   ],
   "pageErrors": [],
-  "verifiedAt": "2026-12-19T17:32:28.879Z"
+  "verifiedAt": "2026-12-19T18:12:14.682Z"
 }
