@@ -487,6 +487,10 @@ try {
     assert.deepEqual(guestChosen, DECK, 'guest chooser deck: ' + JSON.stringify(guestChosen));
     const guestDeckSeen = await waitNode(() => hostEval((want) => { const gd = window.__coop.state().guestDeck || []; return gd.length === want.length && gd.every((t, i) => t === want[i]); }, DECK), 10000, 'host received guest deck via guestDeck message', 200).catch(() => null);
     assert.ok(guestDeckSeen, 'host did not receive guest deck via guestDeck message');
+    // Round 17: the guest must explicitly confirm readiness (native "一起摇滚吧" pressed on the
+    // guest = intercepted by coop.js -> guestReady intent); the host must wait for it.
+    await guestEval(() => { try { const c = window.__coop.modules.LevelPlay.component; if (!c.rocked) c.letsRock(); } catch (e) {} });
+    await waitNode(() => hostEval(() => window.__coop.state().guestReady === true), 10000, 'host sees guest ready (guest pressed Let\'s Rock)', 200);
     await hostEval(() => { try { const c = window.__coop.modules.LevelPlay.component; if (!c.rocked) c.letsRock(); } catch (e) {} });
     await waitNode(() => hostEval(() => window.__coop?.state?.().gameStarted === true), 60000, 'host gameStarted after Let\'s Rock', 200);
     await waitNode(() => guestEval(() => window.__coop?.state?.().gameStarted === true && window.__coop?.state?.().frozen === true), 60000, 'guest frozen after host gameStarted', 200);

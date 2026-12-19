@@ -1,0 +1,137 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261220-pvz2-p",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-20T01:14:00Z",
+  "summary": "Round 17 large co-op sync overhaul: explicit guest Let's Rock readiness gating (host waits for guest confirmed ready, not just deck count; auto-starts only after host already requested), guest battle card cancel sends select -1 (fixes held-card cursor stuck), native occupancy validation for guest deck planting (n=true; no overlapping plants, single sun deduction), shared sun verified true counter, zombie armor ID/alias mirroring (recreates missing StartingArmors such as egypt_armor1), 2x speed sync (gamingSpeed 1<->1.5 live export + director.gameSpeed, bidirectional button/intent), guest menu clicks use design-space coords + panel sync (main settings/players windows, worldmap settings/arcade), world map drag via direct WorldMap.moveBy (no synthetic mouse conflict) + wheel + mapX follow, passive victory banner + keep mirroring, native AwardScene reward capture/inject (worldtrophy map and unlock_plant new plant verified identical labels), room-save memory/localStorage refresh for plant ownership/currency, store current-tab rebuild, legacy save array normalization, cross-level _guestLetsRock reset (fixes guest not sending ready after first auto-finalized level).",
+  "rootCauses": [
+    "guest tryChangingIndex(-1) was not forwarded to host; host kept gsel and snapshots re-selected the card -> cursor/card could not be cancelled",
+    "hostApplyGuestCell used SpawnPlantByType(..., false, ...) which skips native putPlantAvailable because !n short-circuits -> overlap",
+    "host letsRock had no guest-ready gate; guestFinalizeStart topped up guest deck and forced it in -> 4->3 cards and forced starts",
+    "AwardScene.RewardType/RewardParam are statics consumed & cleared by start(); guest only called GoToAward() -> placeholder reward text",
+    "state.ended custom full-screen 'return to room' overlay froze guest mirroring & was the return-to-room design root",
+    "guest menu clicks used normalized canvas fractions & captured without design coords/panel sync; world map drag was synthesized as host mouse events sharing Cocos touch0 and could break host's own drag",
+    "zombie armors carried only health; guest spawn used base type without StartingArmors and never rebuilt missing armor visuals",
+    "UI.gamingSpeed is a live System module export toggled 1<->1.5 by speedUp(); no snapshot/intent existed",
+    "co._guestLetsRock stayed true after guestFinalizeStart -> on the next level/chooser guest Lets Rock bypassed the ready-intent wrapper, guest never sent guestReady and host waited forever (discovered by verify-round14 C3 after Egypt1->Egypt2 switch)"
+  ],
+  "product": {
+    "coopBytes": 304998,
+    "coopSha256": "c8856444fd956037680604e9ec0cbd5936c81fab64c548400fd6c0e46a413488",
+    "relayMatchSha256": "69e56f67fb327f97c369504bcfdfde53f69070827e6ff6d12826cc48bb584e4f",
+    "release": "20261218-pvz2-p",
+    "previousRelease": "20261218-pvz2-o",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520812714,
+      "zipBytes": 384714410,
+      "zipSha256": "f27aabc2c8bad91bed1e8a9a2f068791cb3874b4a381b9ab6fb3d55bf522c1fd"
+    },
+    "overlay": {
+      "bytes": 318541,
+      "sha256": "3e2f2b95060fba7632b90e8de66247df82dadd9da80e41ac747bd833b1276244"
+    },
+    "public": {
+      "root": 200,
+      "coopStatus": 200,
+      "coopBytes": 304998,
+      "currentRelease": "20261218-pvz2-p",
+      "qaCleanup": "rooms-public removed=1 blobsRemoved=1 roomsLeft=9; rooms-lan removed=0; /api/rooms 9 qa []"
+    }
+  },
+  "verification": {
+    "probe_battle_r17": {
+      "path": "local/pvz2-gardendless/dev/probe-battle-r17.mjs",
+      "result": "PASS 12/12",
+      "seconds": 82.1,
+      "checks": [
+        "host Let's Rock waits with guest 3/4 deck (hostStartRequested)",
+        "guest full 4 cards but not pressed Let's Rock -> host still waits",
+        "after guest explicit letsRock -> host auto-starts, both started, guest frozen with 4 start cards",
+        "real-mouse guest click select slot0 both sides",
+        "real-mouse same card click again cancels to -1 both sides",
+        "shared sun true counter sync after grant",
+        "guest real-mouse empty cell planting = 1 plant, single sun deduction",
+        "guest planting occupied cell rejected, no sun loss",
+        "host-planted cell rejects guest same-cell (still 1 plant)",
+        "4 zombies host/guest type strings match incl basic/conehead/buckethead + natural mummy",
+        "no page errors"
+      ]
+    },
+    "probe_r17_menu": {
+      "path": "local/pvz2-gardendless/dev/probe-r17-menu.mjs",
+      "result": "PASS 12/12",
+      "seconds": 75.6,
+      "checks": [
+        "guest real click main Settings -> settings window open on both (design coords+panel sync)",
+        "guest real click main PlayerSelector -> players window open on both",
+        "guest real click worldmap Settings -> both setting window",
+        "guest real click worldmap Arcade -> both arcade window",
+        "guest real click worldmap Store (different viewport 1000x760 vs 1300x860) -> both storeScene",
+        "host real click Store exit -> both back to worldMap (guest follow took ~6s)",
+        "guest real-mouse map drag left -> host mapX moves & guest follows within 2px",
+        "host real-mouse drag right -> guest follows within 2px (host drag works after guest drag)",
+        "guest wheel drives host moveBy & guest mapX follows",
+        "host click native 2x -> both gamingSpeed/director 1.5",
+        "guest click 2x -> both back to 1",
+        "no page errors"
+      ]
+    },
+    "probe_r17_end": {
+      "path": "local/pvz2-gardendless/dev/probe-r17-end.mjs",
+      "result": "PASS 9/9",
+      "seconds": 121.6,
+      "checks": [
+        "natural wave zombies guest types AND armor ids match host",
+        "directed mummy + egypt_armor1 starting armor recreated on guest (host/guest armor ids both egypt_armor1)",
+        "host victory sets AwardScene reward statics & coop captures hostAward",
+        "both awardScene show same native labels 时空地图/羊皮卷/继续",
+        "guest memory+localStorage mirror host save after reward",
+        "host native award continue -> both worldMap no stale overlay",
+        "store purchase (jalapeno, gem 500->460) syncs ownership+currency to guest memory/storage, identical blob",
+        "guest reload from room-save keeps purchased plant + gem/coin identical",
+        "no page errors"
+      ]
+    },
+    "probe_r17_plantreward": {
+      "path": "local/pvz2-gardendless/dev/probe-r17-plantreward.mjs",
+      "result": "PASS 5/5",
+      "seconds": 70.1,
+      "checks": [
+        "host native victory awards unlock_plant jalapeno & captures hostAward",
+        "both awardScene show identical new-plant text 你获得了一株新植物！/火爆辣椒/描述/继续",
+        "guest memory+localStorage mirror jalapeno progress>0 identical blob (10347 B)",
+        "guest reload keeps jalapeno progress>0 identical raw save",
+        "no page errors"
+      ]
+    },
+    "verify_round14": {
+      "path": "local/pvz2-gardendless/dev/verify-round14.mjs",
+      "result": "PASS 21/21",
+      "seconds": 237.9,
+      "notes": "updated for explicit guestReady: guest presses Let's Rock after picking; covers menus, level panel/switch, HUD restart, pause continue, native pause restart/exit, guest exit to lobby"
+    },
+    "platform": [
+      {
+        "target": "candidate release p (tunnel 19787)",
+        "result": "PASS"
+      },
+      {
+        "target": "public http://39.108.93.52:10011/ release p",
+        "result": "PASS",
+        "notes": "lobby room -> game -> relay pair -> chooser with explicit guestReady -> battle -> sun sync -> zombie mirror -> reconnect -> settlement; EXIT=0; QA cleanup 1 removed, 9 left; coop.js 200/304998B; current-release=20261218-pvz2-p"
+      }
+    ],
+    "unitTests": "36 pass / 0 fail (5 files)",
+    "utf8": "715 text files passed"
+  },
+  "knownLimits": [
+    "Old Round4-13 local suites were not all re-run after these changes; Round14 (21/21) + 4 new probes + unit + candidate/public platform passed.",
+    "Store purchase in probe uses host native StoreCommodity.buy() after a deterministic fixture (jalapeno reset to unowned, gem=500/coin=9000); guest real-mouse opening of store/tabs was covered in menu probe/Round14, not the purchase click itself. Upgrades/costumes purchase and refresh not runtime-tested.",
+    "Cancel selection verified for slot0 real-mouse same-card; right-click/tool/conveyor toggles handled in wrapper but not individually asserted.",
+    "Overlap verified for sequential host/guest same-cell attempts; simultaneous concurrent cell intents not stress-tested.",
+    "Armor rebuild verified for egypt_armor1; armor removal/switch tested by static sync logic only.",
+    "Room save/blob persists with room; guest reload verified in same room; cross-room permanent guest profile fallback is not implemented beyond host storage + room blob (10-min vacant TTL).",
+    "Start gating requires guest explicit Let's Rock when paired; old scripts that only API-pick both and host letsRock now need guest letsRock (updated round14 & platform verifier)."
+  ]
+}

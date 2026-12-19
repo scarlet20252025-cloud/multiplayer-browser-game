@@ -140,6 +140,7 @@ const state = {
   restartCount: 0, switchCount: 0,
   // Round 4
   hostChoosing: false, guestStarting: false, chosenCards: [], chooser: null,
+  hostStartRequested: false, hostAward: null,
   // Round 5
   manualLang: false, langForced: true,
 };
@@ -227,6 +228,7 @@ function handleGuestDeck(m) {
     deckState.guestDeck = list;
     deckState.guestSig = newSig;
     if (oldSig !== newSig) { deckState.guestCooldownUntil = []; pushLog('deck', 'host got guest deck [' + newSig + ']'); }
+    try { hostMaybeStartRequestedAuto(); } catch (e) { /* ignore */ }
   } catch (e) { /* ignore */ }
 }
 function hostGuestDescribe() {
@@ -280,7 +282,10 @@ function dumpState() {
     gameStarted: !!c?.gameStarted, won: !!c?.gameWon, lost: !!c?.gameLost, over: !!c?.gameOver,
     gamedTime: c ? round2(c.gamedTime) : null, wave: c?.currentWave ?? null,
     sun: ROLE === 'host' ? (sunC ? sunC.CurrentValue : null) : (state.snapshotDetail?.sun ?? state.snapshot?.sun ?? null),
+    sunLive: sunC ? sunC.CurrentValue : null,
     uiIndex: uiComp()?.index ?? null,
+    hostGuestSel: ROLE === 'host' ? { index: hostGuestSel.index, conveyor: hostGuestSel.conveyorType || null } : null,
+    hostStartRequested: !!state.hostStartRequested, hostAward: state.hostAward || null,
     frozen: state.frozen, ready: state.ready, ended: state.ended, hostEnded: state.hostEnded,
     introSkipped: !!state.introSkipped, resyncError: state.resyncError, adoptedEpoch: state.adoptedEpoch,
     peerLeftCount: state.peerLeftCount || 0,
@@ -1141,9 +1146,9 @@ function normalizeLegacyRoomSaveData(data) {
     const ppStr = parseSavePP(data);
     if (!ppStr) return false;
     const parsed = JSON.parse(ppStr);
-    if (!parsed || typeof parsed !== 'object') return false;
-    applyCoopProgressionBaseline(parsed);
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify([parsed])); } catch { /* ignore */ }
+    if (!Array.isArray(parsed) || !parsed.length || !parsed[0] || typeof parsed[0] !== 'object') return false;
+    applyCoopProgressionBaseline(parsed[0]);
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(parsed)); } catch { /* ignore */ }
     try { localStorage.setItem('PvZ2_Coop_SaveSchema', String(SAVE_SCHEMA)); } catch { /* ignore */ }
     return true;
   } catch { return false; }
@@ -1324,8 +1329,13 @@ function refreshSaveUi(reason) {
       const SC = (() => { try { return cc.js.getClassByName('StoreCommodity'); } catch { return null; } })();
       const st = M.Store?.component;
       if (SC && st && st.node) {
-        const walk = (n) => { if (!n) return; try { const c = n.getComponent(SC); if (c && c.currentCommodity) { const d = c.currentCommodity; if (d.CommodityType === 'plant' && (pp.plantProps || {})[d.CommodityName] && pp.plantProps[d.CommodityName].progress > 0) c.soldout = true; } } catch { /* ignore */ } (n.children || []).forEach(walk); };
+        const upOk = (name) => { try { const u = M.AllPlayerProperties?.getUpgradeProgressByID ? M.AllPlayerProperties.getUpgradeProgressByID(name) : ((pp.player_upgrades || [])[Number(name)]); return !!(u && Number(u.progress) > 0); } catch { return false; } };
+        const walk = (n) => { if (!n) return; try { const c = n.getComponent(SC); if (c && c.currentCommodity) { const d = c.currentCommodity; if ((d.CommodityType === 'plant' && (pp.plantProps || {})[d.CommodityName] && pp.plantProps[d.CommodityName].progress > 0) || (d.CommodityType === 'upgrade' && upOk(d.CommodityName))) c.soldout = true; } } catch { /* ignore */ } (n.children || []).forEach(walk); };
         walk(st.node);
+        if (sceneName() === 'storeScene') {
+          const mapTab = { Plants: 'switchToPlants', Upgrades: 'switchToUpgrades', Coin: 'switchToCoin', Gem: 'switchToGem', Zen: 'switchToZen', Costume: 'switchToCostume' };
+          const fn = mapTab[st.__coopTab]; if (fn && typeof st[fn] === 'function' && !st.waiting) { try { st[fn](); } catch (e) { /* ignore */ } }
+        }
       }
     } finally { co._applyingRoomSave = prev; }
     pushLog('save', 'save UI refreshed in place (' + (reason || 'save') + ')');
@@ -1463,11 +1473,55 @@ function hostMaybeNewLevel() {
   state.awaitingNewLc = false; // a new level instance arrived for the pending restart/switch
   hostLastLc = c; sceneState.hostLevelEpoch++; hostLevelEpoch = sceneState.hostLevelEpoch;
   state.hostStarted = false; state.hostChoosing = false; state.hostEnded = null; state.hostEndedSentAt = 0;
+  state.hostAward = null;
   pushLog('scene', 'host new inGameScene levelController -> epoch ' + sceneState.hostLevelEpoch + ' level=' + CURRENT_LEVEL);
   void hostLevelCycle(c);
 }
+function captureHostAward() {
+  try {
+    const a = M.AwardScene || {}; const ui = M.UI?.component; const c = M.LevelPlay?.component; const ld = (c && c.levelDefinition) || {};
+    const prev = state.hostAward || {};
+    const pick = (v) => (v !== undefined && v !== null && v !== '') ? v : undefined;
+    // A reward was actually granted only if the game set AwardScene statics (at spawnPrize)
+    // and/or UI.awardScene=true; otherwise do not resurrect levelDefinition.FirstReward* into
+    // a fake award payload for levels where the reward was already claimed.
+    const active = (a.RewardType !== undefined && a.RewardType !== null) || !!(ui && ui.awardScene) || sceneName() === 'awardScene';
+    const type = pick(a.RewardType) ?? pick(ui?.FirstRewardType) ?? (active ? pick(ld.FirstRewardType) : undefined) ?? pick(prev.type);
+    const param = pick(a.RewardParam) ?? pick(ui?.FirstRewardParam) ?? (active ? pick(ld.FirstRewardParam) : undefined) ?? pick(prev.param);
+    const next = pick(a.ForceNextLevel) ?? pick(ui?.ForceNextLevel) ?? (sceneName() === 'awardScene' ? pick(ld.ForceNextLevel) : undefined) ?? pick(prev.next);
+    const toMap = !!((sceneName() === 'awardScene' && ld.ForceToWorldMap) || a.ForceToWorldMap || ui?.ForceToWorldMap || prev.toMap);
+    if (active || prev.type !== undefined || sceneName() === 'awardScene') {
+      if (type !== undefined || param !== undefined || next !== undefined || toMap || prev.type !== undefined) {
+        state.hostAward = { type: (type !== undefined ? type : null), param: (param !== undefined ? param : null), next: (next !== undefined ? next : null), toMap: !next && toMap };
+      }
+    }
+  } catch (e) { /* ignore */ }
+}
+function installAwardHooks() {
+  const A = M.AwardScene;
+  if (!A || !A.prototype || A.prototype.__coopAwardHook) return;
+  const origStart = A.prototype.start;
+  A.prototype.start = function () {
+    try {
+      if (ROLE === 'host') {
+        const next = (A.ForceNextLevel !== undefined) ? A.ForceNextLevel : null;
+        const toMap = !!A.ForceToWorldMap;
+        if (A.RewardType !== undefined || A.RewardParam !== undefined || next || toMap || (state.hostAward && state.hostAward.type)) {
+          state.hostAward = { type: (A.RewardType !== undefined ? A.RewardType : null), param: (A.RewardParam !== undefined ? A.RewardParam : null), next: next || null, toMap: !next && toMap };
+          co.hostAward = state.hostAward;
+          pushLog('award', 'host captured award before start: ' + JSON.stringify(state.hostAward));
+          try { sendSceneBroadcast(true); } catch (e) { /* ignore */ }
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return origStart.apply(this, arguments);
+  };
+  A.prototype.__coopAwardHook = true;
+  pushLog('patch', 'award hook installed');
+}
 function computeHostSceneInfo() {
   hostMaybeNewLevel();
+  try { captureHostAward(); } catch (e) { /* ignore */ }
   const sc = sceneName(); const now = Date.now();
   const info = { t: 'scene', seq: ++sceneState.seq, scene: sc, ts: now, hostName: NAMES[0] || 'Host' };
   if (sc === 'inGameScene') {
@@ -1486,18 +1540,68 @@ function computeHostSceneInfo() {
       info.mapX = cw ? cw.mapX : null;
       info.chooserPos = (M.AllPlayerProperties?.currentPlayer?.worldProps || {}).worldChooserPos ?? 0;
       info.busy = !!(wm && wm.isBusy && wm.isBusy());
+      info.wmPanel = { setting: !!(wm && wm.settingWindow && wm.settingWindow.active), arcade: !!(wm && wm.arcadeWindow && wm.arcadeWindow.active) };
     } catch { info.currentWM = sceneState.lastHostWM ?? 0; }
   } else if (sc === 'storeScene') {
     try { info.tab = detectStoreTab(M.Store?.component); } catch { info.tab = null; }
   } else if (sc === 'awardScene') {
     try {
+      captureHostAward();
       const a = M.AwardScene?.component;
-      info.award = { next: a?.ForceNextLevel || null, toMap: !!a?.ForceToWorldMap };
+      const ha = state.hostAward || {};
+      info.award = {
+        type: (a && a.RewardType) ?? ha.type ?? null,
+        param: (a && a.RewardParam) ?? ha.param ?? null,
+        next: (a && a.ForceNextLevel) || ha.next || null,
+        toMap: !!((a && a.ForceToWorldMap) || (!((a && a.ForceNextLevel) || ha.next) && ha.toMap)),
+        saveRev: saveState.ackRev || saveState.rev || 0,
+        levelId: CURRENT_LEVEL,
+        levelEpoch: sceneState.hostLevelEpoch,
+      };
+      if (info.award.next) info.award.toMap = false;
     } catch { /* ignore */ }
+  } else if (sc === 'mainScene') {
+    try {
+      const m = cc.find('Canvas') && M.MainScene ? cc.find('Canvas').getComponent(M.MainScene) : null;
+      info.mainPanel = { setting: !!(m && m.settingWindow && m.settingWindow.active), players: !!(m && m.playersWindow && m.playersWindow.active) };
+    } catch (e) { /* ignore */ }
   }
   return info;
 }
-function hostSceneKeyOf(info) { return [info.scene, info.currentWM ?? '', info.levelEpoch ?? '', info.tab ?? '', info.choosing ? 1 : 0].join('|'); }
+function hostSceneKeyOf(info) { return [info.scene, info.currentWM ?? '', info.levelEpoch ?? '', info.tab ?? '', info.choosing ? 1 : 0, info.award ? [info.award.type, info.award.param, info.award.next, info.award.toMap ? 1 : 0].join(',') : '', info.mainPanel ? [info.mainPanel.setting ? 1 : 0, info.mainPanel.players ? 1 : 0].join(',') : '', info.wmPanel ? [info.wmPanel.setting ? 1 : 0, info.wmPanel.arcade ? 1 : 0].join(',') : ''].join('|'); }
+function guestApplyMainPanels(info) {
+  try {
+    if (ROLE !== 'guest' || !info || info.scene !== 'mainScene' || !info.mainPanel) return;
+    if (sceneName() !== 'mainScene') return;
+    const m = M.MainScene ? (cc.find('Canvas')?.getComponent(M.MainScene)) : null;
+    if (!m) return;
+    const wantS = !!info.mainPanel.setting, wantP = !!info.mainPanel.players;
+    try { if (m.settingWindow) m.settingWindow.active = wantS; if (wantS) { m.settingsShown = true; } else { m.settingsShown = false; } } catch (e) { /* ignore */ }
+    try { if (m.playersWindow) m.playersWindow.active = wantP; if (wantP) { m.playersShown = true; } else { m.playersShown = false; } } catch (e) { /* ignore */ }
+  } catch (e) { /* ignore */ }
+}
+function guestApplyWorldMapPanels(info) {
+  try {
+    if (ROLE !== 'guest' || !info || info.scene !== 'worldMapScene' || !info.wmPanel) return;
+    if (sceneName() !== 'worldMapScene') return;
+    const wm = M.WorldMapScene?.component; if (!wm) return;
+    const wantS = !!info.wmPanel.setting, wantA = !!info.wmPanel.arcade;
+    try { if (wm.settingWindow) wm.settingWindow.active = wantS; } catch (e) { /* ignore */ }
+    try { if (wm.arcadeWindow) wm.arcadeWindow.active = wantA; wm.arcadeShown = wantA; } catch (e) { /* ignore */ }
+  } catch (e) { /* ignore */ }
+}
+function guestApplyWorldMapX(info) {
+  try {
+    if (ROLE !== 'guest' || !info || info.scene !== 'worldMapScene') return;
+    if (sceneName() !== 'worldMapScene' || sceneState.applying) return;
+    guestApplyWorldMapPanels(info);
+    const wmComp = M.WorldMapScene?.component; const cur = wmComp?.currentWM;
+    if (!cur || (wmComp.isBusy && wmComp.isBusy())) return;
+    if (guestWorldWM() !== (Number(info.currentWM) || 0)) return;
+    const x = Number(info.mapX); if (!Number.isFinite(x)) return;
+    if (Math.abs((Number(cur.mapX) || 0) - x) > 0.5) { cur.velocity = 0; cur.mapX = x; }
+  } catch (e) { /* ignore */ }
+}
 function sendSceneBroadcast(force) {
   if (ROLE !== 'host') return null;
   try {
@@ -1505,11 +1609,13 @@ function sendSceneBroadcast(force) {
     if (info.scene === 'worldMapScene' && info.currentWM == null) return info; // wait until the host world map picked its world
     sceneState.hostInfo = info;
     const key = hostSceneKeyOf(info);
-    if (force || key !== sceneState.lastBroadcastKey || Date.now() - sceneState.lastBroadcastAt > SCENE_BROADCAST_MS) {
+    const mapMoved = info.scene === 'worldMapScene' && typeof info.mapX === 'number' && Math.abs((Number(sceneState.lastSentMapX) || 0) - info.mapX) > 0.5;
+    if (force || key !== sceneState.lastBroadcastKey || Date.now() - sceneState.lastBroadcastAt > SCENE_BROADCAST_MS || (mapMoved && Date.now() - sceneState.lastBroadcastAt > 80)) {
       // also include host game/chooser details for robustness
       if (info.scene === 'inGameScene') { info.hostStarted = !!state.hostStarted; info.gameStarted = !!(lc() && lc().gameStarted); }
       sendFrame(info);
       sceneState.lastBroadcastAt = Date.now(); sceneState.lastBroadcastKey = key;
+      if (info.scene === 'worldMapScene' && typeof info.mapX === 'number') sceneState.lastSentMapX = Math.round(info.mapX * 10) / 10;
     }
     return info;
   } catch { return null; }
@@ -1584,6 +1690,7 @@ async function guestApplyHostScene(info) {
       await sleep(1200);
     }
     if (guestWorldWM() !== wantWM) throw new Error('switchWM timeout want=' + wantWM + ' got=' + guestWorldWM());
+    guestApplyWorldMapX(info);
     return;
   }
   if (target === 'storeScene') {
@@ -1602,11 +1709,20 @@ async function guestApplyHostScene(info) {
     try {
       if (M.AwardScene) {
         const a = info.award || {};
+        // Round 17: AwardScene.start() consumes RewardType/RewardParam from its statics;
+        // inject the host's cached reward BEFORE entering so the guest shows the same
+        // native popup (new plant/note/world trophy/upgrade) instead of placeholder text.
+        if (a.type) M.AwardScene.RewardType = a.type; else M.AwardScene.RewardType = undefined;
+        if (a.param !== undefined && a.param !== null) M.AwardScene.RewardParam = a.param; else M.AwardScene.RewardParam = undefined;
         if (a.next) { M.AwardScene.ForceNextLevel = a.next; M.AwardScene.ForceToWorldMap = false; }
         else if (a.toMap) { M.AwardScene.ForceNextLevel = undefined; M.AwardScene.ForceToWorldMap = true; }
+        else { M.AwardScene.ForceNextLevel = undefined; M.AwardScene.ForceToWorldMap = false; }
       }
     } catch { /* ignore */ }
     if (sceneName() !== 'awardScene') { await waitTweenOk(); await K.GoToAward(); await guestWaitScene('awardScene'); }
+    // If this award unlocked an item, wait briefly for the host save rev that contains it
+    // before the player can interact with the reward / continue.
+    try { const needRev = Number(info.award && info.award.saveRev) || 0; if (needRev > 0 && (saveState.appliedRev || 0) < needRev) await waitUntil(() => (saveState.appliedRev || 0) >= needRev, 3000, 'award save rev ' + needRev, 100).catch(() => {}); } catch (e) { /* ignore */ }
     return;
   }
   if (target === 'almanacScene') {
@@ -1628,6 +1744,7 @@ async function guestApplyHostScene(info) {
     return;
   }
   if (target === 'inGameScene') {
+    if (state.ended) { resetGuestEnded(); hideEndOverlay(); }
     const lvl = String(info.levelId || CURRENT_LEVEL || 'egypt1');
     const epoch = Number(info.levelEpoch) || 0;
     if (sceneName() === 'inGameScene' && sceneState.guestLevelEpoch === epoch && String(CURRENT_LEVEL) === lvl) return;
@@ -1694,7 +1811,7 @@ async function guestFollowHostScene(info) {
   if (info.scene === 'splashScene' || info.scene === 'preSplashScene') return;
   if (sceneState.applying) return;
   if (Date.now() < (sceneState.nextFollowAt || 0)) return;
-  if (guestSceneMatches(info)) { sceneState.nextFollowAt = 0; sendSceneAck(info); return; }
+  if (guestSceneMatches(info)) { sceneState.nextFollowAt = 0; if (info.scene === 'worldMapScene') guestApplyWorldMapX(info); sendSceneAck(info); return; }
   sceneState.applying = true; sceneState.lastFollowAt = Date.now(); sceneState.lastError = null;
   try {
     await guestApplyHostScene(info);
@@ -1714,12 +1831,19 @@ async function guestFollowHostScene(info) {
 // ---------------------------------------------------------------------------
 // Round 4: guest menu click forwarding (capture phase) -> host synthetic mouse events
 // ---------------------------------------------------------------------------
-const guestDragState = { down: false, lastMove: 0 };
+const guestDragState = { down: false, lastMove: 0, startX: 0, startY: 0, lastX: 0, lastY: 0, moved: false };
 const hostClickState = { down: false, lastAt: 0 };
 function guestForwardClicks() {
   try {
+    if (!wsOpen() || !state.paired) return false;
+    if (state.ended || co._guestTransitioning || sceneState.applying) return false;
     const sc = sceneName();
-    if (sc !== 'inGameScene') return sc !== 'splashScene' && sc !== 'preSplashScene';
+    if (sc === 'splashScene' || sc === 'preSplashScene') return false;
+    if (sc !== 'inGameScene') {
+      const hi = sceneState.hostInfo;
+      if (hi && hi.scene && hi.scene !== sc) return false; // host has not followed to our scene yet: do not swallow local click
+      return true;
+    }
     const ui = uiComp(); const c = lc();
     if (!c) return true;
     if (!c.gameStarted) return false; // Round 10: guest picks its own chooser deck natively; do not forward clicks to host
@@ -1737,19 +1861,63 @@ function installMenuClickForwarding() {
       const rect = cv.getBoundingClientRect(); if (!(rect.width > 0 && rect.height > 0)) return;
       const fx = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
       const fy = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
-      const kindMap = { mousedown: 'down', mouseup: 'up', mousemove: 'move', click: 'click' };
-      const type = kindMap[ev.type]; if (!type) return;
-      if (type === 'move' && !guestDragState.down && !ev.buttons) return;
-      if (type === 'down') guestDragState.down = true;
-      if (type === 'up' || type === 'click') guestDragState.down = false;
-      ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation();
       const now = Date.now();
-      if (type === 'move' && now - guestDragState.lastMove < 33) return;
-      if (type === 'move') guestDragState.lastMove = now;
-      sendIntent('click', { type, fx: Math.round(fx * 10000) / 10000, fy: Math.round(fy * 10000) / 10000 });
+      const sc = sceneName();
+      let wx = null, wy = null;
+      try { const vis = cc.view.getVisibleSize(); if (vis && vis.width > 0 && vis.height > 0) { wx = Math.round(fx * vis.width * 100) / 100; wy = Math.round((1 - fy) * vis.height * 100) / 100; } } catch (e) { /* ignore */ }
+      if (ev.type === 'wheel') {
+        const seqW = sendIntent('click', { type: 'wheel', fx: Math.round(fx * 10000) / 10000, fy: Math.round(fy * 10000) / 10000, wx, wy, dx: Number(ev.deltaX) || 0, dy: Number(ev.deltaY) || 0 });
+        if (!seqW) return;
+        ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation();
+        return;
+      }
+      // World map: send normalized drag deltas to the host's WorldMap.moveBy instead of
+      // synthetic mouse events, so the guest's swipe never mixes with the host's real
+      // mouse / engine touch id 0 state. A short press (no movement) still becomes a click.
+      if (sc === 'worldMapScene' && (ev.type === 'mousedown' || ev.type === 'mousemove' || ev.type === 'mouseup')) {
+        if (ev.type === 'mousedown') {
+          guestDragState.down = true; guestDragState.moved = false; guestDragState.lastMove = now;
+          guestDragState.startX = ev.clientX; guestDragState.startY = ev.clientY; guestDragState.lastX = ev.clientX; guestDragState.lastY = ev.clientY;
+          ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation();
+          return;
+        }
+        if (!guestDragState.down) return;
+        if (ev.type === 'mousemove') {
+          const tx = ev.clientX - guestDragState.startX, ty = ev.clientY - guestDragState.startY;
+          if (!guestDragState.moved && Math.abs(tx) + Math.abs(ty) < 6) { ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation(); return; }
+          if (now - guestDragState.lastMove < 33) { ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation(); return; }
+          guestDragState.moved = true; guestDragState.lastMove = now;
+          const dx = (ev.clientX - guestDragState.lastX) / rect.width, dy = (ev.clientY - guestDragState.lastY) / rect.height;
+          guestDragState.lastX = ev.clientX; guestDragState.lastY = ev.clientY;
+          if (dx || dy) sendIntent('click', { type: 'drag', dx: Math.round(dx * 100000) / 100000, dy: Math.round(dy * 100000) / 100000 });
+          ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation();
+          return;
+        }
+        if (ev.type === 'mouseup') {
+          guestDragState.down = false;
+          if (!guestDragState.moved) {
+            const sx = Math.round(fx * 10000) / 10000, sy = Math.round(fy * 10000) / 10000;
+            sendIntent('click', { type: 'down', fx: sx, fy: sy, wx, wy });
+            sendIntent('click', { type: 'up', fx: sx, fy: sy, wx, wy });
+          }
+          ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation();
+          return;
+        }
+      }
+      const kindMap = { mousedown: 'down', mouseup: 'up', mousemove: 'move' };
+      const type = kindMap[ev.type]; if (!type) return;
+      if (type === 'move') { if (!guestDragState.down) return; if (now - guestDragState.lastMove < 33) return; guestDragState.lastMove = now; }
+      if (type === 'up' && !guestDragState.down) return;
+      if (type === 'down') guestDragState.down = true;
+      const seq = sendIntent('click', { type, fx: Math.round(fx * 10000) / 10000, fy: Math.round(fy * 10000) / 10000, wx, wy });
+      if (!seq) { if (type === 'down') guestDragState.down = false; return; }
+      ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation();
+      if (type === 'up') guestDragState.down = false;
     } catch { /* ignore */ }
   };
-  for (const t of ['mousedown', 'mouseup', 'mousemove', 'click', 'dblclick', 'contextmenu']) { try { window.addEventListener(t, handler, true); } catch { /* ignore */ } }
+  for (const t of ['mousedown', 'mouseup', 'mousemove']) { try { window.addEventListener(t, handler, true); } catch { /* ignore */ } }
+  try { window.addEventListener('wheel', handler, { capture: true, passive: false }); } catch { /* ignore */ }
+  try { window.addEventListener('blur', () => { guestDragState.down = false; }); } catch { /* ignore */ }
   pushLog('patch', 'guest menu click forwarding installed (window capture)');
 }
 function dispatchSyntheticMouse(type, clientX, clientY, buttons) {
@@ -1762,18 +1930,49 @@ function dispatchSyntheticMouse(type, clientX, clientY, buttons) {
 function hostHandleClickIntent(m) {
   try {
     const type = String(m.type || 'down');
-    const fx = Math.max(0, Math.min(1, Number(m.fx) || 0)), fy = Math.max(0, Math.min(1, Number(m.fy) || 0));
+    let fx = Math.max(0, Math.min(1, Number(m.fx) || 0)), fy = Math.max(0, Math.min(1, Number(m.fy) || 0));
+    try {
+      if (m.wx != null && m.wy != null) {
+        const vis = cc.view.getVisibleSize();
+        if (vis && vis.width > 0 && vis.height > 0) { fx = Math.max(0, Math.min(1, Number(m.wx) / vis.width)); fy = Math.max(0, Math.min(1, 1 - Number(m.wy) / vis.height)); }
+      }
+    } catch (e) { /* ignore */ }
     const cv = document.getElementById('GameCanvas'); if (!cv) return false;
     const rect = cv.getBoundingClientRect(); if (!(rect.width > 0 && rect.height > 0)) return false;
     const cx = rect.left + fx * rect.width, cy = rect.top + fy * rect.height;
-    hostClickState.lastAt = Date.now();
+    hostClickState.lastAt = Date.now(); hostClickState.lastX = cx; hostClickState.lastY = cy;
+    if (type === 'wheel') {
+      try {
+        const evW = new WheelEvent('wheel', { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy, deltaX: Number(m.dx) || 0, deltaY: Number(m.dy) || 0, deltaMode: 0 });
+        cv.dispatchEvent(evW); return true;
+      } catch (e) { return false; }
+    }
+    if (type === 'drag') {
+      try {
+        if (sceneName() !== 'worldMapScene') return false;
+        const wm = M.WorldMapScene?.component; const cw = wm?.currentWM;
+        if (!cw || (wm.isBusy && wm.isBusy())) return false;
+        const ws = Number(cw.node && cw.node.worldScale && cw.node.worldScale.x) || 1;
+        const dx = (Number(m.dx) || 0) * rect.width * ws;
+        if (dx) { cw.velocity = dx; cw.moveBy(dx, 0); }
+        return true;
+      } catch (e) { return false; }
+    }
     if (type === 'down') {
+      if (hostClickState.down) { try { dispatchSyntheticMouse('mouseup', hostClickState.lastX || cx, hostClickState.lastY || cy, 0); } catch (e) { /* ignore */ } }
       hostClickState.down = true;
       dispatchSyntheticMouse('mousemove', cx, cy, 0);
       return dispatchSyntheticMouse('mousedown', cx, cy, 1);
     }
-    if (type === 'move') return dispatchSyntheticMouse('mousemove', cx, cy, hostClickState.down ? 1 : 0);
-    if (type === 'up' || type === 'click') { hostClickState.down = false; return dispatchSyntheticMouse('mouseup', cx, cy, 0); }
+    if (type === 'move') {
+      if (!hostClickState.down) return false;
+      return dispatchSyntheticMouse('mousemove', cx, cy, 1);
+    }
+    if (type === 'up') {
+      if (!hostClickState.down) return false;
+      hostClickState.down = false;
+      return dispatchSyntheticMouse('mouseup', cx, cy, 0);
+    }
     return false;
   } catch { return false; }
 }
@@ -2220,13 +2419,13 @@ function showEndOverlay(result) {
     if (!endOverlayEl) {
       endOverlayEl = document.createElement('div');
       endOverlayEl.id = 'pvz2-ended-overlay';
-      endOverlayEl.style.cssText = 'position:' + (shellMode ? 'absolute' : 'fixed') + ';inset:0;z-index:99995;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.55);pointer-events:auto;font-family:system-ui,Segoe UI,sans-serif;color:#fff;text-shadow:0 2px 6px #000;';
+      endOverlayEl.style.cssText = 'position:' + (shellMode ? 'absolute' : 'fixed') + ';left:50%;top:14px;transform:translateX(-50%);z-index:99995;display:none;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 18px;border-radius:10px;background:rgba(0,0,0,.62);color:#fff;pointer-events:none;font-family:inherit;text-align:center;';
       const title = document.createElement('div');
       title.id = 'pvz2-ended-title';
-      title.style.cssText = 'font-size:64px;font-weight:800;letter-spacing:6px;';
+      title.style.cssText = 'font-size:22px;font-weight:800;letter-spacing:2px;';
       const sub = document.createElement('div');
       sub.id = 'pvz2-ended-sub';
-      sub.style.cssText = 'font-size:18px;opacity:.9;';
+      sub.style.cssText = 'font-size:13px;opacity:.92;';
       endOverlayEl.appendChild(title);
       endOverlayEl.appendChild(sub);
       appendStageChild(endOverlayEl);
@@ -2234,22 +2433,14 @@ function showEndOverlay(result) {
     const title = endOverlayEl.querySelector('#pvz2-ended-title');
     const sub = endOverlayEl.querySelector('#pvz2-ended-sub');
     if (result === 'win') {
-      title.textContent = '胜利'; title.style.color = '#ffe66d';
-      sub.textContent = '合作关卡完成 —— 客机已停止镜像；点击下方按钮返回房间';
+      title.textContent = '胜利！'; title.style.color = '#ffe66d';
+      sub.textContent = '等待房主领取奖励并继续…（自动跟随原生结算）';
     } else {
       title.textContent = '失败'; title.style.color = '#ff6b6b';
-      sub.textContent = '关卡失败 —— 客机已停止镜像；点击下方按钮返回房间';
+      sub.textContent = '等待房主重新开始或返回…';
     }
     endOverlayEl.style.display = 'flex';
-    // Move the existing #pvz2-return-lobby button into the overlay (keeps a single id,
-    // and the overlay therefore contains #pvz2-return-lobby as the platform contract expects).
-    const back = document.getElementById('pvz2-return-lobby');
-    if (back) {
-      back.style.position = 'static'; back.style.opacity = '1'; back.style.fontSize = '18px'; back.style.padding = '10px 26px'; back.style.minHeight = '48px';
-      back.style.zIndex = '1';
-      endOverlayEl.appendChild(back);
-    }
-    endOverlayEl.style.pointerEvents = 'auto';
+    endOverlayEl.style.pointerEvents = 'none';
   } catch (e) { pushWarn('showEndOverlay: ' + (e.message || e)); }
 }
 function hideEndOverlay() {
@@ -2273,8 +2464,9 @@ function finishGuestGame(result, snap) {
   if (ROLE !== 'guest' || state.ended) return;
   const res = result === 'lose' ? 'lose' : 'win';
   state.ended = res; co.ended = res;
-  pushLog('guest', 'level ended: ' + res + (snap && snap.gt != null ? ' gt=' + snap.gt : ''));
-  // Mode freezes mirroring & intents; the last mirrored frame stays on screen under the overlay.
+  pushLog('guest', 'level ended: ' + res + (snap && snap.gt != null ? ' gt=' + snap.gt : '') + ' -> keep mirroring, waiting for host native continue');
+  // Round 17: do NOT freeze a final frame behind a custom 'return to room' overlay. Keep
+  // mirroring snapshots and follow the host's native victory -> prize -> award / next level flow.
   setFrozen(true);
   showEndOverlay(res);
   try { sendFrame({ t: 'guest-ended', seat: 1, room: ROOM, result: res }); } catch { /* ignore */ }
@@ -2511,7 +2703,7 @@ async function loadModules() {
     'UI', 'Cards', 'SunCount', 'PlantFoodCount', 'FrontYard', 'Droppings', 'dropping', 'sun', 'Sunflower', 'LawnMower', 'CardUIUpper', 'Mouse',
     'ProjectileManager', 'Projectiles', 'NPC_Controller', 'commonShot', 'PauseScreen', 'SettingWindow', 'MultiLanguage', 'Levels',
     'mainScene', 'worldMapScene', 'awardScene', 'Store', 'PlayerProperties', 'Conveyor', 'CoinCount', 'GemCount', 'TicketCount', 'WorldMap',
-    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket'];
+    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket', 'Armors'];
   const ns = {};
   for (const n of names) {
     try { ns[n] = await imp(n); } catch (e) { pushWarn('import ' + n + ': ' + (e.message || e)); }
@@ -2528,6 +2720,8 @@ async function loadModules() {
   M.Zombie = ns.Zombie?.Zombie;
   M.Zombies = ns.Zombies?.Zombies; M.zombies = ns.Zombies?.zombies;
   M.UI = ns.UI?.UIInGame;
+  M.UIExports = ns.UI || null;
+  try { M.ArmorEnum = (ns.Armors && ns.Armors.armorEnum) || null; } catch (e) { M.ArmorEnum = null; }
   M.Cards = ns.Cards?.Cards;
   M.SunCount = ns.SunCount?.SunCount;
   M.PlantFoodCount = ns.PlantFoodCount?.PlantFoodCount;
@@ -2663,14 +2857,37 @@ function installGuards() {
     LCp.letsRock = function () {
       try {
         const w = window.__coop;
+        if (w && w.role === 'host' && !co._hostLetsRock) {
+          // Round 17: do not start the paired chooser with a partial guest deck. The guest
+          // reports its selected cards continuously (guestDeck); wait until the deck is full,
+          // then auto-start the saved request.
+          const c = M.LevelPlay && M.LevelPlay.component;
+          if (c && !c.gameStarted && sceneName() === 'inGameScene' && state.hostChoosing) {
+            const max = Number(cardsComp()?.maxSlotCount) || 0;
+            const deckLen = (deckState.guestDeck || []).length;
+            const guestOk = max <= 0 || !state.paired || (deckState.guestReady === true && deckLen >= max);
+            if (!guestOk) {
+              state.hostStartRequested = true;
+              showToast('等待队友选好卡并点击「一起摇滚吧」…（' + deckLen + '/' + max + (deckState.guestReady ? ' 已就绪' : ' 未就绪') + '）', 2400);
+              pushLog('deck', "host Let's Rock requested -> waiting for guest deck full (" + deckLen + '/' + max + ')');
+              return undefined;
+            }
+          }
+        }
         if (w && w.role === 'guest' && !co._guestLetsRock) {
           const c = M.LevelPlay && M.LevelPlay.component;
           if (c && !c.gameStarted) {
             // Guest pressed the native Let's Rock button in the chooser: announce readiness;
-            // the host is the one who actually starts the session.
+            // the host is the one who actually starts the session. Require a complete deck.
             const list = guestDeckListFromCards(cardsComp());
-            deckState.guestDeck = list; deckState.guestSig = list.map(x => x.type).join('|');
-            try { sendFrame({ t: 'guestDeck', cards: list, ready: true, max: Number(cardsComp()?.maxSlotCount) || 0 }); } catch (e) { /* ignore */ }
+            const max = Number(cardsComp()?.maxSlotCount) || 0;
+            if (max > 0 && list.length < max) {
+              showToast('请先选满 ' + max + ' 张卡再点击「一起摇滚吧」（当前 ' + list.length + ' 张）', 2200);
+              pushLog('deck', 'guest Let\'s Rock blocked: deck ' + list.length + '/' + max);
+              return undefined;
+            }
+            deckState.guestDeck = list; deckState.guestSig = list.map(x => x.type).join('|'); deckState.guestReady = true;
+            try { sendFrame({ t: 'guestDeck', cards: list, ready: true, max }); } catch (e) { /* ignore */ }
             try { sendFrame({ t: 'guestReady', cards: list.map(x => x.type) }); } catch (e) { /* ignore */ }
             state.guestChooserReady = true;
             showToast('已选好卡，等待房主点击「一起摇滚吧！」…', 2400);
@@ -2695,6 +2912,25 @@ function installGuards() {
   }
 }
 function guestBattleActive() { try { const c = lc(); return !!(c && c.gameStarted); } catch (e) { return false; } }
+// Round 17: host clicked Let's Rock before the guest finished choosing. Remember the request
+// and start as soon as the guest's deck is complete (or the guest is not connected — late
+// join keeps auto-start). Never start the normal paired chooser with a partial guest deck.
+function hostMaybeStartRequestedAuto() {
+  if (ROLE !== 'host' || !state.hostStartRequested) return false;
+  try {
+    const c = lc();
+    if (!c || c.gameStarted || sceneName() !== 'inGameScene' || !state.hostChoosing) return false;
+    const max = Number(cardsComp()?.maxSlotCount) || 0;
+    const deckLen = (deckState.guestDeck || []).length;
+    if (state.paired && max > 0 && !(deckState.guestReady === true && deckLen >= max)) return false;
+    state.hostStartRequested = false;
+    co._hostLetsRock = true;
+    try { c.letsRock(); } catch (e) { pushWarn('host auto letsRock: ' + (e.message || e)); }
+    co._hostLetsRock = false;
+    pushLog('deck', "host auto Let's Rock after guest deck ready (" + deckLen + '/' + max + ')');
+    return true;
+  } catch (e) { return false; }
+}
 function installInputPatches() {
   const uiProto = M.UI && M.UI.prototype;
   if (uiProto && !uiProto.__coopPatch) {
@@ -2709,8 +2945,13 @@ function installInputPatches() {
         // cooling/locked/unaffordable card (or a UI-internal deselect -1) made the
         // host's guest-selection bounce to "card not selectable"/-1, so the guest's
         // next cell click was rejected ("P2 can't plant").
+        if (this.__coopToggling) return orig.call(this, i, t);
         const idx = Number(i) | 0;
-        if (idx === -1) return orig.call(this, i, t);
+        // Round 17: native UI.tryChangingIndex toggles the currently selected card/tool by
+        // recursively calling tryChangingIndex(-1). Sending only the original index kept
+        // hostGuestSel at the old slot, so the next snapshot re-selected the card and the
+        // cursor could not be cancelled (same-card click / right click / Esc deselect).
+        let sendIdx = idx;
         if (idx >= 0 && idx <= 9) {
           let sel = true, cf = null;
           try { cf = this.cards && this.cards.CFs ? this.cards.CFs[idx] : null; if (cf && cf.ca && cf.ca.getSelectable) sel = !!cf.ca.getSelectable(); } catch (e) { /* ignore */ }
@@ -2722,9 +2963,13 @@ function installInputPatches() {
             } catch (e) { /* ignore */ }
             return;
           }
+          if (idx !== 8 && idx !== 9 && (Number(this.index) | 0) === idx) sendIdx = -1;
+        } else if (idx === -2 || idx === -3) {
+          if ((Number(this.index) | 0) === idx) sendIdx = -1;
         }
-        try { w.sendIntent('select', { index: idx }); } catch (e) { /* ignore */ }
-        return orig.call(this, i, t);
+        try { w.sendIntent('select', { index: sendIdx }); } catch (e) { /* ignore */ }
+        this.__coopToggling = true;
+        try { return orig.call(this, i, t); } finally { this.__coopToggling = false; }
       }
       return orig.call(this, i, t);
     };
@@ -2773,6 +3018,19 @@ function installInputPatches() {
       return orig.call(this);
     };
     dropProto.__coopPatch = true;
+  }
+  if (uiProto && !uiProto.__coopSpeedPatch && typeof uiProto.speedUp === 'function') {
+    const origSpeed = uiProto.speedUp;
+    uiProto.speedUp = function (t) {
+      const w = window.__coop || {};
+      if (w.role === 'guest' && w.frozen && !w._applyingSpeed && guestBattleActive() && (arguments.length === 0 || arguments[0] === true || arguments[0] === undefined)) {
+        const cur = Number(M.UIExports?.gamingSpeed) || 1;
+        w.sendIntent('speed', { on: !(cur > 1.01) });
+        return undefined;
+      }
+      return origSpeed.apply(this, arguments);
+    };
+    uiProto.__coopSpeedPatch = true;
   }
   installConveyorPatches();
   pushLog('patch', 'input patches installed');
@@ -3161,6 +3419,7 @@ function animTimeOf(e) {
     return Number.isFinite(t) ? round2(t) : 0;
   } catch { return 0; }
 }
+function armorAliasOf(v) { try { const en = M.ArmorEnum; if (en && en[v] != null) return en[v]; } catch (e) { /* ignore */ } return v; }
 function buildSnapshot() {
   const c = lc();
   if (!c) return null;
@@ -3188,8 +3447,9 @@ function buildSnapshot() {
     if (!(l >= 0 && l <= 4)) { l = z.inLane?.LaneIndex ?? z.spawnLane?.LaneIndex ?? 0; }
     if (!(l >= 0 && l <= 4)) l = 0;
     const armors = Array.isArray(z.armors) ? z.armors.map(a => Math.round(a && a.health != null ? a.health : 0)) : [];
+    const armorFull = Array.isArray(z.armors) ? z.armors.map(a => ({ id: a ? armorAliasOf(a.ID != null ? a.ID : (a.Zombie_Armor_Type != null ? a.Zombie_Armor_Type : null)) : null, stage: a && a.stage != null ? a.stage : null, hp: Math.round(a && a.health != null ? a.health : 0) })) : [];
     zombies.push({ id: z.__netId, type: z.Zombie_Type, l, c: z.cIndex, x: round1(z.worldPositionX), y: round1(z.worldPositionY),
-      ht: round1(z.height || 0), hp: Math.round(z.health), armor: armors, dead: !!z.dead, rev: !!z.reversed, hyp: !!z.hypnotized,
+      ht: round1(z.height || 0), hp: Math.round(z.health), armor: armors, armors: armorFull, dead: !!z.dead, rev: !!z.reversed, hyp: !!z.hypnotized,
       anim: animNameOf(z), animT: animTimeOf(z), eat: !!z.isEating, hurt: round2(z.hurting || 0) });
   }
   const suns = [];
@@ -3266,6 +3526,7 @@ function buildSnapshot() {
     gsel: hostGuestSel.index, gconv: hostGuestSel.conveyorType || null,
     gdeck: (deckState.guestDeck || []).map(d => d.type), gcards: guestCardsView(), gready: !!deckState.guestReady,
     paused: !!uiComp()?.paused,
+    gs: (() => { try { return Number(M.UIExports?.gamingSpeed) || 1; } catch { return 1; } })(),
     lawn: M.FrontYard?.CurrentLawnID ?? null,
     dyingZombies, conveyor, drops, graves,
   };
@@ -3278,8 +3539,10 @@ function buildSnapshot() {
 }
 function hostTickSnapshot(force) {
   if (ROLE !== 'host') return;
+  try { captureHostAward(); } catch (e) { /* ignore */ }
   if (!wsOpen() || !state.paired) return;
   if (state.awaitingNewLc) return; // level is reloading/switching
+  if (state.hostStartRequested) { try { hostMaybeStartRequestedAuto(); } catch (e) { /* ignore */ } }
   if (!state.hostStarted && !state.hostChoosing) return;
   if (connState.hostPaused && !force) return; // paused while guest offline; resume pushes a fresh snapshot
   try {
@@ -3324,6 +3587,7 @@ function onHostData(m) {
     // If the host already began the level (guest pressed ready late), re-broadcast the start
     // and scene so the guest's chooser finalize path runs even if it missed the first start.
     try { if (state.hostStarted && hostStartInfo) { sendHostStart(true); sendSceneBroadcast(true); } } catch (e) { /* ignore */ }
+    try { hostMaybeStartRequestedAuto(); } catch (e) { /* ignore */ }
     return;
   }
   if (m.t === 'hello' || m.t === 'status' || m.t === 'scene-ack') {
@@ -3375,7 +3639,10 @@ async function hostApplyGuestCell(l, col, rec) {
     let spawnErr = null;
     try {
       if (typeof lnc.SpawnPlantByType !== 'function') throw new Error('SpawnPlantByType missing');
-      const sp0 = lnc.SpawnPlantByType(gd.type, false, true, true, true, false, true);
+      // Round 17: pass n=true so the native SpawnPlant runs putPlantAvailable()
+      // (occupied cell / lawn feature checks) instead of short-circuiting on !n and
+      // spawning a second plant on top of an existing one. Args mirror native UI planting.
+      const sp0 = lnc.SpawnPlantByType(gd.type, true, true, false, true, false, true);
       if (sp0 && typeof sp0.then === 'function') await sp0;
     } catch (e) { spawnErr = String(e && e.message || e); }
     await sleep(320);
@@ -3508,6 +3775,23 @@ async function handleIntent(m) {
       pushLog('intent', JSON.stringify(rec));
       return;
     }
+    if (kind === 'speed') {
+      const uiS = uiComp(); const exS = M.UIExports;
+      if (!uiS || !exS || !lc() || !lc().gameStarted) { rec.err = 'not in battle'; pushLog('intent', JSON.stringify(rec)); return; }
+      if (uiS.paused) { rec.err = 'paused'; pushLog('intent', JSON.stringify(rec)); return; }
+      const want = !!m.on;
+      let curS = Number(exS.gamingSpeed) || 1;
+      if ((curS > 1.01) !== want) {
+        co._applyingSpeed = true;
+        try { M.UI.prototype.speedUp.call(uiS, true); } catch (e) { rec.err = String(e.message || e); }
+        co._applyingSpeed = false;
+        curS = Number(M.UIExports?.gamingSpeed) || 1;
+      }
+      rec.on = want; rec.gs = curS; rec.ok = (curS > 1.01) === want;
+      if (rec.ok) state.intentsApplied++;
+      pushLog('intent', JSON.stringify(rec));
+      return;
+    }
     if (kind === 'selectConveyor') {
       // Round 6: remember the guest's conveyor pick without touching the host's
       // own conveyor/UI selection; the host validates & places it on the cell intent.
@@ -3604,6 +3888,8 @@ async function hostLevelCycle(c0) {
     hostLastLc = c0;
     state.hostStarted = false; state.hostChoosing = false;
     state.hostEnded = null; state.hostEndedSentAt = 0; state.ended = null;
+    state.hostStartRequested = false; state.hostAward = null;
+    deckState.guestReady = false; deckState.guestDeck = []; deckState.guestSig = ''; deckState.sentSig = '';
     state.awaitingNewLc = false;
     if (state.pendingLevelId) { CURRENT_LEVEL = state.pendingLevelId; state.pendingLevelId = null; }
     else {
@@ -4064,6 +4350,12 @@ async function spawnZombieMirror(z) {
   if (!ent) throw new Error('SpawnZombieByZombieType returned none for ' + type);
   ent.__coopMirror = true; ent.__coopMirrorKind = 'zombie'; ent.__netId = z.id; ent.__coopType = type;
   try { ent.unscheduleAllCallbacks?.(); } catch { /* ignore */ }
+  // Round 17: a wave can spawn the same base Zombie_Type with StartingArmors (cone/bucket...).
+  // Snapshot now carries the armor ids; recreate the missing armor visuals before syncing health.
+  if (Array.isArray(z.armors) && z.armors.length && typeof ent.addArmor === 'function') {
+    ent.__coopArmorSig = z.armors.map(a => String(a && a.id)).join('|');
+    for (const a of [...z.armors].reverse()) { try { const p = ent.addArmor(String(a.id), true); if (p && typeof p.then === 'function') await p; } catch (e) { /* ignore */ } }
+  }
   updateZombieMirror(ent, z);
   return ent;
 }
@@ -4079,7 +4371,24 @@ function updateZombieMirror(ent, z) {
     else if (!z.hyp && ent.hypnotized === true) ent.hypnotized = false;
   } catch { /* ignore */ }
   try {
-    if (Array.isArray(z.armor) && Array.isArray(ent.armors)) {
+    if (Array.isArray(z.armors)) {
+      const want = z.armors; const cur = Array.isArray(ent.armors) ? ent.armors : [];
+      const norm = (v) => String(v == null ? '' : v);
+      const same = cur.length === want.length && want.every((a, i) => cur[i] && norm(armorAliasOf(cur[i].ID)) === norm(a.id));
+      const sig = want.map(a => norm(a.id)).join('|');
+      if (!same) {
+        if (ent.__coopArmorSig !== sig && typeof ent.addArmor === 'function') {
+          ent.__coopArmorSig = sig;
+          try { if (typeof ent.throwAllArmors === 'function') ent.throwAllArmors(); } catch (e) { /* ignore */ }
+          for (const a of [...want].reverse()) {
+            if (!a.id) continue;
+            try { const p = ent.addArmor(norm(a.id), true); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* ignore */ }
+          }
+        }
+      } else {
+        for (let i = 0; i < want.length; i++) if (cur[i] && want[i].hp != null && cur[i].health !== want[i].hp) cur[i].health = want[i].hp;
+      }
+    } else if (Array.isArray(z.armor) && Array.isArray(ent.armors)) {
       for (let i = 0; i < z.armor.length && i < ent.armors.length; i++) {
         if (ent.armors[i] && ent.armors[i].health !== z.armor[i]) ent.armors[i].health = z.armor[i];
       }
@@ -4182,7 +4491,7 @@ function updateProjectileMirror(ent, p) {
 }
 // 60Hz-ish smoothing between 12.5Hz snapshots so mirror peas glide instead of stepping ~25px.
 function smoothProjectileMirrors() {
-  if (ROLE !== 'guest' || !state.frozen || state.ended) return;
+  if (ROLE !== 'guest' || !state.frozen) return;
   const step = (ent, k, doJudge) => {
     if (!ent || !ent.node || !ent.node.isValid) return;
     const tx = ent.__coopTx, ty = ent.__coopTy, tz = ent.__coopTz || 0;
@@ -4292,6 +4601,22 @@ function applyCardsAndUi(snap) {
     }
   }
 }
+function guestApplyHostSpeed(snap) {
+  try {
+    if (ROLE !== 'guest' || typeof snap.gs !== 'number') return;
+    const ui = uiComp(); if (!ui || !guestBattleActive()) return;
+    const cur = Number(M.UIExports?.gamingSpeed) || 1;
+    if (Math.abs(cur - snap.gs) < 0.01) return;
+    co._applyingSpeed = true;
+    try {
+      for (let i = 0; i < 2 && Math.abs((Number(M.UIExports?.gamingSpeed) || 1) - snap.gs) > 0.01; i++) {
+        M.UI.prototype.speedUp.call(ui, false);
+      }
+    } catch (e) { /* ignore */ }
+    co._applyingSpeed = false;
+    pushLog('speed', 'guest followed host speed=' + (Number(M.UIExports?.gamingSpeed) || 1));
+  } catch (e) { /* ignore */ }
+}
 function applySnapshot(snap) {
   if (ROLE !== 'guest') return;
   if (!snap || typeof snap !== 'object') return;
@@ -4347,6 +4672,7 @@ function applySnapshot(snap) {
       }
     }
   } catch (e) { /* ignore */ }
+  guestApplyHostSpeed(snap);
   state.snapshotDetail = snap;
   if (!state.ended && (snap.won || snap.lost)) {
     finishGuestGame(snap.won ? 'win' : 'lose', snap);
@@ -4355,7 +4681,6 @@ function applySnapshot(snap) {
 
 function onGuestData(m) {
   if (m.t === 'snapshot') {
-    if (state.ended) return; // settled: keep final frozen frame
     if (state.frozen && state.guestGameStarted) { applySnapshot(m); return; }
     pendingSnapshot = m;
     maybeMirrorChooserSnapshot(m);
@@ -4558,7 +4883,7 @@ async function guestFinalizeStart(snap) {
     if (!started) throw new Error('guest gameStarted timeout after retries');
     guestOnGameStarted();
   } catch (e) { pushWarn('guestFinalizeStart: ' + (e.message || e)); }
-  finally { state.guestStarting = false; guestStartBusy = false; }
+  finally { co._guestLetsRock = false; state.guestStarting = false; guestStartBusy = false; }
 }
 async function guestFinalizeNoChooser(m) {
   if (ROLE !== 'guest' || guestStartBusy || state.guestGameStarted) return;
@@ -4570,9 +4895,10 @@ async function guestFinalizeNoChooser(m) {
     await waitUntil(() => lc()?.gameStarted === true, 45000, 'guest no-chooser gameStarted', 100);
     guestOnGameStarted();
   } catch (e) { pushWarn('guestFinalizeNoChooser: ' + (e.message || e)); }
-  finally { state.guestStarting = false; guestStartBusy = false; }
+  finally { co._guestLetsRock = false; state.guestStarting = false; guestStartBusy = false; }
 }
 function guestOnGameStarted() {
+  co._guestLetsRock = false;
   try {
     co._guestHoldSim = false; state.guestHoldSim = false;
     setFrozen(true);
@@ -4651,6 +4977,7 @@ async function tryGuestStart() {
   } catch (e) {
     setError('guest start failed: ' + (e && e.message || e));
   } finally {
+    co._guestLetsRock = false;
     guestStartBusy = false;
   }
 }
@@ -4707,12 +5034,14 @@ async function guestBeginTransition(m) {
 // handled by guestRun; this covers restart / level switch). Reset per-instance state, wait
 // for the seed chooser, then start immediately if a start frame for this level is queued.
 async function guestOnNewLevelInstance(c) {
+  co._guestLetsRock = false;
   guestLastLc = c;
   // Round 5: hold the guest's own level/Character simulation while the host is choosing.
   co._guestHoldSim = true; state.guestHoldSim = true;
   pushLog('guest', 'new level instance detected: level=' + CURRENT_LEVEL + ' epoch=' + sceneState.guestLevelEpoch + ' -> reset & wait chooser');
   setFrozen(false);
   state.guestGameStarted = false; state.guestStarting = false; guestStartBusy = false;
+  deckState.guestReady = false; deckState.sentSig = ''; deckState.guestDeck = []; deckState.guestSig = '';
   state.snapshots = 0; state.snapAt = 0; state.seq = 0; state.snapshot = null; co.snapshot = null; co.lastSnapshot = null;
   state.hostChoosingStage = null; state.chooser = null; state.chosenCards = [];
   pendingSnapshot = null; pendingEnded = null; state.hostEnded = null;
@@ -5043,6 +5372,8 @@ function onDataMessage(m) {
       // (or retrying a failed follow every 250ms) burns CPU and lags a shared browser.
       if (m.scene === 'splashScene' || m.scene === 'preSplashScene') return;
       if (mainMenuReady && !sceneState.applying && Date.now() >= (sceneState.nextFollowAt || 0) && !guestSceneMatches(m)) void guestFollowHostScene(m);
+      else if (m.scene === 'worldMapScene') guestApplyWorldMapX(m);
+      else if (m.scene === 'mainScene') guestApplyMainPanels(m);
     } else { onHostData(m); }
     return;
   }
@@ -5086,6 +5417,7 @@ async function main() {
     installWorldMapSceneGuard();
     installLevelAsyncGuard();
     installExtraAsyncGuards();
+    installAwardHooks();
     installConveyorPatches();
     installLanguageHooks();
     installMenuClickForwarding();
