@@ -1,3 +1,33 @@
+## Round 23（2026-12-20，release `20261218-pvz2-w`）
+
+用户反馈（截图 + 文本）：**客机仍用不了「金手指」、看不到主机金手指特效；客机玩着突然无响应自动重启；胜利后画面卡死**；另要求 **双方看到对方光标拿起植物/其它东西的虚影**。
+
+### 认知纠正
+- 截图左下角 5 个圆形按钮是 **PowerUps**，游戏中文资源把 PowerUps 译作「金手指」；Round 22 同步的 `SunCount/PlantFoodCount` 绿色 + 号不是用户所指。
+
+### 修复
+- **PowerUps 双向同步（host 权威）**：客机按钮 select / 鼠标 down、move、up 作为 intent 发给主机；主机用客机的世界坐标合成 `Mouse` 状态并调用原生 `PowerupFingers` 执行真实伤害/冰冻/抛掷/爆炸，再以 ~30Hz 广播 `powerupState`；客机只镜像选择、倒计时、按钮与本地视觉（镜像僵尸的 `dealDamage` 被屏蔽，血量只认主机快照）。修复了 `by=host` 误吞客机自身输入、`applyCardsAndUi` 每帧把 `UI.index` 重置为 -1、周期零长度 move 覆盖 Toss 拖拽线段等竞态。
+- **雪球/樱桃/铲子**：雪球投射物按真实类型 `powerup_snow` 镜像并同步减速/冰冻值；樱桃支持主客机 3x3 爆炸并广播 `powerupFx cherry`；客机铲子/换牌在 beghouled 下转发主机执行（Egypt1 不启用）。
+- **胜利卡死**：`spawnPrize` 的 `prizeSpawnWP` 可在屏外（探针实测 `(1220,310)`，超出 1024 设计宽），奖励需鼠标移动线扫过才会被收集，导致主机停战斗、客机显示「胜利！等待房主领取奖励并继续…」。新增 `hostVictoryTick`：遍历 `collect/collectToWP` 奖励，把屏外奖励移到可见草坪（探针移到 `(665,350)`），显示「领取奖励并继续」宿主面板，约 3 秒自动领取并走原生 `awardScene`，无奖励时兜底 `exitNextTick/nextLevel`。
+- **客机自动重启/冻结看门狗**：删除自动 `location.reload()`；仅 `visible && document.hasFocus()` 且非暂停/结束/转场时检测，引擎暂停先自动 `cc.game.resume()/cc.director.resume()`；6.5 秒后才显示手动面板（重新加载 / 继续等待，继续等待会请求 resync）。
+- **远程光标持物虚影**：`cursor` 帧携带 `held`（card/tool/powerup + 图标 + 名称），对端光标旁显示半透明卡片（植物 emoji 图标 + 中文名/工具/金手指）。原生卡面是 DragonBones，无可用纹理 URL，故未使用真实卡图。
+
+### 验证
+- `probe-r24` 最终 **12/12 PASS**（121.6s，真实双端真实鼠标）：虚影（客机看主机 🌻向日葵、主机看客机 🌱豌豆射手）；金手指按钮两端可见；主机 Zap；客机 Flame；主机 Snow（雪球真实类型 + chill）；客机 Toss；主/客 Cherry；主机 Flame；客机 Zap；看门狗（引擎暂停自动恢复不重载、强制停帧只显示手动画板、继续等待关闭）；胜利奖励（屏外→可见、宿主面板、自动领取、双方 `awardScene`、客机覆盖层隐藏）。
+- `probe-r22` 18/18；单测 **55/55**（含 `tests/pvz2-coop-r23.test.mjs`）；UTF-8 727 文件。
+- 回归：`verify-round14` 21/21、`verify-round13` 10/10、`probe-battle-r17` 12/12、`probe-r18-early-host` 5/5、`probe-r18-slot-layout` 6/6、`probe-r18-late-chooser` 6/6、`probe-lost-peer-joined` 4/4、`probe-r19-sun` 11/11、`probe-r19-lag` 1/1、`probe-r17-end` 9/9、`probe-r17-plantreward` 5/5、loading 6/6。
+
+### 构建部署
+- 全量包：8341 文件 / 520,924,271 B；`coop.js` 396,730 B，SHA-256 `c37a46a2524ea0104ac1d2c66c3cd4604e5b89fd116ee640190fb5cb696f0c02`。
+- overlay 357,242 B，SHA-256 `086cae5b164f98bb5d5e4fec8e78f9a44f3edba990a57626ba91976bf11b22af`；private package zip 384,746,038 B，SHA-256 `37703b27c6cf15c604791b3262336317f6944c04f082449cb0caff523628897f`。
+- 候选与公网平台完整验收均 **PASS/EXIT=0**；公网 `coop.js` 396,730 B、哈希一致；QA 清理后公网仅余 `131313`、`19191`。
+- 验证记录：`builds/verification/pvz2-gardendless-20261220-w.json`。
+
+### 边界
+- 用户现场「突然无响应/自动重启」没有采到控制台/看门狗日志；已删除自动重载并补焦点/暂停/结束保护，用模拟引擎暂停与强制停帧验证手动画板。
+- 最终探针未单独点击客机雪球（主机 Snow 与雪球镜像已验证）；beghouled 铲子/换牌仅在代码路径覆盖。
+- 持物虚影使用图标+名称，不是真实卡面纹理；平台验收仍仅自动进入 Egypt1。
+
 ## 2026-12-20 PvZ2 Gardendless Round 22：加载误报热修复 + 客机冻结自恢复 + 金手指同步 + 右下角进度条（发布 20261218-pvz2-v）
 
 - **用户反馈**：①发布 u 后两窗反复在 40% 报 `启动异步任务失败：exitFullscreen@.../tmpPatch.js:20:15`；②客机对战中途突然卡死，截图显示页面壳仍在、HUD 在线 56ms、`本局 对战中 · egypt1` 但游戏 canvas 纯黑；左下角金手指（阳光/能量豆加号）客机用不了，也看不到主机使用的特效；③客机右下角没有关卡/波次进度显示；要求设定目标持续推进、仓库同步、各方面详尽考虑。

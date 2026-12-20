@@ -28,16 +28,22 @@ test('guest cheat add buttons forward to host; host broadcasts cheatFx; guest pl
   assert.match(COOP, /kind === 'plantfood'[\s\S]{0,700}Game_PlantFoodCollect/);
 });
 
-test('freeze watchdog records errors/WebGL loss, overlays, auto-reloads guest and offers host reload', () => {
+test('freeze watchdog records errors/WebGL loss and never auto-reloads: manual overlay, focus guard and in-place resume', () => {
   assert.match(COOP, /function installFreezeWatchdog\(\)/);
   assert.match(COOP, /function freezeWatchTick\(\)/);
   assert.match(COOP, /getTotalFrames/);
   assert.match(COOP, /webglcontextlost/);
   assert.match(COOP, /webglcontextrestored/);
   assert.match(COOP, /lastPageError/);
-  assert.match(COOP, /ROLE === 'guest'[\s\S]{0,600}pvz2_freeze_reload_at/);
+  assert.match(COOP, /document\.hasFocus\(\)/);
+  assert.match(COOP, /auto resume/);
   assert.match(COOP, /showFreezeOverlay\(diag\)/);
   assert.match(COOP, /pz-coop-freeze-reload/);
+  assert.match(COOP, /pz-coop-freeze-wait/);
+  assert.doesNotMatch(COOP, /pvz2_freeze_reload_at/);
+  const tick = COOP.match(/function freezeWatchTick\(\)[\s\S]*?\n\}/);
+  assert.ok(tick, 'freezeWatchTick not found');
+  assert.doesNotMatch(tick[0], /location\.reload/);
   assert.match(COOP, /setInterval\(\(\) => \{ try \{ freezeWatchTick\(\); \}/);
   assert.match(COOP, /installFreezeWatchdog\(\);/);
 });
@@ -51,6 +57,8 @@ test('mirror animations play one pass and only replay looping states reported ag
   assert.match(COOP, /let arm = ent\.db\.armature;/);
   assert.match(COOP, /if \(typeof arm === 'function'\) arm = arm\.call\(ent\.db\)/);
   assert.match(COOP, /\(ent\.__coopAnimLastSnapAt \|\| 0\) > ent\.__coopAnimEndedAt/);
+  assert.match(COOP, /const oneShotClip = \/\^\(Shoot\|Plant\|AbsorbStart\|Death\|Die\)/);
+  assert.match(COOP, /if \(!oneShotClip && \(ent\.__coopAnimLastSnapAt \|\| 0\) > ent\.__coopAnimEndedAt\)/);
   assert.match(COOP, /maintainMirrorAnim\(ent\)/);
 });
 

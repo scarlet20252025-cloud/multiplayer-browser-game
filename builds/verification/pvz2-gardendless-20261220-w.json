@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261220-pvz2-w",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-20T11:43:00Z",
+  "product": {
+    "release": "20261218-pvz2-w",
+    "previousRelease": "20261218-pvz2-v",
+    "version": "0.16.31",
+    "cocosEngine": "3.8.4",
+    "fileCount": 8341,
+    "bytes": 520924271,
+    "coopBytes": 396730,
+    "coopSha256": "c37a46a2524ea0104ac1d2c66c3cd4604e5b89fd116ee640190fb5cb696f0c02",
+    "overlayBytes": 357242,
+    "overlaySha256": "086cae5b164f98bb5d5e4fec8e78f9a44f3edba990a57626ba91976bf11b22af",
+    "packageZipBytes": 384746038,
+    "packageZipSha256": "37703b27c6cf15c604791b3262336317f6944c04f082449cb0caff523628897f"
+  },
+  "verification": {
+    "probeR24": {
+      "result": "PASS 12/12",
+      "durationSeconds": 121.6,
+      "checks": [
+        "remote held-item ghost both ways",
+        "powerup buttons visible",
+        "host Zap",
+        "guest Flame",
+        "host Snow with real snowball type + chill",
+        "guest Toss",
+        "guest Cherry + guest fx",
+        "host Cherry",
+        "host Flame",
+        "guest Zap",
+        "freeze watchdog: no auto reload, auto resume, manual overlay + 继续等待",
+        "victory: offscreen prize moved to visible (665,350), host overlay, auto-collect, both awardScene, guest overlay hidden"
+      ]
+    },
+    "probeR22": "PASS 18/18",
+    "unitTests": "55/55 pass",
+    "utf8": "727 text files passed",
+    "regressions": {
+      "verify-round14": "21/21",
+      "verify-round13": "10/10",
+      "probe-battle-r17": "12/12",
+      "probe-r18-early-host": "5/5",
+      "probe-r18-slot-layout": "6/6",
+      "probe-r18-late-chooser": "6/6",
+      "probe-lost-peer-joined": "4/4",
+      "probe-r19-sun": "11/11",
+      "probe-r19-lag": "1/1",
+      "probe-r17-end": "9/9",
+      "probe-r17-plantreward": "5/5",
+      "probe-loading-r21": "6/6"
+    },
+    "candidatePlatformVerify": "PASS / EXIT=0",
+    "publicPlatformVerify": "PASS / EXIT=0",
+    "publicCoop": {
+      "http": 200,
+      "bytes": 396730,
+      "sha256": "c37a46a2524ea0104ac1d2c66c3cd4604e5b89fd116ee640190fb5cb696f0c02"
+    },
+    "qaCleanup": {
+      "candidateRoomsRemoved": 1,
+      "candidateBlobsRemoved": 1,
+      "publicRoomsAfter": [
+        "131313",
+        "19191"
+      ],
+      "lanRoomsAfter": 0
+    }
+  },
+  "fixes": [
+    "PowerUps (金手指) host-authoritative two-way sync with guest visual-only mirroring and world-coordinate pointer injection; ownership/UI.index/moveLine race fixes",
+    "real snowball projectile type mirroring + chill/freeze; host/guest Cherry with guest visual; beghouled shovel/shuffle forwarded",
+    "victory offscreen prize rescue, host claim overlay, auto-collect, native award fallback",
+    "freeze watchdog: removed auto reload, focus/visibility/pause/ended guards, auto resume, manual overlay with wait/resync",
+    "remote cursor held-item ghost tile (glyph + Chinese name)"
+  ],
+  "knownLimits": [
+    "Field freeze/self-reload trigger not captured in console on user's machine; auto reload removed, manual overlay tested with simulated engine pause and forced frame stall",
+    "Guest Snow button not clicked separately in final probe; guest Toss/Snowball mirror and host Snow verified",
+    "Beghouled Shovel/Shuffle code paths not exercised in Egypt1",
+    "Held-item ghost uses glyph+name because native card art is DragonBones without accessible texture URL",
+    "Platform verify still auto-starts only Egypt1"
+  ]
+}

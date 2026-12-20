@@ -171,7 +171,7 @@
         "guestSunLive": 2000,
         "lastIntent": [
           {
-            "at": 1797753819345,
+            "at": 1797764267779,
             "seq": 6,
             "kind": "cell",
             "ok": false,
@@ -294,6 +294,6 @@
       "detail": []
     }
   ],
-  "verifiedAt": "2026-12-20T08:03:51.453Z",
+  "verifiedAt": "2026-12-20T10:57:59.787Z",
   "pageErrors": []
 }

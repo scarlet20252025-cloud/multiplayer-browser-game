@@ -17,7 +17,7 @@
           {
             "type": "RTID(mummy@ZombieTypes)",
             "coopType": null,
-            "lane": 2,
+            "lane": 4,
             "armors": []
           },
           {
@@ -31,7 +31,7 @@
           {
             "type": "RTID(mummy@ZombieTypes)",
             "coopType": "RTID(mummy@ZombieTypes)",
-            "lane": 2,
+            "lane": 4,
             "armors": []
           },
           {
@@ -139,8 +139,8 @@
           "wallnut": 1,
           "potatomine": 1
         },
-        "hCoin": 0,
-        "gCoin": 0,
+        "hCoin": 100,
+        "gCoin": 100,
         "sameRaw": true
       }
     },
@@ -210,6 +210,6 @@
       "detail": []
     }
   ],
-  "verifiedAt": "2026-12-20T08:07:23.793Z",
+  "verifiedAt": "2026-12-20T11:05:36.626Z",
   "pageErrors": []
 }

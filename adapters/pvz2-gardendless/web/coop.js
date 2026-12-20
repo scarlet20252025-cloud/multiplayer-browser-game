@@ -168,7 +168,7 @@ let mainMenuReady = false;
 const cursor = {
   remote: { x: 0, y: 0, vis: false, name: '', seat: 1 - SEAT, updatedAt: 0, movedAt: 0 },
   local: { x: 0, y: 0, vis: false },
-  lastSentAt: 0, timer: null, pending: null, inited: false,
+  lastSentAt: 0, timer: null, pending: null, inited: false, held: null,
 };
 let levelCatalog = null;
 let catalogPromise = null;
@@ -737,13 +737,112 @@ function buildCursorLayer() {
   const el = document.createElement('div');
   el.id = 'coop-remote-cursor';
   el.style.cssText = 'position:fixed;left:0;top:0;display:none;pointer-events:none;will-change:left,top;';
-  el.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" style="display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8))"><path id="coop-remote-cursor-arrow" d="M0 0 L18 9 L9 11 L5 19 Z" fill="#ff9800" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/></svg>'
+  el.innerHTML = '<div id="coop-remote-ghost" style="position:absolute;left:10px;top:32px;width:82px;height:98px;display:none;flex-direction:column;align-items:center;justify-content:center;gap:1px;pointer-events:none;background:rgba(18,28,38,.66);border:1.5px solid rgba(255,255,255,.55);border-radius:10px;box-shadow:0 3px 10px rgba(0,0,0,.55);"><div id="coop-remote-ghost-icon" style="display:none;font-size:36px;line-height:44px;text-align:center;filter:drop-shadow(0 2px 4px rgba(0,0,0,.7));"></div><img id="coop-remote-ghost-img" alt="" style="max-width:72px;max-height:58px;object-fit:contain;display:none;opacity:.8;"/><span id="coop-remote-ghost-text" style="display:none;padding:1px 6px;border-radius:5px;background:rgba(10,16,26,.72);color:#fff;font:12px/1.35 system-ui,Segoe UI,sans-serif;white-space:nowrap;text-shadow:0 1px 2px #000;"></span></div>'
+    + '<svg width="24" height="24" viewBox="0 0 24 24" style="display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.8))"><path id="coop-remote-cursor-arrow" d="M0 0 L18 9 L9 11 L5 19 Z" fill="#ff9800" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/></svg>'
     + '<span id="coop-remote-cursor-label" style="position:absolute;left:17px;top:15px;padding:1px 6px;border-radius:4px;font:11px/1.5 system-ui,Segoe UI,sans-serif;color:#fff;background:#ff9800;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.6);"></span>';
   layer.appendChild(el);
   // In the standard page shell the cursor layer must live inside the fullscreen
   // element (#pz-stage), otherwise it disappears when the stage is fullscreen.
   const stage = document.getElementById('pz-stage');
   (stage || document.body).appendChild(layer);
+}
+const heldIconCache = new Map();
+const HELD_PLANT_NAMES = { sunflower: '向日葵', peashooter: '豌豆射手', wallnut: '坚果墙', potatomine: '土豆地雷', snowpea: '寒冰射手', repeater: '双发射手', cherrybomb: '樱桃炸弹', chomper: '大嘴花', jalapeno: '火爆辣椒', spikeweed: '地刺', torchwood: '火炬树桩', twinSunflower: '双子向日葵', squash: '窝瓜', threepeater: '三线射手', fumeShroom: '大喷菇', bloomerang: '回旋镖射手', icebergLettuce: '冰冻生菜', springbean: '弹簧豆', coconutcannon: '椰子加农炮', bonkchoy: '菜问', snapdragon: '火龙草', powerLily: '能量百合' };
+function heldPlantKey(type) {
+  try { const s = String(type || ''); const m = s.match(/RTID\(([^@]+)@/); return (m ? m[1] : s).replace(/[^a-zA-Z0-9_]/g, '') || 'plant'; } catch (e) { return 'plant'; }
+}
+function sfsToUrl(n) {
+  try {
+    let best = null, bestArea = 0;
+    const walk = (root) => {
+      if (!root) return;
+      let sp = null;
+      try { sp = root.getComponent && root.getComponent(cc.Sprite); } catch (e) { sp = null; }
+      if (sp && sp.spriteFrame) {
+        try {
+          const sf = sp.spriteFrame; const tex = sf.texture || sf._texture;
+          let img = tex && (tex.image || tex._image || tex._nativeAsset);
+          let url = '';
+          if (img) {
+            const nat = img._nativeAsset || img.nativeAsset || img;
+            if (nat && typeof nat.src === 'string') url = nat.src;
+            else if (nat && typeof nat._src === 'string') url = nat._src;
+            else if (typeof img.src === 'string') url = img.src;
+            else if (typeof img.url === 'string') url = img.url;
+          }
+          if (!url && sf.name && /^(https?:|blob:|data:|\/)/.test(sf.name)) url = sf.name;
+          if (url) {
+            const sz = sf.originalSize || sf.rect || {};
+            const area = (Number(sz.width || sz.w) || 1) * (Number(sz.height || sz.h) || 1);
+            const largeEnough = area > bestArea;
+            if (largeEnough) { bestArea = area; best = url; }
+          }
+        } catch (e) { /* ignore */ }
+      }
+      try { for (const ch of (root.children || [])) walk(ch); } catch (e) { /* ignore */ }
+    };
+    walk(n);
+    return best;
+  } catch (e) { return null; }
+}
+function cardIconFor(cf, type) {
+  const key = String(type || '');
+  if (heldIconCache.has(key)) return heldIconCache.get(key);
+  let url = null;
+  try { if (cf && cf.node) url = sfsToUrl(cf.node); } catch (e) { /* ignore */ }
+  if (!url) { try { const seed = cardsComp() && cardsComp().seedChooser && cardsComp().seedChooser.CFs; const arr = Array.isArray(seed) ? seed : []; const x = arr.find(c => c && String(c.Type).toLowerCase() === key.toLowerCase()); if (x && x.node) url = sfsToUrl(x.node); } catch (e) { /* ignore */ } }
+  if (url && String(url).length > 400) url = null;
+  heldIconCache.set(key, url);
+  return url;
+}
+function heldDescriptor() {
+  try {
+    if (sceneName() !== 'inGameScene' || !state.ready) return null;
+    const ui = uiComp(); if (!ui) return null;
+    const idx = Number(ui.index);
+    if (idx === -1 || !Number.isFinite(idx)) return null;
+    const pf = powerupComp();
+    if (idx === -5 && pf) {
+      const pi = Number(pf.index) | 0; if (pi < 0 || pi > 4) return null;
+      let url = null;
+      try { const b = pf.allButtons && pf.allButtons[pi]; if (b && b.node) url = sfsToUrl(b.node); } catch (e) { /* ignore */ }
+      if (url && String(url).length > 400) url = null;
+      return { k: 'powerup', i: pi, n: ['火焰金手指', '寒冰金手指', '弹飞金手指', '电击金手指', '樱桃金手指'][pi] || '金手指', u: url };
+    }
+    if (idx === -2) return { k: 'tool', i: 'shovel', n: '铲子' };
+    if (idx === -3) return { k: 'tool', i: 'plantfood', n: '能量豆' };
+    if (idx === -4) return { k: 'tool', i: 'sniper', n: '瞄准' };
+    let cf = null;
+    try { if (ui.currentCF) cf = ui.currentCF; else if (ui.index === 8 && ui.currentFreeCF) cf = ui.currentFreeCF; else if (ui.cards && ui.cards.CFs) cf = ui.cards.CFs[idx]; } catch (e) { cf = null; }
+    if (!cf && idx === 8) { try { cf = ui.currentFreeCF || null; } catch (e) { /* ignore */ } }
+    if (!cf || !cf.Type) return null;
+    const pk = heldPlantKey(cf.Type);
+    return { k: 'card', t: String(cf.Type).slice(0, 64), n: HELD_PLANT_NAMES[pk] || pk, u: cardIconFor(cf, cf.Type) };
+  } catch (e) { return null; }
+}
+function sanitizeHeld(h) {
+  try {
+    if (!h || typeof h !== 'object') return null;
+    const k = String(h.k || ''); if (!['card', 'tool', 'powerup'].includes(k)) return null;
+    const out = { k };
+    if (h.t != null) out.t = String(h.t).slice(0, 64);
+    if (h.n != null) out.n = String(h.n).slice(0, 40);
+    if (h.i != null && (typeof h.i === 'number' || typeof h.i === 'string')) out.i = typeof h.i === 'number' ? (h.i | 0) : String(h.i).slice(0, 24);
+    if (h.u != null && typeof h.u === 'string' && h.u.length <= 400 && /^(https?:|blob:|data:|\/)/.test(h.u)) out.u = h.u;
+    return out;
+  } catch (e) { return null; }
+}
+function broadcastCursorHeld() {
+  try {
+    if (!cursor.local.vis) return;
+    const now = Date.now();
+    if (now - (co._heldSentAt || 0) < 40) {
+      if (!co._heldTimer) co._heldTimer = setTimeout(() => { co._heldTimer = null; try { broadcastCursorHeld(); } catch (e) { /* ignore */ } }, 45);
+      return;
+    }
+    co._heldSentAt = now; co._heldTimer = null;
+    sendCursorFrame(true, cursor.local.x, cursor.local.y);
+  } catch (e) { /* ignore */ }
 }
 function cursorInit() {
   if (cursor.inited) return; cursor.inited = true;
@@ -797,7 +896,8 @@ function scheduleCursorFlush() {
 }
 function sendCursorFrame(vis, x, y) {
   try {
-    const msg = { t: 'cursor', vis: !!vis, x: x != null ? round2(x * 1000) / 1000 : round2(cursor.local.x * 1000) / 1000, y: y != null ? round2(y * 1000) / 1000 : round2(cursor.local.y * 1000) / 1000, name: NAME };
+    const held = heldDescriptor(); cursor.local.held = held;
+    const msg = { t: 'cursor', vis: !!vis, x: x != null ? round2(x * 1000) / 1000 : round2(cursor.local.x * 1000) / 1000, y: y != null ? round2(y * 1000) / 1000 : round2(cursor.local.y * 1000) / 1000, name: NAME, held: vis ? held : null };
     sendFrame(msg);
   } catch { /* ignore */ }
 }
@@ -810,6 +910,7 @@ function onRemoteCursor(m) {
     cursor.remote.vis = !!m.vis && Number.isFinite(x) && Number.isFinite(y);
     cursor.remote.name = String(m.name || NAMES[1 - SEAT] || ('P' + (1 - SEAT))).slice(0, 24);
     cursor.remote.seat = 1 - SEAT;
+    cursor.remote.held = sanitizeHeld(m.held);
     cursor.remote.updatedAt = Date.now();
     scheduleRemoteCursorRender();
   } catch { /* ignore */ }
@@ -827,6 +928,16 @@ function refreshRemoteCursorRect(force) {
     const layer = document.getElementById('coop-cursor-layer');
     cursor._layerRect = layer ? layer.getBoundingClientRect() : null;
   }
+}
+function heldGlyph(h) {
+  try {
+    if (!h) return '';
+    if (h.k === 'powerup') return ['🔥', '❄️', '🌀', '⚡', '🍒'][Number(h.i) | 0] || '✨';
+    if (h.k === 'tool') return h.i === 'shovel' ? '🛠️' : (h.i === 'plantfood' ? '⚡' : (h.i === 'sniper' ? '🎯' : '🧰'));
+    const pk = String(h.t ? heldPlantKey(h.t) : '').toLowerCase();
+    const m = { sunflower: '🌻', twinsunflower: '🌻', peashooter: '🌱', repeater: '🌿', snowpea: '❄️', wallnut: '🌰', tallnut: '🌰', potatomine: '🥔', cherrybomb: '🍒', jalapeno: '🌶️', chomper: '🌺', squash: '🎃', puffsroom: '🍄', sunshroom: '🍄', fume: '☁️', cactus: '🌵', bonkchoy: '🥬', torchwood: '🔥', magnet: '🧲', icelettuce: '🥬' };
+    return m[pk] || '🌿';
+  } catch (e) { return '🌿'; }
 }
 function renderRemoteCursor() {
   const el = document.getElementById('coop-remote-cursor'); if (!el) return;
@@ -853,6 +964,27 @@ function renderRemoteCursor() {
   const arrow = document.getElementById('coop-remote-cursor-arrow'); if (arrow && arrow.__fill !== color) { arrow.__fill = color; arrow.setAttribute('fill', color); }
   const label = document.getElementById('coop-remote-cursor-label');
   if (label) { const nm = c.name || ('P' + c.seat); if (label.__nm !== nm) { label.__nm = nm; label.textContent = nm; } if (label.__bg !== color) { label.__bg = color; label.style.background = color; } }
+  // Round 23: translucent ghost of the item the other player is holding (plant card / tool / powerup).
+  const ghost = document.getElementById('coop-remote-ghost');
+  if (ghost) {
+    const h = c.held || null;
+    const key = h ? [h.k, h.t || '', h.i || '', h.n || '', h.u || ''].join('|') : '';
+    if (ghost.__key !== key) {
+      ghost.__key = key;
+      const gi = document.getElementById('coop-remote-ghost-img');
+      const gicon = document.getElementById('coop-remote-ghost-icon');
+      const gt = document.getElementById('coop-remote-ghost-text');
+      if (!h) { ghost.style.display = 'none'; }
+      else {
+        ghost.style.display = 'flex';
+        const labelText = h.n || (h.k === 'powerup' ? '金手指' : (h.k === 'tool' ? '工具' : '植物'));
+        if (gi && h.u) { if (gi.getAttribute('src') !== h.u) gi.src = h.u; gi.style.display = 'block'; gi.onerror = () => { try { gi.style.display = 'none'; if (gicon) { gicon.textContent = heldGlyph(h); gicon.style.display = 'block'; } } catch (e) { /* ignore */ } }; }
+        else if (gi) { gi.style.display = 'none'; }
+        if (gicon) { if (h.u) gicon.style.display = 'none'; else { gicon.textContent = heldGlyph(h); gicon.style.display = 'block'; } }
+        if (gt) { gt.textContent = labelText; gt.style.display = 'block'; }
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -2763,7 +2895,7 @@ async function loadModules() {
     'UI', 'Cards', 'SunCount', 'PlantFoodCount', 'FrontYard', 'Droppings', 'dropping', 'sun', 'Sunflower', 'LawnMower', 'CardUIUpper', 'Mouse',
     'ProjectileManager', 'Projectiles', 'NPC_Controller', 'commonShot', 'PauseScreen', 'SettingWindow', 'MultiLanguage', 'Levels',
     'mainScene', 'worldMapScene', 'awardScene', 'Store', 'PlayerProperties', 'Conveyor', 'CoinCount', 'GemCount', 'TicketCount', 'WorldMap',
-    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket', 'Armors'];
+    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket', 'Armors', 'PowerupFingers', 'levelPrize'];
   const ns = {};
   for (const n of names) {
     try { ns[n] = await imp(n); } catch (e) { pushWarn('import ' + n + ': ' + (e.message || e)); }
@@ -2784,6 +2916,11 @@ async function loadModules() {
   M.UIExports = ns.UI || null;
   try { M.ArmorEnum = (ns.Armors && ns.Armors.armorEnum) || null; } catch (e) { M.ArmorEnum = null; }
   M.Cards = ns.Cards?.Cards;
+  M.PowerupFingers = ns.PowerupFingers?.PowerupFingers || null;
+  M.PowerupIndex = { Flame: 0, Snow: 1, Toss: 2, Zap: 3, Cherry: 4, Shovel: 5, Shuffle: 6 };
+  M.levelPrize = ns.levelPrize?.levelPrize || null;
+  M.LineSegment = ns.CharacterManager?.LineSegment || null;
+  M.Rectangle = ns.CharacterManager?.Rectangle || null;
   M.SunCount = ns.SunCount?.SunCount;
   M.PlantFoodCount = ns.PlantFoodCount?.PlantFoodCount;
   M.FrontYard = ns.FrontYard?.FrontYard;
@@ -3016,13 +3153,435 @@ function hostMaybeStartRequestedAuto() {
     return true;
   } catch (e) { return false; }
 }
+// ---------------------------------------------------------------------------
+// Round 23: PowerUps (native "金手指" bottom-left buttons) co-op sync + level victory prize recovery
+// ---------------------------------------------------------------------------
+const powerSync = { seq: 0, sid: 0, sidIndex: -1, lastKey: '', lastSentAt: 0, lastActive: false, guestActive: false, guestPushed: false, guestIndex: -1, guestOwned: false };
+function powerupComp() { try { return M.PowerupFingers && M.PowerupFingers.component ? M.PowerupFingers.component : null; } catch (e) { return null; } }
+function powerMouseState() {
+  try {
+    const I = M.Mouse; if (!I) return {};
+    const org = I.positionOrg || null, wp = I.position || null;
+    let l0x = 0, l0y = 0, l1x = 0, l1y = 0;
+    try { const ml = I.moveLine; if (ml && typeof ml.getP1 === 'function' && typeof ml.getP2 === 'function') { const a = ml.getP1(), b = ml.getP2(); l0x = a.x; l0y = a.y; l1x = b.x; l1y = b.y; } } catch (e) { /* ignore */ }
+    const offx = (wp && org) ? (wp.x - org.x) : 0, offy = (wp && org) ? (wp.y - org.y) : 0;
+    return { ox: round2(org ? org.x : 0), oy: round2(org ? org.y : 0), wx: round2(wp ? wp.x : 0), wy: round2(wp ? wp.y : 0), l: Number(I.mouseInL), c: Number(I.mouseInC), l0x: round2(l0x), l0y: round2(l0y), l1x: round2(l1x), l1y: round2(l1y), l0wx: round2(l0x + offx), l0wy: round2(l0y + offy), l1wx: round2(l1x + offx), l1wy: round2(l1y + offy) };
+  } catch (e) { return {}; }
+}
+function setMousePowerState(m) {
+  try {
+    const I = M.Mouse; if (!I || !m) return;
+    const ox = Number(m.ox), oy = Number(m.oy);
+    // `Mouse._position` is UI-space; `Mouse.position` = _position + uiPos + LawnCameraProp.Offset.
+    // Host and guest viewports have different offsets, so convert through the shared WORLD point.
+    let hoffx = 0, hoffy = 0;
+    try { const hp = I.position, ho = I.positionOrg; if (hp && ho) { hoffx = hp.x - ho.x; hoffy = hp.y - ho.y; } } catch (e) { /* ignore */ }
+    const wx = Number(m.wx), wy = Number(m.wy);
+    if (m.wx != null && m.wy != null && Number.isFinite(wx) && Number.isFinite(wy)) I._position = new cc.Vec2(wx - hoffx, wy - hoffy);
+    else if (Number.isFinite(ox) && Number.isFinite(oy)) I._position = new cc.Vec2(ox, oy);
+    const l = Number(m.l), c = Number(m.c);
+    if (Number.isFinite(l)) I.mouseInL = l;
+    if (Number.isFinite(c)) I.mouseInC = c;
+    let lnc = null;
+    try { if (Number.isFinite(l) && Number.isFinite(c) && M.Square && M.Square.getLnC) { const q = M.Square.getLnC(l, c); if (q && (!q.isInLawn || q.isInLawn())) lnc = q; } } catch (e) { /* ignore */ }
+    const old = I.mouseInLnC;
+    I.mouseInLnC = lnc;
+    const pf = powerupComp();
+    if (pf && old !== lnc) { try { pf.onMouseInLnCChanged(old, lnc); } catch (e) { /* ignore */ } }
+    const hw0x = (m.l0wx != null ? Number(m.l0wx) - hoffx : Number(m.l0x)), hw0y = (m.l0wy != null ? Number(m.l0wy) - hoffy : Number(m.l0y));
+    const hw1x = (m.l1wx != null ? Number(m.l1wx) - hoffx : Number(m.l1x)), hw1y = (m.l1wy != null ? Number(m.l1wy) - hoffy : Number(m.l1y));
+    if (M.LineSegment && Number.isFinite(hw0x) && Number.isFinite(hw0y) && Number.isFinite(hw1x) && Number.isFinite(hw1y)) {
+      const dx = hw1x - hw0x, dy = hw1y - hw0y;
+      // Do not clobber the drag line with zero-length periodic move ticks: Toss/Flamethrower
+      // depend on the last real drag segment crossing a zombie. A real new drag (>2px)
+      // replaces it; stationary ticks preserve the previous segment.
+      if (Math.hypot(dx, dy) > 2) {
+        try { I.moveLine = M.LineSegment.createLineLenDir(new cc.Vec2(hw0x, hw0y), Math.hypot(dx, dy), new cc.Vec2(dx, dy)); } catch (e) { /* ignore */ }
+      }
+    }
+  } catch (e) { /* ignore */ }
+}
+function hostPowerBroadcastTick(force) {
+  if (ROLE !== 'host' || !state.ready || sceneName() !== 'inGameScene') return;
+  const pf = powerupComp(); if (!pf) return;
+  const now = Date.now();
+  const idx = Number(pf.index) | 0, cd = Number(pf.countDown) || 0, pushed = !!pf.mousePushed;
+  if (idx < 0 && cd <= 0 && !pushed && !powerSync.guestActive) {
+    // Native countdown ended / selection cleared locally: the guest no longer owns the powerup.
+    powerSync.guestOwned = false; powerSync.guestIndex = -1; co._hostGuestPowerActive = false;
+  }
+  const active = powerSync.guestActive || powerSync.guestOwned || idx >= 0 || cd > 0 || pushed;
+  if (!active) {
+    if (powerSync.lastActive || force) {
+      powerSync.lastActive = false; powerSync.sidIndex = -1; powerSync.lastKey = 'idle'; powerSync.lastSentAt = now;
+      try { pushLog('powerup', 'host bcast idle'); } catch (e) { /* ignore */ }
+      sendFrame({ t: 'powerupState', sid: powerSync.sid, seq: ++powerSync.seq, by: 'host', index: -1, countdown: 0, total: 0, pushed: false, active: false, ts: now });
+    }
+    return;
+  }
+  if (idx >= 0 && powerSync.sidIndex !== idx) { powerSync.sid++; powerSync.sidIndex = idx; }
+  const by = (powerSync.guestOwned || powerSync.guestActive) ? 'guest' : 'host';
+  // Host-used Cherry: native LnC.onMouseDown calls explodeCherry3x3 right after PF.onMouseDown.
+  // Tell the guest so it can play the explosion visual too (damage stays host-authoritative).
+  if (by === 'host' && idx === 4 && cd > 0) {
+    const ckey = String(powerSync.sid);
+    if (powerSync.lastCherryKey !== ckey) {
+      powerSync.lastCherryKey = ckey;
+      try {
+        const I = M.Mouse; const l = Number(I && I.mouseInL), c = Number(I && I.mouseInC);
+        if (Number.isFinite(l) && Number.isFinite(c)) sendFrame({ t: 'powerupFx', kind: 'cherry', by: 'host', l, c, ts: now });
+      } catch (e) { /* ignore */ }
+    }
+  }
+  const ms = powerMouseState();
+  const key = [by, idx, pushed ? 1 : 0, ms.ox, ms.oy, ms.l, ms.c, ms.l0x, ms.l0y, ms.l1x, ms.l1y].join('|');
+  if (!force && key === powerSync.lastKey && now - powerSync.lastSentAt < 60) return;
+  if (!force && key === powerSync.lastKey && now - powerSync.lastSentAt < 34) return;
+  if (force || key !== powerSync.lastKey) { try { pushLog('powerup', 'host bcast by=' + by + ' idx=' + idx + ' pushed=' + (pushed ? 1 : 0) + ' cd=' + round2(cd) + ' sid=' + powerSync.sid); } catch (e) { /* ignore */ } }
+  powerSync.lastKey = key; powerSync.lastSentAt = now; powerSync.lastActive = true;
+  sendFrame(Object.assign({ t: 'powerupState', sid: powerSync.sid, seq: ++powerSync.seq, by, index: idx, countdown: round2(cd), total: round2(Number(pf.totalTime) || 0), pushed, active: true, ts: now }, ms));
+}
+function guestPowerTick() {
+  if (ROLE !== 'guest' || !state.frozen || !guestBattleActive()) return;
+  const w = window.__coop || {};
+  const pf = powerupComp(); const ui = uiComp();
+  const selected = (pf && ((Number(pf.index) | 0) >= 0 || (Number(pf.countDown) || 0) > 0)) || (ui && Number(ui.index) === -5) || w._powerIndex >= 0;
+  // Only stream pointer moves while the GUEST owns the active powerup; during host-owned
+  // powerups the guest must not stomp the host's simulated pointer state.
+  if (!selected || w._powerBy !== 'guest') return;
+  const now = Date.now(); if (now - (co._powerMoveAt || 0) < 28) return; co._powerMoveAt = now;
+  const st = powerMouseState();
+  sendIntent('powerup', Object.assign({ action: 'move' }, st));
+}
+function applyGuestPowerState(m) {
+  if (ROLE !== 'guest' || !m) return;
+  const pf = powerupComp(); if (!pf) return;
+  const w = window.__coop || {};
+  const idx = Number(m.index) | 0, cd = Number(m.countdown) || 0, pushed = !!m.pushed;
+  try { const lk = m.sid + '|' + m.by + '|' + idx + '|' + (pushed ? 1 : 0) + '|' + (m.active ? 1 : 0); if (lk !== co._lastGuestPowerLog) { co._lastGuestPowerLog = lk; pushLog('powerup', 'guest apply by=' + m.by + ' idx=' + idx + ' pushed=' + (pushed ? 1 : 0) + ' cd=' + round2(cd) + ' sid=' + m.sid + ' ui=' + (uiComp() ? uiComp().index : null)); } } catch (e) { /* ignore */ }
+  w._powerRemoteActive = !!m.active && m.by === 'host';
+  w._powerBy = m.by || 'host';
+  w._powerIndex = idx;
+  w._powerPushed = pushed;
+  co._remotePowerActive = w._powerRemoteActive;
+  // Only mirror mouse position when the HOST is driving a powerup. When the guest owns it,
+  // the guest's own pointer/moveLine is authoritative for its follow-up move intents and
+  // must not be stomped by the host's latest mouse state broadcast every ~33ms.
+  if (m.by === 'host') setMousePowerState(m);
+  const prevPushed = !!co._powerWasPushed;
+  const prevSid = co._powerSid;
+  co._applyingPower = true;
+  try {
+    const ui = uiComp();
+    const curIdx = Number(pf.index) | 0;
+    const newSession = idx >= 0 && prevSid !== m.sid;
+    if (newSession || curIdx !== idx) {
+      if (idx >= 0) {
+        if ((Number(pf.countDown) || 0) > 0 && curIdx !== idx) { try { pf.countDown = 0; pf.index = -1; } catch (e) { /* ignore */ } }
+        try { pf.tryChangingIndex(idx, pf.getObjdataByIndex ? pf.getObjdataByIndex(idx) : null, false); } catch (e) { /* ignore */ }
+      } else {
+        try { pf.tryChangingIndex(-1, null, false); } catch (e) { /* ignore */ }
+      }
+    }
+    if (idx >= 0) {
+      if (newSession) co._powerSid = m.sid;
+      // Only start the local countdown/visuals when the host actually started the powerup
+      // (countDown > 0). A mere selection (or optimistic local select while host cd=0) must
+      // not put the guest into a fake 3s countdown that diverges from the host.
+      if (cd > 0.001 && ((Number(pf.countDown) || 0) <= 0 || newSession)) {
+        try { pf.powerUpStart(); } catch (e) { /* ignore */ }
+      }
+      try { pf.index = idx; } catch (e) { /* ignore */ }
+      try { if (ui && Number(ui.index) !== -5) { M.UI.prototype.tryChangingIndex.call(ui, -5); if (Number(ui.index) !== -5) ui.index = -5; } } catch (e) { /* ignore */ }
+    } else {
+      try { if (ui && Number(ui.index) === -5) { M.UI.prototype.tryChangingIndex.call(ui, -1); if (Number(ui.index) === -5) ui.index = -1; } } catch (e) { /* ignore */ }
+    }
+    if (Number.isFinite(cd)) { try { pf.countDown = cd; } catch (e) { /* ignore */ } }
+    if (Number(m.total) > 0) { try { pf.totalTime = Number(m.total); } catch (e) { /* ignore */ } }
+    try { pf.mousePushed = pushed; } catch (e) { /* ignore */ }
+    if (!pushed && prevPushed) {
+      try { if (pf.killWizardPar) pf.killWizardPar(); if (pf.killFlamePar) pf.killFlamePar(); pf.tossedZombies = []; } catch (e) { /* ignore */ }
+    }
+    co._powerWasPushed = pushed;
+    if (idx < 0) { co._powerSid = -1; co._powerWasPushed = false; }
+  } catch (e) { /* ignore */ } finally { co._applyingPower = false; }
+  try { broadcastCursorHeld(); } catch (e) { /* ignore */ }
+}
+function hostPowerIntent(act, m, rec) {
+  if (ROLE !== 'host') return;
+  const pf = powerupComp(); const uiS = uiComp();
+  if (!pf) { rec.err = 'no powerup ui'; return; }
+  if (uiS && uiS.paused) { rec.err = 'paused'; return; }
+  if (act === 'select') {
+    const want = Number(m.index);
+    if (!Number.isFinite(want) || want < -1 || want > 4) { rec.err = 'bad powerup index'; return; }
+    if (want < 0) {
+      try { pf.tryChangingIndex(-1, null); } catch (e) { rec.err = String(e.message || e); }
+      powerSync.guestOwned = false; powerSync.guestIndex = -1; powerSync.guestActive = false; co._hostGuestPowerActive = false;
+      rec.index = Number(pf.index) | 0; rec.ok = rec.index === -1; return;
+    }
+    if ((Number(pf.countDown) || 0) > 0 || pf.waiting) { rec.err = 'powerup cooldown'; return; }
+    try { hostGuestSel.index = -1; hostGuestSel.conveyorType = null; pf.tryChangingIndex(want, pf.getObjdataByIndex ? pf.getObjdataByIndex(want) : (pf.PowerUpProperties && pf.PowerUpProperties[want])); } catch (e) { rec.err = String(e && e.message || e); }
+    powerSync.guestOwned = true; powerSync.guestIndex = want; co._hostGuestPowerActive = true;
+    try { if (uiS && Number(uiS.index) !== -5 && uiS.tryChangingIndex) uiS.tryChangingIndex(-5); } catch (e) { /* ignore */ }
+    rec.index = Number(pf.index) | 0;
+    rec.ok = rec.index === want;
+    if (!rec.ok && !rec.err) rec.err = 'not selected';
+    return;
+  }
+  if (act === 'down') {
+    if (!(Number(pf.index) >= 0)) { rec.err = 'no powerup selected'; return; }
+    setMousePowerState(m);
+    powerSync.guestActive = true; powerSync.guestOwned = true; powerSync.guestIndex = Number(pf.index) | 0; powerSync.guestPushed = true;
+    co._hostGuestPowerActive = true;
+    try { pf.onMouseDown({ preventSwallow: false, getButton: () => 0 }); } catch (e) { rec.err = String(e && e.message || e); }
+    // Cherry is executed by native LnC.onMouseDown (outside PowerupFingers.update); a guest's
+    // synthetic down bypasses that event path, so run the native 3x3 explosion here and tell
+    // the guest to play the visual.
+    if (!rec.err && (Number(pf.index) | 0) === 4 && (Number(pf.countDown) || 0) > 0) {
+      try {
+        const l0 = Number(m.l), c0 = Number(m.c);
+        const lnc = (Number.isFinite(l0) && Number.isFinite(c0) && M.Square && M.Square.getLnC) ? M.Square.getLnC(l0, c0) : null;
+        if (lnc && typeof lnc.explodeCherry3x3 === 'function') {
+          lnc.explodeCherry3x3(1800, false);
+          rec.cherry = true;
+          try { if (state.paired && wsOpen()) sendFrame({ t: 'powerupFx', kind: 'cherry', by: 'guest', l: l0, c: c0, ts: Date.now() }); } catch (e2) { /* ignore */ }
+        }
+      } catch (e2) { pushWarn('host cherry intent fx: ' + (e2 && e2.message || e2)); }
+    }
+    rec.index = Number(pf.index) | 0; rec.pushed = !!pf.mousePushed;
+    rec.ok = !rec.err && (!!pf.mousePushed || (Number(pf.countDown) || 0) > 0);
+    if (!rec.ok && !rec.err) rec.err = 'powerup down ignored';
+    return;
+  }
+  if (act === 'move') {
+    if (!powerSync.guestActive && !powerSync.guestOwned) { rec.err = 'no guest power'; return; }
+    setMousePowerState(m); rec.ok = true; return;
+  }
+  if (act === 'up') {
+    if (!powerSync.guestActive) { rec.ok = true; return; }
+    setMousePowerState(m);
+    try { pf.onMouseUp({ preventSwallow: false, getButton: () => 0 }); } catch (e) { rec.err = String(e && e.message || e); }
+    powerSync.guestActive = false; powerSync.guestPushed = false;
+    co._hostGuestPowerActive = !!powerSync.guestOwned || (Number(pf.index) >= 0);
+    rec.index = Number(pf.index) | 0; rec.ok = !rec.err;
+    return;
+  }
+  rec.err = 'bad powerup action';
+}
+function installPowerupPatches() {
+  // Capture the real projectile type for EVERY projectile (plants, lobbed, powerups). The
+  // old shootOnePea-only hook left lobbed projectiles (e.g. powerup_snow) untyped, so the
+  // guest re-created them as plain peas and never saw the host's powerup snow projectile.
+  try {
+    const PFN = M.PrjFunctions;
+    if (PFN && typeof PFN.getProjectile === 'function' && !PFN.__coopGetPrjType) {
+      const origGet = PFN.getProjectile;
+      PFN.getProjectile = async function (type) {
+        const ent = await origGet.apply(this, arguments);
+        try { if (ent && typeof ent === 'object') ent.__coopPrjType = type; } catch (e) { /* ignore */ }
+        return ent;
+      };
+      PFN.__coopGetPrjType = true;
+      pushLog('patch', 'PrjFunctions.getProjectile type-capture installed');
+    }
+  } catch (e) { /* ignore */ }
+  const PF = M.PowerupFingers && M.PowerupFingers.prototype;
+  if (PF && !PF.__coopPowerPatch) {
+    const btns = [['powerUpFlame', 0], ['powerUpSnow', 1], ['powerUpToss', 2], ['powerUpZap', 3], ['powerUpCherry', 4]];
+    for (const [fn, idx] of btns) {
+      const orig = PF[fn]; if (typeof orig !== 'function') continue;
+      PF[fn] = function () {
+        const w = window.__coop || {};
+        if (ROLE === 'guest' && w.frozen && guestBattleActive() && !co._applyingPower) {
+          const pf = powerupComp();
+          const want = pf && (Number(pf.index) | 0) === idx ? -1 : idx;
+          sendIntent('powerup', { action: 'select', index: want });
+          pushLog('powerup', 'guest button ' + fn + ' -> select ' + want);
+          // Optimistic local selection so an immediate click on the lawn is routed to the
+          // powerup handler and forwarded to the host without waiting for the round-trip.
+          try {
+            w._powerBy = 'guest'; w._powerIndex = want; w._powerPushed = false;
+            w._powerRemoteActive = false; co._remotePowerActive = false;
+            if (pf && !(Number(pf.countDown) > 0 || pf.waiting)) {
+              const ui0 = uiComp(); co._applyingPower = true;
+              try {
+                if (want >= 0) { pf.tryChangingIndex(want, pf.getObjdataByIndex ? pf.getObjdataByIndex(want) : null, false); pf.index = want; if (ui0) { if (Number(ui0.index) !== -5) { try { M.UI.prototype.tryChangingIndex.call(ui0, -5); } catch (e) { /* ignore */ } } if (Number(ui0.index) !== -5) ui0.index = -5; } }
+                else { pf.tryChangingIndex(-1, null, false); pf.index = -1; if (ui0 && Number(ui0.index) === -5) { try { M.UI.prototype.tryChangingIndex.call(ui0, -1); } catch (e) { /* ignore */ } if (Number(ui0.index) === -5) ui0.index = -1; } }
+              } finally { co._applyingPower = false; }
+              try { broadcastCursorHeld(); } catch (e) { /* ignore */ }
+            }
+          } catch (e) { /* ignore */ }
+          return;
+        }
+        return orig.apply(this, arguments);
+      };
+    }
+    const guestPointerInPowerPanel = () => {
+      try {
+        const I = M.Mouse; if (!I || !I.position) return false;
+        for (const n of (PF.AllModes || [])) {
+          if (!n || !n.active) continue;
+          const ut = n.getComponent && n.getComponent(cc.UITransform);
+          if (!ut) continue;
+          // Native onMouseDown uses Rectangle.createRectangleUITransform(node.transform).judgeInRecP(Mouse.position)
+          // (the PowerUpSlots node's own UITransform covers the whole screen, so it cannot be used directly).
+          const rect = M.Rectangle && M.Rectangle.createRectangleUITransform ? M.Rectangle.createRectangleUITransform(ut) : null;
+          if (rect && rect.judgeInRecP && rect.judgeInRecP(I.position)) return true;
+        }
+        const p = I.position;
+        return !!(p && p.y < 86 && p.x < 430);
+      } catch (e) { return false; }
+    };
+    const origDown = PF.onMouseDown, origUp = PF.onMouseUp;
+    if (typeof origDown === 'function') {
+      PF.onMouseDown = function (e) {
+        const w = window.__coop || {};
+        if (ROLE === 'guest' && w.frozen && guestBattleActive() && !co._applyingPower && !w._powerRemoteActive) {
+          try { if (e) e.preventSwallow = true; } catch (e2) { /* ignore */ }
+          // The same mouse-down that clicks a powerup button also reaches UIInGame.onMouseDown
+          // (because UI.index flips to -5 immediately). Do not forward that button press as a
+          // lawn powerup down event; only lawn pointer events should become intents.
+          if (guestPointerInPowerPanel()) { pushLog('powerup', 'guest down ignored (on power panel)'); return; }
+          const st = powerMouseState();
+          sendIntent('powerup', Object.assign({ action: 'down' }, st));
+          w._powerPushed = true;
+          pushLog('powerup', 'guest power down');
+          return;
+        }
+        const r = origDown.apply(this, arguments);
+        try {
+          if (ROLE === 'host' || state.frozen) { const I = M.Mouse; pushLog('powerup', ROLE + ' native down idx=' + this.index + ' pushed=' + this.mousePushed + ' cd=' + round2(this.countDown) + ' ui=' + (uiComp() ? uiComp().index : null) + ' inLnC=' + (I && I.mouseInLnC ? 1 : 0) + ' pos=' + (I ? Math.round(I.position.x) + ',' + Math.round(I.position.y) : '?')); }
+        } catch (e3) { /* ignore */ }
+        return r;
+      };
+    }
+    if (typeof origUp === 'function') {
+      PF.onMouseUp = function (e) {
+        const w = window.__coop || {};
+        if (ROLE === 'guest' && w.frozen && guestBattleActive() && !co._applyingPower && (w._powerPushed || w._powerIndex >= 0) && !w._powerRemoteActive) {
+          if (guestPointerInPowerPanel()) { pushLog('powerup', 'guest up ignored (on power panel)'); return; }
+          const st = powerMouseState();
+          sendIntent('powerup', Object.assign({ action: 'up' }, st));
+          w._powerPushed = false;
+          pushLog('powerup', 'guest power up');
+          return;
+        }
+        const r = origUp.apply(this, arguments);
+        try { if (ROLE === 'host' || state.frozen) pushLog('powerup', ROLE + ' native up idx=' + this.index + ' pushed=' + this.mousePushed + ' cd=' + round2(this.countDown)); } catch (e3) { /* ignore */ }
+        return r;
+      };
+    }
+    if (typeof PF.powerUpStart === 'function' && !PF.__coopPowerStartLog) {
+      const origStart = PF.powerUpStart;
+      PF.powerUpStart = function () {
+        const r = origStart.apply(this, arguments);
+        try { pushLog('powerup', ROLE + ' powerUpStart idx=' + this.index + ' cd=' + round2(this.countDown) + ' total=' + round2(this.totalTime)); } catch (e3) { /* ignore */ }
+        return r;
+      };
+      PF.__coopPowerStartLog = true;
+    }
+    PF.__coopPowerPatch = true;
+    pushLog('patch', 'PowerupFingers guest sync patch installed');
+  }
+  // Mouse guards: while the other player controls a powerup, freeze the local native mouse state
+  // (the owner of the session feeds Mouse through synthetic coordinates).
+  const MP = M.Mouse && M.Mouse.prototype;
+  if (MP && !MP.__coopPowerMouseGuard) {
+    const om = MP.onMouseMove, ol = MP.lateUpdate, od = MP.onMouseDown, ou = MP.onMouseUp;
+    MP.onMouseMove = function () {
+      const w = window.__coop || {};
+      if (ROLE === 'guest' && w._powerRemoteActive) return;
+      if (ROLE === 'host' && co._hostGuestPowerActive) return;
+      const r = om.apply(this, arguments);
+      // Event-driven pointer move while the guest owns a powerup: send immediately on the
+      // native mouse event instead of waiting for rAF (a background/throttled guest tab must
+      // still be able to drag Toss/Flamethrower/aim). Throttled to ~12ms.
+      try {
+        if (ROLE === 'guest' && w.frozen && guestBattleActive() && w._powerBy === 'guest') {
+          const pf = powerupComp();
+          if (pf && Number(pf.index) >= 0 && (pf.mousePushed || w._powerPushed)) {
+            const nowM = Date.now();
+            if (nowM - (co._powerMoveAt || 0) >= 12) {
+              co._powerMoveAt = nowM;
+              const st = powerMouseState();
+              try {
+                const I = M.Mouse; const org = I && I.positionOrg, wp = I && I.position;
+                const offx = (wp && org) ? (wp.x - org.x) : 0, offy = (wp && org) ? (wp.y - org.y) : 0;
+                const a = I && I.oldMousePos, b = I && I._position;
+                if (a && b) {
+                  st.l0x = round2(a.x); st.l0y = round2(a.y); st.l1x = round2(b.x); st.l1y = round2(b.y);
+                  st.l0wx = round2(a.x + offx); st.l0wy = round2(a.y + offy); st.l1wx = round2(b.x + offx); st.l1wy = round2(b.y + offy);
+                }
+              } catch (e2) { /* ignore */ }
+              sendIntent('powerup', Object.assign({ action: 'move' }, st));
+            }
+          }
+        }
+      } catch (e) { /* ignore */ }
+      return r;
+    };
+    MP.lateUpdate = function () {
+      const w = window.__coop || {};
+      if (ROLE === 'guest' && w._powerRemoteActive) return;
+      if (ROLE === 'host' && co._hostGuestPowerActive) return;
+      return ol.apply(this, arguments);
+    };
+    MP.onMouseDown = function () {
+      const w = window.__coop || {};
+      if (ROLE === 'guest' && w._powerRemoteActive) return;
+      if (ROLE === 'host' && co._hostGuestPowerActive) return;
+      return od.apply(this, arguments);
+    };
+    MP.onMouseUp = function () {
+      const w = window.__coop || {};
+      if (ROLE === 'guest' && w._powerRemoteActive) return;
+      if (ROLE === 'host' && co._hostGuestPowerActive) return;
+      return ou.apply(this, arguments);
+    };
+    MP.__coopPowerMouseGuard = true;
+  }
+  // Guest visual-only guard: native powerup visuals call dealDamage on mirrored zombies.
+  // The host is authoritative for health/death; guest mirrors get the real result from snapshots.
+  const CP = M.Character && M.Character.prototype;
+  if (CP && !CP.__coopPowerDamageGuard && typeof CP.dealDamage === 'function') {
+    const odmg = CP.dealDamage;
+    CP.dealDamage = function () {
+      const w = window.__coop || {};
+      if (ROLE === 'guest' && w.frozen && this && this.__coopMirror) {
+        try { this.hurting = Math.max(Number(this.hurting) || 0, 1); } catch (e) { /* ignore */ }
+        return this.health;
+      }
+      return odmg.apply(this, arguments);
+    };
+    CP.__coopPowerDamageGuard = true;
+    pushLog('patch', 'guest powerup damage guard installed (visual-only)');
+  }
+  // pointer up outside the canvas (native UI.onMouseUp may not fire)
+  try {
+    window.addEventListener('mouseup', () => {
+      const w = window.__coop || {};
+      if (ROLE === 'guest' && state.frozen && w._powerPushed && !w._powerRemoteActive) {
+        const st = powerMouseState();
+        sendIntent('powerup', Object.assign({ action: 'up' }, st));
+        w._powerPushed = false;
+        pushLog('powerup', 'guest power up (window fallback)');
+      }
+    });
+  } catch (e) { /* ignore */ }
+  if (!window.__coopPowerLoops) {
+    window.__coopPowerLoops = true;
+    rAFEvery(33, () => { try { if (ROLE === 'host') hostPowerBroadcastTick(false); else guestPowerTick(); } catch (e) { /* ignore */ } });
+  }
+}
+
 function installInputPatches() {
   const uiProto = M.UI && M.UI.prototype;
   if (uiProto && !uiProto.__coopPatch) {
     const orig = uiProto.tryChangingIndex;
     uiProto.tryChangingIndex = function (i, t) {
       const w = window.__coop;
-      if (w && w.role === 'guest' && w.frozen && !w._applyingUi && guestBattleActive()) {
+      if (w && w.role === 'guest' && w.frozen && !w._applyingUi && !w._applyingPower && guestBattleActive()) {
         // Round 6/9: per-player selection. Keep the highlight local to the guest
         // (visual only; guest LnC.onMouseDown never places locally) and send the
         // chosen slot/tool to the host so the host records it for this player.
@@ -3054,9 +3613,11 @@ function installInputPatches() {
         }
         try { w.sendIntent('select', { index: sendIdx }); } catch (e) { /* ignore */ }
         this.__coopToggling = true;
-        try { return orig.call(this, i, t); } finally { this.__coopToggling = false; }
+        try { return orig.call(this, i, t); } finally { this.__coopToggling = false; try { broadcastCursorHeld(); } catch (e) { /* ignore */ } }
       }
-      return orig.call(this, i, t);
+      const r = orig.call(this, i, t);
+      try { broadcastCursorHeld(); } catch (e) { /* ignore */ }
+      return r;
     };
     uiProto.__coopPatch = true;
   }
@@ -3653,6 +4214,7 @@ function buildSnapshot() {
     const armorFull = Array.isArray(z.armors) ? z.armors.map(a => ({ id: a ? armorAliasOf(a.ID != null ? a.ID : (a.Zombie_Armor_Type != null ? a.Zombie_Armor_Type : null)) : null, stage: a && a.stage != null ? a.stage : null, hp: Math.round(a && a.health != null ? a.health : 0) })) : [];
     zombies.push({ id: z.__netId, type: z.Zombie_Type, l, c: z.cIndex, x: round1(z.worldPositionX), y: round1(z.worldPositionY),
       ht: round1(z.height || 0), hp: Math.round(z.health), armor: armors, armors: armorFull, dead: !!z.dead, rev: !!z.reversed, hyp: !!z.hypnotized,
+      freeze: round2(z.freeze || 0), chill: round2(z.chill || 0),
       anim: animNameOf(z), animT: animTimeOf(z), eat: !!z.isEating, hurt: round2(z.hurting || 0) });
   }
   const suns = [];
@@ -3735,7 +4297,11 @@ function buildSnapshot() {
     // Round 9: the host is the authority for the guest's own card/tool selection
     // (hostGuestSel). Mirrored to the guest so its local UI highlight/held card follows
     // what the guest holds, independent of the host's own ui.index.
-    gsel: hostGuestSel.index, gconv: hostGuestSel.conveyorType || null,
+    // While a powerup (金手指) is selected/running, the guest's UI must stay in powerup mode
+    // (UI.index=-5). Otherwise gsel=-1 from the card selection store makes applyCardsAndUi
+    // call tryChangingIndex(-1) every snapshot, which kills the guest's powerup click routing.
+    gsel: (() => { try { const p = powerupComp(); if (p && ((Number(p.index) | 0) >= 0 || (Number(p.countDown) || 0) > 0)) return -5; } catch (e) { /* ignore */ } return hostGuestSel.index; })(),
+    gconv: (() => { try { const p = powerupComp(); if (p && ((Number(p.index) | 0) >= 0 || (Number(p.countDown) || 0) > 0)) return null; } catch (e) { /* ignore */ } return hostGuestSel.conveyorType || null; })(),
     gdeck: (deckState.guestDeck || []).map(d => d.type), gcards: guestCardsView(), gready: !!deckState.guestReady,
     paused: !!uiComp()?.paused,
     gs: (() => { try { return Number(M.UIExports?.gamingSpeed) || 1; } catch { return 1; } })(),
@@ -3749,9 +4315,141 @@ function buildSnapshot() {
   state.chooser = snap.chooser;
   return snap;
 }
+const hostVictoryState = { at: 0, lc: null, autoDone: false, movingDone: false, overlay: null, collectedOnce: false, log: [] };
+function hostVictoryPrizesAll() {
+  const out = [];
+  try {
+    const root = getCC().director.getScene();
+    const seen = new Set();
+    const walk = (n) => {
+      if (!n || seen.has(n)) return; seen.add(n);
+      try {
+        const comps = n.components || [];
+        for (const c of comps) {
+          if (c && typeof c.collect === 'function' && typeof c.collectToWP === 'function' && !out.includes(c)) out.push(c);
+        }
+      } catch (e) { /* ignore */ }
+      try { for (const ch of (n.children || [])) walk(ch); } catch (e) { /* ignore */ }
+    };
+    walk(root);
+  } catch (e) { /* ignore */ }
+  return out;
+}
+function hideHostVictoryOverlay() {
+  try { if (hostVictoryState.overlay && hostVictoryState.overlay.parentNode) hostVictoryState.overlay.parentNode.removeChild(hostVictoryState.overlay); } catch (e) { /* ignore */ }
+  hostVictoryState.overlay = null;
+}
+function showHostVictoryOverlay() {
+  if (hostVictoryState.overlay) return;
+  try {
+    const wrap = document.createElement('div');
+    wrap.id = 'pvz2-host-victory';
+    wrap.style.cssText = 'position:' + (shellMode ? 'absolute' : 'fixed') + ';left:50%;top:14px;transform:translateX(-50%);z-index:99996;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 20px 12px;border-radius:12px;background:rgba(18,26,38,.94);border:1px solid #ffd23b;box-shadow:0 8px 28px rgba(0,0,0,.55);color:#fff;font-family:system-ui,"Microsoft YaHei",sans-serif;pointer-events:auto;';
+    const title = document.createElement('div');
+    title.textContent = '胜利！';
+    title.style.cssText = 'font-size:22px;font-weight:800;letter-spacing:2px;color:#ffe66d;';
+    const sub = document.createElement('div');
+    sub.textContent = '奖励已移到草坪中央；点击领取奖励并继续（约 3 秒后自动领取）';
+    sub.style.cssText = 'font-size:12px;color:#c9d4e6;';
+    const btn = document.createElement('button');
+    btn.id = 'pvz2-host-victory-btn';
+    btn.textContent = '领取奖励并继续';
+    btn.style.cssText = 'padding:7px 18px;border:0;border-radius:8px;background:#ffd23b;color:#453000;font-weight:700;font-size:14px;cursor:pointer;';
+    btn.addEventListener('click', (ev) => { try { ev.stopPropagation(); ev.preventDefault(); } catch (e) { /* ignore */ } hostCollectVictoryPrizes('button'); });
+    wrap.appendChild(title); wrap.appendChild(sub); wrap.appendChild(btn);
+    appendStageChild(wrap);
+    hostVictoryState.overlay = wrap;
+  } catch (e) { pushWarn('showHostVictoryOverlay: ' + (e.message || e)); }
+}
+function hostEnsureVictoryPrizes() {
+  try {
+    const vis = getCC().view.getVisibleSize();
+    const all = hostVictoryPrizesAll();
+    let tx = null, ty = null;
+    try { const q = M.Square.getSquareWorldPosition(2, 5); tx = q.x; ty = q.y; } catch (e) { /* ignore */ }
+    let moved = 0;
+    for (const p of all) {
+      if (!p || !p.node || !p.node.isValid || p.__coopCollecting || p.collected) continue;
+      let wp = null; try { wp = p.node.worldPosition; } catch (e) { wp = null; }
+      if (!wp) continue;
+      const off = !Number.isFinite(wp.x) || !Number.isFinite(wp.y) || wp.x < 90 || wp.x > vis.width - 90 || wp.y < 50 || wp.y > vis.height - 40;
+      if (off && tx != null) {
+        try { if (p.stopLeap) p.stopLeap(); } catch (e) { /* ignore */ }
+        try { p.node.setWorldPosition(tx, ty, 0); } catch (e) { /* ignore */ }
+        try { p.worldPositionX = tx; p.worldPositionY = ty; p.height = 0; } catch (e) { /* ignore */ }
+        try { p.node.active = true; } catch (e) { /* ignore */ }
+        moved++;
+        const msg = 'relocated offscreen victory prize ' + JSON.stringify({ from: { x: Math.round(wp.x), y: Math.round(wp.y) }, to: { x: Math.round(tx), y: Math.round(ty) } });
+        if (hostVictoryState.log.indexOf(msg) < 0) { hostVictoryState.log.push(msg); pushLog('victory', msg); }
+      }
+    }
+    return { total: all.length, moved };
+  } catch (e) { return { total: 0, moved: 0 }; }
+}
+function hostCollectVictoryPrizes(reason) {
+  try {
+    const c = lc(); if (!c || !c.gameWon) return false;
+    const all = hostVictoryPrizesAll();
+    const pending = all.filter(p => p && p.node && p.node.isValid && p.node.activeInHierarchy && !p.collected && !p.__coopCollecting);
+    if (pending.length) {
+      hostVictoryState.collectedOnce = true;
+      pushLog('victory', 'collect native victory prize(s) count=' + pending.length + ' reason=' + (reason || 'auto'));
+      for (const p of pending) {
+        try { p.__coopCollecting = true; p.stopLeap && p.stopLeap(); } catch (e) { /* ignore */ }
+        try { p.collect(); } catch (e) { pushWarn('prize.collect: ' + (e.message || e)); }
+        try { p.playCollectSounds && p.playCollectSounds(); } catch (e) { /* ignore */ }
+      }
+      return true;
+    }
+    // A native collect tween is already running (e.g. the host mouse crossed the reward):
+    // let it finish; forcing the exit now would skip the native collect animation.
+    const tweening = all.some(p => p && p.collectTween && ((typeof p.collectTween.length === 'number' && p.collectTween.length > 0) || (p.collectTween.__running))) || all.some(p => p && p.collected);
+    if (tweening || hostVictoryState.collectedOnce) return true;
+    // No prize entity exists at all (reward spawn failed or no reward): use the same native
+    // exit route that UI.victoryExitTween would trigger after a prize tween.
+    const ui = uiComp();
+    if (ui) {
+      pushLog('victory', 'no prize entity present -> forcing native exitNextTick (reason=' + (reason || 'auto') + ')');
+      try { ui.exitNextTick = true; ui.nextLevel = true; } catch (e) { /* ignore */ }
+      return true;
+    }
+  } catch (e) { pushWarn('hostCollectVictoryPrizes: ' + (e.message || e)); }
+  return false;
+}
+function hostVictoryTick() {
+  try {
+    const c = lc();
+    if (ROLE !== 'host' || sceneName() !== 'inGameScene' || !c) {
+      if (hostVictoryState.at) { hideHostVictoryOverlay(); hostVictoryState.at = 0; hostVictoryState.lc = null; hostVictoryState.autoDone = false; hostVictoryState.collectedOnce = false; }
+      return;
+    }
+    if (c !== hostVictoryState.lc) {
+      if (hostVictoryState.lc !== null) { hideHostVictoryOverlay(); hostVictoryState.at = 0; hostVictoryState.autoDone = false; hostVictoryState.collectedOnce = false; }
+      hostVictoryState.lc = c;
+    }
+    if (!c.gameWon || c.gameLost) { if (hostVictoryState.at) { hideHostVictoryOverlay(); hostVictoryState.at = 0; hostVictoryState.autoDone = false; hostVictoryState.collectedOnce = false; } return; }
+    const now = Date.now();
+    if (!hostVictoryState.at) {
+      hostVictoryState.at = now;
+      captureHostAward();
+      const info = hostEnsureVictoryPrizes();
+      showHostVictoryOverlay();
+      pushLog('victory', 'host won; prizes=' + JSON.stringify(info) + ' prizeSpawnWP=' + (c.prizeSpawnWP ? JSON.stringify({ x: Math.round(c.prizeSpawnWP.x), y: Math.round(c.prizeSpawnWP.y) }) : 'null'));
+    }
+    // Keep moving any late-spawned offscreen prize into the lawn for the first 8s.
+    if (now - hostVictoryState.at < 8000) hostEnsureVictoryPrizes();
+    // Auto-collect after 3s, and retry every 1.5s until the award scene starts so a prize
+    // that spawns late (or a first collect that fails) can never leave the host stuck.
+    if (now - hostVictoryState.at > 3000 && (!hostVictoryState.autoDone || now - (hostVictoryState.lastAutoAt || 0) > 1500)) {
+      hostVictoryState.autoDone = true; hostVictoryState.lastAutoAt = now; hostCollectVictoryPrizes('auto');
+    }
+  } catch (e) { /* ignore */ }
+}
+
 function hostTickSnapshot(force) {
   if (ROLE !== 'host') return;
   try { captureHostAward(); } catch (e) { /* ignore */ }
+  try { hostVictoryTick(); } catch (e) { /* ignore */ }
   if (!wsOpen() || !state.paired) return;
   if (state.awaitingNewLc) return; // level is reloading/switching
   if (state.hostStartRequested) { try { hostMaybeStartRequestedAuto(); } catch (e) { /* ignore */ } }
@@ -4056,6 +4754,17 @@ async function handleIntent(m) {
       if (rec.ok) state.intentsApplied++;
       pushLog('intent', JSON.stringify(rec));
       sendFrame({ t: 'intentResult', seq, kind: 'cheat', ok: !!rec.ok, cheat: ck, err: rec.err || null, sun: rec.sun, pf: rec.pf, delta: rec.delta });
+      return;
+    }
+    if (kind === 'powerup') {
+      const act = String(m.action || '');
+      hostPowerIntent(act, m, rec);
+      if (rec.ok) state.intentsApplied++;
+      try { hostPowerBroadcastTick(true); } catch (e) { /* ignore */ }
+      if (act !== 'move') {
+        pushLog('intent', JSON.stringify(rec));
+        sendFrame({ t: 'intentResult', seq, kind: 'powerup', ok: !!rec.ok, err: rec.err || null, action: act, index: rec.index != null ? rec.index : null });
+      }
       return;
     }
     if (kind === 'selectConveyor') {
@@ -4633,7 +5342,11 @@ function maintainMirrorAnim(ent) {
     // still names this same animation. A looping state (Walk/Idle) does that within one
     // snapshot; a one-shot state (Shoot) receives the next state's name instead and holds
     // its final pose, so it never visibly loops back to frame 0.
-    if ((ent.__coopAnimLastSnapAt || 0) > ent.__coopAnimEndedAt) {
+    // Never auto-replay one-shot clips (Shoot/Plant/Death/...): hold the final pose until the
+    // host reports the next animation. Only cyclic states are replayed when the host still
+    // names the same animation after the clip ended.
+    const oneShotClip = /^(Shoot|Plant|AbsorbStart|Death|Die)\b/i.test(String(ent.__coopAnim || ''));
+    if (!oneShotClip && (ent.__coopAnimLastSnapAt || 0) > ent.__coopAnimEndedAt) {
       try { ent.db.playAnimation(ent.__coopAnim, 1); } catch (e) { /* ignore */ }
       ent.__coopAnimReplayAt = now;
       ent.__coopAnimEndedAt = 0;
@@ -4717,6 +5430,21 @@ function updateZombieMirror(ent, z) {
   try { if (ent.correctDepth) ent.correctDepth(1000); } catch { /* ignore */ }
   // Round 5: hit reaction flash (host Zombie.hurting decays each frame; guest never updates it).
   try { if (z.hurt != null && Math.abs((ent.hurting || 0) - z.hurt) > 1) ent.hurting = z.hurt; } catch { /* ignore */ }
+  // Round 23: mirror Snow powerup freeze/chill (host authoritative timers; the guest zombie
+  // update doesn't run while frozen, so apply the ice trap / colour here each snapshot).
+  {
+    const wantF = Number(z.freeze) || 0, wantC = Number(z.chill) || 0;
+    try { ent.freeze = wantF; ent.chill = wantC; } catch { /* ignore */ }
+    if (wantF > 0 && !ent.icetrapDB && typeof ent.dealFreeze === 'function') {
+      try { ent.dealFreeze(0); } catch { /* ignore */ }
+    } else if (wantF <= 0 && ent.icetrapDB) {
+      try { ent.icetrapDB.playAnimation('Die', 1); } catch { /* ignore */ }
+      try { ent.icetrapDB = null; } catch { /* ignore */ }
+    } else if (wantF > 0 && ent.icetrapDB && ent.icetrapDB.node) {
+      try { ent.icetrapDB.node.setWorldPosition(ent.shadeWorldPosition.toVec3()); } catch { /* ignore */ }
+    }
+    try { if (ent.shouldColor) ent.shouldColor(); } catch { /* ignore */ }
+  }
   // Zombie.characterOnEnable sets hiddenWhenTooFar=true and the game hides far zombies
   // (x>1200 / x<-200) by alpha 0. The frozen guest never runs the update that restores the
   // alpha once the zombie enters the lawn, so re-apply a plain colour every snapshot.
@@ -5198,6 +5926,21 @@ async function playGuestCheatFx(kind, delta) {
     return false;
   } catch (e) { pushWarn('guest cheat fx ' + kind + ': ' + (e && e.message || e)); return false; }
 }
+function playGuestPowerFx(m) {
+  if (ROLE !== 'guest' || !m) return;
+  try {
+    if (m.kind === 'cherry') {
+      const l = Number(m.l), c = Number(m.c);
+      let lnc = null;
+      try { if (Number.isFinite(l) && Number.isFinite(c) && M.Square && M.Square.getLnC) lnc = M.Square.getLnC(l, c); } catch (e) { /* ignore */ }
+      if (lnc && typeof lnc.explodeCherry3x3 === 'function') {
+        // Damage 0: purely visual on the guest (mirror zombies are also guarded from local damage).
+        lnc.explodeCherry3x3(0, false);
+        pushLog('powerup', 'guest cherry fx at ' + l + ',' + c);
+      }
+    }
+  } catch (e) { pushWarn('guest powerup fx ' + (m && m.kind) + ': ' + (e && e.message || e)); }
+}
 function onGuestIntentResult(m) {
   try {
     if (!m || m.kind === 'cheat') { if (m && m.kind === 'cheat' && !m.ok) pushLog('cheat', 'guest cheat rejected: ' + (m.err || 'unknown')); return; }
@@ -5225,6 +5968,8 @@ function onGuestData(m) {
     void playGuestCheatFx(String(m.kind || ''), m.delta);
     return;
   }
+  if (m.t === 'powerupState') { applyGuestPowerState(m); return; }
+  if (m.t === 'powerupFx') { playGuestPowerFx(m); return; }
   if (m.t === 'sunCollected') {
     // Host (or its native hover auto-collect) started collecting a sun: play the same ~1s
     // native flight on the guest mirror. Counter/target still come from host snapshots.
@@ -5964,7 +6709,7 @@ function onDataMessage(m) {
 // cc.director can stop advancing without any thrown error, so watch director.getTotalFrames(),
 // record page errors / WebGL context loss, show a clear overlay, and let the guest self-recover
 // (reload back into the same room/seat) once per 45s; the host gets a manual reload button.
-const freezeWatch = { frames: -1, at: 0, stalled: false, overlay: null, ctxLost: false, timer: null, pausedAt: 0 };
+const freezeWatch = { frames: -1, at: 0, stalled: false, overlay: null, ctxLost: false, timer: null, pausedAt: 0, cooldownUntil: 0, autoResumeAt: 0 };
 function removeFreezeOverlay() {
   try { if (freezeWatch.overlay && freezeWatch.overlay.parentNode) freezeWatch.overlay.parentNode.removeChild(freezeWatch.overlay); } catch (e) { /* ignore */ }
   freezeWatch.overlay = null;
@@ -5975,21 +6720,36 @@ function showFreezeOverlay(diag) {
   try {
     const wrap = document.createElement('div');
     wrap.id = 'pz-coop-freeze';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(8,12,20,.86);color:#fff;font-family:system-ui,"Microsoft YaHei",sans-serif;';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(8,12,20,.72);color:#fff;font-family:system-ui,"Microsoft YaHei",sans-serif;';
     const card = document.createElement('div');
-    card.style.cssText = 'max-width:520px;padding:22px 26px;border-radius:12px;background:#111a2b;border:1px solid #f0a020;box-shadow:0 12px 40px rgba(0,0,0,.5);';
+    card.style.cssText = 'max-width:560px;padding:22px 26px;border-radius:12px;background:#111a2b;border:1px solid #f0a020;box-shadow:0 12px 40px rgba(0,0,0,.5);';
     const h = document.createElement('div');
-    h.textContent = ROLE === 'guest' ? '客机画面无响应，正在恢复…' : '游戏画面无响应';
+    h.textContent = '游戏画面可能卡住';
     h.style.cssText = 'font-size:20px;font-weight:700;margin-bottom:10px;color:#ffcf66;';
     const d = document.createElement('div');
-    d.textContent = diag + (ROLE === 'guest' && freezeWatch.timer ? '（客机将自动重新加载回到本局）' : '（可点击重新加载恢复；当前对局可能中断）');
+    d.textContent = diag + '（已尝试自动恢复；可点击「继续等待」关闭提示，或点击「重新加载」手动恢复到同一房间）';
     d.style.cssText = 'font-size:13px;line-height:1.7;color:#c9d4e6;white-space:pre-wrap;word-break:break-all;margin-bottom:16px;';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;';
     const btn = document.createElement('button');
     btn.id = 'pz-coop-freeze-reload';
     btn.textContent = '重新加载';
     btn.style.cssText = 'padding:9px 22px;border:0;border-radius:8px;background:#f0a020;color:#1a1200;font-weight:700;font-size:15px;cursor:pointer;';
-    btn.addEventListener('click', () => { try { location.reload(); } catch (e) { location.href = location.href; } });
-    card.appendChild(h); card.appendChild(d); card.appendChild(btn);
+    btn.addEventListener('click', () => {
+      try { sessionStorage.setItem('pvz2_freeze_manual_reload_at', String(Date.now())); } catch (e) { /* ignore */ }
+      try { location.reload(); } catch (e) { location.href = location.href; }
+    });
+    const wait = document.createElement('button');
+    wait.id = 'pz-coop-freeze-wait';
+    wait.textContent = '继续等待';
+    wait.style.cssText = 'padding:9px 22px;border:1px solid #8aa0c0;border-radius:8px;background:transparent;color:#dbe6f7;font-weight:600;font-size:15px;cursor:pointer;';
+    wait.addEventListener('click', () => {
+      freezeWatch.stalled = false; freezeWatch.at = 0; freezeWatch.pausedAt = 0; freezeWatch.cooldownUntil = Date.now() + 20000;
+      removeFreezeOverlay();
+      try { sendFrame({ t: 'resync-req', reason: 'freeze-wait' }); } catch (e) { /* ignore */ }
+    });
+    row.appendChild(btn); row.appendChild(wait);
+    card.appendChild(h); card.appendChild(d); card.appendChild(row);
     wrap.appendChild(card);
     (document.getElementById('pz-stage') || document.body).appendChild(wrap);
     freezeWatch.overlay = wrap;
@@ -5998,13 +6758,19 @@ function showFreezeOverlay(diag) {
 function freezeWatchTick() {
   try {
     const now = Date.now();
-    if (document.visibilityState !== 'visible' || !state.ready || state.ended || sceneName() !== 'inGameScene') {
-      if (!freezeWatch.stalled) { freezeWatch.at = 0; freezeWatch.pausedAt = 0; }
+    // Only diagnose while the player is actually looking at this window. Occluded/background
+    // windows may have their rAF throttled while visibilityState still says "visible"; that
+    // previously produced a false "画面无响应" overlay + automatic reload during normal play.
+    const focused = (() => { try { return typeof document.hasFocus === 'function' ? document.hasFocus() : true; } catch (e) { return true; } })();
+    if (document.visibilityState !== 'visible' || !focused || !state.ready || state.ended || sceneName() !== 'inGameScene' || now < (freezeWatch.cooldownUntil || 0)) {
+      if (!freezeWatch.stalled && !freezeWatch.overlay) { freezeWatch.at = 0; freezeWatch.pausedAt = 0; }
       return;
     }
     const c = lc(); const ui = uiComp();
-    if (!c || !c.gameStarted || !ui || ui.paused || co._guestTransitioning || sceneState.applying) { freezeWatch.at = 0; freezeWatch.pausedAt = 0; return; }
-    let ft = -1, enginePaused = false, glLost = false;
+    if (!c || !c.gameStarted || c.gameWon || c.gameLost || c.gameOver || !ui || ui.paused || co._guestTransitioning || sceneState.applying) {
+      freezeWatch.at = 0; freezeWatch.pausedAt = 0; return;
+    }
+    let ft = -1, enginePaused = false, glLost = false, gamePaused = false;
     try {
       const cc = getCC(); const dir = cc && cc.director;
       if (dir) {
@@ -6014,16 +6780,27 @@ function freezeWatchTick() {
         const dev = dir.root && dir.root.device; const gl = dev && (dev.gl || dev._gl);
         if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) glLost = true;
       }
+      if (cc && cc.game && typeof cc.game.isPaused === 'function') gamePaused = !!cc.game.isPaused();
     } catch (e) { /* ignore */ }
     if (glLost) freezeWatch.ctxLost = true;
-    if (enginePaused || glLost) { if (!freezeWatch.pausedAt) freezeWatch.pausedAt = now; } else freezeWatch.pausedAt = 0;
-    const enginePausedLong = !!(freezeWatch.pausedAt && now - freezeWatch.pausedAt > 3500);
+    // First try to recover in place instead of reloading: Cocos can be left paused by a
+    // focus/window event while the native pause menu is not shown.
+    if ((enginePaused || gamePaused) && !glLost) {
+      if (!freezeWatch.pausedAt) freezeWatch.pausedAt = now;
+      if (now - freezeWatch.pausedAt > 1200 && now - (freezeWatch.autoResumeAt || 0) > 1500) {
+        freezeWatch.autoResumeAt = now;
+        try { const cc = getCC(); if (gamePaused && cc && cc.game && typeof cc.game.resume === 'function') cc.game.resume(); if (enginePaused && cc && cc.director && typeof cc.director.resume === 'function') cc.director.resume(); pushLog('freeze', 'auto resume attempted (enginePaused=' + enginePaused + ' gamePaused=' + gamePaused + ')'); } catch (e) { /* ignore */ }
+      }
+    } else {
+      freezeWatch.pausedAt = 0;
+    }
+    const enginePausedLong = !!(freezeWatch.pausedAt && now - freezeWatch.pausedAt > 6500);
     const pausedFor = freezeWatch.pausedAt ? now - freezeWatch.pausedAt : 0;
     if (!Number.isFinite(ft) || ft < 0) return;
     if (ft !== freezeWatch.frames) {
       freezeWatch.frames = ft;
       freezeWatch.at = now;
-      if (freezeWatch.stalled && !freezeWatch.ctxLost && !enginePausedLong && !freezeWatch.pausedAt) {
+      if (freezeWatch.stalled) {
         freezeWatch.stalled = false;
         removeFreezeOverlay();
         pushLog('freeze', 'frames recovered at ' + ft);
@@ -6031,26 +6808,15 @@ function freezeWatchTick() {
       if (!enginePausedLong && !freezeWatch.ctxLost) return;
     } else if (!freezeWatch.at) freezeWatch.at = now;
     const stallMs = now - freezeWatch.at;
-    if (!freezeWatch.stalled && (freezeWatch.ctxLost || enginePausedLong || stallMs > 3500)) {
+    if (freezeWatch.stalled) return;
+    if (freezeWatch.ctxLost || enginePausedLong || stallMs > 6500) {
       freezeWatch.stalled = true;
       const err = state.lastPageError ? '；最近错误：' + String(state.lastPageError).slice(0, 180) : '';
       const rej = state.lastRejection ? '；最近拒绝：' + String(state.lastRejection).slice(0, 120) : '';
-      const diag = (freezeWatch.ctxLost ? 'WebGL 上下文丢失' : enginePausedLong ? '游戏引擎持续暂停未恢复 ' + (pausedFor / 1000).toFixed(1) + ' 秒' : '游戏主循环 ' + (stallMs / 1000).toFixed(1) + ' 秒没有推进（帧 ' + ft + '）') + err + rej;
-      state.lastFreeze = { at: now, diag, frames: ft };
-      pushWarn('freeze detected: ' + diag);
+      const diag = (freezeWatch.ctxLost ? 'WebGL 上下文丢失' : enginePausedLong ? '游戏引擎持续暂停未恢复 ' + (pausedFor / 1000).toFixed(1) + ' 秒' : '游戏主循环 ' + (stallMs / 1000).toFixed(1) + ' 秒没有推进（帧 ' + ft + '）') + '；focus=' + focused + ' vis=' + document.visibilityState + err + rej;
+      state.lastFreeze = { at: now, diag, frames: ft, role: ROLE };
+      pushWarn('freeze detected (manual recovery only): ' + diag);
       try { sessionStorage.setItem('pvz2_last_freeze', diag); } catch (e) { /* ignore */ }
-      // Give the guest one automatic reload per 45s; the reload rejoins the same room/seat and follows the host battle.
-      if (ROLE === 'guest') {
-        let last = 0;
-        try { last = Number(sessionStorage.getItem('pvz2_freeze_reload_at') || 0); } catch (e) { last = 0; }
-        if (now - last > 45000) {
-          try { sessionStorage.setItem('pvz2_freeze_reload_at', String(now)); } catch (e) { /* ignore */ }
-          freezeWatch.timer = setTimeout(() => {
-            try { pushLog('freeze', 'auto reload to recover guest'); } catch (e) { /* ignore */ }
-            try { location.reload(); } catch (e) { location.href = location.href; }
-          }, 1200);
-        }
-      }
       showFreezeOverlay(diag);
       if (ROLE === 'host' && state.paired && wsOpen()) {
         try { sendFrame({ t: 'peerDiag', seat: 0, kind: 'freeze', msg: diag.slice(0, 240) }); } catch (e) { /* ignore */ }
@@ -6059,6 +6825,21 @@ function freezeWatchTick() {
   } catch (e) { /* never break the watchdog loop */ }
 }
 function installFreezeWatchdog() {
+  try {
+    if (!window.__coopFreezeFocusHook) {
+      window.__coopFreezeFocusHook = true;
+      window.addEventListener('focus', () => {
+        try {
+          if (!state.ready || sceneName() !== 'inGameScene' || state.ended) return;
+          const c = lc(), ui = uiComp();
+          if (!c || !c.gameStarted || c.gameWon || c.gameLost || (ui && ui.paused)) return;
+          if (cc.game && cc.game.isPaused && cc.game.isPaused()) cc.game.resume();
+          if (cc.director && cc.director.isPaused && cc.director.isPaused()) cc.director.resume();
+          pushLog('freeze', 'window focus: ensured engine resumed');
+        } catch (e) { /* ignore */ }
+      });
+    }
+  } catch (e) { /* ignore */ }
   if (window.__coopFreezeWatchInstalled) return;
   window.__coopFreezeWatchInstalled = true;
   try {
@@ -6121,6 +6902,7 @@ async function main() {
     await applyCoopRuntimeSettings();
     installGuards();
     installInputPatches();
+    installPowerupPatches();
     installFreezeWatchdog();
     installPauseRestartPatch();
     installPauseSync();
