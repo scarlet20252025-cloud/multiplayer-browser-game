@@ -75,6 +75,7 @@ const siteIndexText = await readFile(path.join(siteRoot, 'index.html'), 'utf8');
 const siteShimPath = path.join(siteRoot, 'offline-shim.js');
 const siteShimText = (await exists(siteShimPath)) ? await readFile(siteShimPath, 'utf8') : null;
 const coopBytes = await readFile(coop);
+const bootMonitorText = await readFile(path.join(REPO_ROOT, 'adapters', 'pvz2-gardendless', 'web', 'boot-monitor.js'), 'utf8');
 const levelsBytes = await readFile(levelsJson);
 const coverBytes = await readFile(cover);
 const appInfo = JSON.parse(await readFile(path.join(siteRoot, 'app-info.json'), 'utf8').catch(() => '{}'));
@@ -178,6 +179,23 @@ const PVZ2_SHELL_CSS = `
 #pvz2-shell [hidden]{display:none!important}
 @media(max-width:1120px){#pvz2-shell .pz-grid{grid-template-columns:155px minmax(0,1fr) 155px;gap:9px}#pvz2-shell .pz-panel{padding:11px}#pvz2-shell .pz-main{padding:14px}}
 @media(max-width:780px){#pvz2-shell .pz-grid{grid-template-columns:1fr 1fr}#pvz2-shell .pz-game{grid-column:1/-1;grid-row:1}#pvz2-shell .pz-panel{grid-row:2}#pvz2-shell .pz-header{padding:10px 12px}#pvz2-shell .pz-header h1{font-size:22px}}
+#pvz2-shell .pz-loading{padding:22px;box-sizing:border-box}
+#pvz2-shell .pz-loading-box{width:min(460px,100%);display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+#pvz2-shell .pz-load-progress{width:100%;height:16px;border-radius:99px;background:rgba(255,255,255,.16);overflow:hidden;box-shadow:inset 0 1px 3px rgba(0,0,0,.35)}
+#pvz2-shell .pz-load-fill{height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#68c84a,#9be36b 55%,#eaffb0);box-shadow:0 0 12px rgba(155,227,107,.55);transition:width .35s ease}
+#pvz2-shell .pz-loading[data-failed="true"] .pz-load-fill{background:linear-gradient(90deg,#ef7d57,#ffc857);box-shadow:none}
+#pvz2-shell .pz-load-percent{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;color:#eaffd3;line-height:1}
+#pvz2-shell .pz-load-detail{font-size:13px;color:#b7d6e8;min-height:20px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+#pvz2-shell .pz-load-elapsed{font-size:11px;color:#83a7bb;min-height:16px}
+#pvz2-shell .pz-load-actions{display:none;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:2px}
+#pvz2-shell .pz-loading[data-failed="true"] .pz-load-actions{display:flex}
+#pvz2-shell .pz-loading .pz-load-actions button{display:inline-grid;place-items:center;min-height:36px;min-width:108px;padding:7px 16px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:#f7f2ff;color:#3d2468;font:700 13px "Microsoft YaHei UI",system-ui,sans-serif;cursor:pointer;pointer-events:auto}
+#pvz2-shell .pz-loading .pz-load-actions button:hover{filter:brightness(1.05)}
+#pvz2-shell .pz-loading[data-failed="true"]{background:radial-gradient(ellipse at 50% 35%,#4a2a2a,#1b1218 78%)}
+#pvz2-shell .pz-loading[data-failed="true"] .pz-loading-sub{color:#ffd7c2}
+#pvz2-shell .pz-loading[data-failed="true"] .pz-load-percent{color:#ffd7a8}
+#pvz2-shell .pz-loading[data-failed="true"] .pz-load-detail{color:#ffd7c2}
+#pz-stage:fullscreen .pz-loading{min-height:100%}
 html,body{height:auto!important;min-height:100%!important}
 body{position:static!important;top:auto!important;left:auto!important;width:auto!important;height:auto!important;min-height:100vh!important;padding:0!important;margin:0!important;border:0!important;display:block!important;overflow-x:hidden!important;overflow-y:auto!important;text-align:left!important;cursor:default;color:#20215c!important;background:linear-gradient(145deg,#bfeaff,#e5efff 45%,#f0e6ff) fixed!important;font:15px "Microsoft YaHei UI",system-ui,sans-serif!important}
 `;
@@ -190,7 +208,19 @@ const PVZ2_SHELL_HEAD = '<div id="pvz2-shell"><main class="pz-main">'
   + '<dl class="pz-meta"><div><dt>房间号</dt><dd id="pz-room-code">-</dd></div><div><dt>连接</dt><dd id="coop-conn-text">连接中…</dd></div>'
   + '<div><dt>本局</dt><dd id="pz-level-text">主菜单</dd></div></dl><div id="pz-actions" class="pz-actions"></div></aside>'
   + '<section class="pz-game"><div class="pz-stage" id="pz-stage">';
-const PVZ2_SHELL_LOADING = '<button type="button" id="pz-exit-fullscreen">退出全屏</button><div class="pz-loading" id="pz-loading"><div class="pz-loading-logo">植物大战僵尸 2</div><div class="pz-loading-sub" id="pz-loading-text">正在加载游戏资源…</div></div>';
+const PVZ2_SHELL_LOADING = '<button type="button" id="pz-exit-fullscreen">退出全屏</button>'
+  + '<div class="pz-loading" id="pz-loading" data-failed="false" data-stalled="false">'
+  + '<div class="pz-loading-box">'
+  + '<div class="pz-loading-logo">植物大战僵尸 2</div>'
+  + '<div class="pz-loading-sub" id="pz-loading-text">正在准备加载游戏…</div>'
+  + '<div class="pz-load-percent" id="pz-loading-percent">0%</div>'
+  + '<div class="pz-load-progress" id="pz-loading-rail" role="progressbar" aria-label="游戏加载进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="pz-load-fill" id="pz-loading-fill"></div></div>'
+  + '<div class="pz-load-detail" id="pz-loading-detail"></div>'
+  + '<div class="pz-load-elapsed" id="pz-loading-elapsed"></div>'
+  + '<div class="pz-load-actions" id="pz-loading-actions">'
+  + '<button type="button" id="pz-loading-retry">重新加载</button>'
+  + '<button type="button" id="pz-loading-back">返回房间</button>'
+  + '</div></div></div>';
 const PVZ2_SHELL_TAIL = '<div class="pz-banner" id="pz-banner" hidden></div></div></section>'
   + '<aside class="pz-panel" id="pz-right"><h2>玩法</h2>'
   + '<p>双人合作同步游玩：以房主画面为准，双方共享战场、关卡进度与房间存档。世界与关卡按正常游戏规则逐步解锁，不会默认全开。</p>'
@@ -292,6 +322,10 @@ const PVZ2_STORAGE_SHIM = `<script id="pvz2-seat-storage-shim">
 </script>`;
 function prepareIndex(html) {
   let out = html;
+  if (!/pvz2-boot-monitor/.test(out)) {
+    if (!/<head[^>]*>/i.test(out)) fail('index.html has no <head> for boot monitor');
+    out = out.replace(/<head[^>]*>/i, tag => tag + '\n<script id="pvz2-boot-monitor">\n' + bootMonitorText + '\n</script>');
+  }
   if (!/pvz2-seat-storage-shim/.test(out)) {
     if (!/<head[^>]*>/i.test(out)) fail('index.html has no <head> for seat storage shim');
     out = out.replace(/<head[^>]*>/i, tag => tag + '\n' + PVZ2_STORAGE_SHIM);

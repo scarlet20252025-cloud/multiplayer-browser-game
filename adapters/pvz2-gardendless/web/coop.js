@@ -189,7 +189,17 @@ function noteMirrorError(msg) {
   try { state.mirrorErrors = state.mirrorErrors || []; state.mirrorErrors.push(String(msg)); if (state.mirrorErrors.length > 25) state.mirrorErrors.shift(); pushLog('mirror', String(msg)); } catch { /* ignore */ }
 }
 function setError(msg) {
-  state.error = String(msg); pushLog('ERR', msg); updateHud();
+  state.error = String(msg); pushLog('ERR', msg);
+  try { if (window.__pvz2Boot && typeof window.__pvz2Boot.fail === 'function' && !window.__pvz2Boot.isReady) window.__pvz2Boot.fail(String(msg)); } catch (e) { /* ignore */ }
+  updateHud();
+}
+// Round 21: report boot milestones to the page-shell loading progress monitor
+// (adapters/pvz2-gardendless/web/boot-monitor.js, inlined into index.html).
+function bootReport(stage, pct, detail) {
+  try { if (window.__pvz2Boot && typeof window.__pvz2Boot.report === 'function' && !window.__pvz2Boot.isReady) window.__pvz2Boot.report(stage, pct, detail || ''); } catch (e) { /* ignore */ }
+}
+function bootReadySignal() {
+  try { if (window.__pvz2Boot && typeof window.__pvz2Boot.ready === 'function' && !window.__pvz2Boot.isReady) window.__pvz2Boot.ready(); } catch (e) { /* ignore */ }
 }
 function setPhase(p) { state.phase = p; pushLog('phase', p); updateHud(); }
 function setFrozen(v) {
@@ -2592,9 +2602,12 @@ function updateHud() {
       if (pzBottomEl) pzBottomEl.textContent = state.ready ? ('房间 ' + ROOM + ' · 你是' + (ROLE === 'host' ? '房主' : '队友') + ' · 切到后台标签页可能降低帧率') : '正在加载游戏…';
       const loadEl = document.getElementById('pz-loading');
       if (loadEl) {
-        if (state.ready) loadEl.classList.add('hide'); else loadEl.classList.remove('hide');
-        const loadText = document.getElementById('pz-loading-text');
-        if (loadText && !state.ready) loadText.textContent = '正在加载游戏资源…（共 500+ 个文件，首次进入约 10–20 秒）';
+        if (state.ready) { loadEl.classList.add('hide'); bootReadySignal(); }
+        else if (!window.__pvz2Boot) {
+          loadEl.classList.remove('hide');
+          const loadText = document.getElementById('pz-loading-text');
+          if (loadText) loadText.textContent = '正在加载游戏资源…（共 500+ 个文件，首次进入约 10–20 秒）';
+        }
       }
       if (debugEl && debugOpen) { try { debugEl.textContent = JSON.stringify(dumpState(), null, 1).slice(0, 2500); } catch { /* ignore */ } }
       return;
@@ -4089,6 +4102,7 @@ async function hostLevelCycle(c0) {
 async function hostBoot() {
   // Wait for the game's main menu (round 4: no auto GoToWorldmap / goToLevel any more).
   await waitUntil(() => sceneName() === 'mainScene', 180000, 'host mainScene', 200);
+  bootReport('main', 82, '主菜单已加载，正在同步房间存档…');
   enforceDefaultChinese();
   const got = await waitInitialRoomSave(2500);
   roomSaveBoot.received = true;
@@ -4141,8 +4155,10 @@ async function hostBoot() {
     if (state.paired) flushHostSave(legacyFreeRoomSave ? 'boot-migrated-normal-save' : 'boot-normal-save'); else scheduleHostSave('boot-normal-save-later');
   }
   if (!watcherTimer) startSceneWatcher();
+  bootReport('sync', 96, '房间存档已同步，正在进入主菜单…');
   setPhase('menu'); state.hostStarted = false; state.hostChoosing = false;
   state.ready = true; co.ready = true; mainMenuReady = true;
+  bootReadySignal(); updateHud();
   pushLog('host', 'boot ready at main menu (save=' + (got ? 'loaded rev=' + saveState.ackRev : 'created') + ')');
   sendSceneBroadcast(true);
   if (AUTO_START) setTimeout(() => { void hostAutoStart(); }, 500);
@@ -5440,6 +5456,7 @@ async function guestAdoptNewHost(m) {
 }
 async function guestBoot() {
   await waitUntil(() => sceneName() === 'mainScene', 180000, 'guest mainScene', 200);
+  bootReport('main', 82, '主菜单已加载，正在同步房间存档…');
   enforceDefaultChinese();
   await loadCatalog().catch(() => {});
   const got = await waitInitialRoomSave(2500);
@@ -5451,7 +5468,9 @@ async function guestBoot() {
     pushWarn('guest boot: no room save yet (will apply when host saves)');
   }
   startSceneWatcher();
+  bootReport('sync', 96, '房间存档已同步，正在进入主菜单…');
   setPhase('menu'); state.ready = true; co.ready = true; mainMenuReady = true;
+  bootReadySignal(); updateHud();
   sendFrame({ t: 'status', seat: 1, phase: 'menu', levelId: CURRENT_LEVEL, scene: sceneName(), name: NAME });
   pushLog('guest', 'boot ready at main menu (save=' + (got ? 'rev=' + saveState.appliedRev : 'none') + ')');
 }
@@ -5702,6 +5721,7 @@ function onDataMessage(m) {
 async function main() {
   hudInit();
   cursorInit();
+  bootReport('coop', 8, '正在启动游戏客户端…');
   loadCatalog().catch(() => {});
   pushLog('boot', `role=${ROLE} seat=${SEAT} room=${ROOM} level=${LEVEL_PARAM}(${LEVEL_ID}) names=${NAMES.join('|')}`);
   connectWS();
@@ -5710,7 +5730,9 @@ async function main() {
   rAFEvery(500, sendPingTick);
   // Wait for the game bundle, then load + patch modules while the scenes are still loading.
   try {
+    bootReport('coop', 14, '正在等待游戏引擎脚本…');
     await waitUntil(() => !!window.cc && window.cc.director && window.System && window.System.has && window.System.has('chunks:///_virtual/KeyListener.ts'), 120000, 'game modules registered (pre-boot)', 250);
+    bootReport('coop', 26, '游戏脚本已就绪，正在加载联机模块…');
     // Set Chinese as early as possible (MultiLanguage module is registered in the same bundle),
     // then persist it so splashScene/settings keep reading ZH on later reloads.
     try { if (window.System.has('chunks:///_virtual/MultiLanguage.ts')) { const ml = await imp('MultiLanguage'); if (ml.MultiLanguage) { M.MultiLanguage = ml.MultiLanguage; M.LanguageEnum = ml.LanguageEnum; let manualEarly = false; try { manualEarly = localStorage.getItem(LANG_MANUAL_KEY) === '1'; } catch { /* ignore */ } if (!manualEarly) forceChinese(false); } } } catch { /* ignore */ }
@@ -5739,6 +5761,7 @@ async function main() {
     CURRENT_LEVEL = await resolveLevelId();
     co.levelId = CURRENT_LEVEL; state.levelId = CURRENT_LEVEL; state.currentLevelId = CURRENT_LEVEL;
     pushLog('boot', 'resolved level=' + CURRENT_LEVEL + ' lang=' + (M.MultiLanguage ? M.MultiLanguage.currentLanguage : 'n/a'));
+    bootReport('coop', 40, '联机模块已就绪，正在进入主菜单…');
     // Round 4: both seats start at the main menu; the host plays the native menus and the guest follows.
     if (ROLE === 'host') await hostBoot(); else await guestBoot();
     startSceneWatcher();

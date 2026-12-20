@@ -1,3 +1,23 @@
+## 2026-12-20 PvZ2 Gardendless Round 21：主机加载卡死保护 + 真实进度条（发布 20261218-pvz2-u）
+
+- **用户反馈（m09354）**：主机又加载失败，一直卡在加载界面没反应；要求给游戏加载加一个进度条和加载保护。
+- **旧实现问题**：`#pz-loading` 只是静态文字遮罩，仅由 `coop.js` 的 `state.ready` 隐藏；没有百分比、阶段、耗时、资源失败捕获、看门狗或重试。即使 `state.error` 已设置，加载层仍盖住页面，错误只在被遮住的 HUD 里。
+- **新增 `adapters/pvz2-gardendless/web/boot-monitor.js`**（由 `scripts/provision-pvz2-gardendless.mjs` 内联进 `index.html` 的 `<head>`，在引擎脚本之前执行）：
+  - 真实进度条/百分比/阶段文字/细节/耗时/文件数：`PerformanceResourceTiming`（`buffered` 观察）+ XHR/fetch 完成包装 + `coop.js` 里程碑（coop 8/14/26/40% → 资源 8–72% → 主菜单 82% → 存档同步 96% → ready 100%）；
+  - 捕获关键脚本 `error`（带失败 URL）、资源失败（URL+状态，最多保留 8 条）、启动期间 `error`/`unhandledrejection`；
+  - **看门狗**：默认 20 秒无进展（`?bootstall=ms` 可调）或总启动超过 75 秒（`?boottimeout=ms`）时把遮罩切成错误面板，写明卡在哪个阶段及最近失败资源；
+  - **一次自动重试**：`location.replace(...&_bootretry=<ts>)` 清缓存重载；按房间+座位用 `sessionStorage` 节流为 90 秒一次；第二次失败保留错误面板，提供 **重新加载**（手动重试也带 `_bootretry`）与 **返回房间**；
+  - 按钮绑定放进 `paint()`（加载面板一存在就绑），不再只依赖 500ms 看门狗轮询——修复了探针中“失败面板出现后立即点击重新加载无效”的问题。
+- **`coop.js` 接线**：启动各阶段上报 milestone；`setError()` 在未 ready 时转交 `__pvz2Boot.fail`，不再静默卡遮罩；`state.ready` 通过 `bootReadySignal()` 一次性结束加载层；无监控脚本时保留旧文字回退。
+- **页面壳（provision）**：`#pz-loading` 增加 logo、阶段文字、0–100% 数字、`role="progressbar"` 轨道/填充与 `aria-valuenow`、细节/耗时行、失败态的重新加载/返回房间按钮；正常为绿色进度条，失败态转为橙色进度条+暗红面板。
+- **验证**：
+  - 新探针 `local/pvz2-gardendless/dev/probe-loading-r21.mjs` 最终 **5/5 PASS**（日志 `local/tmp/probe-loading-r21.log`）：正常主机加载 12.6s ready、13 个单调百分比、加载中进度 UI（fill==percent 17%）与阶段切换；阻断 `coop.js` → 错误面板、带 `_bootretry` 自动重试一次、二次失败仍停在重新加载/返回房间面板；解除阻断后真实点击“重新加载”恢复到 ready 100% 且遮罩隐藏；阻断 `/assets/**` → 看门狗报“加载卡在「正在加载游戏资源…」”、最近失败资源、自动重试一次后保留可操作错误面板。前几轮失败及修正：进度早期不连续/资源阶段不推进→进度跨阶段；失败细节被资源计数覆盖→`failed` 后不再改细节；手动重试点击过早→按钮绑定移入 `paint()`；停滞夹具等待不足/阻断范围不当→阻断全部资产并延长观察。
+  - 新增 `tests/pvz2-loading.test.mjs` **7/7**：VM 模拟 DOM/计时器，验证里程碑单调与 ready、快速失败即可手动重试、一次自动重试+二次失败常驻、停滞报阶段、资源失败列表截断、provision 壳结构、coop 接线。
+  - 六件套单测 **43/43**（`local/tmp/unit-r21.log`）；`check_utf8.py` 通过 723 个文本文件。
+  - 回归：`verify-round14` 21/21、`probe-battle-r17` 12/12、`probe-r18-late-chooser` 6/6、`probe-r18-early-host` 5/5、`probe-lost-peer-joined` 4/4、`probe-r18-slot-layout` 6/6、`probe-r17-end` 9/9、`probe-r17-plantreward` 5/5、`probe-r19-lag` 1/1、`verify-round13` 10/10；`probe-r19-sun` 首跑 10/11（客机真实点击固定太阳时，路线经过自然阳光触发悬停自动拾取，另有 2 个有效 `collectSun` 意图，旧的“恰好一次意图/+50”断言误报），把探针断言改为“目标 id 的 `collectSun` 被接受、双方计数增量 ≥50 且仍相等、显示平滑”后重跑 **11/11**（`local/tmp/r21-probe-r19-sun-rerun.log`）。
+- **构建与发布**：release `20261218-pvz2-u`（from `20261218-pvz2-t`）；`coop.js` 327,790 B sha256 `c97d3eb47b59674236ee8bc321af1623b1ee17747ce75f15bf8ea729ecfc0f1b`，`boot-monitor.js` 14,481 B sha256 `eb8f4b511c948ce95e11100a469d77506d5d4591e561b1d5cc6e3e6dc5668685`；私有包 8,341 文件 / 520,852,664 B，zip 384,726,554 B sha `c4478998…`；overlay 335,071 B sha `c5962a46…`。候选（19787 隧道）平台完整验收 **PASS / EXIT=0**；切到 u 后公网 `coop.js` HTTP 200 / 327,790 B / sha 一致；公网平台完整验收 **PASS / EXIT=0**；QA 清理后公网剩 2 间（`131313`、`19191`，当日保留）、lan 0 间、candidate 0 间（清掉本次 QA 各 1 间/1 blob），Lan/Public worker 为 release u。数据在 `builds/verification/pvz2-gardendless-20261220-u.json`。
+- **边界**：用户现场卡加载的根因无法仅凭截图还原（无当时控制台/网络采集）；现在会显示阶段/失败资源并在 20s 无进展时自动重试一次，仍失败就给出可操作面板。看门狗默认 20s/75s（探针用更短的 query 覆盖值验证）；自动重试按房间+座位 90 秒最多一次。平台验收仍只自动进入 Egypt1；旧轮菜单 drag/wheel 夹具边界未改，本轮未重跑 `probe-r17-menu`。
+
 ## 2026-12-20 PvZ2 Gardendless Round 20：客机阳光倒放/黏手/铲子/音效/僵尸类型/动画回退/加速卡死（发布 20261218-pvz2-t）
 
 - **用户反馈（m08769）**：①客机阳光飞到计数器后又倒着跑回鼠标再消失；②客机放下植物后约 0.6s 植物/卡片仍黏在鼠标；③客机用铲子后铲子不自动消失；④客机种植物没声音；⑤客机偶发错误类型僵尸；⑥客机僵尸行走偶发回退一小步、植物射击低帧卡顿；⑦连续按几次加速后客机画面彻底卡死。另截图见大厅提示“连接大厅超时，请重试。”（房间 1919）。

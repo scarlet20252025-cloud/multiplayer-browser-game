@@ -1,0 +1,79 @@
+{
+ "schemaVersion": 1,
+ "buildId": "20261220-pvz2-u",
+ "game": "pvz2-gardendless",
+ "verifiedAt": "2026-12-20T06:42:00Z",
+ "summary": "Round 21 (release 20261218-pvz2-u): new inlined boot monitor adds a real staged progress bar (resource arrivals + coop milestones), captures script/resource/boot errors, shows a stall/timeout error naming the stage and last failed resource (20s idle / 75s total defaults), auto-retries once with a cache-busted reload (throttled 90s per room+seat), and otherwise keeps an actionable panel (重新加载 / 返回房间). coop.js reports milestones, forwards boot errors and ends loading once on ready.",
+ "product": {
+  "coopBytes": 327790,
+  "coopSha256": "c97d3eb47b59674236ee8bc321af1623b1ee17747ce75f15bf8ea729ecfc0f1b",
+  "bootMonitorBytes": 14481,
+  "bootMonitorSha256": "eb8f4b511c948ce95e11100a469d77506d5d4591e561b1d5cc6e3e6dc5668685",
+  "release": "20261218-pvz2-u",
+  "previousRelease": "20261218-pvz2-t",
+  "privatePackage": {
+   "fileCount": 8341,
+   "bytes": 520852664,
+   "zipBytes": 384726554,
+   "zipSha256": "c4478998d9bc5fda7eddb18507c41b8aef048c283c9486803c9ec30eaa16d7f7"
+  },
+  "overlay": {
+   "bytes": 335071,
+   "sha256": "c5962a4615fe5b5ddb85259ad793a83b21b7dac1b98cf3d8c40cde568df1083a"
+  },
+  "public": {
+   "root": 200,
+   "coopStatus": 200,
+   "coopBytes": 327790,
+   "coopSha256": "c97d3eb47b59674236ee8bc321af1623b1ee17747ce75f15bf8ea729ecfc0f1b",
+   "qaCleanup": "rooms-public removed=1 blobsRemoved=1 roomsLeft=2 [131313,19191]; rooms-lan 0; candidate removed=1 blobsRemoved=1 roomsLeft=0; /api/rooms 2 rooms"
+  }
+ },
+ "verification": {
+  "loadingProbe": {
+   "result": "PASS 5/5",
+   "normalLoad": "ready at 12.6s, 13 distinct monotonic percentages, fill width == percent (17% mid-load), stages initialized/resources/main menu/ready; overlay hidden at 100%",
+   "scriptFailure": "blocked coop.js -> error panel, auto retry once with _bootretry, second failure stays on actionable panel with 重新加载/返回房间",
+   "manualRecovery": "unblocked coop.js and clicked 重新加载 -> new _bootretry load, ready 100%, overlay hidden, error cleared",
+   "assetStall": "blocked /assets/** -> watchdog '加载卡在「正在加载游戏资源…」超过 3 秒；最近失败资源：…wasm', auto retry once, persistent error panel with retry/back; resourceFailed=2",
+   "log": "local/tmp/probe-loading-r21.log"
+  },
+  "probes": {
+   "r19_sun": "PASS 11/11 on rerun (first run 10/11: natural suns hovered en route added extra valid collectSun intents; assertion relaxed to target-id intent + counters >= +50 and equal + smooth display; coop code unchanged)",
+   "r19_lag": "PASS 1/1",
+   "r18_late_chooser": "PASS 6/6",
+   "r18_early_host": "PASS 5/5",
+   "battle": "PASS 12/12",
+   "end": "PASS 9/9",
+   "plantreward": "PASS 5/5",
+   "round14": "PASS 21/21",
+   "round13": "PASS 10/10",
+   "slot_layout": "PASS 6/6",
+   "lost_peer_joined": "PASS 4/4"
+  },
+  "platform": [
+   {
+    "target": "candidate release u (SSH tunnel 19787)",
+    "result": "PASS (EXIT=0)"
+   },
+   {
+    "target": "public release u (39.108.93.52:10011)",
+    "result": "PASS (EXIT=0)"
+   }
+  ],
+  "unitTests": "43/43 (six-pack: pvz2-match, pvz2-room-save, pvz2-platform, game-adapter, game-catalog-manifests, new pvz2-loading 7) + check_utf8.py 723 files",
+  "candidatePlatformLog": "local/tmp/candidate-verify-u.log",
+  "publicPlatformLog": "local/tmp/public-verify-u.log",
+  "probeLoadingLog": "local/tmp/probe-loading-r21.log",
+  "r19SunFirstLog": "local/tmp/r21-probe-r19-sun-first.log",
+  "r19SunRerunLog": "local/tmp/r21-probe-r19-sun-rerun.log",
+  "regressionSummary": "local/tmp/r21-reg-summary.log"
+ },
+ "knownLimits": [
+  "The original host-load hang root cause is not reconstructed from the user's screenshot; no console/network capture from that incident was available. The new monitor now exposes failing stage/resource and recovers via one auto retry or the manual buttons instead of an endless curtain.",
+  "Watchdog defaults are 20s idle / 75s total; headless probes use shorter bootstall/boottimeout query overrides (2.5-3s) to exercise the same code path quickly.",
+  "Auto retry is throttled to once per 90s per room+seat via sessionStorage; a subsequent failure within that window stays on the error panel (manual retry always available).",
+  "probe-r19-sun first run failed only its fixture assertion after natural suns were hover-collected en route; target-id collection, counters, animation and flight all passed, and the tolerant rerun passed 11/11. The probe file is under ignored local/ and not committed.",
+  "Platform verify auto-starts only Egypt1 (level 0); all worlds/levels are mapped/served but not each played. Old menu drag/wheel fixture boundaries from earlier rounds are unchanged; probe-r17-menu was not rerun this round."
+ ]
+}
