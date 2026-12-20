@@ -1,0 +1,66 @@
+{
+ "schemaVersion": 1,
+ "buildId": "20261220-pvz2-t",
+ "game": "pvz2-gardendless",
+ "verifiedAt": "2026-12-20T05:31:00Z",
+ "summary": "Round 20 (release 20261218-pvz2-t): guest sun collect flight no longer rewound toward mouse (smoother skips local-fly/collected); guest held card/shovel clears immediately on lawn click and host consumes gsel on every accepted action; guest plays native plant/shovel sounds once from intentResult; wrong zombie type fallback to basic removed (same-type retries + armored zombie mirror verified); applyAnimEx no longer seeks guest animations every snapshot (states/rewinds now natural, zero backward zombie x steps); speed spam pending-target guard + single-toggle follow, 5+5 and 12-click bursts did not freeze guest.",
+ "product": {
+  "coopBytes": 326292,
+  "coopSha256": "37595ed0bbf6ff23e7f986c0f213cc968da691185877ef961431098b6bee3b21",
+  "release": "20261218-pvz2-t",
+  "previousRelease": "20261218-pvz2-s",
+  "privatePackage": {
+   "fileCount": 8341,
+   "bytes": 520834008,
+   "zipBytes": 384721006,
+   "zipSha256": "b1ce0fda74c583349be7def6f097e90be333be3db2128b888fd1919f0be5fd95"
+  },
+  "overlay": {
+   "bytes": 330043,
+   "sha256": "561e5a45c9e0d003777a76cd64e449b479a9026843253761214c5b01cb642891"
+  },
+  "public": {
+   "root": 200,
+   "coopStatus": 200,
+   "coopBytes": 326292,
+   "coopSha256": "37595ed0bbf6ff23e7f986c0f213cc968da691185877ef961431098b6bee3b21",
+   "qaCleanup": "rooms-public removed=1 blobsRemoved=1 roomsLeft=11; rooms-lan removed=0; /api/rooms 11 rooms, qa []"
+  }
+ },
+ "verification": {
+  "probes": {
+   "r20": "PASS 14/14 (real mouse: host+guest chooser 4 slots distinct; guest placement clear 142ms, shovel clear 129ms; guest plant sound once & shovel sound; natural mummy/Ra types match, forced ConeDefault-armored mummy armor count match; zombie x -42.0 vs host -41.9, zero backward steps, natural Walk wraps only; peashooter states Random/Idle/Shoot, 5 guest rewinds all natural loop wraps; sun flight reaches counter, reverseAfterReach=0, max drift 30px, shrink ~1.19s, +50 both 1950/1950; speed 5+5 then 12-click bursts: rAF 167 frames/1.6s, 18 snapshots, no errors, gs 1/1)",
+   "r19_sun": "PASS 11/11 after persistent-pin fixture fix (first run 9/10 failed at second spawned sun fixture drift; guest+host collection flight/counters passed in rerun)",
+   "r19_lag": "PASS 1/1",
+   "r18_late_chooser": "PASS 6/6",
+   "r18_early_host": "PASS 5/5",
+   "battle": "PASS 12/12",
+   "end": "PASS 9/9",
+   "plantreward": "PASS 5/5",
+   "round14": "PASS 21/21",
+   "round13": "PASS 10/10",
+   "slot_layout": "PASS 6/6",
+   "lost_peer_joined": "PASS 4/4"
+  },
+  "platform": [
+   {
+    "target": "candidate release t (SSH tunnel 19787)",
+    "result": "PASS (EXIT=0)"
+   },
+   {
+    "target": "public release t (39.108.93.52:10011)",
+    "result": "PASS (EXIT=0)"
+   }
+  ],
+  "unitTests": "36/0 (five-pack: pvz2-match, pvz2-room-save, pvz2-platform, game-adapter, game-catalog-manifests) + check_utf8.py 719 files",
+  "candidatePlatformLog": "local/tmp/candidate-verify-t.log",
+  "publicPlatformLog": "local/tmp/public-verify-t.log",
+  "probeR20Log": "local/tmp/probe-r20-6.log"
+ },
+ "knownLimits": [
+  "Guest freeze after repeated speed-up clicks was not reproduced headlessly: 5+5 real-mouse clicks and 12-click bursts on both speed buttons left guest rAF advancing (167 frames/1.6s) with snapshots arriving and gs 1/1. Pending target state prevents double-toggle/oscillation; no field freeze evidence available.",
+  "Screenshot lobby '连接大厅超时，请重试。' for room 1919: public /api/rooms returned HTTP 200 in 59ms with 11 rooms; room 1919 had expired at that check then reappeared later; no lobby server regression reproduced.",
+  "Old probe-r19-sun fixture relied on a single gravity/velocity pin; produceSun's characterOnEnable resets them and the second sun drifted/vanished. Fixture now re-pins for 1.3s; actual coop code unchanged for this probe fix.",
+  "Only Egypt1 levels auto-started by platform verify; all real-mouse battle checks are Egypt1. Other worlds/levels rely on prior catalog/level verification."
+ ]
+}

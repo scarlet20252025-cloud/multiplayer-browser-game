@@ -1,3 +1,16 @@
+## 2026-12-20 PvZ2 Gardendless Round 20：客机阳光倒放/黏手/铲子/音效/僵尸类型/动画回退/加速卡死（发布 20261218-pvz2-t）
+
+- **用户反馈（m08769）**：①客机阳光飞到计数器后又倒着跑回鼠标再消失；②客机放下植物后约 0.6s 植物/卡片仍黏在鼠标；③客机用铲子后铲子不自动消失；④客机种植物没声音；⑤客机偶发错误类型僵尸；⑥客机僵尸行走偶发回退一小步、植物射击低帧卡顿；⑦连续按几次加速后客机画面彻底卡死。另截图见大厅提示“连接大厅超时，请重试。”（房间 1919）。
+- **阳光倒放根因/修复**：`smoothProjectileMirrors()` 在客机本地收集飞行（原生 tween 把 sun 节点移向计数器）期间仍按主机旧快照写太阳世界坐标，把节点拖回鼠标处；现跳过 `__coopLocalFly || collected` 的 sun/drop。`probe-r20`：客机真鼠标收集后到达计数器（minDist 0），可见阶段无回退（`reverseAfterReach=0`，最大漂移 30px），约 1.19s 缩小回池；双端 +50（1950/1950）。
+- **黏卡/铲子根因/修复**：客机草坪按下时本地立即清空当前选中（`tryChangingIndex(-1)`），记录 `_guestPendCell`，1.5s 内或直到 `intentResult` 前忽略仍带旧 `gsel` 的过期快照；主机接受 `cell` 意图时任何卡/工具（含铲子 -2、能量豆 -3）立即消费 `hostGuestSel`，拒绝才恢复，并回发 `intentResult {ok,err,action,sound,type,l,c}`。探针：客机种植后 142ms 内清空且 1.5s 内未复现黏回；铲子 129ms 内清空且保持清除，主机植物被铲除。
+- **无种植/铲子音效**：`intentResult` 携带动作类型（plant/plantWater/shovel/shovelWater/plantfood），客机用原生 `SoundRescourses` 播放对应音效一次；探针统计客机种植出现 `playPlantOnFloor`+`Game_Plant` 各一次、铲子 `playShovelDig`+`Game_Shovel_Dig` 各一次，无重复。
+- **僵尸类型错误**：`spawnZombieMirror()` 以前在 `SpawnZombieByZombieType(z.type)` 抛错或返回空时回退 `'basic'`，客机把木乃伊/其他类型替换成基础僵尸；现同一类型最多重试 3 次（70/160ms），绝不换成 basic；失败的镜像条目在后续快照有界退避重试。探针：自然 mummy/Ra 僵尸类型与主机一致、无镜像错误；强制生成带 `ConeDefault` 护甲的木乃伊，客机镜像同身体类型且护甲数量一致（主机 `modern_armor1` vs 客机护甲 0）。
+- **僵尸回退/植物射击卡顿**：`applyAnimEx()` 旧实现每次快照在客机/主机动画时间差 >0.22s 时调用原生 `gotoAndPlayByTime(animName, hostAnimT, ...)`，12Hz 下不断把 Walk/Shoot 倒回重播；现不再 seek，只在状态切换时从头连续播放，由 DragonBones 满帧推进。`probe-r20` 6s 采样：客机豌豆射手覆盖主机全部状态（Random/Idle/Shoot），客机 5 次回绕全部是动画结束的自然 loop（Shoot 0.87/0.87），无快照驱动回退；僵尸 Walk 107 样本，位移 -42.0 vs 主机 -41.9，零后退步，主客机各 2 次自然 Walk 回绕。
+- **加速连点卡死**：客机加速点击按“上一次请求目标 + 1.1s pending 窗口”决定 1x/1.5x，不再依据可能过期的 `gamingSpeed`；`guestApplyHostSpeed()` 在 pending 目标确认快照前不改客机，最多调用一次原生 toggle，不匹配写 warn，`finally` 始终清 `_applyingSpeed`。真实鼠标压力：主机 5 连点 + 客机 5 连点（170ms 间隔），再各 12 连点（45ms 间隔）；客机 1.6s 内 rAF 推进 167 帧、收到 18 个快照、无页面错误，最终双方 `gamingSpeed=1/1`。本机 headless 未能复现用户现场彻底卡死，pending 状态消除重复 toggle/振荡窗口。
+- **大厅超时**：检查时公网 `/api/rooms` HTTP 200/59ms、11 个房间；截图房间 1919 当时不在列表（房间 131313 在但为空），稍后 1919 又重新出现；未复现大厅服务回归，提示对应已过期/重建房间的加入超时。
+- **验证（最终 coop.js 326,292 B sha `37595ed0…`）**：`probe-r20` **14/14**；`probe-r19-sun` 首跑 9/10（第二颗夹具太阳漂移，加固持续 pin 后重跑 **11/11**）；回归 `verify-round14` 21/21、`probe-battle-r17` 12/12、`probe-r18-late-chooser` 6/6、`probe-r18-early-host` 5/5、`probe-lost-peer-joined` 4/4、`probe-r18-slot-layout` 6/6、`probe-r17-end` 9/9、`probe-r17-plantreward` 5/5、`probe-r19-lag` 1/1、`verify-round13` 10/10；单元测试 36/0、UTF-8 719；记录 `builds/verification/pvz2-gardendless-20261220-t.json`。
+- **部署**：release `20261218-pvz2-t`（from s）；私有包 8,341 文件 / 520,834,008 B，zip 384,721,006 B sha `b1ce0fda…`；overlay 330,043 B sha `561e5a45…`。候选 19787 隧道平台完整验收 **PASS**；停止候选并切换（Lan/Public 均 Running，worker 日志加载 release t）；公网 `39.108.93.52:10011` 平台完整验收 **PASS**，`/pvz2-gardendless/coop.js` 326,292 B 哈希一致；QA 清理 `rooms-public removed=1 blobsRemoved=1 roomsLeft=11; rooms-lan removed=0`，`/api/rooms` 11 间、无 `qa-` 房间，清理后重启 Lan/Public worker 仍 Running。
+
 ## 2026-12-20 PvZ2 Gardendless Round 19：客机卡槽重叠修复、双端真实阳光收集同步、主机流畅度优化（发布 20261218-pvz2-s）
 
 - **用户反馈**：①客机选卡前两张堆在第一个格子（看起来只选了三张）；②阳光拾取同步动画不稳定、客机卡顿；③主机很卡很慢；④客机选中植物简介“少半截”。

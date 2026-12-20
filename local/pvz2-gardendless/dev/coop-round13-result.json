@@ -97,7 +97,7 @@
         },
         "added": [
           {
-            "id": 5,
+            "id": 6,
             "type": "sunflower",
             "l": 2,
             "c": 2
@@ -123,7 +123,7 @@
         },
         "added": [
           {
-            "id": 9,
+            "id": 10,
             "type": "potatomine",
             "l": 3,
             "c": 4
@@ -136,11 +136,11 @@
         },
         "sun": {
           "before": 50,
-          "after": 25
+          "after": 125
         },
         "guestSun": {
           "before": 50,
-          "after": 25
+          "after": 125
         },
         "mirrored": [
           true
@@ -194,11 +194,11 @@
         },
         "wantScale": 0.62890625,
         "resizeClick": {
-          "slot": 3,
-          "type": "potatomine",
+          "slot": 0,
+          "type": "sunflower",
           "ui": {
-            "index": 3,
-            "cf": "potatomine"
+            "index": 0,
+            "cf": "sunflower"
           },
           "ok": true
         }
@@ -232,7 +232,7 @@
     },
     "added": [
       {
-        "id": 5,
+        "id": 6,
         "type": "sunflower",
         "l": 2,
         "c": 2
@@ -254,7 +254,7 @@
     },
     "added": [
       {
-        "id": 9,
+        "id": 10,
         "type": "potatomine",
         "l": 3,
         "c": 4
@@ -267,11 +267,11 @@
     },
     "sun": {
       "before": 50,
-      "after": 25
+      "after": 125
     },
     "guestSun": {
       "before": 50,
-      "after": 25
+      "after": 125
     },
     "mirrored": [
       true
@@ -291,5 +291,5 @@
     "peashooter"
   ],
   "pageErrors": [],
-  "verifiedAt": "2026-12-19T21:26:11.111Z"
+  "verifiedAt": "2026-12-20T05:20:53.371Z"
 }

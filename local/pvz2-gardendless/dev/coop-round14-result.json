@@ -255,8 +255,8 @@
           "h": "egypt2",
           "g": "egypt2"
         },
-        "startTsBefore": 1797714882988,
-        "startTsAfter": 1797714894820
+        "startTsBefore": 1797743225642,
+        "startTsAfter": 1797743236962
       }
     },
     {
@@ -272,8 +272,8 @@
           "g": 0
         },
         "d2State": "picked-and-started",
-        "startTsBefore": 1797714894820,
-        "startTsAfter": 1797714908222
+        "startTsBefore": 1797743236962,
+        "startTsAfter": 1797743249344
       }
     },
     {
@@ -438,7 +438,7 @@
       "name": "E1 guest native pause 退出游戏 via real clicks (exit -> confirm Delete): guest navigates back to lobby; host shows offline/waiting state",
       "pass": true,
       "detail": {
-        "guestUrl": "http://127.0.0.1:52719/index.html?seat=1&room=r14menu&names=%E5%90%91%E6%97%A5%E8%91%B5%E9%98%9F%E9%95%BF%7C%E8%B1%8C%E8%B1%86%E5%B0%84%E6%89%8B&coopws=ws%3A%2F%2F127.0.0.1%3A52712%2F",
+        "guestUrl": "http://127.0.0.1:61187/?room=r14menu&game=pvz2-gardendless",
         "hostWaitAfterGuestExit": {
           "conn": "waiting",
           "hostPaused": true,
@@ -451,10 +451,10 @@
       "name": "E2 HUD 返回房间 real click on host navigates host to lobby URL (/?room=...)",
       "pass": true,
       "detail": {
-        "hostUrl": "http://127.0.0.1:52719/?room=r14menu&game=pvz2-gardendless"
+        "hostUrl": "http://127.0.0.1:61187/?room=r14menu&game=pvz2-gardendless"
       }
     }
   ],
   "pageErrors": [],
-  "verifiedAt": "2026-12-19T21:16:50.823Z"
+  "verifiedAt": "2026-12-20T05:09:03.968Z"
 }

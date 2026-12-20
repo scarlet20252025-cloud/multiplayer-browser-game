@@ -20,24 +20,26 @@
             "potatomine"
           ],
           "frozen": false,
-          "warnings": [],
+          "warnings": [
+            "unresolved modules: SquareType"
+          ],
           "logs": [
-            "21:19:49.747 guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797715170351",
-            "21:19:50.037 conn status init -> ok",
-            "21:19:53.284 scene guest followed host scene inGameScene level=egypt1#1",
-            "21:19:53.287 guest new level instance detected: level=egypt1 epoch=1 -> reset & wait chooser",
-            "21:19:53.701 phase choosing",
-            "21:19:53.746 guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797715170351",
-            "21:19:56.495 intro skipped narrative flow (steps=7, isIntroNarrating=false)",
-            "21:20:02.271 chooser ready mode=true max=4 laid=true cus=4 seed=true",
-            "21:20:02.271 phase chooser",
-            "21:20:02.286 guest chooser ready level=egypt1 chooserMode=true pendingStart=true ts=1797715170351",
-            "21:20:02.287 phase choosing",
-            "21:20:02.339 guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797715170351",
-            "21:20:04.315 deck guest deck -> [sunflower]",
-            "21:20:05.655 deck guest deck -> [sunflower|peashooter]",
-            "21:20:06.983 deck guest deck -> [sunflower|peashooter|wallnut]",
-            "21:20:08.012 deck guest deck -> [sunflower|peashooter|wallnut|potatomine]"
+            "05:10:56.404 guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797743446678",
+            "05:10:56.734 conn status init -> ok",
+            "05:10:57.839 scene guest followed host scene inGameScene level=egypt1#1",
+            "05:10:57.840 guest new level instance detected: level=egypt1 epoch=1 -> reset & wait chooser",
+            "05:10:58.012 phase choosing",
+            "05:10:58.032 guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797743446678",
+            "05:10:59.914 intro skipped narrative flow (steps=7, isIntroNarrating=false)",
+            "05:11:05.618 chooser ready mode=true max=4 laid=true cus=4 seed=true",
+            "05:11:05.618 phase chooser",
+            "05:11:05.626 guest chooser ready level=egypt1 chooserMode=true pendingStart=true ts=1797743446678",
+            "05:11:05.626 phase choosing",
+            "05:11:05.645 guest start level=egypt1 choosing=true noChooser=false cards=[] resync=true ts=1797743446678",
+            "05:11:07.834 deck guest deck -> [sunflower]",
+            "05:11:09.106 deck guest deck -> [sunflower|peashooter]",
+            "05:11:10.124 deck guest deck -> [sunflower|peashooter|wallnut]",
+            "05:11:11.392 deck guest deck -> [sunflower|peashooter|wallnut|potatomine]"
           ]
         }
       }
@@ -71,7 +73,7 @@
           "got": 3,
           "need": 4,
           "reason": "deck-incomplete",
-          "at": 1797715211438
+          "at": 1797743474298
         }
       }
     },
@@ -91,7 +93,7 @@
           "got": 4,
           "need": 4,
           "reason": "ready",
-          "at": 1797715214561
+          "at": 1797743477274
         }
       }
     },
@@ -108,6 +110,6 @@
       "detail": []
     }
   ],
-  "verifiedAt": "2026-12-19T21:20:19.961Z",
+  "verifiedAt": "2026-12-20T05:11:22.430Z",
   "pageErrors": []
 }

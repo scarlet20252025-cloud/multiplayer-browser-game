@@ -171,13 +171,14 @@
         "guestSunLive": 2000,
         "lastIntent": [
           {
-            "at": 1797715101282,
+            "at": 1797743404203,
             "seq": 6,
             "kind": "cell",
             "ok": false,
             "l": 2,
             "c": 1,
             "index": 1,
+            "water": false,
             "err": "placement rejected"
           }
         ]
@@ -293,6 +294,6 @@
       "detail": []
     }
   ],
-  "verifiedAt": "2026-12-19T21:18:33.923Z",
+  "verifiedAt": "2026-12-20T05:10:16.054Z",
   "pageErrors": []
 }

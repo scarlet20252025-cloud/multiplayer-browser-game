@@ -2759,6 +2759,7 @@ async function loadModules() {
   M.LevelPlay = ns.levelController?.LevelPlay;
   M.levelController = ns.levelController?.levelController;
   M.Square = ns.Square?.Square;
+  try { M.SquareType = ns.Square?.SquareType || ns.Square?.squareType || null; } catch (e) { M.SquareType = null; }
   M.LnC = ns.LnC?.LnC;
   M.LnCSpawnZombieStyleEnum = ns.LnC?.LnCSpawnZombieStyleEnum;
   M.Lane = ns.Lane?.Lane;
@@ -3056,7 +3057,24 @@ function installInputPatches() {
         try { btn = e && e.getButton ? e.getButton() : -1; } catch { btn = -1; }
         if (btn === 0 && typeof this.isInLawn === 'function' && this.isInLawn()) {
           try { e.preventSwallow = true; } catch { /* ignore */ }
-          w.sendIntent('cell', { l: this.lIndex, c: this.cIndex });
+          // Round 20: clear the held card/tool preview locally at click time (native behavior);
+          // the host still validates the placement and only then consumes hostGuestSel.
+          let hadSel = false;
+          try {
+            const uiC = uiComp();
+            if (uiC) {
+              const selIdx = Number(uiC.index) | 0;
+              if (selIdx >= -3 && selIdx <= 9 && selIdx !== -1 && selIdx !== -4 && selIdx !== -5) {
+                hadSel = true;
+                co._guestPendCell = { at: Date.now(), sel: selIdx, type: (uiC.currentCF && uiC.currentCF.Type) || null, l: this.lIndex, c: this.cIndex };
+                co._applyingUi = true;
+                try { M.UI.prototype.tryChangingIndex.call(uiC, -1); } catch (e2) { /* ignore */ }
+                if ((Number(uiC.index) | 0) !== -1) { try { uiC.index = -1; } catch (e2) { /* ignore */ } }
+                co._applyingUi = false;
+              }
+            }
+          } catch (e2) { co._applyingUi = false; }
+          w.sendIntent('cell', { l: this.lIndex, c: this.cIndex, hadSel });
         }
         return;
       }
@@ -3125,8 +3143,14 @@ function installInputPatches() {
     uiProto.speedUp = function (t) {
       const w = window.__coop || {};
       if (w.role === 'guest' && w.frozen && !w._applyingSpeed && guestBattleActive() && (arguments.length === 0 || arguments[0] === true || arguments[0] === undefined)) {
-        const cur = Number(M.UIExports?.gamingSpeed) || 1;
-        w.sendIntent('speed', { on: !(cur > 1.01) });
+        // Round 20: base the toggle on the last requested target (not the possibly stale
+        // snapshot/export value), so several rapid clicks map one-to-one onto host toggles.
+        const nowS = Date.now();
+        const pending = w._speedDesired != null && nowS < (w._speedPendingUntil || 0);
+        const base = pending ? !!w._speedDesired : ((Number(M.UIExports?.gamingSpeed) || 1) > 1.01);
+        const want = !base;
+        w._speedDesired = want; w._speedPendingUntil = nowS + 1100;
+        w.sendIntent('speed', { on: want });
         return undefined;
       }
       return origSpeed.apply(this, arguments);
@@ -3734,10 +3758,11 @@ function onHostData(m) {
 // Round 6: execute the guest player's cell/tool action on the host without
 // touching the host player's own UI selection. The host's UI state is restored
 // before the next frame so the host's held card / hand preview is untouched.
-async function hostApplyGuestCell(l, col, rec) {
+async function hostApplyGuestCell(l, col, rec, giArg) {
   const ui = uiComp(); if (!ui) { if (rec) rec.err = 'no ui'; return false; }
   const lnc = M.Square.getLnC(l, col); if (!lnc) { if (rec) rec.err = 'no lnc'; return false; }
-  const gi = hostGuestSel.index;
+  const gi = (giArg != null ? (Number(giArg) | 0) : hostGuestSel.index);
+  try { if (rec) rec.water = !!(M.SquareType && lnc.squareType === M.SquareType.water); } catch (e) { /* ignore */ }
   if (!(gi >= -5 && gi <= 9) || gi === -4 || gi === -5) { if (rec) rec.err = 'no tool selected'; return false; }
   // Round 10: independent guest deck — spawn the guest's own card type directly (the host's
   // seed bank may hold a different deck), pay shared sun and start the guest card cooldown.
@@ -3760,12 +3785,13 @@ async function hostApplyGuestCell(l, col, rec) {
       const sp0 = lnc.SpawnPlantByType(gd.type, true, true, false, true, false, true);
       if (sp0 && typeof sp0.then === 'function') await sp0;
     } catch (e) { spawnErr = String(e && e.message || e); }
-    await sleep(320);
+    await sleep(120);
     let placed = false;
     try { const cellAfter = lnc.getAllPlants ? lnc.getAllPlants() : []; placed = cellAfter.some(p => p && !cellBefore.includes(p)); } catch (e) { placed = false; }
     if (!placed) { if (rec) rec.err = spawnErr || 'placement rejected'; return false; }
     try { const sc = sunComp(); if (sc && typeof sc.setSunCount === 'function') sc.setSunCount(Math.max(0, (Number(sc.CurrentValue) || 0) - cost)); } catch (e) { /* ignore */ }
     deckState.guestCooldownUntil[gi] = Date.now() + Math.max(0, Number(gd.cooldown) || 0) * 1000;
+    if (rec) { rec.action = 'plant'; rec.sound = rec.water ? 'plantWater' : 'plant'; rec.type = gd.type; }
     hostGuestSel.index = -1; hostGuestSel.conveyorType = null;
     return true;
   }
@@ -3816,7 +3842,7 @@ async function hostApplyGuestCell(l, col, rec) {
       }
     } catch { /* ignore */ }
   }
-  await sleep(480);
+  await sleep(gi === -2 ? 100 : 480);
   let ok = false;
   try {
     const cellAfter = lnc.getAllPlants ? lnc.getAllPlants() : [];
@@ -3825,10 +3851,11 @@ async function hostApplyGuestCell(l, col, rec) {
     else if (gi === -3) ok = (Number(pfComp()?.plantFoodNum) || 0) < pfBefore || cellAfter.some(p => p && (p.fooding || p.food > 0 || p.plantFoodNum > 0 || p.PF > 0));
   } catch { ok = false; }
   if (!ok) { if (rec) rec.err = placeErr || (rec.err || 'placement rejected'); return false; }
-  // Consume the guest's held card/tool after a successful placement (host is the
-  // authority for the guest's selection; the next snapshot carries gsel=-1 so the guest
-  // UI clears its highlight too).
-  if (gi >= 0 && gi <= 9) { hostGuestSel.index = -1; hostGuestSel.conveyorType = null; }
+  // Round 20: every successful card/tool action (including shovel -2 / plant food -3)
+  // consumes the guest's held selection on the host too; otherwise gsel kept re-arming the
+  // shovel/card in the guest's hand after use.
+  if (rec) { rec.action = gi === -2 ? 'shovel' : (gi === -3 ? 'plantfood' : 'conveyor'); rec.sound = gi === -2 ? (rec.water ? 'shovelWater' : 'shovel') : (gi === -3 ? 'plantfood' : 'plant'); }
+  hostGuestSel.index = -1; hostGuestSel.conveyorType = null;
   return true;
 }
 async function handleIntent(m) {
@@ -3962,10 +3989,13 @@ async function handleIntent(m) {
       rec.l = l; rec.c = col;
       const lnc = M.Square.getLnC(l, col);
       if (!lnc) { rec.err = 'no lnc'; return; }
-      const idx = hostGuestSel.index;
+      const idx = hostGuestSel.index; const prevConvSel = hostGuestSel.conveyorType || null;
       rec.index = idx;
-      rec.ok = await hostApplyGuestCell(l, col, rec);
+      hostGuestSel.index = -1; hostGuestSel.conveyorType = null; // consume immediately; restore if the action is rejected
+      rec.ok = await hostApplyGuestCell(l, col, rec, idx);
+      if (!rec.ok) { hostGuestSel.index = idx; hostGuestSel.conveyorType = prevConvSel; }
       if (rec.ok) state.intentsApplied++;
+      try { sendFrame({ t: 'intentResult', seq, kind: 'cell', ok: !!rec.ok, err: rec.err || null, action: rec.action || null, sound: rec.sound || null, type: rec.type || null, l, c: col }); } catch (e) { /* ignore */ }
     } else if (kind === 'collectSun') {
       const id = Number(m.id);
       rec.id = id;
@@ -4439,20 +4469,15 @@ async function spawnPlantMirror(p) {
 function applyAnimEx(e, animName, animT) {
   if (!animName || !e || !e.db) return;
   try {
+    // Round 20: play each changed animation from its start and let DragonBones advance it
+    // continuously. The old 12Hz gotoAndPlayByTime seek snapped the guest back/forward
+    // whenever its clock drifted >0.22s from the host snapshot, causing repeated rewinds
+    // (choppy shooting plants and visibly replayed walk cycles).
     if (e.__coopAnim !== animName) {
       e.__coopAnim = animName;
       if (e.__coopAnimTimer) { clearTimeout(e.__coopAnimTimer); e.__coopAnimTimer = null; }
       try { e.db.playAnimation(animName, 1 / 0); } catch { /* ignore */ }
-    }
-    if (typeof animT === 'number' && animT > 0.02) {
-      const arm = typeof e.db.armature === 'function' ? e.db.armature() : null;
-      const anim = arm && arm.animation;
-      if (anim && typeof anim.gotoAndPlayByTime === 'function') {
-        const curT = animTimeOf(e);
-        if (Math.abs(curT - animT) > 0.22) {
-          try { anim.gotoAndPlayByTime(animName, animT, 1e9); e.__coopAnimAt = Date.now(); } catch { /* ignore */ }
-        }
-      }
+      e.__coopAnimAt = Date.now();
     }
   } catch { /* ignore */ }
 }
@@ -4467,16 +4492,23 @@ async function spawnZombieMirror(z) {
   const col = Math.max(0, Math.min(8, Number.isFinite(z.c) ? z.c : 8));
   const lnc = M.Square.getLnC(l, col) || M.Square.getLnC(l, 8);
   if (!lnc) throw new Error('no LnC for lane ' + l);
-  let arr;
-  try {
-    arr = await lnc.SpawnZombieByZombieType(type, undefined, false, 0.5);
-  } catch (e) {
-    noteMirrorError('zombie spawn ' + type + ' failed (' + (e.message || e) + '); fallback basic');
-    type = 'basic';
-    arr = await lnc.SpawnZombieByZombieType('basic', undefined, false, 0.5);
+  let arr = null, lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      arr = await lnc.SpawnZombieByZombieType(type, undefined, false, 0.5);
+      const cand = Array.isArray(arr) ? arr[0] : arr;
+      if (cand && cand.node && cand.node.isValid) break;
+      lastErr = new Error('SpawnZombieByZombieType returned none for ' + type);
+      arr = null;
+    } catch (e) { lastErr = e; arr = null; }
+    if (attempt < 2) await sleep(70 + attempt * 90);
   }
-  const ent = Array.isArray(arr) ? arr[0] : arr;
-  if (!ent) throw new Error('SpawnZombieByZombieType returned none for ' + type);
+  const ent = arr ? (Array.isArray(arr) ? arr[0] : arr) : null;
+  if (!ent) {
+    // Round 20: never silently substitute 'basic' for a different zombie type (host mummy /
+    // conehead turning into a basic zombie on the guest). Skip & retry later instead.
+    throw lastErr || new Error('SpawnZombieByZombieType returned none for ' + type);
+  }
   ent.__coopMirror = true; ent.__coopMirrorKind = 'zombie'; ent.__netId = z.id; ent.__coopType = type;
   try { ent.unscheduleAllCallbacks?.(); } catch { /* ignore */ }
   // Round 17: a wave can spawn the same base Zombie_Type with StartingArmors (cone/bucket...).
@@ -4640,8 +4672,11 @@ function smoothProjectileMirrors() {
   };
   for (const e of mirror.projectiles.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.45, false); }
   for (const e of mirror.zombies.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.22, 'zombie'); }
-  for (const e of mirror.suns.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.25, false); }
-  for (const e of mirror.drops.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.25, false); }
+  // Round 20: a sun/drop that is playing the native collect flight has been reparented to the
+  // counter UI and tweened by its own node.position; writing its world position toward the
+  // last host snapshot here dragged it back to the guest's click point (reverse replay).
+  for (const e of mirror.suns.values()) { const ent = e.entity; if (!ent || e.removed) continue; if (ent.__coopLocalFly || ent.collected) continue; step(ent, 0.25, false); }
+  for (const e of mirror.drops.values()) { const ent = e.entity; if (!ent || e.removed) continue; if (ent.__coopLocalFly || ent.collected) continue; step(ent, 0.25, false); }
 }
 
 function reconcileList(map, list, spawn, update, opts) {
@@ -4669,6 +4704,21 @@ function reconcileList(map, list, spawn, update, opts) {
     } else {
       e.data = item;
       if (e.entity) { try { update(e.entity, item); } catch { /* ignore */ } }
+      else if (e.failed && !e.pending && Date.now() >= (e.retryAt || 0)) {
+        // Retry a failed mirror spawn on a later snapshot (bounded backoff) instead of leaving
+        // the zombie/plant permanently absent or using a wrong-type fallback entity.
+        e.failed = false; e.pending = true; e.retryAt = Date.now() + 600;
+        Promise.resolve().then(() => spawn(item)).then((ent) => {
+          e.pending = false;
+          if (!ent) { e.failed = true; return; }
+          if (e.removed) { destroyMirror(ent); return; }
+          e.entity = ent;
+          try { update(ent, e.data || item); } catch { /* ignore */ }
+        }).catch((err) => {
+          e.pending = false; e.failed = true;
+          noteMirrorError('mirror retry ' + (item.type || ('#' + item.id)) + ' failed: ' + (err && err.message || err));
+        });
+      }
     }
   }
   for (const [id, e] of [...map]) {
@@ -4736,7 +4786,13 @@ function applyCardsAndUi(snap) {
   }
   if (ui && (ROLE === 'guest' ? typeof snap.gsel === 'number' : typeof snap.ui === 'number')) {
     const target = (ROLE === 'guest' ? snap.gsel : snap.ui) | 0;
-    if (ui.index !== target) {
+    let skipUi = false;
+    if (ROLE === 'guest' && co._guestPendCell) {
+      const pc = co._guestPendCell;
+      if (Date.now() - pc.at > 1500) co._guestPendCell = null;
+      else if (target === pc.sel) skipUi = true; // stale snapshot built before host handled the cell intent
+    }
+    if (!skipUi && ui.index !== target) {
       co._applyingUi = true;
       try { M.UI.prototype.tryChangingIndex.call(ui, target); } catch { /* ignore */ }
       if (ui.index !== target) { try { ui.index = target; } catch { /* ignore */ } }
@@ -4748,16 +4804,26 @@ function guestApplyHostSpeed(snap) {
   try {
     if (ROLE !== 'guest' || typeof snap.gs !== 'number') return;
     const ui = uiComp(); if (!ui || !guestBattleActive()) return;
+    // Round 20: while one of our own speed intents is still in flight, do not toggle the
+    // guest toward the previous host speed (that produced double toggles/oscillation and
+    // could stall the guest's animation timeline during rapid clicks). Wait for the ack
+    // snapshot or let the pending window expire.
+    if (co._speedDesired != null) {
+      if (Date.now() > (co._speedPendingUntil || 0)) co._speedDesired = null;
+      else if ((snap.gs > 1.01) === !!co._speedDesired) co._speedDesired = null;
+      else return;
+    }
     const cur = Number(M.UIExports?.gamingSpeed) || 1;
     if (Math.abs(cur - snap.gs) < 0.01) return;
     co._applyingSpeed = true;
     try {
-      for (let i = 0; i < 2 && Math.abs((Number(M.UIExports?.gamingSpeed) || 1) - snap.gs) > 0.01; i++) {
-        M.UI.prototype.speedUp.call(ui, false);
-      }
-    } catch (e) { /* ignore */ }
-    co._applyingSpeed = false;
-    pushLog('speed', 'guest followed host speed=' + (Number(M.UIExports?.gamingSpeed) || 1));
+      // Native speedUp toggles 1 <-> 1.5; one call is enough for any valid host target.
+      M.UI.prototype.speedUp.call(ui, false);
+      const after = Number(M.UIExports?.gamingSpeed) || 1;
+      if (Math.abs(after - snap.gs) > 0.01) pushWarn('speed follow mismatch target=' + snap.gs + ' after=' + after);
+      else pushLog('speed', 'guest followed host speed=' + after);
+    } catch (e) { pushWarn('speed follow: ' + (e && e.message || e)); }
+    finally { co._applyingSpeed = false; }
   } catch (e) { /* ignore */ }
 }
 function playGuestSunCollectVisual(ent) {
@@ -4862,7 +4928,45 @@ function applySnapshot(snap) {
   }
 }
 
+let guestSoundMod = null;
+async function playGuestActionSound(kind) {
+  try {
+    if (!kind) return false;
+    if (!guestSoundMod) guestSoundMod = await imp('SoundRescourses');
+    const snd = guestSoundMod && (guestSoundMod.sounds || guestSoundMod.default || guestSoundMod.SoundRescourses);
+    if (!snd) { pushWarn('sound: SoundRescourses.sounds missing'); return false; }
+    if (kind === 'plant' && typeof snd.playPlantOnFloor === 'function') snd.playPlantOnFloor();
+    else if (kind === 'plantWater' && typeof snd.playPlantOnWater === 'function') snd.playPlantOnWater();
+    else if (kind === 'shovel' && typeof snd.playShovelDig === 'function') snd.playShovelDig();
+    else if (kind === 'shovelWater' && typeof snd.playShovelDigWater === 'function') snd.playShovelDigWater();
+    else if (kind === 'plantfood' && typeof snd.playPlantFood === 'function') snd.playPlantFood();
+    else if (typeof snd.playOneShotTauri === 'function') snd.playOneShotTauri('Game_Plant', 1, 0.1);
+    pushLog('sound', 'guest action sound ' + kind);
+    return true;
+  } catch (e) { pushWarn('guest sound ' + kind + ': ' + (e && e.message || e)); return false; }
+}
+function onGuestIntentResult(m) {
+  try {
+    if (!m || m.kind !== 'cell') return;
+    const pc = co._guestPendCell; co._guestPendCell = null;
+    if (!m.ok) {
+      // The host rejected the placement: put the guest's held card/tool back (the host
+      // restored gsel, so the next snapshot does the same; do it immediately for snappy UI).
+      if (pc && pc.sel >= -3 && pc.sel <= 9) {
+        try {
+          const ui = uiComp(); co._applyingUi = true;
+          if (ui && (Number(ui.index) | 0) !== pc.sel) M.UI.prototype.tryChangingIndex.call(ui, pc.sel);
+          co._applyingUi = false;
+        } catch (e) { co._applyingUi = false; }
+      }
+      pushLog('intent', 'guest cell rejected: ' + (m.err || 'unknown'));
+      return;
+    }
+    if (m.sound) void playGuestActionSound(m.sound);
+  } catch (e) { /* ignore */ }
+}
 function onGuestData(m) {
+  if (m.t === 'intentResult') { onGuestIntentResult(m); return; }
   if (m.t === 'sunCollected') {
     // Host (or its native hover auto-collect) started collecting a sun: play the same ~1s
     // native flight on the guest mirror. Counter/target still come from host snapshots.
