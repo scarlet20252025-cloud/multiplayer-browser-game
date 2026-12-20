@@ -31,13 +31,14 @@ function makeContext(search, initialStorage) {
   const replaced = [];
   const storage = initialStorage || new Map();
   const timers = new Set();
+  const winListeners = {};
   const context = {
     console: {log() {}, warn() {}, error() {}},
-    URL, URLSearchParams, Date, Math, String, Number, Object, Array, RegExp, JSON, Error,
+    URL, URLSearchParams, Date, Math, String, Number, Object, Array, RegExp, JSON, Error, Promise,
     location: {href: 'http://example.test/pvz2-gardendless/index.html' + search, search, replace: (u) => replaced.push(u)},
     sessionStorage: {getItem: (k) => storage.has(k) ? storage.get(k) : null, setItem: (k, v) => storage.set(k, String(v))},
     document: {getElementById: (id) => elements[id] || null},
-    addEventListener() {},
+    addEventListener(type, fn) { (winListeners[type] ||= []).push(fn); },
     PerformanceObserver: class { observe() {} },
     XMLHttpRequest: class { open() {} send() {} },
     setTimeout: (fn, ms) => { const t = setTimeout(fn, ms); timers.add(t); return t; },
@@ -49,6 +50,7 @@ function makeContext(search, initialStorage) {
   vm.runInNewContext(MONITOR, context, {filename: 'boot-monitor.js'});
   return {
     window: context, elements, replaced, storage,
+    dispatch(type, ev) { for (const fn of winListeners[type] || []) fn(ev); },
     cleanup() { for (const t of timers) { clearInterval(t); clearTimeout(t); } },
   };
 }
@@ -139,6 +141,27 @@ test('resource failures are captured with url, status and a capped list', async 
   } finally { c.cleanup(); }
 });
 
+test('benign unhandled rejections (e.g. fullscreen bridge) never turn loading into a failure', async () => {
+  const c = makeContext('?room=t7&seat=0');
+  try {
+    const boot = c.window.__pvz2Boot;
+    const fullscreenRejection = {stack: 'exitFullscreen@http://example.test/pvz2-gardendless/tmpPatch.js:20:15'};
+    c.dispatch('unhandledrejection', {reason: fullscreenRejection});
+    assert.equal(boot.failed, false);
+    assert.equal(boot.error, null);
+    c.dispatch('unhandledrejection', {reason: new Error('harmless bridge rejection')});
+    assert.equal(boot.failed, false);
+    assert.match(boot.lastRejection, /harmless bridge rejection/);
+    assert.ok(boot.events.some(e => e.kind === 'rejection'));
+    boot.report('main', 82, '主菜单已加载');
+    boot.ready();
+    assert.equal(boot.isReady, true);
+    assert.equal(boot.pct, 100);
+    assert.equal(c.elements['pz-loading'].classList.contains('hide'), true);
+    assert.equal(c.elements['pz-loading'].getAttribute('data-failed'), 'false');
+  } finally { c.cleanup(); }
+});
+
 test('provisioned shell contains a real progress bar and exposes retry/back controls', () => {
   for (const needle of [
     'role="progressbar"', 'aria-valuenow="0"', 'id="pz-loading-fill"', 'id="pz-loading-percent"',
@@ -160,4 +183,9 @@ test('coop reports boot milestones, surfaces boot errors, and keeps ready as the
   ]) assert.ok(COOP.includes(needle), 'missing ' + needle);
   const errBlock = COOP.slice(COOP.indexOf('function setError(msg)'), COOP.indexOf('function bootReport('));
   assert.match(errBlock, /__pvz2Boot\.fail/);
+  assert.match(MONITOR, /quietFullscreen\(window\.Document && Document\.prototype/);
+  assert.match(MONITOR, /quietFullscreen\(window\.Element && Element\.prototype/);
+  const rejBlock = MONITOR.slice(MONITOR.indexOf("addEventListener('unhandledrejection'"), MONITOR.indexOf('var watchdog'));
+  assert.doesNotMatch(rejBlock, /s\.fail\(/);
+  assert.match(rejBlock, /boot continues/);
 });

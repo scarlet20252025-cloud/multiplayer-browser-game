@@ -3170,6 +3170,70 @@ function installInputPatches() {
     };
     uiProto.__coopSpeedPatch = true;
   }
+  // Round 21b: 金手指 add buttons (SunCount + button, PlantFoodCount + button).
+  // The guest is frozen, so its local native handler only changed its own counter and the
+  // next host snapshot reverted it. Forward the click to the host instead, and let the
+  // host broadcast a cheatFx control frame so both sides play the native sound/visual.
+  const sunClsProto = M.SunCount && M.SunCount.prototype;
+  if (sunClsProto && !sunClsProto.__coopCheatPatch && typeof sunClsProto.onAddDown === 'function') {
+    const origSunBtn = sunClsProto.onAddDown;
+    sunClsProto.onAddDown = function (e) {
+      try {
+        const w = window.__coop || {};
+        if (w.role === 'guest' && w.frozen && guestBattleActive()) {
+          try { if (e) e.preventSwallow = true; } catch (e2) { /* ignore */ }
+          let btn = 0; try { btn = e && e.getButton ? e.getButton() : 0; } catch (e2) { btn = 0; }
+          if (btn === 0 || btn === 2) {
+            const delta = btn === 2 ? -1000 : 1000;
+            w.sendIntent('cheat', { cheat: 'sun', delta });
+            pushLog('cheat', 'guest click sun add -> host delta=' + delta);
+          }
+          return;
+        }
+        const before = Number(this.CurrentValue) || 0;
+        const res = origSunBtn.apply(this, arguments);
+        if (w.role === 'host' && state.paired && wsOpen()) {
+          const after = Number(this.CurrentValue) || 0;
+          let btn = 0; try { btn = e && e.getButton ? e.getButton() : 0; } catch (e2) { btn = 0; }
+          if (btn === 0 && after > before) sendFrame({ t: 'cheatFx', kind: 'sun', delta: after - before, ts: Date.now() });
+        }
+        return res;
+      } catch (err) {
+        pushWarn('sun cheat wrapper: ' + (err && err.message || err));
+        return undefined;
+      }
+    };
+    sunClsProto.__coopCheatPatch = true;
+  }
+  const pfClsProto = M.PlantFoodCount && M.PlantFoodCount.prototype;
+  if (pfClsProto && !pfClsProto.__coopCheatPatch && typeof pfClsProto.onAddMouseDown === 'function') {
+    const origPfBtn = pfClsProto.onAddMouseDown;
+    pfClsProto.onAddMouseDown = function (e) {
+      try {
+        const w = window.__coop || {};
+        if (w.role === 'guest' && w.frozen && guestBattleActive()) {
+          try { if (e) e.preventSwallow = true; } catch (e2) { /* ignore */ }
+          let btn = 0; try { btn = e && e.getButton ? e.getButton() : 0; } catch (e2) { btn = 0; }
+          if (btn === 0) {
+            w.sendIntent('cheat', { cheat: 'plantfood', delta: 1 });
+            pushLog('cheat', 'guest click plantfood add -> host');
+          }
+          return;
+        }
+        const before = Number(this.plantFoodNum) || 0;
+        const res = origPfBtn.apply(this, arguments);
+        if (w.role === 'host' && state.paired && wsOpen()) {
+          const after = Number(this.plantFoodNum) || 0;
+          if (after > before) sendFrame({ t: 'cheatFx', kind: 'plantfood', delta: after - before, ts: Date.now() });
+        }
+        return res;
+      } catch (err) {
+        pushWarn('plantfood cheat wrapper: ' + (err && err.message || err));
+        return undefined;
+      }
+    };
+    pfClsProto.__coopCheatPatch = true;
+  }
   installConveyorPatches();
   pushLog('patch', 'input patches installed');
 }
@@ -3645,6 +3709,15 @@ function buildSnapshot() {
         : (c.gameStarted && Array.isArray(state.startCards) ? state.startCards.slice() : []))
     : [];
   let prog = 0; try { prog = round2(Number(c.levelProgressPercentage) || 0); } catch { /* ignore */ }
+  // Round 22: bottom-right level progress bar / wave flags / challenge countdown / side-mode bars.
+  // These are driven by host-only wave updates and tweens, so the guest must mirror their state.
+  let progActive = false, progFlags = -1, progWaves = 0, cdActive = false, cdPct = 0, bghActive = false, bghPct = 0, bossActive = false, bossPct = 0;
+  try { progActive = !!(c.levelProgressBar && c.levelProgressBar.node && c.levelProgressBar.node.active); } catch { /* ignore */ }
+  try { progFlags = Array.isArray(c.waveFlags) ? c.waveFlags.length : -1; } catch { /* ignore */ }
+  try { progWaves = Number(c.waveManagerProps && c.waveManagerProps.Waves && c.waveManagerProps.Waves.length) || 0; } catch { /* ignore */ }
+  try { cdActive = !!(c.countDownProgressBar && c.countDownProgressBar.node && c.countDownProgressBar.node.active); cdPct = round2(Number(c.countDownProgressBar && c.countDownProgressBar.progress) || 0); } catch { /* ignore */ }
+  try { bghActive = !!(c.beghouledProgressBar && c.beghouledProgressBar.node && c.beghouledProgressBar.node.active); bghPct = round2(Number(c.beghouledProgressBar && c.beghouledProgressBar.progress) || 0); } catch { /* ignore */ }
+  try { bossActive = !!(c.bossHealthProgressBar && c.bossHealthProgressBar.node && c.bossHealthProgressBar.node.active); bossPct = round2(Number(c.bossHealthProgress) || 0); } catch { /* ignore */ }
   // Round 5: dying zombies (dead but still animating in lane zombieLayers), conveyor, drops, graves.
   let dyingZombies = []; try { dyingZombies = hostDyingZombies(aliveZIds); } catch { dyingZombies = []; }
   let conveyor = null; try { if (c.gameStarted || !chooserMode) conveyor = hostConveyorSnapshot(); } catch { conveyor = null; }
@@ -3657,7 +3730,7 @@ function buildSnapshot() {
     gt: round2(c.gamedTime), wave: c.currentWave, waves: c.waveManagerProps?.Waves?.length ?? 0,
     started: !!c.gameStarted, won: !!c.gameWon, lost: !!c.gameLost, over: !!c.gameOver,
     sun: sunC?.CurrentValue ?? 0, sunTarget: round1(sunC?.TargetValue ?? sunC?.CurrentValue ?? 0), sunShown: round1(sunC?.ShownValue ?? sunC?.CurrentValue ?? 0), pf: pfC?.plantFoodNum ?? 0, ui: ui?.index ?? -1,
-    plants, zombies, suns, projectiles, mowers, cards: cardList, prog,
+    plants, zombies, suns, projectiles, mowers, cards: cardList, prog, progActive, progFlags, progWaves, cdActive, cdPct, bghActive, bghPct, bossActive, bossPct,
     chosen, chooser: chooserMode ? { max: cards?.maxSlotCount || 0, laid: !!cards?.laid, picked: (cards?.CFs || []).length, avail: (cards?.seedChooser?.CFs || []).map(cf => cf.Type) } : null,
     // Round 9: the host is the authority for the guest's own card/tool selection
     // (hostGuestSel). Mirrored to the guest so its local UI highlight/held card follows
@@ -3945,6 +4018,44 @@ async function handleIntent(m) {
       rec.on = want; rec.gs = curS; rec.ok = (curS > 1.01) === want;
       if (rec.ok) state.intentsApplied++;
       pushLog('intent', JSON.stringify(rec));
+      return;
+    }
+    if (kind === 'cheat') {
+      // Round 21b: guest 金手指 clicks -> execute the host's native add buttons so host
+      // plays real sounds/visuals and sends sun/pf through the normal snapshot.
+      const ck = String(m.cheat || '');
+      const uiS = uiComp();
+      if (uiS && uiS.paused) { rec.err = 'paused'; pushLog('intent', JSON.stringify(rec)); return; }
+      const sc = sunComp(), pfc = pfComp();
+      try {
+        if (ck === 'sun') {
+          if (!sc || typeof sc.onAddDown !== 'function') rec.err = 'no sun ui';
+          else {
+            const delta = Number(m.delta) || 1000;
+            const fake = { preventSwallow: false, getButton: () => (delta < 0 ? 2 : 0) };
+            const b4 = Number(sc.CurrentValue) || 0;
+            sc.onAddDown(fake);
+            const af = Number(sc.CurrentValue) || 0;
+            rec.cheat = 'sun'; rec.delta = af - b4; rec.sun = af;
+            rec.ok = af !== b4;
+            if (!rec.ok) rec.err = 'sun unchanged';
+          }
+        } else if (ck === 'plantfood') {
+          if (!pfc || typeof pfc.onAddMouseDown !== 'function') rec.err = 'no plantfood ui';
+          else {
+            const fake = { preventSwallow: false, getButton: () => 0 };
+            const b4 = Number(pfc.plantFoodNum) || 0;
+            pfc.onAddMouseDown(fake);
+            const af = Number(pfc.plantFoodNum) || 0;
+            rec.cheat = 'plantfood'; rec.delta = af - b4; rec.pf = af;
+            rec.ok = af > b4;
+            if (!rec.ok) rec.err = 'plantfood unchanged';
+          }
+        } else rec.err = 'bad cheat';
+      } catch (e) { rec.err = String(e && e.message || e); }
+      if (rec.ok) state.intentsApplied++;
+      pushLog('intent', JSON.stringify(rec));
+      sendFrame({ t: 'intentResult', seq, kind: 'cheat', ok: !!rec.ok, cheat: ck, err: rec.err || null, sun: rec.sun, pf: rec.pf, delta: rec.delta });
       return;
     }
     if (kind === 'selectConveyor') {
@@ -4485,17 +4596,49 @@ async function spawnPlantMirror(p) {
 function applyAnimEx(e, animName, animT) {
   if (!animName || !e || !e.db) return;
   try {
-    // Round 20: play each changed animation from its start and let DragonBones advance it
-    // continuously. The old 12Hz gotoAndPlayByTime seek snapped the guest back/forward
-    // whenever its clock drifted >0.22s from the host snapshot, causing repeated rewinds
-    // (choppy shooting plants and visibly replayed walk cycles).
+    // Round 20: play each changed animation and let DragonBones advance it continuously
+    // (no 12Hz host-time seeks that snapped guest animations back/forth).
+    // Round 21b: play ONE pass; maintainMirrorAnim() replays only if the host keeps the
+    // same state (Walk/Idle), so one-shot Shoot/Random never loop back to frame 0 while
+    // waiting for the next snapshot that switches to Idle.
+    e.__coopAnimSeenAt = Date.now();
+    e.__coopAnimLastSnapAt = Date.now();
     if (e.__coopAnim !== animName) {
       e.__coopAnim = animName;
       if (e.__coopAnimTimer) { clearTimeout(e.__coopAnimTimer); e.__coopAnimTimer = null; }
-      try { e.db.playAnimation(animName, 1 / 0); } catch { /* ignore */ }
+      try { e.db.playAnimation(animName, 1); } catch { /* ignore */ }
       e.__coopAnimAt = Date.now();
+      e.__coopAnimEndedAt = 0;
+      e.__coopAnimReplayAt = 0;
     }
   } catch { /* ignore */ }
+}
+function maintainMirrorAnim(ent) {
+  if (!ent || !ent.db || !ent.__coopAnim) return;
+  try {
+    let arm = ent.db.armature;
+    if (typeof arm === 'function') arm = arm.call(ent.db);
+    const an = (arm && arm.animation) || ent.db.animation;
+    if (!an) return;
+    const st = (typeof an.getState === 'function' ? an.getState(ent.__coopAnim) : null) || an.lastAnimationState;
+    if (!st) return;
+    // DragonBones marks some states completed before they visibly end; use the actual playhead
+    // reaching the clip end as the only completion signal (a one-pass state holds there).
+    const dur = Number(st.totalTime || st.duration) || 0;
+    const t = Number(st.currentTime) || 0;
+    if (!(dur > 0 && t >= dur - 0.02)) return;
+    const now = Date.now();
+    if (!ent.__coopAnimEndedAt) ent.__coopAnimEndedAt = now;
+    // Replay only when the host has sent a NEW snapshot after the guest animation ended that
+    // still names this same animation. A looping state (Walk/Idle) does that within one
+    // snapshot; a one-shot state (Shoot) receives the next state's name instead and holds
+    // its final pose, so it never visibly loops back to frame 0.
+    if ((ent.__coopAnimLastSnapAt || 0) > ent.__coopAnimEndedAt) {
+      try { ent.db.playAnimation(ent.__coopAnim, 1); } catch (e) { /* ignore */ }
+      ent.__coopAnimReplayAt = now;
+      ent.__coopAnimEndedAt = 0;
+    }
+  } catch (e) { /* ignore */ }
 }
 function updatePlantMirror(ent, p) {
   updateCharacterPos(ent, p.x, p.y, null);
@@ -4687,12 +4830,14 @@ function smoothProjectileMirrors() {
     } catch { /* ignore */ }
   };
   for (const e of mirror.projectiles.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.45, false); }
-  for (const e of mirror.zombies.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.22, 'zombie'); }
+  for (const e of mirror.plants.values()) { const ent = e.entity; if (!ent || e.removed) continue; maintainMirrorAnim(ent); }
+  for (const e of mirror.zombies.values()) { const ent = e.entity; if (!ent || e.removed) continue; step(ent, 0.22, 'zombie'); maintainMirrorAnim(ent); }
   // Round 20: a sun/drop that is playing the native collect flight has been reparented to the
   // counter UI and tweened by its own node.position; writing its world position toward the
   // last host snapshot here dragged it back to the guest's click point (reverse replay).
   for (const e of mirror.suns.values()) { const ent = e.entity; if (!ent || e.removed) continue; if (ent.__coopLocalFly || ent.collected) continue; step(ent, 0.25, false); }
   for (const e of mirror.drops.values()) { const ent = e.entity; if (!ent || e.removed) continue; if (ent.__coopLocalFly || ent.collected) continue; step(ent, 0.25, false); }
+  smoothGuestProgress();
 }
 
 function reconcileList(map, list, spawn, update, opts) {
@@ -4882,6 +5027,64 @@ function applyGuestSunValues(sun, target, shown) {
     }
   } catch (e) { /* ignore */ }
 }
+function applyGuestProgressBars(snap) {
+  try {
+    if (ROLE !== 'guest' || !snap || snap.started !== true) return;
+    const c = lc(); if (!c || !c.gameStarted) return;
+    const bar = c.levelProgressBar;
+    if (bar && bar.node) {
+      const wantActive = !!snap.progActive;
+      if (bar.node.active !== wantActive) bar.node.active = wantActive;
+      const p = Math.max(0, Math.min(1, Number(snap.prog) || 0));
+      co._progTarget = p; // smoothed in smoothGuestProgress() every rAF
+      // Wave flags: the host removes one front flag for each huge wave; hide the same number
+      // on the guest while keeping the remaining native flag nodes at their original positions.
+      try {
+        const wm = c.waveManagerProps || {}; const interval = Number(wm.FlagWaveInterval) || 1;
+        const total = Number(snap.progWaves) || Number(wm.Waves && wm.Waves.length) || 0;
+        const initial = Math.max(1, Math.floor(total / interval));
+        const flags = Array.isArray(c.waveFlags) ? c.waveFlags : [];
+        const remain = Number.isFinite(Number(snap.progFlags)) ? Math.max(0, Number(snap.progFlags)) : flags.length;
+        if (flags.length) {
+          const hideN = Math.max(0, Math.min(flags.length, initial - remain));
+          for (let i = 0; i < flags.length; i++) {
+            try { if (flags[i] && flags[i].node) flags[i].node.active = i >= hideN; } catch (e) { /* ignore */ }
+          }
+        }
+      } catch (e) { /* ignore */ }
+    }
+    const cd = c.countDownProgressBar;
+    if (cd && cd.node && snap.cdActive != null) {
+      if (cd.node.active !== !!snap.cdActive) cd.node.active = !!snap.cdActive;
+      if (snap.cdActive && typeof snap.cdPct === 'number') { try { cd.progress = Math.max(0, Math.min(1, snap.cdPct)); } catch (e) { /* ignore */ } }
+    }
+    const bgh = c.beghouledProgressBar;
+    if (bgh && bgh.node && snap.bghActive != null) {
+      if (bgh.node.active !== !!snap.bghActive) bgh.node.active = !!snap.bghActive;
+      if (snap.bghActive && typeof snap.bghPct === 'number') { try { bgh.progress = Math.max(0, Math.min(1, snap.bghPct)); } catch (e) { /* ignore */ } }
+    }
+    if (c.bossHealthProgressBar && c.bossHealthProgressBar.node && snap.bossActive != null) {
+      if (c.bossHealthProgressBar.node.active !== !!snap.bossActive) c.bossHealthProgressBar.node.active = !!snap.bossActive;
+      if (snap.bossActive && typeof snap.bossPct === 'number') {
+        try { c.bossHealthProgress = Math.max(0, Math.min(1, snap.bossPct)); } catch (e) { try { c.bossHealthProgressBar.progress = snap.bossPct; } catch (e2) { /* ignore */ } }
+      }
+    }
+  } catch (e) { try { pushWarn('apply progress bars: ' + (e.message || e)); } catch (e2) { /* ignore */ } }
+}
+function smoothGuestProgress() {
+  try {
+    if (ROLE !== 'guest') return;
+    const c = lc(); if (!c || !c.gameStarted) return;
+    const target = co._progTarget;
+    if (typeof target !== 'number' || !Number.isFinite(target)) return;
+    const cur = Number(c.levelProgressPercentage) || 0;
+    if (Math.abs(target - cur) > 0.002) {
+      const next = cur + (target - cur) * 0.12;
+      if (Math.abs(next - target) < 0.002) c.levelProgressPercentage = target;
+      else c.levelProgressPercentage = next;
+    }
+  } catch (e) { /* ignore */ }
+}
 function applySnapshot(snap) {
   if (ROLE !== 'guest') return;
   if (!snap || typeof snap !== 'object') return;
@@ -4895,7 +5098,7 @@ function applySnapshot(snap) {
   try {
     applyGuestSunValues(snap.sun, snap.sunTarget, null);
     const pfC = pfComp(); if (pfC && typeof snap.pf === 'number' && pfC.plantFoodNum !== snap.pf && pfC.setPlantFoodNum) pfC.setPlantFoodNum(snap.pf);
-    const c = lc(); if (c && typeof snap.prog === 'number' && Math.abs((Number(c.levelProgressPercentage) || 0) - snap.prog) > 0.02) { try { c.levelProgressPercentage = snap.prog; } catch { /* ignore */ } }
+    applyGuestProgressBars(snap);
   } catch (e) { pushWarn('apply sun/pf/prog: ' + (e.message || e)); }
   try { state.chosenCards = Array.isArray(snap.chosen) ? snap.chosen.slice() : state.chosenCards; state.chooser = snap.chooser || state.chooser; } catch { /* ignore */ }
   applyCardsAndUi(snap);
@@ -4961,9 +5164,44 @@ async function playGuestActionSound(kind) {
     return true;
   } catch (e) { pushWarn('guest sound ' + kind + ': ' + (e && e.message || e)); return false; }
 }
+async function playGuestCheatFx(kind, delta) {
+  try {
+    if (!guestSoundMod) guestSoundMod = await imp('SoundRescourses');
+    const snd = guestSoundMod && (guestSoundMod.sounds || guestSoundMod.default || guestSoundMod.SoundRescourses);
+    const d = Number(delta);
+    if (kind === 'sun') {
+      if (!(d > 0)) return true; // right-click subtract: native host is silent, only counter syncs
+      const sc = sunComp();
+      if (snd) {
+        if (typeof snd.playCheatAdd === 'function') snd.playCheatAdd();
+        if (sc && sc.addSound && typeof snd.playArray === 'function') snd.playArray(sc.addSound, 1, 0);
+      }
+      pushLog('cheat', 'guest fx sun add');
+      return true;
+    }
+    if (kind === 'plantfood') {
+      if (!(d > 0)) return true;
+      const pf = pfComp();
+      if (snd) {
+        if (typeof snd.playOneShotTauri === 'function') snd.playOneShotTauri('Game_PlantFoodCollect', 1, 0.1);
+        if (typeof snd.playCheatAdd === 'function') snd.playCheatAdd();
+      }
+      try {
+        if (pf && pf.collectLight && pf.collectLight.playAnimation) {
+          pf.collectLight.playAnimation('IconCollecting', 1);
+          pf.busyCollecting = true;
+        }
+      } catch (e2) { /* ignore */ }
+      pushLog('cheat', 'guest fx plantfood add');
+      return true;
+    }
+    return false;
+  } catch (e) { pushWarn('guest cheat fx ' + kind + ': ' + (e && e.message || e)); return false; }
+}
 function onGuestIntentResult(m) {
   try {
-    if (!m || m.kind !== 'cell') return;
+    if (!m || m.kind === 'cheat') { if (m && m.kind === 'cheat' && !m.ok) pushLog('cheat', 'guest cheat rejected: ' + (m.err || 'unknown')); return; }
+    if (m.kind !== 'cell') return;
     const pc = co._guestPendCell; co._guestPendCell = null;
     if (!m.ok) {
       // The host rejected the placement: put the guest's held card/tool back (the host
@@ -4983,6 +5221,10 @@ function onGuestIntentResult(m) {
 }
 function onGuestData(m) {
   if (m.t === 'intentResult') { onGuestIntentResult(m); return; }
+  if (m.t === 'cheatFx') {
+    void playGuestCheatFx(String(m.kind || ''), m.delta);
+    return;
+  }
   if (m.t === 'sunCollected') {
     // Host (or its native hover auto-collect) started collecting a sun: play the same ~1s
     // native flight on the guest mirror. Counter/target still come from host snapshots.
@@ -5718,6 +5960,142 @@ function onDataMessage(m) {
   if (ROLE === 'host') onHostData(m); else onGuestData(m);
 }
 
+// Round 21b: battle freeze detection/recovery. The guest screenshot showed live HUD + black canvas;
+// cc.director can stop advancing without any thrown error, so watch director.getTotalFrames(),
+// record page errors / WebGL context loss, show a clear overlay, and let the guest self-recover
+// (reload back into the same room/seat) once per 45s; the host gets a manual reload button.
+const freezeWatch = { frames: -1, at: 0, stalled: false, overlay: null, ctxLost: false, timer: null, pausedAt: 0 };
+function removeFreezeOverlay() {
+  try { if (freezeWatch.overlay && freezeWatch.overlay.parentNode) freezeWatch.overlay.parentNode.removeChild(freezeWatch.overlay); } catch (e) { /* ignore */ }
+  freezeWatch.overlay = null;
+  if (freezeWatch.timer) { clearTimeout(freezeWatch.timer); freezeWatch.timer = null; }
+}
+function showFreezeOverlay(diag) {
+  if (freezeWatch.overlay) return;
+  try {
+    const wrap = document.createElement('div');
+    wrap.id = 'pz-coop-freeze';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(8,12,20,.86);color:#fff;font-family:system-ui,"Microsoft YaHei",sans-serif;';
+    const card = document.createElement('div');
+    card.style.cssText = 'max-width:520px;padding:22px 26px;border-radius:12px;background:#111a2b;border:1px solid #f0a020;box-shadow:0 12px 40px rgba(0,0,0,.5);';
+    const h = document.createElement('div');
+    h.textContent = ROLE === 'guest' ? '客机画面无响应，正在恢复…' : '游戏画面无响应';
+    h.style.cssText = 'font-size:20px;font-weight:700;margin-bottom:10px;color:#ffcf66;';
+    const d = document.createElement('div');
+    d.textContent = diag + (ROLE === 'guest' && freezeWatch.timer ? '（客机将自动重新加载回到本局）' : '（可点击重新加载恢复；当前对局可能中断）');
+    d.style.cssText = 'font-size:13px;line-height:1.7;color:#c9d4e6;white-space:pre-wrap;word-break:break-all;margin-bottom:16px;';
+    const btn = document.createElement('button');
+    btn.id = 'pz-coop-freeze-reload';
+    btn.textContent = '重新加载';
+    btn.style.cssText = 'padding:9px 22px;border:0;border-radius:8px;background:#f0a020;color:#1a1200;font-weight:700;font-size:15px;cursor:pointer;';
+    btn.addEventListener('click', () => { try { location.reload(); } catch (e) { location.href = location.href; } });
+    card.appendChild(h); card.appendChild(d); card.appendChild(btn);
+    wrap.appendChild(card);
+    (document.getElementById('pz-stage') || document.body).appendChild(wrap);
+    freezeWatch.overlay = wrap;
+  } catch (e) { /* ignore */ }
+}
+function freezeWatchTick() {
+  try {
+    const now = Date.now();
+    if (document.visibilityState !== 'visible' || !state.ready || state.ended || sceneName() !== 'inGameScene') {
+      if (!freezeWatch.stalled) { freezeWatch.at = 0; freezeWatch.pausedAt = 0; }
+      return;
+    }
+    const c = lc(); const ui = uiComp();
+    if (!c || !c.gameStarted || !ui || ui.paused || co._guestTransitioning || sceneState.applying) { freezeWatch.at = 0; freezeWatch.pausedAt = 0; return; }
+    let ft = -1, enginePaused = false, glLost = false;
+    try {
+      const cc = getCC(); const dir = cc && cc.director;
+      if (dir) {
+        if (typeof dir.getTotalFrames === 'function') ft = Number(dir.getTotalFrames());
+        if (!Number.isFinite(ft) || ft <= 0) ft = Number(dir._totalFrames || 0);
+        if (typeof dir.isPaused === 'function') enginePaused = !!dir.isPaused();
+        const dev = dir.root && dir.root.device; const gl = dev && (dev.gl || dev._gl);
+        if (gl && typeof gl.isContextLost === 'function' && gl.isContextLost()) glLost = true;
+      }
+    } catch (e) { /* ignore */ }
+    if (glLost) freezeWatch.ctxLost = true;
+    if (enginePaused || glLost) { if (!freezeWatch.pausedAt) freezeWatch.pausedAt = now; } else freezeWatch.pausedAt = 0;
+    const enginePausedLong = !!(freezeWatch.pausedAt && now - freezeWatch.pausedAt > 3500);
+    const pausedFor = freezeWatch.pausedAt ? now - freezeWatch.pausedAt : 0;
+    if (!Number.isFinite(ft) || ft < 0) return;
+    if (ft !== freezeWatch.frames) {
+      freezeWatch.frames = ft;
+      freezeWatch.at = now;
+      if (freezeWatch.stalled && !freezeWatch.ctxLost && !enginePausedLong && !freezeWatch.pausedAt) {
+        freezeWatch.stalled = false;
+        removeFreezeOverlay();
+        pushLog('freeze', 'frames recovered at ' + ft);
+      }
+      if (!enginePausedLong && !freezeWatch.ctxLost) return;
+    } else if (!freezeWatch.at) freezeWatch.at = now;
+    const stallMs = now - freezeWatch.at;
+    if (!freezeWatch.stalled && (freezeWatch.ctxLost || enginePausedLong || stallMs > 3500)) {
+      freezeWatch.stalled = true;
+      const err = state.lastPageError ? '；最近错误：' + String(state.lastPageError).slice(0, 180) : '';
+      const rej = state.lastRejection ? '；最近拒绝：' + String(state.lastRejection).slice(0, 120) : '';
+      const diag = (freezeWatch.ctxLost ? 'WebGL 上下文丢失' : enginePausedLong ? '游戏引擎持续暂停未恢复 ' + (pausedFor / 1000).toFixed(1) + ' 秒' : '游戏主循环 ' + (stallMs / 1000).toFixed(1) + ' 秒没有推进（帧 ' + ft + '）') + err + rej;
+      state.lastFreeze = { at: now, diag, frames: ft };
+      pushWarn('freeze detected: ' + diag);
+      try { sessionStorage.setItem('pvz2_last_freeze', diag); } catch (e) { /* ignore */ }
+      // Give the guest one automatic reload per 45s; the reload rejoins the same room/seat and follows the host battle.
+      if (ROLE === 'guest') {
+        let last = 0;
+        try { last = Number(sessionStorage.getItem('pvz2_freeze_reload_at') || 0); } catch (e) { last = 0; }
+        if (now - last > 45000) {
+          try { sessionStorage.setItem('pvz2_freeze_reload_at', String(now)); } catch (e) { /* ignore */ }
+          freezeWatch.timer = setTimeout(() => {
+            try { pushLog('freeze', 'auto reload to recover guest'); } catch (e) { /* ignore */ }
+            try { location.reload(); } catch (e) { location.href = location.href; }
+          }, 1200);
+        }
+      }
+      showFreezeOverlay(diag);
+      if (ROLE === 'host' && state.paired && wsOpen()) {
+        try { sendFrame({ t: 'peerDiag', seat: 0, kind: 'freeze', msg: diag.slice(0, 240) }); } catch (e) { /* ignore */ }
+      }
+    }
+  } catch (e) { /* never break the watchdog loop */ }
+}
+function installFreezeWatchdog() {
+  if (window.__coopFreezeWatchInstalled) return;
+  window.__coopFreezeWatchInstalled = true;
+  try {
+    window.addEventListener('error', (ev) => {
+      try {
+        const msg = ev && (ev.message || (ev.error && ev.error.message) || '');
+        if (!msg) return;
+        state.lastPageError = String(msg).slice(0, 300) + (ev.filename ? ' @' + String(ev.filename).split('/').pop() + ':' + ev.lineno : '');
+        pushWarn('page error: ' + state.lastPageError);
+      } catch (e) { /* ignore */ }
+    }, true);
+    window.addEventListener('unhandledrejection', (ev) => {
+      try {
+        const r = ev && ev.reason; const msg = String(r && (r.stack || r.message) || r || '');
+        if (!msg || /fullscreen|requestFullscreen|exitFullscreen/i.test(msg)) return;
+        state.lastRejection = msg.slice(0, 240);
+        pushWarn('page rejection: ' + state.lastRejection);
+      } catch (e) { /* ignore */ }
+    });
+    const cv = document.getElementById('GameCanvas') || document.querySelector('canvas');
+    if (cv) {
+      cv.addEventListener('webglcontextlost', () => {
+        freezeWatch.ctxLost = true;
+        try { pushWarn('webglcontextlost on game canvas'); } catch (e) { /* ignore */ }
+      }, false);
+      cv.addEventListener('webglcontextrestored', () => {
+        freezeWatch.ctxLost = false;
+        freezeWatch.at = 0;
+        try { pushLog('freeze', 'webglcontextrestored'); } catch (e) { /* ignore */ }
+      }, false);
+    }
+    rAFEvery(400, freezeWatchTick);
+    // Backup heartbeat in case the page rAF chain itself stops (interval still fires while visible).
+    try { setInterval(() => { try { freezeWatchTick(); } catch (e) { /* ignore */ } }, 1000); } catch (e) { /* ignore */ }
+  } catch (e) { /* ignore */ }
+}
+
 async function main() {
   hudInit();
   cursorInit();
@@ -5743,6 +6121,7 @@ async function main() {
     await applyCoopRuntimeSettings();
     installGuards();
     installInputPatches();
+    installFreezeWatchdog();
     installPauseRestartPatch();
     installPauseSync();
     installProjectileTagging();

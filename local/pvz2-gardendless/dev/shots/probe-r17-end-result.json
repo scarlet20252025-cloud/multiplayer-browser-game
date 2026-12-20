@@ -17,13 +17,13 @@
           {
             "type": "RTID(mummy@ZombieTypes)",
             "coopType": null,
-            "lane": 1,
+            "lane": 2,
             "armors": []
           },
           {
             "type": "RTID(ra@ZombieTypes)",
             "coopType": null,
-            "lane": 2,
+            "lane": 0,
             "armors": []
           }
         ],
@@ -31,13 +31,13 @@
           {
             "type": "RTID(mummy@ZombieTypes)",
             "coopType": "RTID(mummy@ZombieTypes)",
-            "lane": 1,
+            "lane": 2,
             "armors": []
           },
           {
             "type": "RTID(ra@ZombieTypes)",
             "coopType": "RTID(ra@ZombieTypes)",
-            "lane": 2,
+            "lane": 0,
             "armors": []
           }
         ]
@@ -210,6 +210,6 @@
       "detail": []
     }
   ],
-  "verifiedAt": "2026-12-20T06:33:13.647Z",
+  "verifiedAt": "2026-12-20T08:07:23.793Z",
   "pageErrors": []
 }

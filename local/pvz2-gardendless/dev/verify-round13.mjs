@@ -150,6 +150,9 @@ async function main() {
     hostPlant.ok = added.length === 1 && String(added[0].type).toLowerCase().includes(String(selH.info.type).replace('RTID(', '').split('@')[0].toLowerCase()) && hostPlant.mirrored[0] === true;
   }
   check('host real-mouse select card + click cell -> host plant created and guest mirror receives same id/type/cell', hostPlant.ok === true, hostPlant);
+  // Deterministic sun for the guest/resize checks: after the host spends the initial 50 sun on its first
+  // card, natural sun timing used to leave 0 sun and no selectable guest card (8/10 fixture flake).
+  try { await host.evaluate(async () => { const SC = await System.import('chunks:///_virtual/SunCount.ts'); SC.SunCount.component.SunAdd(200); }); await sleep(700); log('[fixture] host granted +200 sun for guest/resize card checks'); } catch (e) { log('[fixture] sun grant failed', String(e)); }
   // ---- guest real-mouse select own card + click its cell -> host spawns guest deck card, guest mirrors ----
   const gSel = await waitCardSel(guest);
   const hBeforeG = await plants(host); const gSunBefore = (await state(guest)).sun; const sunBefore = (await state(host)).sun;

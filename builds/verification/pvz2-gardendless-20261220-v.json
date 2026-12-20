@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261220-pvz2-v",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-20T08:21:00Z",
+  "summary": "Round 22 (release 20261218-pvz2-v): hotfix loading false failure from fullscreen Promise rejections (boot-monitor quietFullscreen + record-only unhandledrejection + tmpPatch catch); guest cheat sun/plant-food add buttons forward to host with native execution and host->guest cheatFx audio/light effects; guest freeze watchdog (director frames, engine pause, WebGL context loss, page errors) shows overlay and auto-reloads guest back into the host battle once per 45s (host manual reload); guest bottom-right level progress bar/wave flags/countdown/side-mode bars mirrored and smoothed; one-shot Shoot animations hold final pose instead of looping while looping states replay only on fresh same-name snapshots. Real-mouse probe 18/18, loading 6/6, unit 49/49, regressions pass, candidate/public platform PASS.",
+  "product": {
+    "coopBytes": 349035,
+    "coopSha256": "1e5f1d1f6722221ac6c5689735fadd088fb0c965ece9295bc9e6b26b31e8f889",
+    "bootMonitorBytes": 16805,
+    "bootMonitorSha256": "d4f2a244397f2a4ed27c0fdfb38a947a94f21784960ab50702ba7b5c35d92c3f",
+    "release": "20261218-pvz2-v",
+    "previousRelease": "20261218-pvz2-u",
+    "privatePackage": {
+      "fileCount": 8341,
+      "bytes": 520876576,
+      "zipBytes": 384733012,
+      "zipSha256": "3a542c9e8dfaab4e05d3643c18dec532aa62ba189f0dd5bc96f656fcc1ee941a"
+    },
+    "overlay": {
+      "bytes": 340702,
+      "sha256": "408bcb427e16f4b8128864370604f0b84a21ef1ecca592c33def23c1c0978c0d"
+    },
+    "public": {
+      "root": 200,
+      "coopStatus": 200,
+      "coopBytes": 349035,
+      "coopSha256": "1e5f1d1f6722221ac6c5689735fadd088fb0c965ece9295bc9e6b26b31e8f889",
+      "qaCleanup": "rooms-public removed=1 blobsRemoved=1 roomsLeft=2 [131313,19191]; rooms-lan 0; candidate removed=1 blobsRemoved=1 roomsLeft=0; /api/rooms 2 rooms"
+    }
+  },
+  "verification": {
+    "loadingProbe": {
+      "result": "PASS 6/6",
+      "normalLoad": "ready 12.7s, distinct [14,16,20,22,40,44,50,55,60,67,82,100], stages init/resources/main menu/ready, overlay hidden",
+      "scriptFailure": "coop.js abort -> panel, one _bootretry auto reload, second failure persistent retry/back",
+      "manualRecovery": "unblock -> clicked reload -> ready 100%, hidden, error cleared",
+      "fullscreenRejection": "scene D injected exitFullscreen@tmpPatch.js:20:15-shaped rejection + generic rejection -> recorded, failedSeen=false, fsGuard=true, reached ready 100% hidden",
+      "assetStall": "blocked /assets/** -> watchdog stall naming failed wasm, auto retry once then persistent panel",
+      "log": "local/tmp/probe-loading-r21-v.log"
+    },
+    "r22Probe": {
+      "result": "PASS 18/18",
+      "chooser": "both seats real-mouse 4 picks one click each, slots 0..3 distinct",
+      "start": "guest Let's Rock only ready ACK 4/4; host Let's Rock -> guest frozen battle in <2.5s",
+      "placementSound": "guest held card cleared in 138ms, host sunflower, guest mirror, playPlantOnFloor+Game_Plant once",
+      "shovel": "cleared <180ms, host plant 0, mirror 0, shovel sound once",
+      "zombies": "mummy/Ra types match; ConeDefault armor count/type match; no fallback/basic or mirror errors",
+      "animation": "guest Walk 2 natural loops at 1.83s clip (host 1); plant Shoot 0 restarts/rewinds, Random 1 natural wrap, gBad 0; states Random/Idle/Shoot both",
+      "sun": "guest flight reached counter, reverseAfterReach=0, maxDist=33, shrinkSeen, +50 both 1800->1850",
+      "speed": "5+5 and 12+12 real clicks no freeze; rAF +168/+148, snapshots +18, final speed 1/1",
+      "progressBar": "host/guest active true; pct 0.3->0.4->0.75 matched; head x 895->872->792 matched; front flag consumed host 0 / guest visible 0",
+      "cheat": "host sun+ 1850->2850, pf 0->1; guest sun+ 2850->3850, pf 1->2 while frozen; guest spy playCheatAdd + Game_PlantFoodCollect; host intents cheat sun/plantfood ok:true",
+      "pageErrors": [],
+      "log": "local/tmp/probe-r22-cheat.log"
+    },
+    "regressions": {
+      "round14": "PASS 21/21",
+      "round13": "PASS 10/10 on rerun (first run 8/10: host spent initial 50 sun; ignored local fixture now grants +200 sun before guest/resize card checks; product unchanged)",
+      "r18_early_host": "PASS 5/5",
+      "r18_slot_layout": "PASS 6/6",
+      "r18_late_chooser": "PASS 6/6",
+      "lost_peer_joined": "PASS 4/4",
+      "battle_r17": "PASS 12/12",
+      "r19_sun": "PASS 11/11",
+      "r17_end": "PASS 9/9",
+      "r17_plantreward": "PASS 5/5",
+      "r19_lag": "PASS 1/1"
+    },
+    "platform": [
+      {
+        "target": "candidate release v (SSH tunnel 19787)",
+        "result": "PASS (EXIT=0), QA room QA-pvz2-mxvknrt8"
+      },
+      {
+        "target": "public release v (39.108.93.52:10011)",
+        "result": "PASS (EXIT=0), QA room QA-pvz2-mxvkqqtl cleaned afterward"
+      }
+    ],
+    "unitTests": "49/49 (pvz2-match, pvz2-platform, pvz2-room-save, game-adapter, game-catalog-manifests, pvz2-loading 8, pvz2-coop-r22 5); check_utf8.py 725 text files (final incl. this record)",
+    "candidatePlatformLog": "local/tmp/candidate-verify-v.log",
+    "publicPlatformLog": "local/tmp/public-verify-v.log",
+    "regressionSummary": "local/tmp/r22-regression-summary.log",
+    "round13RerunLog": "local/tmp/r22-round13-rerun.log"
+  },
+  "knownLimits": [
+    "The field black-canvas freeze root cause is not reconstructed from the user's screenshot; no console/WebGL/engine capture from that incident exists. Freeze recovery was exercised with cc.director.pause() (engine-pause detection) and a frame-counter-stall fallback, not with a real GPU context loss or the user's exact browser state; the WebGL context-lost listener is implemented but not browser-injected.",
+    "Loading hotfix rejection was tested with an injected Promise.reject matching the exitFullscreen@tmpPatch.js stack shape plus the quietFullscreen wrapper, not with a real browser rejecting fullscreen at the same moment.",
+    "Cheat sync covers sun +/- and plant-food add buttons only; other powerups/cheat functions are not covered. Host allowCheat setting differences are not synchronized (native default true).",
+    "Progress-bar mirroring was checked with live 0.3/0.4 fill, forced 0.75 and one front-flag removal; countdown/beghouled/boss bar branches are guarded but not exercised in a mode using them.",
+    "verify-round13 first run 8/10 because after host spent the initial 50 sun natural sun timing left 0 sun (no selectable guest card / resize card); local ignored fixture now grants +200 sun before those checks and rerun passed 10/10.",
+    "probe files and fixture edits live under ignored local/ and are not committed. Platform verify auto-starts only Egypt1; all worlds/levels are mapped/served but not each played. Old menu drag/wheel fixture boundaries remain unchanged and probe-r17-menu was not rerun this round."
+  ]
+}

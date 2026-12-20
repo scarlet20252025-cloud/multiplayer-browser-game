@@ -17,9 +17,35 @@
       version: 'r21-1', start: start, stage: 'page', pct: 0, lastAt: start, isReady: false,
       failed: false, stalled: false, error: null, headline: '', detail: '', events: [],
       resources: { done: 0, failed: 0, errors: [] }, autoRetried: false, autoReloadPending: false,
-      reloadScheduled: false, offline: false
+      reloadScheduled: false, offline: false, lastRejection: ''
     };
     window.__pvz2Boot = s;
+    // Fullscreen promises reject routinely in embedded browsers (user gesture rules,
+    // the browser exiting fullscreen at the same moment, etc.). The game's bridge in
+    // tmpPatch.js does not attach a catch, so these surfaced as unhandled rejections.
+    // Attach a no-op catch to the original promise (callers still receive it) and
+    // never let a fullscreen rejection abort boot.
+    function quietFullscreen(obj, names) {
+      if (!obj) return;
+      for (var i = 0; i < names.length; i++) {
+        (function (name) {
+          var orig;
+          try { orig = obj[name]; } catch (e) { return; }
+          if (typeof orig !== 'function' || orig.__pvz2Quiet) return;
+          var wrapped = function () {
+            var p = orig.apply(this, arguments);
+            if (p && typeof p.catch === 'function') { try { p.catch(function () {}); } catch (e) { /* ignore */ } }
+            return p;
+          };
+          wrapped.__pvz2Quiet = true;
+          try { obj[name] = wrapped; } catch (e) { /* ignore */ }
+        })(names[i]);
+      }
+    }
+    try {
+      quietFullscreen(window.Document && Document.prototype, ['exitFullscreen', 'webkitExitFullscreen', 'webkitCancelFullScreen', 'mozCancelFullScreen', 'msExitFullscreen']);
+      quietFullscreen(window.Element && Element.prototype, ['requestFullscreen', 'webkitRequestFullscreen', 'mozRequestFullScreen', 'msRequestFullscreen']);
+    } catch (e) { /* ignore */ }
     function el(id) { return document.getElementById(id); }
     function log(msg) { try { console.log('[pvz2-boot]', msg); } catch (e) { /* ignore */ } }
     function pushEvt(kind, msg) {
@@ -229,7 +255,7 @@
         }
         if (ev && ev.message && !s.isReady) {
           var em = String(ev.message || '');
-          if (/Script error|ResizeObserver|AudioContext|NotAllowedError|AbortError|play\(\)|net::ERR/i.test(em)) return;
+          if (/Script error|ResizeObserver|AudioContext|NotAllowedError|AbortError|play\(\)|net::ERR|fullscreen|exitFullscreen|requestFullscreen/i.test(em)) return;
           s.fail('启动脚本出错：' + em + (ev.filename ? ' @ ' + String(ev.filename).split('/').pop() + ':' + ev.lineno : ''));
         }
       } catch (e) { /* ignore */ }
@@ -237,9 +263,19 @@
     window.addEventListener('unhandledrejection', function (ev) {
       try {
         if (s.isReady) return;
-        var r = ev && ev.reason; var m = String((r && (r.stack || r.message)) || r || '');
-        if (/AbortError|NotAllowedError|audio|play\(\)|net::ERR/i.test(m)) return;
-        s.fail('启动异步任务失败：' + m.split('\n')[0].slice(0, 220));
+        var r = ev && ev.reason;
+        var msg = String((r && r.message) || r || '');
+        var stack = String((r && r.stack) || '');
+        var text = msg + ' ' + stack;
+        // Fullscreen/audio/media rejections and aborted fetches are benign here.
+        if (/AbortError|NotAllowedError|audio|play\(\)|net::ERR|fullscreen|exitFullscreen|requestFullscreen|mozCancelFullScreen|webkitExitFullscreen/i.test(text)) return;
+        // Do NOT abort boot for an arbitrary unhandled rejection: games/bridges emit many
+        // harmless ones, and failing here caused false "loading failed" panels (Round 21
+        // hotfix). Record it and let the stall/watchdog report it only if boot truly stops.
+        var first = msg || stack.split('\n')[0] || String(r || 'unknown');
+        s.lastRejection = first.slice(0, 220);
+        pushEvt('rejection', s.lastRejection);
+        try { console.warn('[pvz2-boot] unhandled rejection recorded (boot continues):', r); } catch (e) { /* ignore */ }
       } catch (e) { /* ignore */ }
     });
     var watchdog = function () {
@@ -255,6 +291,7 @@
         var why = '加载卡在「' + (s.headline || s.stage) + '」超过 ' + Math.round(STALL_MS / 1000) + ' 秒';
         var errs = s.resources.errors;
         if (errs.length) { var last = errs[errs.length - 1]; why += '；最近失败资源：' + last.url + ' (' + last.status + ')'; }
+        if (s.lastRejection) why += '；最近未处理异常：' + s.lastRejection;
         s.fail(why);
         return;
       }
