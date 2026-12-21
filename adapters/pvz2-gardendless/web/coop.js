@@ -877,6 +877,82 @@ function cursorInit() {
     } catch { /* ignore */ }
   } catch (e) { pushWarn('cursorInit: ' + (e.message || e)); }
 }
+// ---------------------------------------------------------------------------
+// Round 25: mobile touch support. Cocos' native UI/mouse components listen to DOM
+// mouse events on the canvas; touch devices do not reliably produce real mousedown/
+// mousemove/mouseup pairs (and drags produce none until touchend). Translate touches on
+// the GameCanvas into synthetic mouse events at the same client coordinates, suppress
+// the raw touch stream (no double clicks, no page scroll/zoom/double-tap zoom), and let
+// the existing native + co-op input paths handle taps, drags (PowerUps), planting and UI.
+// ---------------------------------------------------------------------------
+function installTouchBridge() {
+  if (window.__coopTouchBridge) return;
+  window.__coopTouchBridge = true;
+  const findCanvas = () => document.getElementById('GameCanvas') || document.querySelector('#pz-stage canvas') || document.querySelector('canvas');
+  let active = null, lastX = 0, lastY = 0, lastMoveAt = 0, moveTimer = 0, pendingMove = null;
+  const synth = (type, x, y, buttons) => {
+    try {
+      const cv = findCanvas(); if (!cv) return;
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y, screenX: x, screenY: y, button: 0, buttons: buttons || 0 });
+      cv.dispatchEvent(ev);
+    } catch (e) { /* ignore */ }
+  };
+  const flushMove = () => {
+    moveTimer = 0;
+    const p = pendingMove; pendingMove = null;
+    if (p && active) synth('mousemove', p.x, p.y, 1);
+  };
+  const touchOnCanvas = (ev) => {
+    try { const cv = findCanvas(); return !!(cv && ev && ev.target === cv); } catch (e) { return false; }
+  };
+  const onStart = (ev) => {
+    try {
+      if (!touchOnCanvas(ev)) return;
+      const t = ev.changedTouches && ev.changedTouches[0];
+      if (active) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+      if (!t) return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      active = { id: t.identifier };
+      lastX = t.clientX; lastY = t.clientY; lastMoveAt = 0;
+      synth('mousemove', lastX, lastY, 0);
+      synth('mousedown', lastX, lastY, 1);
+    } catch (e) { /* ignore */ }
+  };
+  const onMove = (ev) => {
+    try {
+      if (!active) return;
+      if (!touchOnCanvas(ev)) return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      let t = null; for (const c of (ev.changedTouches || [])) if (c.identifier === active.id) t = c;
+      if (!t) return;
+      lastX = t.clientX; lastY = t.clientY;
+      const now = performance.now();
+      if (now - lastMoveAt >= 16) { lastMoveAt = now; synth('mousemove', lastX, lastY, 1); }
+      else { pendingMove = { x: lastX, y: lastY }; if (!moveTimer) moveTimer = setTimeout(flushMove, 16); }
+    } catch (e) { /* ignore */ }
+  };
+  const onEnd = (ev) => {
+    try {
+      if (!active) return;
+      let hit = false; for (const c of (ev.changedTouches || [])) if (c.identifier === active.id) { hit = true; lastX = c.clientX; lastY = c.clientY; }
+      if (!hit) return;
+      if (!touchOnCanvas(ev)) return;
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      if (moveTimer) { clearTimeout(moveTimer); moveTimer = 0; }
+      pendingMove = null;
+      synth('mousemove', lastX, lastY, 1);
+      synth('mouseup', lastX, lastY, 0);
+      active = null;
+    } catch (e) { /* ignore */ }
+  };
+  window.addEventListener('touchstart', onStart, { capture: true, passive: false });
+  window.addEventListener('touchmove', onMove, { capture: true, passive: false });
+  window.addEventListener('touchend', onEnd, { capture: true, passive: false });
+  window.addEventListener('touchcancel', onEnd, { capture: true, passive: false });
+  window.addEventListener('gesturestart', (e) => { try { e.preventDefault(); } catch (err) { /* ignore */ } }, { passive: false });
+  window.addEventListener('dblclick', (e) => { try { e.preventDefault(); } catch (err) { /* ignore */ } }, { passive: false });
+  pushLog('patch', 'touch bridge installed (canvas touches -> synthetic mouse events; scroll/zoom suppressed)');
+}
 function guestPowerDomMove(fx, fy) {
   try {
     if (ROLE !== 'guest' || !state.frozen || !guestBattleActive()) return;
@@ -3118,6 +3194,20 @@ function installGuards() {
     C.prototype.__coopGuard = true;
     pushLog('patch', 'Character.prototype.update guard installed');
   }
+  // Round 25: native Character.soundEventListener fires on DragonBones "fall" frame events and
+  // calls this.inLnC.getSquareType(). Entities without a lane cell (e.g. the mower, which lives
+  // in inLane rather than inLnC) throw inside the DragonBones event dispatch, surfacing as
+  // guest page errors. Guard the listener; entity-specific game logic keeps running.
+  const CSp = M.Character && M.Character.prototype;
+  if (CSp && !CSp.__coopSoundGuard && typeof CSp.soundEventListener === 'function') {
+    const origSoundEv = CSp.soundEventListener;
+    CSp.soundEventListener = function (t) {
+      try { if (!this || !this.inLnC || (this.inLnC.node && !this.inLnC.node.isValid)) return; } catch (e) { return; }
+      try { return origSoundEv.apply(this, arguments); } catch (e) { try { pushWarn('soundEventListener: ' + (e && e.message || e)); } catch (e2) { /* ignore */ } }
+    };
+    CSp.__coopSoundGuard = true;
+    pushLog('patch', 'Character.soundEventListener null-inLnC guard installed');
+  }
   const LCp = M.levelController && M.levelController.prototype;
   if (LCp && !LCp.__coopLetsRockPatch) {
     const origRock = LCp.letsRock;
@@ -3230,13 +3320,37 @@ function powerMouseState() {
 function silenceMirrorDb(ent) {
   try {
     if (!ent) return;
-    const db = ent.db;
-    if (db && typeof db.dispatchDBEvent === 'function' && !db.__coopSilenced) {
-      db.__coopSilenced = true;
-      db.dispatchDBEvent = function () { /* guest mirror: no native DragonBones frame events */ };
+    // Native characters can register Dart/body DragonBones listeners on ent.db AND ent.body.db
+    // (e.g. SOUND_EVENT "fall" -> Character.soundEventListener). Silence every DB dispatcher
+    // reachable from the entity, not only ent.db.
+    const cands = [ent.db, ent.body && ent.body.db, ent.body && ent.body.armatureDisplay && ent.body.armatureDisplay.db, ent.armature && ent.armature.db, ent.armatureDisplay && ent.armatureDisplay.db];
+    for (const db of cands) {
+      if (db && typeof db.dispatchDBEvent === 'function' && !db.__coopSilenced) {
+        db.__coopSilenced = true;
+        db.dispatchDBEvent = function () { /* guest mirror: no native DragonBones events */ };
+      }
     }
     // Keep the property override too (older/spawned-late paths may consult it dynamically).
     ent.animationListener = function () { };
+  } catch (e) { /* ignore */ }
+}
+function guardMowerSoundEvents(mw) {
+  try {
+    if (!mw) return;
+    // The mower inherits Character's SOUND_EVENT listener which reads this.inLnC; the mower has
+    // no lane cell (it uses inLane), so a "fall" sound event throws an uncaught TypeError inside
+    // DragonBones dispatch. Skip ONLY sound events for mower DBs; FRAME_EVENT "switchingFalse"
+    // must keep running so Trans -> Attack still works.
+    const cands = [mw.db, mw.body && mw.body.db, mw.armatureDisplay && mw.armatureDisplay.db];
+    for (const db of cands) {
+      if (!db || typeof db.dispatchDBEvent !== 'function' || db.__coopSoundEventGuard) continue;
+      db.__coopSoundEventGuard = true;
+      const orig = db.dispatchDBEvent;
+      db.dispatchDBEvent = function (ev) {
+        try { const tp = ev && (ev.type || ev.eventType); if (tp && /sound/i.test(String(tp))) return; } catch (e) { /* ignore */ }
+        return orig.apply(this, arguments);
+      };
+    }
   } catch (e) { /* ignore */ }
 }
 function guestResetPowerLocal(reason) {
@@ -4330,6 +4444,59 @@ function animTimeOf(e) {
   } catch { return 0; }
 }
 function armorAliasOf(v) { try { const en = M.ArmorEnum; if (en && en[v] != null) return en[v]; } catch (e) { /* ignore */ } return v; }
+function dedupeLaneMowers() {
+  try {
+    if (sceneName() !== 'inGameScene') return;
+    for (let l = 0; l < 5; l++) {
+      let lane = null; try { lane = M.Square.getLane(l); } catch (e) { lane = null; }
+      const layer = lane && lane.prjLayer; if (!layer) continue;
+      const ms = [];
+      for (const n of ((layer.children) || [])) {
+        if (!n || !n.isValid || !n.activeInHierarchy) continue;
+        let c = null; try { c = M.LawnMower && n.getComponent ? n.getComponent(M.LawnMower) : null; } catch (e) { c = null; }
+        if (c) ms.push({ c, n });
+      }
+      if (ms.length <= 1) continue;
+      // Native spawnMowers() is called at level init and again at Let's Rock; its async
+      // spawnMower() guard races when coop fast-start overlaps the entry sleep, creating two
+      // mower nodes in the same lane. Keep the lane.mower reference (or the launched/moving
+      // one) and destroy extra idle duplicates so only one mower animates.
+      let keep = (lane.mower && ms.find(x => x.c === lane.mower)) || null;
+      if (!keep) keep = ms.find(x => x.c.switching || x.c.__coopMowerLaunching || (x.c.linearVelocity && Math.abs(Number(x.c.linearVelocity.x) || 0) > 0.01)) || null;
+      if (!keep) keep = ms[0];
+      for (const x of ms) {
+        if (x === keep) continue;
+        try { x.n.destroy(); } catch (e) { /* ignore */ }
+        pushLog('mower', 'dedupe extra mower lane=' + l + ' drop=' + String(x.n.uuid || '').slice(-5));
+      }
+      if (lane.mower && lane.mower !== keep.c) { try { lane.mower = keep.c; } catch (e) { /* ignore */ } }
+      guardMowerSoundEvents(keep.c);
+    }
+  } catch (e) { /* ignore */ }
+}
+function hostFindMower(lane) {
+  try {
+    if (!lane) return { mw: null, launched: false };
+    let mw = null;
+    try { if (lane.mower && lane.mower.node && lane.mower.node.isValid) mw = lane.mower; } catch (e) { mw = null; }
+    if (mw) return { mw, launched: !!mw.switching };
+    // Native LawnMower.launch() clears lane.mower immediately, but its node stays in
+    // lane.prjLayer while it plays "Trans" -> "Attack" and drives off screen. Scan for it
+    // so snapshots keep reporting the launched mower's position/animation until it fades.
+    try {
+      const layer = lane.prjLayer || lane.node;
+      const kids = (layer && layer.children) || [];
+      for (const n of kids) {
+        if (!n || !n.isValid || !n.activeInHierarchy) continue;
+        let c = null;
+        try { c = M.LawnMower && n.getComponent ? n.getComponent(M.LawnMower) : null; } catch (e) { c = null; }
+        if (!c) { try { c = (n.components || []).find(x => x && x.db && typeof x.launch === 'function' && x.xMax !== undefined) || null; } catch (e) { c = null; } }
+        if (c && c.node && c.node.isValid) return { mw: c, launched: true };
+      }
+    } catch (e) { /* ignore */ }
+  } catch (e) { /* ignore */ }
+  return { mw: null, launched: false };
+}
 function buildSnapshot() {
   const c = lc();
   if (!c) return null;
@@ -4394,10 +4561,12 @@ function buildSnapshot() {
       if (projectiles.length >= 60) break;
     }
   } catch { /* ignore */ }
+  try { dedupeLaneMowers(); } catch (e) { /* ignore */ }
   const mowers = [];
   for (let l = 0; l < 5; l++) {
-    let mw = null; try { mw = M.Square?.getLane(l)?.mower || null; } catch { mw = null; }
-    mowers.push({ l, has: !!mw, x: mw ? round1(mw.worldPositionX) : null, st: mw ? (mw.switching ? 'launch' : 'idle') : 'gone' });
+    let mw = null, launched = false;
+    try { const hit = hostFindMower(M.Square?.getLane(l)); mw = hit.mw; launched = hit.launched; } catch { mw = null; launched = false; }
+    mowers.push({ l, has: !!mw, x: mw ? round1(mw.worldPositionX) : null, st: mw ? ((launched || mw.switching) ? 'launch' : 'idle') : 'gone' });
   }
   let cardList = [];
   try {
@@ -5327,6 +5496,7 @@ async function sceneWatcherTick() {
       pushLog('lang', 'manual language change detected -> respecting lang=' + M.MultiLanguage.currentLanguage);
       updateHud();
     }
+    if (ROLE === 'guest') { try { dedupeLaneMowers(); } catch (e) { /* ignore */ } }
     sendPingTick();
     updateConnectionState();
     hostSavePollTick();
@@ -5747,6 +5917,12 @@ function smoothProjectileMirrors() {
         try { ent.worldPositionX = tx; ent.worldPositionY = ty; ent.height = tz; } catch (err) { /* ignore */ }
       }
     }
+    try {
+      if (co._mowerRefs) for (const mw of Object.values(co._mowerRefs)) {
+        if (!mw || !mw.node || !mw.node.isValid || mw.__coopMowerTx == null) continue;
+        mw.worldPositionX = mw.__coopMowerTx;
+      }
+    } catch (e) { /* ignore */ }
     smoothGuestProgress();
     return;
   }
@@ -5773,6 +5949,15 @@ function smoothProjectileMirrors() {
   // last host snapshot here dragged it back to the guest's click point (reverse replay).
   for (const e of mirror.suns.values()) { const ent = e.entity; if (!ent || e.removed) continue; if (ent.__coopLocalFly || ent.collected) continue; step(ent, 0.25, false); }
   for (const e of mirror.drops.values()) { const ent = e.entity; if (!ent || e.removed) continue; if (ent.__coopLocalFly || ent.collected) continue; step(ent, 0.25, false); }
+  // Round 25: launched guest mowers are moved by the host snapshot stream (guest Character.update
+  // is frozen); smooth x between 12Hz snapshots like zombies/projectiles.
+  try {
+    if (co._mowerRefs) for (const mw of Object.values(co._mowerRefs)) {
+      if (!mw || !mw.node || !mw.node.isValid || mw.__coopMowerTx == null) continue;
+      const mx = mw.worldPositionX ?? mw.__coopMowerTx, tx = mw.__coopMowerTx;
+      if (Math.abs(tx - mx) > 0.05) mw.worldPositionX = mx + (tx - mx) * 0.35;
+    }
+  } catch (e) { /* ignore */ }
   smoothGuestProgress();
 }
 
@@ -5837,28 +6022,109 @@ function reconcileList(map, list, spawn, update, opts) {
     }
   }
 }
+function guestFindMower(lane) {
+  try {
+    if (lane && lane.mower && lane.mower.node && lane.mower.node.isValid) return lane.mower;
+  } catch (e) { /* ignore */ }
+  try {
+    const layer = lane && lane.prjLayer;
+    for (const n of ((layer && layer.children) || [])) {
+      if (!n || !n.isValid || !n.activeInHierarchy) continue;
+      let c = null;
+      try { c = M.LawnMower && n.getComponent ? n.getComponent(M.LawnMower) : null; } catch (e) { c = null; }
+      if (c && c.node && c.node.isValid) return c;
+    }
+  } catch (e) { /* ignore */ }
+  return null;
+}
+async function playGuestMowerSound(mw) {
+  try {
+    const sndName = mw && mw.attackSoundTauri;
+    if (!sndName) return;
+    if (!guestSoundMod) guestSoundMod = await imp('SoundRescourses');
+    const snd = guestSoundMod && (guestSoundMod.sounds || guestSoundMod.default || guestSoundMod.SoundRescourses);
+    if (snd && typeof snd.playOneShotTauri === 'function') snd.playOneShotTauri(sndName, 1, 0.1);
+  } catch (e) { /* ignore */ }
+}
+function guestLaunchMower(l, mw) {
+  try {
+    if (!mw || mw.__coopMowerLaunching) return;
+    guardMowerSoundEvents(mw);
+    mw.__coopMowerLaunching = true;
+    // Mirror native LawnMower.launch() visuals only: clear lane.mower, play the native
+    // "Trans" animation (its animationListener fires "switchingFalse" and switches to the
+    // looping "Attack" clip), then the host snapshot stream drives x until the node fades.
+    try { if (mw.inLane) mw.inLane.mower = null; } catch (e) { /* ignore */ }
+    try { mw.switching = true; } catch (e) { /* ignore */ }
+    try { mw.linearVelocity = new cc.Vec2(0, 0); mw.bodyLinearVelocity = 0; } catch (e) { /* ignore */ }
+    try { mw.db && mw.db.playAnimation('Trans', 1 / 0); } catch (e) { /* ignore */ }
+    try { void playGuestMowerSound(mw); } catch (e) { /* ignore */ }
+    pushLog('mower', 'guest mirror launch lane=' + l + ' anim=Trans');
+  } catch (e) { /* ignore */ }
+}
 function reconcileMowers(list) {
-  if (!Array.isArray(list)) return;
+  if (!Array.isArray(list) || ROLE !== 'guest') return;
+  if (!co._mowerRefs) co._mowerRefs = {};
+  if (!co._mowerEverHad) co._mowerEverHad = {};
   for (const m of list) {
-    let lane = null, mw = null;
-    try { lane = M.Square.getLane(m.l); mw = lane?.mower || null; } catch { lane = null; mw = null; }
-    if (!m.has) {
-      if (mw && mw.node) { try { mw.inLane && (mw.inLane.mower = null); mw.node.destroy(); } catch { /* ignore */ } }
-    } else if (mw && m.x != null) {
-      try { if (Math.abs((mw.worldPositionX ?? 0) - m.x) > 0.5) mw.worldPositionX = m.x; } catch { /* ignore */ }
-    } else if (!mw && lane && state.adoptedEpoch > 0 && lane.spawnMower && !state.mowerRespawn[m.l]) {
-      // After adopting a NEW host session (host refresh), the guest's own mower may already be
-      // gone while the fresh host still has one on this lane: respawn it once.
-      state.mowerRespawn[m.l] = true;
-      const lcC = lc();
-      const type = lcC?.mowerProps?.[0]?.MowerType;
-      Promise.resolve(lane.spawnMower(type)).then((nw) => {
-        if (nw && m.x != null) { try { nw.worldPositionX = m.x; } catch { /* ignore */ } }
-      }).catch(() => { /* ignore */ }).finally(() => {
-        setTimeout(() => { state.mowerRespawn[m.l] = false; }, 2500);
-      });
+    let lane = null;
+    try { lane = M.Square.getLane(m.l); } catch (e) { lane = null; }
+    let mw = co._mowerRefs[m.l] || null;
+    if (mw && (!mw.node || !mw.node.isValid)) mw = null;
+    if (!mw) mw = guestFindMower(lane);
+    if (m.has) {
+      if (!mw && lane && state.adoptedEpoch > 0 && co._mowerEverHad[m.l] && lane.spawnMower && !state.mowerRespawn[m.l]) {
+        // After adopting a NEW host session (host refresh), the guest's own mower may already be
+        // gone while the fresh host still has one on this lane: respawn it once. Requiring that
+        // this lane HAD a mower before prevents spawning a duplicate at normal battle start
+        // (two mowers used to overlap; launching one left the other idle, hiding the animation).
+        state.mowerRespawn[m.l] = true;
+        const lcC = lc();
+        const type = lcC?.mowerProps?.[0]?.MowerType;
+        Promise.resolve(lane.spawnMower(type)).then((nw) => {
+          if (nw) {
+            co._mowerRefs[m.l] = nw;
+            if (m.x != null) { try { nw.worldPositionX = m.x; } catch (e) { /* ignore */ } }
+          }
+        }).catch(() => { /* ignore */ }).finally(() => {
+          setTimeout(() => { state.mowerRespawn[m.l] = false; }, 2500);
+        });
+        continue;
+      }
+      if (!mw) continue;
+      guardMowerSoundEvents(mw);
+      co._mowerRefs[m.l] = mw; co._mowerEverHad[m.l] = true;
+      if (m.st === 'launch') {
+        mw.__coopMowerGone = 0;
+        if (!mw.__coopMowerLaunching) guestLaunchMower(m.l, mw);
+        if (m.x != null) { try { mw.__coopMowerTx = m.x; } catch (e) { /* ignore */ } }
+        try { if (lane && lane.mower === mw) lane.mower = null; } catch (e) { /* ignore */ }
+      } else {
+        try { mw.__coopMowerTx = null; } catch (e) { /* ignore */ }
+        if (m.x != null) {
+          try { if (Math.abs((mw.worldPositionX ?? 0) - m.x) > 0.5) mw.worldPositionX = m.x; } catch (e) { /* ignore */ }
+        }
+      }
+    } else {
+      if (mw && mw.node) {
+        if (mw.__coopMowerLaunching) {
+          // Host's launched mower has finished fading (2 consecutive gone snapshots avoid a
+          // transient scan miss hiding it early on the guest).
+          mw.__coopMowerGone = (mw.__coopMowerGone || 0) + 1;
+          if (mw.__coopMowerGone >= 2) {
+            try { mw.node.active = false; mw.node.destroy(); } catch (e) { /* ignore */ }
+            delete co._mowerRefs[m.l];
+            pushLog('mower', 'guest mirror mower removed lane=' + m.l);
+          }
+          continue;
+        }
+        try { if (lane && lane.mower === mw) lane.mower = null; if (mw.node) mw.node.destroy(); } catch (e) { /* ignore */ }
+      }
+      delete co._mowerRefs[m.l];
     }
   }
+  // Lanes that disappeared from the snapshot list: leave their mower alone only if it is still
+  // referenced; the next level's guestOnNewLevelInstance clears co._mowerRefs.
 }
 function applyCardsAndUi(snap) {
   const cards = cardsComp(); const ui = uiComp();
@@ -6573,6 +6839,7 @@ async function guestOnNewLevelInstance(c) {
   state.hostChoosingStage = null; state.chooser = null; state.chosenCards = [];
   pendingSnapshot = null; pendingEnded = null; state.hostEnded = null;
   guestResetPowerLocal('new-level');
+  co._mowerRefs = {}; co._mowerEverHad = {};
   resetGuestEnded(); hideEndOverlay();
   clearMirrors();
   state.phase = 'level';
@@ -7091,6 +7358,7 @@ function installFreezeWatchdog() {
 async function main() {
   hudInit();
   cursorInit();
+  installTouchBridge();
   bootReport('coop', 8, '正在启动游戏客户端…');
   loadCatalog().catch(() => {});
   pushLog('boot', `role=${ROLE} seat=${SEAT} room=${ROOM} level=${LEVEL_PARAM}(${LEVEL_ID}) names=${NAMES.join('|')}`);

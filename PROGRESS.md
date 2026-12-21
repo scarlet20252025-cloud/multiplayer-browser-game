@@ -1,3 +1,32 @@
+## Round 25（2026-12-21，release `20261218-pvz2-y`）
+
+用户反馈：**客机没有小推车动画**，以及**没有触屏适配、有手机**。
+
+### 小推车同步修复
+- 根因：主机快照只读 `lane.mower`，但原生 `LawnMower.launch()` 立刻把 `lane.mower` 置空，节点留在 `lane.prjLayer` 播放 `Trans` → 动画事件 `switchingFalse` → `Attack` 并向右冲出至 `xMax` 淡出。因此快照一启动就报 `has:false`，客机立刻销毁自己的小推车，完全没有冲出动画。
+- 修复：`hostFindMower()` 在 `lane.mower` 为空时扫描 `lane.prjLayer` 的 `LawnMower` 组件，持续上报 `{has:true, st:'launch', x}`；`guestLaunchMower()` 清 `lane.mower`、置 `switching`、播原生 `Trans`（原生事件自动切 `Attack`）并播放启动音；客机平滑跟随主机 x（0.35 插值），连续 2 次 `has:false` 后才销毁。
+- 额外根因：原生 `spawnMowers()` 在关卡初始化与 Let's Rock 各调用一次，快速开局时异步 `spawnMower()` 的 `if (this.mower)` 守卫发生竞态，同一车道生成两个 `EgyptMowerPRJ`（一个出车、一个 Idle 留原地遮住动画）。新增 `dedupeLaneMowers()` 保留 `lane.mower` 或已发车/移动中的小推车并销毁多余 Idle 副本；主机会在构建快照前去重、客机在 sceneWatcher 250ms 去重；客机“主机刷新后重生成小推车”仅在该车道之前确实有过小推车时触发，避免正常开局重复生成。
+- 探针 `probe-r25-mower.mjs` **3/3 PASS**：双端初始 Idle 同 x；主机 `launch()` 后客机依次播放 `Trans`→`Attack`；客机 x 跟随主机（最大差 <70px）；最终双端小推车都消失。
+
+- 额外防护：`probe-r22` 回归在约 137 秒时发现客机 `Character.soundEventListener` 的 `inLnC.getSquareType()` 空指针页面错误。根因是原生在 `characterOnLoad` 里通过 `body.db.addEventListener(SOUND_EVENT, this.soundEventListener)` 绑定了方法引用：既绕过原型包装，也不受此前仅覆盖 `ent.db.dispatchDBEvent` 影响。现 `silenceMirrorDb()` 同时静默 `ent.db` 与 `ent.body.db` 的所有 DragonBones 事件；小推车单独使用 `guardMowerSoundEvents()` 只过滤 SOUND_EVENT、保留 FRAME_EVENT `switchingFalse`（Trans→Attack 仍正常）；另保留 `Character.prototype.soundEventListener` 的空 `inLnC` 守卫。修复后 `probe-r22` 18/18 且页面错误为 0。
+
+### 手机触屏适配
+- 页面壳：viewport 加 `viewport-fit=cover`；`(pointer:coarse)`/窄屏媒体查询隐藏左右面板、压缩顶栏（保留复制邀请/全屏/返回）、横屏舞台适配视口高度、竖屏舞台靠上 100% 宽并显示“建议横屏游玩”；舞台/画布 `touch-action:none`、禁止选中/长按菜单/点按高亮；`100dvh` 页面无横竖滚动。
+- 输入桥：`installTouchBridge()` 在 `#GameCanvas` 捕获 `touchstart/touchmove/touchend/touchcancel`，阻止原始触摸流（不滚动/不缩放/不双击放大/不重复触发），在相同坐标合成 DOM `mousemove/mousedown/mouseup`，沿用 Cocos 原生鼠标/UI 逻辑与全部联机包装（选卡、一起摇滚、种植、客机意图转发、金手指按住拖动）；移动 16ms 节流并在结束补发最终坐标；桌面 DOM 覆盖层按钮保持原生触摸；屏蔽 `gesturestart`/`dblclick`。
+- 探针 `probe-r25-touch.mjs` **4/4 PASS**（双移动端 Edge 上下文 844×390、hasTouch/isMobile、真实 `touchscreen.tap` + CDP 触摸拖动）：
+  1. 移动端布局：舞台适配视口、面板隐藏、文档无滚动、`touch-action:none`、顶栏可见。
+  2. 触屏选 4 卡 + 一起摇滚成功；主机触屏点卡槽选中并点草坪种植，客机镜像到同一株。
+  3. 客机触屏选卡（意图转发主机）并点草坪，主机生成客机卡组植物且客机镜像。
+  4. 客机触屏点 Flame 金手指按钮并按住拖动：主机倒计时/pushed 推进，抬手后 pushed 结束、倒计时继续；竖屏 390×844 布局适配并显示横屏提示。
+- 新增 `tests/pvz2-coop-r25.test.mjs` 6 项；全套单测 **72/72**（含声音事件/body.db 静默守卫断言）；UTF-8 731 文件（含本记录）。
+
+### 回归与边界
+- **最终代码（coop `9464e1d7…`）实测**：`probe-r22` 18/18（0 页面错误）、`probe-r25-mower` 3/3（Trans→Attack）、`probe-r25-touch` 4/4（竖屏舞台顶部对齐 y=68）、`probe-loading-r21` 6/6、单测 72/72。
+- **紧邻代码（coop `8a53be6c…`，已含小推车去重/触屏桥，仅早于最后的声音事件守卫）实测**：`probe-r24` 12/12、`verify-round14` 21/21；最终代码未重跑这两项，只追加了 `silenceMirrorDb` body.db 覆盖、`guardMowerSoundEvents` 与 `Character.soundEventListener` 空 `inLnC` 守卫。
+- 边界：触屏验证为 Chromium/Edge 移动仿真（hasTouch/isMobile/dpr2 + CDP 触摸事件），非实体 iOS Safari/Android WebView；iOS 对 div 全屏仍可能不支持（响应式布局不依赖全屏）；竖屏小屏为 16:10 舞台 + 横屏提示，而非竖屏专属布局；小推车测试直接调用原生 `launch()`，与 `detectEnemy`/`ManualMower` 走同一方法；特殊世界的小推车/技能的未单独覆盖；平台验收仍只自动进入 Egypt1。
+- **发布 release `20261218-pvz2-y`**：全量 provision 8341 文件 / 520,955,157 B；`coop.js` 425,190 B，SHA-256 `9464e1d7…`；overlay 372,922 B；package zip 384,754,294 B。stage/refresh 到 release y，候选（19787/19788）平台验收 PASS，切公网后 Lan/Public 均 Running 并加载 y，公网平台验收 PASS；公网 `coop.js` 425,190 B、哈希与本地一致；QA 清理后仅剩 `131313` 与 `19191` 两间真实房。
+- 验证记录：[builds/verification/pvz2-gardendless-20261221-y.json](builds/verification/pvz2-gardendless-20261221-y.json)；日志在 `local/tmp/probe-r25-*`、`probe-r22-r25-final.log`、`probe-r24-r25-preceding.log`、`candidate-verify-y.log`、`public-verify-y.log`。
+
 ## Round 24（2026-12-21，release `20261218-pvz2-x`）
 
 按用户要求再做一轮性能检查优化，并尽可能彻底排查卡死/无响应与其它未注意到的同步问题。

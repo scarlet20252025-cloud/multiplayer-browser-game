@@ -196,6 +196,35 @@ const PVZ2_SHELL_CSS = `
 #pvz2-shell .pz-loading[data-failed="true"] .pz-load-percent{color:#ffd7a8}
 #pvz2-shell .pz-loading[data-failed="true"] .pz-load-detail{color:#ffd7c2}
 #pz-stage:fullscreen .pz-loading{min-height:100%}
+#pvz2-shell .pz-stage,#pvz2-shell .pz-stage #GameDiv,#pvz2-shell .pz-stage #GameCanvas{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#pvz2-shell .pz-btn,#pvz2-shell .pz-actions button,#pvz2-shell .pz-panel button,#pvz2-shell .pz-nav a{touch-action:manipulation}
+#pvz2-shell .pz-rotate-hint{display:none;margin:6px auto 0;padding:5px 10px;border-radius:9px;background:#fff8e5;color:#8a6d3b;font-size:12px;text-align:center;width:max-content;max-width:100%}
+@media (pointer:coarse) and (max-width:1100px),(max-width:780px){
+  html,body{overscroll-behavior:none!important;touch-action:manipulation}
+  #pvz2-shell .pz-main{padding:5px;width:100%;height:100dvh;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden}
+  #pvz2-shell .pz-header{padding:5px 8px;border-radius:11px;flex:0 0 auto;min-height:38px;gap:6px}
+  #pvz2-shell .pz-header h1{font-size:17px}
+  #pvz2-shell .pz-header p{display:none}
+  #pvz2-shell .pz-nav{gap:4px}
+  #pvz2-shell .pz-nav .pz-btn,#pvz2-shell .pz-nav a{min-height:34px;padding:5px 9px;font-size:12px;border-radius:8px}
+  #pvz2-shell .pz-grid{display:flex;flex-direction:column;gap:5px;margin-top:5px;flex:1 1 auto;min-height:0}
+  #pvz2-shell .pz-game{order:-1;width:100%;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  #pvz2-shell .pz-panel{display:none}
+  #pvz2-shell .pz-bottom{display:none}
+  #pvz2-shell .pz-stage{width:min(100%,calc((100dvh - 66px) * 1.6));max-width:none;aspect-ratio:16/10;border-width:2px;border-radius:10px;margin:0 auto}
+  #pvz2-shell .pz-banner{font-size:11px;padding:5px 8px}
+  #pvz2-shell .pz-loading{padding:10px;gap:6px}
+  #pvz2-shell .pz-loading-logo{font-size:22px;letter-spacing:1px}
+  #pvz2-shell .pz-loading-sub{font-size:12px}
+  #pvz2-shell .pz-load-percent{font-size:22px}
+  #pvz2-shell .pz-load-progress{height:12px}
+  #pvz2-shell #pz-exit-fullscreen{min-height:36px;padding:6px 12px;font-size:13px;top:6px;right:6px}
+}
+@media (pointer:coarse) and (orientation:portrait) and (max-width:780px){
+  #pvz2-shell .pz-game{justify-content:flex-start;padding-top:8px}
+  #pvz2-shell .pz-rotate-hint{display:block}
+  #pvz2-shell .pz-stage{width:100%;max-width:560px}
+}
 html,body{height:auto!important;min-height:100%!important}
 body{position:static!important;top:auto!important;left:auto!important;width:auto!important;height:auto!important;min-height:100vh!important;padding:0!important;margin:0!important;border:0!important;display:block!important;overflow-x:hidden!important;overflow-y:auto!important;text-align:left!important;cursor:default;color:#20215c!important;background:linear-gradient(145deg,#bfeaff,#e5efff 45%,#f0e6ff) fixed!important;font:15px "Microsoft YaHei UI",system-ui,sans-serif!important}
 `;
@@ -226,10 +255,11 @@ const PVZ2_SHELL_TAIL = '<div class="pz-banner" id="pz-banner" hidden></div></di
   + '<p>双人合作同步游玩：以房主画面为准，双方共享战场、关卡进度与房间存档。世界与关卡按正常游戏规则逐步解锁，不会默认全开。</p>'
   + '<p>主菜单、世界地图、选关、花园、图鉴、商店与结算都跟随房主操作；客机点击会转交给房主执行。</p>'
   + '<p>两位玩家各有独立的选卡与放置状态：一方拿起卡片还没放下时，另一方不会替它放下或抢占。</p>'
-  + '<h2>操作</h2><p><kbd>鼠标左键</kbd> 选卡、种植、收集阳光与掉落</p>'
+  + '<h2>操作</h2><p><kbd>鼠标左键 / 手指轻触</kbd> 选卡、种植、收集阳光与掉落；金手指按住拖动</p>'
   + '<p><kbd>全屏</kbd> 右上角按钮可把游戏单独放大到全屏，<kbd>Esc</kbd> 退出全屏</p>'
   + '<p class="pz-hint">保持本页在前台：切到后台标签页时浏览器会降低游戏帧率。掉线时对局会暂停等待重连。</p></aside>'
-  + '</div><div class="pz-bottom" id="pz-bottom">正在加载游戏…</div></main></div>';
+  + '</div><div class="pz-rotate-hint" id="pz-rotate-hint">建议横屏游玩：画面更大，操作更顺手</div>'
+  + '<div class="pz-bottom" id="pz-bottom">正在加载游戏…</div></main></div>';
 const PVZ2_SHELL_SCRIPT = `<script>
 (function(){
   function ready(fn){ if(document.readyState!=='loading') fn(); else document.addEventListener('DOMContentLoaded', fn); }
@@ -322,6 +352,8 @@ const PVZ2_STORAGE_SHIM = `<script id="pvz2-seat-storage-shim">
 </script>`;
 function prepareIndex(html) {
   let out = html;
+  // Round 25: mobile/touch viewport (cover safe areas, no pinch zoom, no 300ms tap delay).
+  out = out.replace(/<meta\s+name=["']viewport["'][^>]*>/i, '<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,minimal-ui" />');
   if (!/pvz2-boot-monitor/.test(out)) {
     if (!/<head[^>]*>/i.test(out)) fail('index.html has no <head> for boot monitor');
     out = out.replace(/<head[^>]*>/i, tag => tag + '\n<script id="pvz2-boot-monitor">\n' + bootMonitorText + '\n</script>');

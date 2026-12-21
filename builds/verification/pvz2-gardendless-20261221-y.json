@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261221-pvz2-y",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-21T04:38:00Z",
+  "product": {
+    "release": "20261218-pvz2-y",
+    "previousRelease": "20261218-pvz2-x",
+    "version": "0.16.31",
+    "cocosEngine": "3.8.4",
+    "fileCount": 8341,
+    "bytes": 520955157,
+    "coopBytes": 425190,
+    "coopSha256": "9464e1d72a6115b96c4fd4330e613ff039548629d54c2b3c5ecab0cb0d50c1cf",
+    "overlayBytes": 372922,
+    "overlaySha256": "3ac8f9522b418f7e76f62407ed4bbfac95eda17988d8e91fa4987a794b631ed9",
+    "packageZipBytes": 384754294,
+    "packageZipSha256": "2421bb0d329100555ecf3d7483357da111ce93e4af05ba7486afd6616d6fb751",
+    "candidatePlatformVerify": "PASS / EXIT=0",
+    "publicPlatformVerify": "PASS / EXIT=0",
+    "publicCoopBytes": 425190,
+    "publicCoopSha256": "9464e1d72a6115b96c4fd4330e613ff039548629d54c2b3c5ecab0cb0d50c1cf",
+    "publicRoomsAfterQaCleanup": [
+      "131313",
+      "19191"
+    ],
+    "qaRoomsRemaining": 0
+  },
+  "verification": {
+    "probeR25Mower": {
+      "result": "PASS 3/3",
+      "code": "final coop 9464e1d7",
+      "durationSeconds": 51.5,
+      "checks": [
+        "initial Idle mower sync at matching x",
+        "guest plays Trans then Attack while host launches",
+        "guest x follows host within 55.1px and both disappear"
+      ]
+    },
+    "probeR25Touch": {
+      "result": "PASS 4/4",
+      "code": "final coop 9464e1d7",
+      "durationSeconds": 55.6,
+      "checks": [
+        "mobile layout 844x390 fits with no scroll, panels hidden, touch-action none",
+        "host touch selects card + taps lawn -> plant mirrored on guest",
+        "guest touch selects (forwarded) + taps lawn -> host plants and guest mirrors",
+        "guest touch PowerUps Flame button + touch-hold drag -> host/guest index 0 countdown 1.9s pushed true; portrait 390x844 stage top y=68, rotate hint shown"
+      ]
+    },
+    "probeR22": {
+      "result": "PASS 18/18",
+      "code": "final coop 9464e1d7",
+      "durationSeconds": 155.7,
+      "pageErrors": 0,
+      "note": "third run; first two failed 17/18 on guest getSquareType page error from mower SOUND_EVENT, fixed by silenceMirrorDb body.db coverage + guardMowerSoundEvents + soundEventListener guard"
+    },
+    "probeLoadingR21": {
+      "result": "PASS 6/6",
+      "code": "final coop 9464e1d7",
+      "durationSeconds": 49.5
+    },
+    "unitTests": {
+      "result": "72/72 pass",
+      "files": 10,
+      "note": "includes tests/pvz2-coop-r25.test.mjs 6 tests"
+    },
+    "utf8Check": {
+      "result": "731 text files passed (final incl. this record)"
+    },
+    "probeR24": {
+      "result": "PASS 12/12",
+      "code": "coop 8a53be6c (preceding code: mower dedupe + touch bridge, before final DragonBones sound-event guards)",
+      "durationSeconds": 119.4
+    },
+    "verifyRound14": {
+      "result": "PASS 21/21",
+      "code": "coop 8a53be6c (preceding code)",
+      "durationSeconds": 238.0
+    }
+  },
+  "fixes": {
+    "guestMowerAnimation": [
+      "hostFindMower scans lane.prjLayer after lane.mower cleared",
+      "snapshot st launch persists until node gone",
+      "guestLaunchMower plays Trans then native switchingFalse switches to Attack",
+      "guest x smoothed toward host tx (0.35), destroyed after 2 gone snapshots",
+      "dedupeLaneMowers removes duplicate idle spawnMowers race copies on host and guest"
+    ],
+    "mobileTouch": [
+      "viewport-fit=cover + coarse-pointer/narrow CSS: panels hidden, header compact, 16:10 stage fits viewport, portrait top-aligned stage + rotate hint, 100dvh no page scroll, touch-action none",
+      "installTouchBridge: canvas touch events suppressed and converted to synthetic DOM mouse events so native UI/coop wrappers are reused; no native double activation/scroll/zoom"
+    ],
+    "soundEventSafety": [
+      "silenceMirrorDb overrides dispatchDBEvent on ent.db and ent.body.db",
+      "guardMowerSoundEvents filters SOUND_EVENT only and preserves FRAME_EVENT switchingFalse",
+      "Character.prototype.soundEventListener guarded against missing inLnC"
+    ]
+  },
+  "knownLimits": [
+    "Touch validated in Chromium/Edge mobile emulation (hasTouch/isMobile, dpr 2, touchscreen.tap + CDP touch events), not physical iOS Safari/Android WebView.",
+    "iOS may not support fullscreen on a div; responsive layout does not depend on fullscreen.",
+    "Small portrait screens show a 16:10 stage with a landscape hint rather than a portrait-native game layout.",
+    "Mower probe calls native launch() directly on lane 1; special-world mower variants/skills not separately exercised.",
+    "probe-r24 (12/12) and verify-round14 (21/21) were run on coop 8a53be6c immediately before the final sound-event guards; final code hash 9464e1d7 was verified by probe-r22 18/18, mower 3/3, touch 4/4, loading 6/6, unit 72/72 and candidate/public platform verification.",
+    "Platform verify auto-enters Egypt1 only."
+  ]
+}
