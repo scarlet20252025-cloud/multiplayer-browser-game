@@ -35,7 +35,7 @@ test('freeze watchdog records errors/WebGL loss and never auto-reloads: manual o
   assert.match(COOP, /webglcontextlost/);
   assert.match(COOP, /webglcontextrestored/);
   assert.match(COOP, /lastPageError/);
-  assert.match(COOP, /document\.hasFocus\(\)/);
+  // Round 28: freeze detection works for visible side-by-side (unfocused) windows too.
   assert.match(COOP, /auto resume/);
   assert.match(COOP, /showFreezeOverlay\(diag\)/);
   assert.match(COOP, /pz-coop-freeze-reload/);
@@ -48,20 +48,20 @@ test('freeze watchdog records errors/WebGL loss and never auto-reloads: manual o
   assert.match(COOP, /installFreezeWatchdog\(\);/);
 });
 
-test('mirror animations play one pass and only replay looping states reported again after the clip ends', () => {
+test('mirror animations loop known loops natively, hold one-shots, and only replay active host animations', () => {
   const applyEx = COOP.match(/function applyAnimEx\(e, animName, animT\)[\s\S]*?\n\}/);
   assert.ok(applyEx, 'applyAnimEx not found');
-  assert.match(applyEx[0], /e\.db\.playAnimation\(animName, 1\)/);
-  assert.doesNotMatch(applyEx[0], /1 \/ 0/);
-  assert.match(COOP, /function maintainMirrorAnim\(ent\)/);
-  assert.match(COOP, /let arm = ent\.db\.armature;/);
-  assert.match(COOP, /if \(typeof arm === 'function'\) arm = arm\.call\(ent\.db\)/);
-  assert.match(COOP, /\(ent\.__coopAnimLastSnapAt \|\| 0\) > ent\.__coopAnimEndedAt/);
-  assert.match(COOP, /const oneShotClip = \/\^\(Shoot\|Plant\|AbsorbStart\|Death\|Die\)/);
-  assert.match(COOP, /if \(oneShotClip\) return;/);
-  assert.match(COOP, /if \(\(ent\.__coopAnimLastSnapAt \|\| 0\) > ent\.__coopAnimEndedAt\)/);
-  assert.match(COOP, /maintainMirrorAnim\(ent\)/);
+  assert.match(applyEx[0], /const loopClip = \/\^\(Walk\|/);
+  assert.match(applyEx[0], /playAnimation\(animName, loopClip \? -1 : 1\)/);
+  assert.match(applyEx[0], /__coopHostAnimT/);
+  assert.match(applyEx[0], /__coopHostAnimActive/);
+  const maintain = COOP.match(/function maintainMirrorAnim\(ent\)[\s\S]*?\n\}/);
+  assert.ok(maintain, 'maintainMirrorAnim not found');
+  assert.match(maintain[0], /Shoot\|Plant\|AbsorbStart\|Death\|Die\|Grow/);
+  assert.match(maintain[0], /__coopHostAnimActive === false\) return/);
+  assert.match(maintain[0], /__coopHostAnimActive !== false && \(ent\.__coopAnimLastSnapAt \|\| 0\) > ent\.__coopAnimEndedAt/);
 });
+
 
 test('boot monitor ignores fullscreen/generic unhandled rejections and binds retry controls on paint', () => {
   assert.match(MONITOR, /quietFullscreen\(window\.Document && Document\.prototype/);

@@ -1,6 +1,6 @@
 {
-  "ok": false,
-  "passed": 20,
+  "ok": true,
+  "passed": 21,
   "total": 21,
   "checks": [
     {
@@ -151,41 +151,41 @@
             "tween": false,
             "intents": [
               {
-                "at": 1797842494723,
+                "at": 1797846365416,
                 "seq": 1,
                 "kind": "click",
                 "ok": true
               },
               {
-                "at": 1797842494784,
+                "at": 1797846365487,
                 "seq": 2,
                 "kind": "click",
                 "ok": true
               },
               {
-                "at": 1797842525445,
+                "at": 1797846396742,
                 "seq": 3,
                 "kind": "click",
                 "ok": true
               },
               {
-                "at": 1797842525453,
+                "at": 1797846396748,
                 "seq": 4,
                 "kind": "click",
                 "ok": true
               }
             ],
             "logs": [
-              "08:41:50.176 save host save sent rev=11 bytes=27010 (savePP)",
-              "08:41:51.171 save host save sent rev=12 bytes=27010 (savePP)",
-              "08:41:52.181 save host save sent rev=13 bytes=27010 (savePP)",
-              "08:41:53.178 save host save sent rev=14 bytes=27010 (savePP)",
-              "08:42:01.854 save host save sent rev=15 bytes=29544 (savePP)",
-              "08:42:02.533 save host save sent rev=16 bytes=29544 (savePP)",
-              "08:42:03.543 save host save sent rev=17 bytes=29544 (savePP)",
-              "08:42:04.547 save host save sent rev=18 bytes=29544 (savePP)",
-              "08:42:05.545 save host save sent rev=19 bytes=29544 (savePP)",
-              "08:42:07.962 save host save sent rev=20 bytes=30237 (savePP)"
+              "09:46:22.466 save host save sent rev=14 bytes=27011 (savePP)",
+              "09:46:23.482 save host save sent rev=15 bytes=27011 (savePP)",
+              "09:46:26.481 conn status ok -> unstable",
+              "09:46:27.103 conn status unstable -> ok",
+              "09:46:33.288 save host save sent rev=16 bytes=29545 (savePP)",
+              "09:46:33.934 save host save sent rev=17 bytes=29545 (savePP)",
+              "09:46:34.935 save host save sent rev=18 bytes=29545 (savePP)",
+              "09:46:35.931 save host save sent rev=19 bytes=29545 (savePP)",
+              "09:46:36.940 save host save sent rev=20 bytes=29545 (savePP)",
+              "09:46:39.262 save host save sent rev=21 bytes=30238 (savePP)"
             ]
           },
           "g": {
@@ -200,18 +200,18 @@
             "wmBusy": null,
             "tween": false,
             "logs": [
-              "08:41:58.086 scene guest followed host scene zenGardenScene",
-              "08:42:01.868 save applied room-save rev=16 changed=true bytes=29284",
-              "08:42:01.869 save save UI refreshed in place (room-save)",
-              "08:42:03.026 save applied room-save rev=17 changed=false bytes=29284",
-              "08:42:03.061 scene guest refreshed zenGarden after room-save",
-              "08:42:03.850 save applied room-save rev=18 changed=false bytes=29284",
-              "08:42:03.921 scene guest followed host scene worldMapScene WM=1",
-              "08:42:04.561 save applied room-save rev=19 changed=false bytes=29284",
-              "08:42:05.561 save applied room-save rev=20 changed=false bytes=29284",
-              "08:42:07.292 scene guest followed host scene storeScene",
-              "08:42:07.970 save applied room-save rev=21 changed=true bytes=29977",
-              "08:42:07.974 save save UI refreshed in place (room-save)"
+              "09:46:29.479 scene guest followed host scene zenGardenScene",
+              "09:46:33.305 save applied room-save rev=17 changed=true bytes=29285",
+              "09:46:33.305 save save UI refreshed in place (room-save)",
+              "09:46:34.419 save applied room-save rev=18 changed=false bytes=29285",
+              "09:46:34.449 scene guest refreshed zenGarden after room-save",
+              "09:46:35.447 save applied room-save rev=19 changed=false bytes=29285",
+              "09:46:35.512 scene guest followed host scene worldMapScene WM=1",
+              "09:46:35.940 save applied room-save rev=20 changed=false bytes=29285",
+              "09:46:36.949 save applied room-save rev=21 changed=false bytes=29285",
+              "09:46:38.687 scene guest followed host scene storeScene",
+              "09:46:39.269 save applied room-save rev=22 changed=true bytes=29978",
+              "09:46:39.274 save save UI refreshed in place (room-save)"
             ]
           }
         }
@@ -333,8 +333,8 @@
           "h": "egypt2",
           "g": "egypt2"
         },
-        "startTsBefore": 1797842573548,
-        "startTsAfter": 1797842584422
+        "startTsBefore": 1797846444705,
+        "startTsAfter": 1797846455677
       }
     },
     {
@@ -350,8 +350,8 @@
           "g": 0
         },
         "d2State": "picked-and-started",
-        "startTsBefore": 1797842584422,
-        "startTsAfter": 1797842596684
+        "startTsBefore": 1797846455677,
+        "startTsAfter": 1797846467866
       }
     },
     {
@@ -514,9 +514,9 @@
     },
     {
       "name": "E1 guest native pause 退出游戏 via real clicks (exit -> confirm Delete): guest navigates back to lobby; host shows offline/waiting state",
-      "pass": false,
+      "pass": true,
       "detail": {
-        "guestUrl": "http://127.0.0.1:59431/index.html?seat=1&room=r14menu&names=%E5%90%91%E6%97%A5%E8%91%B5%E9%98%9F%E9%95%BF%7C%E8%B1%8C%E8%B1%86%E5%B0%84%E6%89%8B&coopws=ws%3A%2F%2F127.0.0.1%3A59427%2F",
+        "guestUrl": "http://127.0.0.1:51757/?room=r14menu&game=pvz2-gardendless",
         "gp0": {
           "paused": true,
           "rootActive": true,
@@ -556,14 +556,49 @@
           }
         },
         "gp1": {
-          "err": "TypeError: Cannot read properties of null (reading 'ExitWindow')"
+          "paused": true,
+          "rootActive": true,
+          "kids": [
+            {
+              "name": "ExitButton",
+              "fx": 0.3125,
+              "fy": 0.6663894230769231,
+              "active": true
+            },
+            {
+              "name": "RestartButton",
+              "fx": 0.5,
+              "fy": 0.6663894230769231,
+              "active": true
+            },
+            {
+              "name": "ResumeButton",
+              "fx": 0.6875,
+              "fy": 0.6663894230769231,
+              "active": true
+            }
+          ],
+          "exitSure": {
+            "fx": 0.578125,
+            "fy": 0.6304902683002482,
+            "active": true
+          },
+          "restartSure": {
+            "fx": 0.578125,
+            "fy": 0.6304902683002482,
+            "active": false
+          },
+          "activeSure": {
+            "exit": true,
+            "restart": false
+          }
         },
-        "battleForExit": false,
+        "battleForExit": true,
         "hostWaitAfterGuestExit": {
-          "conn": "ok",
-          "hostPaused": false,
-          "overlay": false,
-          "overlayText": ""
+          "conn": "waiting",
+          "hostPaused": true,
+          "overlay": true,
+          "overlayText": "队友已掉线，已暂停等待重连\n等待队友 豌豆射手 重连… 已等待 0s\n取消等待，继续单人\n返回房间"
         }
       }
     },
@@ -571,10 +606,10 @@
       "name": "E2 HUD 返回房间 real click on host navigates host to lobby URL (/?room=...)",
       "pass": true,
       "detail": {
-        "hostUrl": "http://127.0.0.1:59431/?room=r14menu&game=pvz2-gardendless"
+        "hostUrl": "http://127.0.0.1:51757/?room=r14menu&game=pvz2-gardendless"
       }
     }
   ],
   "pageErrors": [],
-  "verifiedAt": "2026-12-21T08:45:41.856Z"
+  "verifiedAt": "2026-12-21T09:48:37.873Z"
 }

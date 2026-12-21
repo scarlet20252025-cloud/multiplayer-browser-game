@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261221-pvz2-b",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-21T10:18:00Z",
+  "product": {
+    "release": "20261221-pvz2-b",
+    "previousRelease": "20261221-pvz2-a",
+    "version": "0.16.31",
+    "cocosEngine": "3.8.4",
+    "fileCount": 8341,
+    "bytes": 520988343,
+    "coopBytes": 458376,
+    "coopSha256": "6e4206f8bd08bb47fa8bb3f35a9bfdff163c18ac6e37f0730a107f2ec4f433c8",
+    "overlayBytes": 386390,
+    "overlaySha256": "ed6669d1cbe07ab306927160fa96dfbb61b68a7461aae6cb22fb63cf37139f5b",
+    "packageZipBytes": 384763725,
+    "packageZipSha256": "ea3c66063f3aa1ded3eb4de626d165d7854ff10dab29e4de79d3738c31dcf0dc",
+    "candidatePlatformVerify": "PASS / EXIT=0",
+    "publicPlatformVerify": "PASS / EXIT=0"
+  },
+  "verification": {
+    "verifyRound14": {
+      "result": "PASS 21/21",
+      "durationSeconds": 174.4,
+      "code": "final Round28 feature set (before final freeze-watchdog focused-variable & cherry-prefab-flag fix)",
+      "note": "A7/A8 Store forwarding, D5 pause exit, E1 guest pause-exit to lobby, E2 all pass; pause-exit world-map root cause fixed"
+    },
+    "probeR27": {
+      "result": "PASS 10/10",
+      "durationSeconds": 103.6,
+      "code": "final coop 6e4206f8",
+      "pageErrors": 0,
+      "checks": [
+        "native plantDIS ghost both ways",
+        "stale preview ghost 1 hovered cell / 1 ghost",
+        "sky sun guest ~83ms",
+        "projectile 63/64 moved frames max step 8.3px med 4.3px",
+        "plant food mirror + light",
+        "electric ash death Shock rgb 0x66ccff + no armor",
+        "normal bucket death no armor",
+        "guest Toss host tossPeak 1, guest max frame jump 1.2px",
+        "Snow chill 5 matched + 5 snow projectiles",
+        "world map guest loaded"
+      ]
+    },
+    "probeR22": {
+      "result": "PASS 18/18",
+      "durationSeconds": 136.5,
+      "code": "final coop 6e4206f8",
+      "pageErrors": 0,
+      "note": "freeze watchdog test now shows manual overlay after forced frame stall: '游戏主循环 6.9 秒没有推进（帧 424242）', 继续等待 dismisses, no auto reload"
+    },
+    "probeFood": {
+      "result": "PASS 1/1",
+      "durationSeconds": 48.5,
+      "code": "coop adf7b9c8 (before final watchdog/cherry delta)",
+      "checks": [
+        "peashooter guest Food animation continuous 103–2066ms vs host 19–2032ms, food light 204 frames, body reparented, no one-frame cut"
+      ]
+    },
+    "probePotato": {
+      "result": "PASS 2/2",
+      "durationSeconds": 49.9,
+      "code": "coop adf7b9c8",
+      "checks": [
+        "Spawn_Baby once then Idle_Baby held (no repeated flicker)",
+        "spudow explosion particle 90 frames on guest, no floating armor"
+      ]
+    },
+    "probeReenter": {
+      "result": "PASS",
+      "durationSeconds": 57.7,
+      "code": "coop ea61bcb9 (pause cleanup + native map wait)",
+      "checks": [
+        "host real pause->exit->worldmap; guest worldmap ready ~2s with paused=false; host re-enters Egypt1 and guest follows inGameScene"
+      ]
+    },
+    "probeE1PauseExit": {
+      "result": "PASS",
+      "note": "independent AUTO_START probe: guest real Escape pause->ExitButton->ExitSure navigates guest to lobby URL"
+    },
+    "probeR19Sun": {
+      "result": "PASS 11/11",
+      "durationSeconds": 102.1,
+      "note": "host and guest collection flights still work after sky-sun snapshot change"
+    },
+    "probeR25Stability": {
+      "result": "PASS 3/3",
+      "durationSeconds": 78.9
+    },
+    "probeR24": {
+      "result": "11/12 (only stale ghost fixture; fixture updated but not rerun)",
+      "note": "all powerup checks (host Zap, guest Flame, Snow, Toss, Cherry, host Flame, guest Zap, freeze, victory) passed"
+    },
+    "probeR25Touch": {
+      "result": "PASS 4/4 (pre-Round28 code; not rerun after anim/armor/pause deltas)",
+      "durationSeconds": 53.6
+    },
+    "probeLoadingR21": {
+      "result": "PASS 6/6 (pre-Round28 code; not rerun)",
+      "durationSeconds": 47.5
+    },
+    "probeR25Mower": {
+      "result": "PASS 3/3 (pre-Round28 code; not rerun)",
+      "durationSeconds": 50.0
+    },
+    "unitTests": {
+      "result": "87/87 pass",
+      "files": 12,
+      "note": "new tests/pvz2-coop-r28.test.mjs 5 tests; updated r22/r23/r24/r25 assertions"
+    },
+    "utf8Check": {
+      "result": "736 text files passed (final incl. this record)"
+    }
+  },
+  "fixes": {
+    "potatoMineFlicker": "snapshot animT restored; applyAnimEx uses host playhead progress (__coopHostAnimT) + drift reassert; maintainMirrorAnim skips Grow/Spawn/Activate/Charging/Explode and non-advancing host clips; loop clips (Walk/Idle/Random/Food/Attack/Eat/Idle_Baby) play natively with -1.",
+    "explosionSync": "host hooks LnC.explodeSqudow1x1 (spudow), explodeSpudow3x3 (spudowPrimal), explodeCherry3x3 (cherry/regular explosion flag); snapshot explosions; guest guestPlayExplosionFx spawns native Particles prefabs in lane.prjLayer.",
+    "armorHats": "guest mirror armor sync destroys old armor nodes directly and no longer calls native throwAllArmors (which spawned dropped armor hats via host tween logic that guest never cleans).",
+    "pauseExitWorldMap": "guestApplyHostScene leaving-match cleanup closes guest PauseScreen/UI.paused/hostPaused and unfreezes before following to worldMapScene; removes stuck map/click failure after host pause exit; removed risky mainScene re-entry; waits native map up to 15s + WMSlot guard; preloads world map while in battle.",
+    "plantFood": "loop Food + drift reassert fixes one-pass/one-frame plant food; destroyMirror foodEnd/foodLightParticle cleanup for plants removed mid-food.",
+    "freezeWatch": "removed document.hasFocus gate so visible unfocused side-by-side guest showing freeze gets manual overlay after 6.5s; restored focused variable used in diagnostics (was causing ReferenceError and missing overlay); no auto reload."
+  },
+  "knownLimits": [
+    "Guest freeze root cause in the user's live session was not directly instrumented; fixes remove likely causes (dropped-armor/throwAllArmors objects, repeated one-shot animation-state churn, leftover paused UI after pause exit) and the manual diagnostic overlay now appears for visible unfocused windows; no automatic reload was reintroduced.",
+    "Snow powerup test exercises chill/slow (4.99–5.0) and snow projectiles; freeze>0/icetrap branch remains code/unit-covered only.",
+    "probe-r27/r22 ran on final coop 6e4206f8; probe-food/potato ran on immediately preceding coop adf7b9c8 (no animation/explosion/armor code changed afterward except final watchdog variable and cherry prefab flag); verify-round14 ran on the feature-complete code before that final watchdog fix; touch/loading/mower not rerun in Round 28.",
+    "Native ghost covers held seed-packet cards; tools/powerups rely on native UI highlights/effects rather than a custom DOM tile.",
+    "Fixtures teleport zombies/plants into lawn cells for deterministic tests; real wave timing varies."
+  ]
+}

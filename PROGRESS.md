@@ -1,3 +1,24 @@
+## Round 28（2026-12-21，release `20261221-pvz2-b`，关联问题拓宽检查）
+
+用户追加反馈：主机暂停退出后客机卡死/重进异常；土豆地雷反复土埋冒出闪烁、爆炸不同步没动画、客机卡死、僵尸帽子留在原地；客机叶绿素强化动画仍只有一帧；客机又会卡死。对 Round 27 同类机制做拓宽回归：`probe-r19-sun` 11/11（含新天空阳光快照下主人/客机拾取飞行）、`probe-r25-stability` 3/3、`probe-r24` 金手指全套 11/12（唯一失败是旧探针选卡后鼠标离开草坪导致原生虚影隐藏，探针夹具已修正），并新增 `probe-potato`、`probe-food`、`probe-reenter-tmp`。
+
+### 发现与修复
+- **土豆地雷反复闪烁 + 客机动画状态churn**：快照不含 `animT`，`applyAnimEx` 仅按动画名切换；`maintainMirrorAnim` 把 Grow/Spawn/Idle_Baby 等一次性/单帧动画当成循环，在主机 playhead 已停在末帧后，每次快照仍重播 `Spawn_Baby`，造成“土埋/冒出”反复闪烁并持续创建 DragonBones 动画状态（潜在卡死/高 CPU 来源）。修复：快照植物/僵尸重新携带 `animT`；`applyAnimEx` 用主机 playhead 是否推进（`__coopHostAnimT`）判断循环/保持末帧，并检测实际 DB 动画名漂移后按主机快照重新断言；`maintainMirrorAnim` 对 `Grow/Activate/Charging/Explode/Spawn*` 与主机 playhead 停止推进的动画不重播；已知循环动画（Walk/Idle/Random/Food/Attack/Eat/Idle_Baby 等）直接用 DragonBones `-1` 原生无限循环，消除每次循环末停顿。探针：客机土豆雷 `Spawn_Baby` 仅一次 → `Idle_Baby` 保持（452 帧采样），无重复冒出。
+- **客机帽子残留**：`updateZombieMirror` 在客机护甲变化时调用了原生 `ent.throwAllArmors()`，它会在客机草坪生成原生掉落护甲（cone/bucket）并播放掉落 tween；客机冻结不跑完整清理逻辑，帽子就留在原地。现客机镜像只销毁旧护甲节点并清空 `armors` 再按主机快照添加，不再生成任何掉落护甲。探针：土豆雷爆炸后客机活跃护甲 0（1x1 范围外僵尸保留自己的护甲）。
+- **土豆雷/樱桃爆炸不同步**：新增 `installExplosionFxHooks()` 包装 `LnC.explodeSqudow1x1 / explodeSpudow3x3 / explodeCherry3x3`，主机记录 `explosions` 随快照下发；客机 `guestPlayExplosionFx()` 在对应 `lane.prjLayer` 复现原生 `Particle.spudow() / spudowPrimal() / explosion(false)` 预制体（樱桃缩放 0.7）。探针：土豆雷爆炸后客机出现 3 个原生爆炸节点、连续 90 帧可见，无 page errors，客机帧数持续推进（4779→4875）。
+- **主机暂停退出后客机世界地图卡死/后续不跟随**：主机在暂停菜单点“退出游戏”时，客机 UI 仍是 `paused=true`；客机进入 worldMapScene 后 `currentWM/WMSlot` 始终为 null（加载花朵/黑屏、点击转发失效），后续主机重进关卡客机也不跟随（这也是 verify-round14 E1 `battleForExit:false` 的根因）。现在 `guestApplyHostScene` 离开战斗前先关闭客机暂停屏、把 `UI.paused=false`、隐藏 PauseScreen、清 `hostPaused` 并 `setFrozen(false)`。探针 `probe-reenter-tmp`：主机真实暂停→退出→世界地图，客机约 2 秒内 `currentWM=1, WMSlot 可用, paused=false`；主机再点 Egypt1，客机正确跟随进入 `inGameScene`。同时撤回 Round 27 的强制 `mainScene→worldMapScene` 重入恢复（它会在原生加载未完成时竞争 `loadWM/unloadWM`，抛 `_prefab` / `WMSlot.node` pageerror），改为等待原生世界地图最多 15s + `WMSlot/node` 有效性守卫后再 `switchWM`。
+- **客机叶绿素强化动画只有一帧/提前中断**：`probe-food` 实测豌豆射手：客机 `ent.food(true)` 的 Food 动画原生控制器只播一遍后自行切到 Random/Idle，而主机 Food 持续约 2 秒；旧逻辑只在动画名变化时播一次，导致中途丢动画。修复：循环动画（含 Food）用 `-1` 原生循环；`applyAnimEx` 检测实际 DB 动画名与主机快照不一致（drift）时立即按主机快照重新断言。修复后客机 Food 从 103ms 连续到 2066ms（主机 19–2032ms），foodLight 粒子 210 帧、body 在 `New Node` 与 `PeashooterPLANT` 间切换正常；`probe-food` PASS。
+- **植物能量豆中途被销毁清理**：`destroyMirror` 对 `__coopFooding` 植物先调用 `foodEnd()` 并把 `foodLightParticle` 销毁，避免 body 被 reparent 到 `foodPlantLayer` 后成为孤立节点残留。
+- **客机冻结看门狗**：移除 `document.hasFocus()` 门控——两个窗口并排时客机通常没有焦点，旧逻辑会在真正冻结时连诊断面板都不显示。现在只要页面 `visible` 且战斗中异常停滞 ≥6.5 秒就显示手动恢复面板（仍不自动 reload，避免遮挡窗口 rAF 节流误重启）；同时保留引擎暂停自动 resume 与 `window focus` 恢复。
+
+### 验证与发布
+- 单测：12 个测试文件 **87/87 pass**（新增 `tests/pvz2-coop-r28.test.mjs` 5 项；更新 r22/r23/r24/r25 受行为变化影响的断言）。
+- `verify-round14` **21/21 PASS**（174.4s；A7/A8 Store 点击转发、D5 暂停退出回地图、E1 客机真实暂停退出返回大厅、E2 全部通过——暂停退出清理修复了 E1 此前 `battleForExit:false` 根因）。
+- `probe-r27` **10/10 PASS**（103.6s，最终 coop `6e4206f8`；原生虚影、残留虚影、天空阳光、投射物 63/64 帧位移、能量豆、电击 ash、铁桶普通死亡、Toss、Snow、世界地图）。
+- `probe-r22-cheat` **18/18 PASS**（136.5s，最终 coop `6e4206f8`；看门狗面板修复后显示「游戏主循环 6.9 秒没有推进（帧 424242）」、继续等待可关闭、无自动 reload、0 页面错误）。
+- `probe-food` **1/1 PASS**（豌豆射手 Food 连续 103–2066ms 与主机 19–2032ms 一致、foodLight 204 帧、body 正常切换）、`probe-potato` **2/2 PASS**（Spawn_Baby 一次→Idle_Baby 保持；spudow 爆炸粒子 90 帧、客机无护甲残留）、`probe-reenter-tmp` PASS（主机暂停退出后客机世界地图约 2 秒就绪 paused=false，主机重进关卡客机跟随 inGameScene）。
+- 参考回归：`probe-r19-sun` **11/11**、`probe-r25-stability` **3/3**、`probe-r24` **11/12**（唯一失败为旧虚影夹具，已修未重跑；其余金手指检查通过）；`probe-r25-touch` 4/4、`probe-loading-r21` 6/6、`probe-r25-mower` 3/3 为 Round27 代码结果，本轮未重跑。
+- **发布 release `20261221-pvz2-b`**：全量 provision 8341 文件 / 520,988,343 B；`coop.js` 458,376 B，SHA-256 `6e4206f8bd08bb47fa8bb3f35a9bfdff163c18ac6e37f0730a107f2ec4f433c8`；overlay 386,390 B（SHA-256 `ed6669d1cbe07ab306927160fa96dfbb61b68a7461aae6cb22fb63cf37139f5b`）；package zip 384,763,725 B（SHA-256 `ea3c66063f3aa1ded3eb4de626d165d7854ff10dab29e4de79d3738c31dcf0dc`）。候选平台验收 PASS，切公网 Lan/Public Running 加载 b，公网平台验收 PASS；公网 `coop.js` 458,376 B、哈希一致；QA 清理后保留 `131313` 与 `19191`。记录 `builds/verification/pvz2-gardendless-20261221-b.json`。
 ## Round 27（2026-12-21，release `20261221-pvz2-a`）
 
 用户集中反馈：原版选中植物的虚影没做对（自绘卡片不算，要原生透明植物预览）；主机放置植物出现一堆残留预览虚影；客机阳光比主机晚约 2 秒；客机僵尸被电焦/炸黑时直接消失；金手指抛飞卡顿、冰冻减速未验证；主机切回世界地图客机死机/黑屏；客机能量豆动画只播一帧；铁桶僵尸死后帽子悬空；客机投射物像幻灯片。已创建目标 `goal-aecd7de6-c243-44c4-823f-8c713c574e7c`。

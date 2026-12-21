@@ -34,7 +34,7 @@ test('Round 24 perf: held-item descriptor is cached and does not walk native spr
 
 test('Round 24 perf: mirror animation maintenance is throttled and skips one-shot clips', () => {
   const fn = block('maintainMirrorAnim');
-  assert.match(fn, /const oneShotClip = \/\^\(Shoot\|Plant\|AbsorbStart\|Death\|Die\)/);
+  assert.match(fn, /const oneShotClip = \/\^\(Shoot\|Plant\|AbsorbStart\|Death\|Die\|Grow\|Activate\|Charging\|Explode\|Spawn/i);
   assert.match(fn, /if \(oneShotClip\) return;/);
   assert.match(fn, /__coopAnimCheckAt/);
   assert.match(fn, /< 80\) return/);
@@ -42,7 +42,8 @@ test('Round 24 perf: mirror animation maintenance is throttled and skips one-sho
 
 test('Round 24 perf: snapshots omit unused animT, dedupe with seq/gt/hash neutralised, and heartbeat every 500ms', () => {
   const build = block('buildSnapshot');
-  assert.ok(!/animT:/.test(build), 'snapshot must not carry animT');
+  assert.match(build, /animT: animTimeOf\(p\)/);
+  assert.match(build, /animT: animTimeOf\(z\)/);
   assert.match(build, /anim: animNameOf\(p\)/);
   assert.match(build, /anim: animNameOf\(z\)/);
   assert.match(COOP, /function sendJsonRaw\(json\)/);

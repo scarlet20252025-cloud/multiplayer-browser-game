@@ -2032,6 +2032,25 @@ async function guestApplyHostScene(info) {
   if (target !== 'inGameScene') {
     // Leaving the match (to award / worldmap / store / main): drop the in-game session state so
     // the next host start is treated as a fresh, non-transition chooser session.
+    // Round 28: if the host exits from the pause menu, the guest's native UI was paused too.
+    // Leaving `UI.paused=true` into worldMapScene/Store broke that scene's initialization
+    // (currentWM/WMSlot stayed null, spinner/black screen, guest click forwarding dead). Close
+    // the guest pause screen locally *before* following the host out of the battle.
+    if (ROLE === 'guest') {
+      try {
+        const uiP0 = uiComp();
+        if (uiP0) {
+          const prevApply = co._applyingPause; co._applyingPause = true;
+          try { if (uiP0.paused && typeof M.UI.prototype.pauseMenu === 'function') M.UI.prototype.pauseMenu.call(uiP0); } catch (e) { /* ignore */ }
+          co._applyingPause = prevApply;
+          try { uiP0.paused = false; } catch (e) { /* ignore */ }
+          try { if (uiP0.pauseScreen && uiP0.pauseScreen.node) uiP0.pauseScreen.node.active = false; } catch (e) { /* ignore */ }
+        }
+        try { if (M.PauseScreen && M.PauseScreen.component && M.PauseScreen.component.node) M.PauseScreen.component.node.active = false; } catch (e) { /* ignore */ }
+        if (connState.hostPaused || co._hostPaused) { connState.hostPaused = false; co._hostPaused = false; state.hostPaused = false; }
+        if (state.frozen) { setFrozen(false); }
+      } catch (e) { /* ignore */ }
+    }
     if (state.guestGameStarted || guestLastLc || co._guestTransitioning || state.hostChoosingStage) {
       state.guestGameStarted = false; state.guestStarting = false; guestStartBusy = false;
       guestLastLc = null; co._guestTransitioning = false; co._guestHoldSim = false; state.guestHoldSim = false; state.hostChoosingStage = null;
@@ -2048,25 +2067,15 @@ async function guestApplyHostScene(info) {
     if (sceneName() !== 'worldMapScene') { await waitTweenOk(); await K.GoToWorldmap(); await guestWaitScene('worldMapScene'); }
     await waitUntil(() => !!(M.LevelJsonAssets && M.LevelJsonAssets.cp), 12000, 'LevelJsonAssets.cp', 150).catch(() => {});
     await sleep(500);
-    // Round 27: returning from ZenGarden/Almanac sometimes leaves a new worldMapScene whose
-    // component never initialized (WMSlot null / currentWM null); the native spinner then hangs
-    // and guest menu clicks stop working ("客机死机"). Detect an uninitialized map and re-enter
-    // mainScene -> worldMapScene once, instead of calling switchWM on a half-built component.
-    const wmReady = () => { try { const c = M.WorldMapScene?.component; return !!(c && c.currentWM && c.WMSlot && c.WMSlot.node && c.node && c.node.isValid); } catch (e) { return false; } };
-    if (!(await waitUntil(wmReady, 7000, 'guest worldmap initialized', 150).catch(() => false))) {
-      pushWarn('guest worldmap not initialized after enter -> re-enter mainScene/worldMapScene');
-      try {
-        await waitTweenOk(3000);
-        if (typeof K.GoToMain === 'function') { await K.GoToMain(); await guestWaitScene('mainScene', 12000); await sleep(500); }
-        await waitTweenOk(3000);
-        await K.GoToWorldmap(); await guestWaitScene('worldMapScene', 20000);
-        await waitUntil(() => !!(M.LevelJsonAssets && M.LevelJsonAssets.cp), 12000, 'LevelJsonAssets.cp', 150).catch(() => {});
-        await sleep(400);
-      } catch (e) { pushWarn('guest worldmap re-enter failed: ' + (e && e.message || e)); }
-    }
+    // Round 28: the real "stuck world map" cause was the guest's native UI staying paused when
+    // the host exits from the pause menu (fixed in guestApplyHostScene's leaving-match cleanup).
+    // For ZenGarden/Store returns the map loads normally, just sometimes slower than 7s; do NOT
+    // force-reenter mainScene while native loading is in progress (that raced loadWM/unloadWM and
+    // threw null _prefab / WMSlot.node page errors). Wait longer for the native component.
+    await waitUntil(() => { try { const c = M.WorldMapScene?.component; return !!(c && c.currentWM && c.WMSlot && c.WMSlot.node && c.node && c.node.isValid); } catch (e) { return false; } }, 15000, 'guest worldmap initialized', 150).catch(() => false);
     const wmComp = M.WorldMapScene?.component; if (!wmComp) throw new Error('worldMapScene component missing');
     // Let the guest world map finish its own enter tween / initial switch before comparing.
-    await waitUntil(() => !!wmComp.currentWM && !(M.KeyListener && M.KeyListener.screenColorTweening), 8000, 'guest worldmap settled', 150).catch(() => {});
+    await waitUntil(() => !!wmComp.currentWM && !(M.KeyListener && M.KeyListener.screenColorTweening), 10000, 'guest worldmap settled', 150).catch(() => {});
     const wantWM = Number(info.currentWM) || 0;
     let busyTicks = 0;
     for (let i = 0; i < 60; i++) {
@@ -2082,7 +2091,7 @@ async function guestApplyHostScene(info) {
         if (M.KeyListener && M.KeyListener.screenColorTweening) { await sleep(400); continue; }
         const slotOk = !!(wmComp.WMSlot && wmComp.WMSlot.node && wmComp.node && wmComp.node.isValid);
         if (!slotOk) {
-          if (i >= 8) throw new Error('guest worldmap component uninitialized (WMSlot null)');
+          if (i >= 20) throw new Error('guest worldmap component uninitialized (WMSlot null)');
           await sleep(300); continue;
         }
         if (wmBusyNow) {
@@ -2795,7 +2804,7 @@ function hostDyingZombies(aliveIds) {
         if (aliveIds && z.__netId != null && aliveIds.has(z.__netId)) continue;
         if (seen.has(z)) continue; seen.add(z);
         if (!z.__netId) z.__netId = ++netSeq;
-        out.push({ id: z.__netId, type: z.Zombie_Type, l, x: round1(z.worldPositionX), y: round1(z.worldPositionY), ht: round1(z.height || 0), anim: animNameOf(z), hyp: !!z.hypnotized, rev: !!z.reversed, dead: true, armors: [] });
+        out.push({ id: z.__netId, type: z.Zombie_Type, l, x: round1(z.worldPositionX), y: round1(z.worldPositionY), ht: round1(z.height || 0), anim: animNameOf(z), animT: animTimeOf(z), hyp: !!z.hypnotized, rev: !!z.reversed, dead: true, armors: [] });
       }
     }
   } catch { /* ignore */ }
@@ -3136,7 +3145,7 @@ async function loadModules() {
     'UI', 'Cards', 'SunCount', 'PlantFoodCount', 'FrontYard', 'Droppings', 'dropping', 'sun', 'Sunflower', 'LawnMower', 'CardUIUpper', 'Mouse',
     'ProjectileManager', 'Projectiles', 'NPC_Controller', 'commonShot', 'PauseScreen', 'SettingWindow', 'MultiLanguage', 'Levels',
     'mainScene', 'worldMapScene', 'awardScene', 'Store', 'PlayerProperties', 'Conveyor', 'CoinCount', 'GemCount', 'TicketCount', 'WorldMap',
-    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket', 'Armors', 'PowerupFingers', 'levelPrize', 'Plants', 'AnimationController'];
+    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket', 'Armors', 'PowerupFingers', 'levelPrize', 'Plants', 'AnimationController', 'Particles'];
   const ns = {};
   for (const n of names) {
     try { ns[n] = await imp(n); } catch (e) { pushWarn('import ' + n + ': ' + (e.message || e)); }
@@ -3161,6 +3170,7 @@ async function loadModules() {
   M.Plants = ns.Plants?.plants || null;
   M.PlantEnum = ns.Plants?.PlantEnum || null;
   M.AnimationController = ns.AnimationController?.AnimationController || null;
+  M.Particle = ns.Particles?.particle || ns.Particles?.Particles || null;
   M.PowerupIndex = { Flame: 0, Snow: 1, Toss: 2, Zap: 3, Cherry: 4, Shovel: 5, Shuffle: 6 };
   M.levelPrize = ns.levelPrize?.levelPrize || null;
   M.LineSegment = ns.CharacterManager?.LineSegment || null;
@@ -3899,6 +3909,60 @@ function installDeathFxHooks() {
       };
       ZP.__coopArmorDeathHook = true;
     }
+  } catch (e) { /* ignore */ }
+}
+// Round 28: mirror the native plant explosion particles (potato mine spudow, primal spudow,
+// cherry/jalapeno explosion). The host's LnC.explode* methods spawn a particle in lane.prjLayer;
+// the guest mirrors the same particle at the same cell so potato mine / cherry explosions have
+// their native visual+size instead of silently disappearing.
+function guestPlayExplosionFx(fx) {
+  try {
+    if (!fx || ROLE !== 'guest' || !M.Particle) return false;
+    const lane = M.Square && M.Square.getLane ? M.Square.getLane(Number(fx.l) | 0) : null;
+    const layer = lane && lane.prjLayer; if (!layer) return false;
+    const P = M.Particle;
+    let prefab = null;
+    if (fx.kind === 'cherry') prefab = P.explosion ? P.explosion(fx.cherry !== false) : null;
+    else if (fx.kind === 'spudowPrimal') prefab = P.spudowPrimal ? P.spudowPrimal() : null;
+    else prefab = P.spudow ? P.spudow() : null;
+    if (!prefab) return false;
+    const cc = getCC();
+    const node = cc.instantiate(prefab);
+    node.parent = layer;
+    try { node.worldPosition = new cc.Vec3(Number(fx.x) || 0, Number(fx.y) || 0, 0); } catch (e) { /* ignore */ }
+    if (fx.kind === 'cherry') { try { node.scale = new cc.Vec3(0.7, 0.7, 0.7); } catch (e) { /* ignore */ } }
+    pushLog('explosionfx', 'guest explosion ' + fx.kind + ' l=' + fx.l + ' c=' + fx.c);
+    return true;
+  } catch (e) { return false; }
+}
+function installExplosionFxHooks() {
+  try {
+    const LP = M.LnC && M.LnC.prototype;
+    if (!LP || LP.__coopExplosionHook) return;
+    const wrap = (name, kind) => {
+      const orig = LP[name]; if (typeof orig !== 'function') return;
+      LP[name] = function () {
+        if (ROLE === 'host') {
+          try {
+            let x = 0, y = 0;
+            try { const wp = this.plantPoint && this.plantPoint.worldPosition || this.node && this.node.worldPosition; if (wp) { x = round1(wp.x); y = round1(wp.y); } } catch (e) { /* ignore */ }
+            let cherry = false;
+            try { cherry = kind === 'cherry' ? !!arguments[1] : false; } catch (e2) { cherry = false; }
+            state.hostExplosions = state.hostExplosions || [];
+            state.hostExplosions.push({ kind, cherry, l: this.lIndex | 0, c: this.cIndex | 0, x, y, ts: Date.now(), seq: ++netSeq });
+            if (state.hostExplosions.length > 24) state.hostExplosions.shift();
+          } catch (e) { /* ignore */ }
+        }
+        const ret = orig.apply(this, arguments);
+        try { if (ROLE === 'host') { /* particle already spawned natively on host */ } } catch (e) { /* ignore */ }
+        return ret;
+      };
+    };
+    wrap('explodeSqudow1x1', 'spudow');
+    wrap('explodeSpudow3x3', 'spudowPrimal');
+    wrap('explodeCherry3x3', 'cherry');
+    LP.__coopExplosionHook = true;
+    pushLog('patch', 'explosion FX mirror hooks installed');
   } catch (e) { /* ignore */ }
 }
 function installPowerupPatches() {
@@ -4807,7 +4871,7 @@ function buildSnapshot() {
     seenP.add(p);
     if (!p.__netId) p.__netId = ++netSeq;
     plants.push({ id: p.__netId, type: p.Plant_Type, l: p.lIndex, c: p.cIndex, hp: Math.round(p.health), dead: !!p.dead,
-      x: round1(p.worldPositionX), y: round1(p.worldPositionY), anim: animNameOf(p), food: !!p.fooding });
+      x: round1(p.worldPositionX), y: round1(p.worldPositionY), anim: animNameOf(p), animT: animTimeOf(p), food: !!p.fooding });
   }
   const zombies = [];
   const seenZ = new Set();
@@ -4826,7 +4890,7 @@ function buildSnapshot() {
     zombies.push({ id: z.__netId, type: z.Zombie_Type, l, c: z.cIndex, x: round1(z.worldPositionX), y: round1(z.worldPositionY),
       ht: round1(z.height || 0), hp: Math.round(z.health), armor: armors, armors: armorFull, dead: !!z.dead, rev: !!z.reversed, hyp: !!z.hypnotized,
       freeze: round2(z.freeze || 0), chill: round2(z.chill || 0),
-      anim: animNameOf(z), eat: !!z.isEating, hurt: round2(z.hurting || 0) });
+      anim: animNameOf(z), animT: animTimeOf(z), eat: !!z.isEating, hurt: round2(z.hurting || 0) });
   }
   const suns = [];
   // Round 27: include suns that are still dropping in the sky (before the native code adds
@@ -4922,6 +4986,7 @@ function buildSnapshot() {
   // node immediately, so dyingZombies can't carry them). The guest replays the native
   // ZombieAshParticle prefab from the same mirror zombie.
   let ashFx = []; try { ashFx = (state.hostAshFx || []).slice(-12); } catch { ashFx = []; }
+  let explosions = []; try { explosions = (state.hostExplosions || []).slice(-12); } catch { explosions = []; }
   let conveyor = null; try { if (c.gameStarted || !chooserMode) conveyor = hostConveyorSnapshot(); } catch { conveyor = null; }
   let drops = []; try { drops = hostAllDrops().filter(d => d.kind !== 'sun').map(d => ({ id: d.id, kind: d.kind, value: d.value, gold: d.gold, x: d.x, y: d.y, h: d.h })); } catch { drops = []; }
   let graves = []; try { graves = hostTombs(); } catch { graves = []; }
@@ -4946,7 +5011,7 @@ function buildSnapshot() {
     paused: !!uiComp()?.paused,
     gs: (() => { try { return Number(M.UIExports?.gamingSpeed) || 1; } catch { return 1; } })(),
     lawn: M.FrontYard?.CurrentLawnID ?? null,
-    dyingZombies, ashFx, conveyor, drops, graves,
+    dyingZombies, ashFx, explosions, conveyor, drops, graves,
   };
   snap.hash = computeSnapHash(snap);
   state.lastHash = snap.hash;
@@ -5971,6 +6036,16 @@ function releaseLocalFlySun(e) {
 function destroyMirror(e) {
   if (!e) return;
   if (e.__coopLocalFly) { releaseLocalFlySun(e); return; }
+  // Round 28: a guest mirror plant destroyed mid plant-food had its body reparented to the
+  // lane's foodPlantLayer plus a foodLight particle; destroying only the plant node left those
+  // orphan visuals behind. Finish the native food end/cleanup first when applicable.
+  try {
+    if (e.__coopMirrorKind === 'plant' || e.__coopFooding) {
+      if (e.__coopFooding && typeof e.foodEnd === 'function') { try { e.foodEnd(); } catch (e2) { /* ignore */ } }
+      e.__coopFooding = false;
+      if (e.foodLightParticle && e.foodLightParticle.isValid !== false) { try { e.foodLightParticle.destroy(); } catch (e2) { /* ignore */ } }
+    }
+  } catch (e2) { /* ignore */ }
   try { if (e.__coopMirrorKind === 'sun' || (M.droppings && e.DroppingType === 'sun')) M.droppings.deleteSun(e); } catch { /* ignore */ }
   try { if (e.__coopMirrorKind === 'projectile' && M.projectileHelper) M.projectileHelper.deleteProjectile?.(e); } catch { /* ignore */ }
   try { e.__coopMirror = true; e.__coopDead = true; if (e.node && e.node.isValid) e.node.destroy(); } catch { /* ignore */ }
@@ -5998,16 +6073,40 @@ function applyAnimEx(e, animName, animT) {
   try {
     // Round 20: play each changed animation and let DragonBones advance it continuously
     // (no 12Hz host-time seeks that snapped guest animations back/forth).
-    // Round 21b: play ONE pass; maintainMirrorAnim() replays only if the host keeps the
-    // same state (Walk/Idle), so one-shot Shoot/Random never loop back to frame 0 while
-    // waiting for the next snapshot that switches to Idle.
-    e.__coopAnimSeenAt = Date.now();
-    e.__coopAnimLastSnapAt = Date.now();
-    if (e.__coopAnim !== animName) {
+    // Round 28: use the host's animation playhead progress to distinguish a loop that is still
+    // advancing (Walk/Idle) from a one-shot clip that finished and holds its final pose
+    // (PotatoMine "Grow", Shoot...). Without this, Grow/Charging etc. were replayed forever and
+    // the buried/emerged potato mine flickered on the guest.
+    const nowA = Date.now();
+    const prevT = e.__coopHostAnimT;
+    const hasT = Number.isFinite(animT);
+    const progressed = hasT && (prevT == null || Math.abs(animT - prevT) > 0.012);
+    e.__coopHostAnimT = hasT ? animT : prevT;
+    const nameChanged = e.__coopAnim !== animName;
+    // Round 28: guest native animation controllers can finish a one-shot (Food/Shoot/Grow) and
+    // switch to an idle/random clip on their own. Re-assert the host's authoritative clip when
+    // the actual DragonBones name drifted, otherwise plant food only visibly played its first
+    // pass (or first frames) while the host kept the Food clip running.
+    let actualName = null;
+    try {
+      const db = e.db; const ar = db && (typeof db.armature === 'function' ? db.armature() : null); const an = ar && ar.animation;
+      actualName = an ? (an.lastAnimationName || (an.lastAnimation && an.lastAnimation.name) || null) : null;
+    } catch (e2) { actualName = null; }
+    const drifted = !!(actualName && actualName !== animName);
+    e.__coopAnimSeenAt = nowA;
+    if (nameChanged || drifted) e.__coopAnimLastSnapAt = nowA;
+    else if (!hasT || progressed) e.__coopAnimLastSnapAt = nowA;
+    e.__coopHostAnimActive = hasT ? (nameChanged || drifted || progressed) : true;
+    if (nameChanged || drifted) {
       e.__coopAnim = animName;
       if (e.__coopAnimTimer) { clearTimeout(e.__coopAnimTimer); e.__coopAnimTimer = null; }
-      try { e.db.playAnimation(animName, 1); } catch { /* ignore */ }
-      e.__coopAnimAt = Date.now();
+      // Round 28: play known looping clips infinitely on the mirror. Previously they played one
+      // pass then waited for the next snapshot/maintain tick to replay, leaving an 80–250ms frozen
+      // gap every loop (visible stutter on plant food Food loop, Idle/Random/Walk/Eat).
+      const loopClip = /^(Walk|Walk_[A-Za-z0-9_]+|Idle|Idle_[A-Za-z0-9_]+|Random|Rand1|Eat|Eat_[A-Za-z0-9_]+|Food|Attack|Absorbing|Fly)\b/i.test(animName);
+      try { e.db.playAnimation(animName, loopClip ? -1 : 1); } catch { /* ignore */ }
+      e.__coopAnimLoop = loopClip;
+      e.__coopAnimAt = nowA;
       e.__coopAnimEndedAt = 0;
       e.__coopAnimReplayAt = 0;
     }
@@ -6018,8 +6117,10 @@ function maintainMirrorAnim(ent) {
   try {
     const clip = String(ent.__coopAnim || '');
     // Perf (Round 24): one-shot clips hold their final pose; nothing to maintain every frame.
-    const oneShotClip = /^(Shoot|Plant|AbsorbStart|Death|Die)\b/i.test(clip);
+    const oneShotClip = /^(Shoot|Plant|AbsorbStart|Death|Die|Grow|Activate|Charging|Explode|Spawn|Spawn_[A-Za-z0-9_]+)\b/i.test(clip);
     if (oneShotClip) return;
+    // Round 28: if the host playhead is no longer advancing (final pose hold), never replay.
+    if (ent.__coopHostAnimActive === false) return;
     // Perf (Round 24): this runs inside the 60fps mirror smoother for every plant/zombie.
     // Checking the DragonBones animation state at 12.5Hz is plenty (snapshots arrive at 12Hz).
     const nowCheck = Date.now();
@@ -6045,7 +6146,7 @@ function maintainMirrorAnim(ent) {
     // Never auto-replay one-shot clips (Shoot/Plant/Death/...): hold the final pose until the
     // host reports the next animation. Only cyclic states are replayed when the host still
     // names the same animation after the clip ended.
-    if ((ent.__coopAnimLastSnapAt || 0) > ent.__coopAnimEndedAt) {
+    if (ent.__coopHostAnimActive !== false && (ent.__coopAnimLastSnapAt || 0) > ent.__coopAnimEndedAt) {
       try { ent.db.playAnimation(ent.__coopAnim, 1); } catch (e) { /* ignore */ }
       ent.__coopAnimReplayAt = now;
       ent.__coopAnimEndedAt = 0;
@@ -6139,7 +6240,12 @@ function updateZombieMirror(ent, z) {
       if (!same) {
         if (ent.__coopArmorSig !== sig && typeof ent.addArmor === 'function') {
           ent.__coopArmorSig = sig;
-          try { if (typeof ent.throwAllArmors === 'function') ent.throwAllArmors(); } catch (e) { /* ignore */ }
+          // Round 28: NEVER call native ent.throwAllArmors() on a guest mirror. It spawns native
+          // dropped-armor nodes (cone/bucket) in the lane that fly/fade with the host-side drop
+          // tween; guest mirrors don't run that logic, so those hats stayed floating on the lawn
+          // after armor broke/died. Just destroy the old mirror armor nodes and re-add wanted ones.
+          try { for (const a of cur) { if (a && a.node && a.node.isValid) { try { a.node.destroy(); } catch (e) { /* ignore */ } } } } catch (e) { /* ignore */ }
+          try { ent.armors = []; } catch (e) { /* ignore */ }
           for (const a of [...want].reverse()) {
             if (!a.id) continue;
             try { const p = ent.addArmor(norm(a.id), true); if (p && typeof p.catch === 'function') p.catch(() => {}); } catch (e) { /* ignore */ }
@@ -6734,6 +6840,17 @@ function applySnapshot(snap) {
   // Round 5: alive zombies + dying (host-dead, still animating) zombies share one __netId namespace.
   // Round 27: replay native ash/electric death visuals using the still-present mirror zombie,
   // before reconcileList removes it (host destroyed its node at playAsh time).
+  try {
+    if (!co._expSeen) co._expSeen = new Set();
+    for (const ex of (Array.isArray(snap.explosions) ? snap.explosions : [])) {
+      if (!ex) continue;
+      const ekey = String(ex.seq || ex.ts || '') + '|' + ex.kind + '|' + ex.l + '|' + ex.c;
+      if (co._expSeen.has(ekey)) continue;
+      co._expSeen.add(ekey);
+      if (co._expSeen.size > 200) { const first = co._expSeen.values().next().value; co._expSeen.delete(first); }
+      guestPlayExplosionFx(ex);
+    }
+  } catch (e) { /* ignore */ }
   try {
     if (!co._ashSeen) co._ashSeen = new Set();
     const ashList = Array.isArray(snap.ashFx) ? snap.ashFx : [];
@@ -7676,11 +7793,13 @@ function showFreezeOverlay(diag) {
 function freezeWatchTick() {
   try {
     const now = Date.now();
-    // Only diagnose while the player is actually looking at this window. Occluded/background
-    // windows may have their rAF throttled while visibilityState still says "visible"; that
-    // previously produced a false "画面无响应" overlay + automatic reload during normal play.
     const focused = (() => { try { return typeof document.hasFocus === 'function' ? document.hasFocus() : true; } catch (e) { return true; } })();
-    if (document.visibilityState !== 'visible' || !focused || !state.ready || state.ended || sceneName() !== 'inGameScene' || now < (freezeWatch.cooldownUntil || 0)) {
+    // Round 28: still detect visible-but-unfocused windows. Two side-by-side browser windows mean
+    // the guest is normally unfocused while the player watches it; with the old focus gate a real
+    // frozen guest never got the diagnostic/reload overlay at all. We only show a manual panel
+    // here (no automatic reload while unfocused), so occluded-window rAF throttling can't cause
+    // an unexpected restart.
+    if (document.visibilityState !== 'visible' || !state.ready || state.ended || sceneName() !== 'inGameScene' || now < (freezeWatch.cooldownUntil || 0)) {
       if (!freezeWatch.stalled && !freezeWatch.overlay) { freezeWatch.at = 0; freezeWatch.pausedAt = 0; }
       return;
     }
@@ -7823,6 +7942,7 @@ async function main() {
     installInputPatches();
     installPowerupPatches();
     try { installDeathFxHooks(); } catch (e) { /* ignore */ }
+  try { installExplosionFxHooks(); } catch (e) { /* ignore */ }
     installFreezeWatchdog();
     installPauseRestartPatch();
     installPauseSync();

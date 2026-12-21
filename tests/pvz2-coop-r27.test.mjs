@@ -109,11 +109,10 @@ test('Round 27 world map guest safety: follow waits for !isBusy and valid WMSlot
 });
 
 
-test('Round 27 world map broken-component recovery: re-enters mainScene -> worldMapScene when WMSlot/currentWM never initializes', () => {
+test('Round 28 world map native wait: no forced mainScene re-entry (prevents loadWM _prefab/WMSlot race); waits up to 15s and guards WMSlot before switchWM', () => {
   const apply = block('guestApplyHostScene');
-  assert.match(apply, /guest worldmap not initialized after enter -> re-enter mainScene\/worldMapScene/);
-  assert.match(apply, /K\.GoToMain\(\)/);
-  assert.match(apply, /K\.GoToWorldmap\(\); await guestWaitScene\('worldMapScene', 20000\)/);
+  assert.match(apply, /15000, 'guest worldmap initialized'/);
+  assert.ok(!COOP.includes('guest worldmap not initialized after enter'), 'no forced mainScene re-entry after world map enter');
   assert.match(apply, /slotOk/);
   assert.match(apply, /guest worldmap component uninitialized \(WMSlot null\)/);
 });

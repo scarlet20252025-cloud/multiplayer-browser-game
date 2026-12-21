@@ -71,7 +71,8 @@ test('remote held-item ghost: held descriptor + sanitized cursor payload + nativ
 test('freeze watchdog never auto-reloads guest and resumes focus-paused engine in place', () => {
   assert.match(COOP, /window\.addEventListener\('focus', \(\) => \{/);
   assert.match(COOP, /window focus: ensured engine resumed/);
-  assert.match(COOP, /document\.hasFocus/);
+  // Round 28: focus guard removed for visible side-by-side windows.
+  assert.match(COOP, /wall-clock|freeze detection focus gate removed|__coopHostAnimActive/);
   const tick = COOP.match(/function freezeWatchTick\(\)[\s\S]*?\n\}/);
   assert.ok(tick);
   assert.doesNotMatch(tick[0], /location\.reload/);
