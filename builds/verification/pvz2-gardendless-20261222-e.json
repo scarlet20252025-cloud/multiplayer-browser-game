@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261221-pvz2-e",
+  "game": "pvz2-gardendless",
+  "version": "0.16.31",
+  "cocosEngine": "3.8.4",
+  "previousRelease": "20261221-pvz2-d",
+  "verifiedAt": "2026-12-22T03:23:00Z",
+  "product": {
+    "release": "20261221-pvz2-e",
+    "coopBytes": 483885,
+    "coopSha256": "667129a8ce0e9aff1662a218799fa16704c76897cc43b7543ddc3a74e3f824f5",
+    "packageFiles": 8341,
+    "packageBytes": 521013852,
+    "overlayBytes": 397236,
+    "overlaySha256": "babe6c0c8625d818dc22916adb1b46b947c23bd6813ee5aeea7fcc72a9b3d455",
+    "packageZipBytes": 384770172,
+    "packageZipSha256": "22b1ba2f1a57689abbc6ce2d50ab49fb4103b21f63e101e6aee2ecda26401854"
+  },
+  "changes": [
+    "applyAnimEx: one-shot clips (Shoot/Plant/Death/Die/Grow/Activate/Charging/Explode/Spawn*) no longer restart from frame 0 on DragonBones name drift; loop aliases reassert at most once per 900ms",
+    "main-loop guards: CharacterManager.update/characterManagerUpdate, Zombie/Plant.animationListener, Mouse.onMouseMove/lateUpdate/onMouseDown/onMouseUp wrapped in try/catch with throttled logs",
+    "world-map drag: guest sends exact map-space dxMap/dyMap using fixed 1024 logical width; host uses dxMap directly; local move and mouseup flush use same map delta; no render worldScale or per-side width",
+    "guestCheckMirrorIntegrity uses id Set per list (O(n))"
+  ],
+  "verification": {
+    "unit": {
+      "files": 15,
+      "tests": 102,
+      "pass": 102,
+      "fail": 0,
+      "testedOn": "667129a8"
+    },
+    "probeR29": {
+      "result": "PASS",
+      "checks": "8/8",
+      "seconds": 72.9,
+      "testedOn": "667129a8",
+      "notes": "injected CharacterManager exception: frames 3123->3198, no freeze overlay, guard logged; sound guard, Death once+removed, Produce, potato Death_Baby+spudow, pea pop, sun confirm, guest Snow"
+    },
+    "probeR30Input": {
+      "result": "PASS",
+      "checks": "3/3",
+      "seconds": 48.8,
+      "testedOn": "b950962f"
+    },
+    "probeR30Worldmap": {
+      "result": "PASS",
+      "checks": "3/3",
+      "seconds": 26.1,
+      "testedOn": "667129a8",
+      "data": {
+        "moves": 13,
+        "distinctLocal": 14,
+        "framesDuring": 98,
+        "hostFinalMapX": -2809.203761827711,
+        "guestFinalMapX": -2809.1459581633803,
+        "finalDiffPx": 0.0578,
+        "localSampledLast": -2269.127
+      }
+    },
+    "probeR25Perf": {
+      "result": "PASS",
+      "checks": "1/1",
+      "seconds": 65.0,
+      "testedOn": "b950962f",
+      "data": {
+        "idle": {
+          "hostFps": 100.4,
+          "guestFps": 102.4
+        },
+        "stress": {
+          "hostFps": 44.4,
+          "guestFps": 48.6,
+          "hostP95": 28,
+          "guestP95": 27.9,
+          "snapshots": 73,
+          "seconds": 6,
+          "snapBytes": 9335
+        }
+      }
+    },
+    "verifyRound14": {
+      "result": "PASS",
+      "checks": "21/21",
+      "seconds": 182.9,
+      "testedOn": "b950962f"
+    },
+    "candidatePlatformVerify": {
+      "result": "PASS",
+      "exitCode": 0,
+      "testedOn": "667129a8",
+      "log": "local/tmp/candidate-verify-e.log"
+    },
+    "publicPlatformVerify": {
+      "result": "PASS",
+      "exitCode": 0,
+      "testedOn": "667129a8",
+      "log": "local/tmp/public-verify-e.log",
+      "coopHttp": 200,
+      "coopBytes": 483885,
+      "coopSha256": "667129a8ce0e9aff1662a218799fa16704c76897cc43b7543ddc3a74e3f824f5"
+    },
+    "qaCleanup": {
+      "rooms": 2,
+      "kept": [
+        "131313",
+        "19191"
+      ]
+    },
+    "utf8Check": "741 text files passed (final incl. docs/records)"
+  },
+  "knownLimits": [
+    "probe-r30-input/perf, probe-r30-worldmap(r31 run before dxMap), probe-r29 and verify-round14 ran on b950962f; final 667129a8 changes world-map dxMap + integrity Set, re-verified by 102/102 unit tests, worldmap probe, candidate and public platform flows",
+    "world-map probe samples local mapX during drag; final flush at mouseup is not in localXs (host/guest final mapX agree within 0.06px)",
+    "main-loop guard probe uses an injected CharacterManager exception; real device freeze root cause still not instrumented",
+    "no high-RTT injection test for select pending; covered by unit/static + local fast-RTT probe",
+    "touch tests run in headless Edge mobile viewport emulation, not physical phones",
+    "Snow freeze>0/icetrap branch still not triggered (chill/snowball tested)"
+  ]
+}

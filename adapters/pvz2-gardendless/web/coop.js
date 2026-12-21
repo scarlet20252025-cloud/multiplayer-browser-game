@@ -2361,18 +2361,20 @@ function installMenuClickForwarding() {
                 const wmC = M.WorldMapScene && M.WorldMapScene.component; const cwG = wmC && wmC.currentWM;
                 if (cwG && cwG.node && cwG.node.isValid) {
                   const wsG = Number(cwG.node && cwG.node.worldScale && cwG.node.worldScale.x) || 1;
-                  let visW = 0; try { visW = Number(cc.view.getVisibleSize().width) || 0; } catch (eV) { visW = 0; }
-                  const localDx = (visW > 0 ? (dxPx / rect.width) * visW : dxPx) * wsG;
+                  // Map-space delta with a fixed 1024-unit logical width (host and phone report
+                  // different visible/design resolutions, 1280 vs 1024, which made host pan 1.25x
+                  // farther). The exact same map delta is sent to the host via dxMap below.
+                  const localDx = (dxPx / rect.width) * 1024;
                   if (localDx) { try { cwG.velocity = localDx; } catch (e) { /* ignore */ } try { cwG.moveBy(localDx, 0); } catch (e) { /* ignore */ } }
+                  guestDragState.pendingDx += localDx;
+                  guestDragState.pendingDy = (guestDragState.pendingDy || 0) + (dyPx / rect.height) * 1024;
                 }
               } catch (e) { /* ignore */ }
-              guestDragState.pendingDx += dxPx / rect.width;
-              guestDragState.pendingDy = (guestDragState.pendingDy || 0) + dyPx / rect.height;
             }
             if (now - guestDragState.lastMove >= 33) {
               const ndx = guestDragState.pendingDx, ndy = guestDragState.pendingDy || 0;
               guestDragState.pendingDx = 0; guestDragState.pendingDy = 0; guestDragState.lastMove = now;
-              if (ndx || ndy) sendIntent('click', { type: 'drag', dx: Math.round(ndx * 100000) / 100000, dy: Math.round(ndy * 100000) / 100000 });
+              if (ndx || ndy) sendIntent('click', { type: 'drag', dxMap: Math.round(ndx * 100) / 100, dyMap: Math.round(ndy * 100) / 100, dx: Math.round((ndx / 1024) * 100000) / 100000, dy: Math.round((ndy / 1024) * 100000) / 100000 });
             }
             ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation();
             return;
@@ -2386,7 +2388,7 @@ function installMenuClickForwarding() {
         if (ev.type === 'mouseup') {
           guestDragState.down = false; guestDragState.upAt = Date.now();
           if (guestDragState.moved && guestDragState.pendingDx) {
-            sendIntent('click', { type: 'drag', dx: Math.round(guestDragState.pendingDx * 100000) / 100000, dy: Math.round(guestDragState.pendingDy || 0) });
+            sendIntent('click', { type: 'drag', dxMap: Math.round(guestDragState.pendingDx * 100) / 100, dyMap: Math.round((guestDragState.pendingDy || 0) * 100) / 100, dx: Math.round((guestDragState.pendingDx / 1024) * 100000) / 100000, dy: Math.round(((guestDragState.pendingDy || 0) / 1024) * 100000) / 100000 });
             guestDragState.pendingDx = 0; guestDragState.pendingDy = 0;
           }
           if (!guestDragState.moved) {
@@ -2446,9 +2448,9 @@ function hostHandleClickIntent(m) {
         if (sceneName() !== 'worldMapScene') return false;
         const wm = M.WorldMapScene?.component; const cw = wm?.currentWM;
         if (!cw || (wm.isBusy && wm.isBusy())) return false;
-        const ws = Number(cw.node && cw.node.worldScale && cw.node.worldScale.x) || 1;
-        let visW = 0; try { visW = Number(cc.view.getVisibleSize().width) || 0; } catch (eV) { visW = 0; }
-        const dx = (Number(m.dx) || 0) * (visW > 0 ? visW : rect.width) * ws;
+        // Prefer the exact map-space delta computed by the guest (dxMap); legacy dx is a
+        // fraction of the guest's 1024-unit logical width. Both pan the same map distance.
+        const dx = (m.dxMap != null) ? (Number(m.dxMap) || 0) : ((Number(m.dx) || 0) * 1024);
         if (dx) { cw.velocity = dx; cw.moveBy(dx, 0); }
         try { sendSceneBroadcast(false); } catch (e2) { /* ignore */ }
         return true;
@@ -2545,9 +2547,10 @@ function guestCheckMirrorIntegrity() {
           if (!item.dead && item.hp != null && Math.abs((e.entity.health ?? item.hp) - item.hp) > 25) problems.push(kind + ':hp#' + item.id);
         }
       }
+      const arrIds = new Set(); for (const x of arr) if (x && x.id != null) arrIds.add(x.id);
       for (const [id, e] of map) {
         if (e && e.entity && e.entity.__coopLocalFly) continue; // guest is playing the ~1s collect flight; host already removed it from the list
-        if (!arr.some(x => x && x.id === id)) { problems.push(kind + ':stale#' + id); if (problems.length > 6) break; }
+        if (!arrIds.has(id)) { problems.push(kind + ':stale#' + id); if (problems.length > 6) break; }
       }
     }
   } catch (e) { problems.push('check:' + (e.message || e)); }
@@ -3451,6 +3454,41 @@ function installGuards() {
       pushLog('patch', 'CharacterManager.playZombieGroan guard installed');
     }
   } catch (e) { /* ignore */ }
+  // Round 31: native component update loops (CharacterManager -> playZombieGroan / cardsUpdate)
+  // and DragonBones FRAME/SOUND listeners can throw on transient null state. One uncaught throw
+  // inside the Cocos frame callback stops the main loop (freeze). Guard them so the frame keeps
+  // running; log a throttled warning instead of dying.
+  try {
+    const CMP1 = M.CharacterManager && M.CharacterManager.prototype;
+    if (CMP1) {
+      for (const fn of ['update', 'characterManagerUpdate']) {
+        if (typeof CMP1[fn] !== 'function' || CMP1['__coopGuard_' + fn]) continue;
+        const origFn = CMP1[fn];
+        CMP1[fn] = function () {
+          try { return origFn.apply(this, arguments); } catch (eC) {
+            try { const c0 = window.__coop || {}; const n0 = Date.now(); if (!c0._cmWarnAt || n0 - c0._cmWarnAt > 1000) { c0._cmWarnAt = n0; pushWarn('CharacterManager.' + fn + ' guarded: ' + (eC && eC.message || eC)); } } catch (e3) { /* ignore */ }
+            return undefined;
+          }
+        };
+        CMP1['__coopGuard_' + fn] = true; pushLog('patch', 'CharacterManager.' + fn + ' main-loop guard installed');
+      }
+    }
+  } catch (e) { /* ignore */ }
+  try {
+    for (const [clsName, cls] of [['Zombie', M.Zombie], ['Plant', M.Plant]]) {
+      const PP = cls && cls.prototype;
+      if (PP && typeof PP.animationListener === 'function' && !PP.__coopAnimListenerGuard) {
+        const origAL = PP.animationListener;
+        PP.animationListener = function () {
+          try { return origAL.apply(this, arguments); } catch (eA) {
+            try { const c0 = window.__coop || {}; const n0 = Date.now(); if (!c0._alWarnAt || n0 - c0._alWarnAt > 1000) { c0._alWarnAt = n0; pushWarn(clsName + '.animationListener guarded: ' + (eA && eA.message || eA)); } } catch (e3) { /* ignore */ }
+            return undefined;
+          }
+        };
+        PP.__coopAnimListenerGuard = true; pushLog('patch', clsName + '.animationListener main-loop guard installed');
+      }
+    }
+  } catch (e) { /* ignore */ }
   const LCp = M.levelController && M.levelController.prototype;
   if (LCp && !LCp.__coopLetsRockPatch) {
     const origRock = LCp.letsRock;
@@ -4294,7 +4332,7 @@ function installPowerupPatches() {
       const w = window.__coop || {};
       if (ROLE === 'guest' && w._powerRemoteActive) return;
       if (ROLE === 'host' && co._hostGuestPowerActive) return;
-      const r = om.apply(this, arguments);
+      let r; try { r = om.apply(this, arguments); } catch (eM) { try { pushWarn('Mouse.onMouseMove: ' + (eM && eM.message || eM)); } catch (e3) {} return undefined; }
       // Event-driven pointer move while the guest owns a powerup: send immediately on the
       // native mouse event instead of waiting for rAF (a background/throttled guest tab must
       // still be able to drag Toss/Flamethrower/aim). Throttled to ~12ms.
@@ -4326,19 +4364,19 @@ function installPowerupPatches() {
       const w = window.__coop || {};
       if (ROLE === 'guest' && w._powerRemoteActive) return;
       if (ROLE === 'host' && co._hostGuestPowerActive) return;
-      return ol.apply(this, arguments);
+      try { return ol.apply(this, arguments); } catch (eL) { try { if (!co._mouseLateWarnAt || Date.now() - co._mouseLateWarnAt > 1000) { co._mouseLateWarnAt = Date.now(); pushWarn('Mouse.lateUpdate: ' + (eL && eL.message || eL)); } } catch (e3) {} return undefined; }
     };
     MP.onMouseDown = function () {
       const w = window.__coop || {};
       if (ROLE === 'guest' && w._powerRemoteActive) return;
       if (ROLE === 'host' && co._hostGuestPowerActive) return;
-      return od.apply(this, arguments);
+      try { return od.apply(this, arguments); } catch (eD) { try { pushWarn('Mouse.onMouseDown: ' + (eD && eD.message || eD)); } catch (e3) {} return undefined; }
     };
     MP.onMouseUp = function () {
       const w = window.__coop || {};
       if (ROLE === 'guest' && w._powerRemoteActive) return;
       if (ROLE === 'host' && co._hostGuestPowerActive) return;
-      return ou.apply(this, arguments);
+      try { return ou.apply(this, arguments); } catch (eU) { try { pushWarn('Mouse.onMouseUp: ' + (eU && eU.message || eU)); } catch (e3) {} return undefined; }
     };
     MP.__coopPowerMouseGuard = true;
   }
@@ -6321,7 +6359,18 @@ function applyAnimEx(e, animName, animT) {
       const db = e.db; const ar = db && (typeof db.armature === 'function' ? db.armature() : null); const an = ar && ar.animation;
       actualName = an ? (an.lastAnimationName || (an.lastAnimation && an.lastAnimation.name) || null) : null;
     } catch (e2) { actualName = null; }
-    const drifted = !!(actualName && actualName !== animName);
+    const oneShotHere = /^(Shoot|Plant|AbsorbStart|Death|Die|Grow|Activate|Charging|Explode|Spawn|Spawn_[A-Za-z0-9_]+)\b/i.test(String(animName));
+    // Round 31: never drift-restart a one-shot clip (Shoot/Grow/Death/...): native auto-switches
+    // to Idle after one pass, and re-asserting the one-shot every snapshot restarted frame 0 ->
+    // shooting/growing stutter. Only looping clips (Food/Walk/Idle/Random/...) are re-asserted.
+    // Also suppress repeated drift restarts for the same actual->host alias pair for 900ms, so a
+    // naming alias reported by DragonBones cannot turn into a 12Hz restart loop.
+    let drifted = !!(actualName && actualName !== animName) && !oneShotHere;
+    if (drifted) {
+      const pair = String(actualName) + '>' + String(animName);
+      if (e.__coopDriftPair === pair && nowA - (e.__coopDriftAt || 0) < 900) drifted = false;
+      else { e.__coopDriftPair = pair; e.__coopDriftAt = nowA; }
+    }
     e.__coopAnimSeenAt = nowA;
     if (nameChanged || drifted) e.__coopAnimLastSnapAt = nowA;
     else if (!hasT || progressed) e.__coopAnimLastSnapAt = nowA;

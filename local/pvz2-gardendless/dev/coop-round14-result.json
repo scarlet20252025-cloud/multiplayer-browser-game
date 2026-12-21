@@ -151,41 +151,41 @@
             "tween": false,
             "intents": [
               {
-                "at": 1797875859527,
+                "at": 1797879697960,
                 "seq": 1,
                 "kind": "click",
                 "ok": true
               },
               {
-                "at": 1797875859603,
+                "at": 1797879698036,
                 "seq": 2,
                 "kind": "click",
                 "ok": true
               },
               {
-                "at": 1797875893477,
+                "at": 1797879731100,
                 "seq": 3,
                 "kind": "click",
                 "ok": true
               },
               {
-                "at": 1797875893485,
+                "at": 1797879731114,
                 "seq": 4,
                 "kind": "click",
                 "ok": true
               }
             ],
             "logs": [
-              "17:57:57.430 save host save sent rev=12 bytes=27028 (savePP)",
-              "17:57:58.442 save host save sent rev=13 bytes=27028 (savePP)",
-              "17:57:59.439 save host save sent rev=14 bytes=27028 (savePP)",
-              "17:58:09.274 save host save sent rev=15 bytes=29562 (savePP)",
-              "17:58:09.980 save host save sent rev=16 bytes=29562 (savePP)",
-              "17:58:10.977 save host save sent rev=17 bytes=29562 (savePP)",
-              "17:58:11.987 save host save sent rev=18 bytes=29562 (savePP)",
-              "17:58:12.984 save host save sent rev=19 bytes=29562 (savePP)",
-              "17:58:13.990 save host save sent rev=20 bytes=29562 (savePP)",
-              "17:58:16.021 save host save sent rev=21 bytes=30255 (savePP)"
+              "19:01:54.743 save host save sent rev=12 bytes=27015 (savePP)",
+              "19:01:55.748 save host save sent rev=13 bytes=27015 (savePP)",
+              "19:01:56.753 save host save sent rev=14 bytes=27015 (savePP)",
+              "19:02:06.781 save host save sent rev=15 bytes=29549 (savePP)",
+              "19:02:07.435 save host save sent rev=16 bytes=29549 (savePP)",
+              "19:02:08.432 save host save sent rev=17 bytes=29549 (savePP)",
+              "19:02:09.451 save host save sent rev=18 bytes=29549 (savePP)",
+              "19:02:10.458 save host save sent rev=19 bytes=29549 (savePP)",
+              "19:02:11.461 save host save sent rev=20 bytes=29549 (savePP)",
+              "19:02:13.882 save host save sent rev=21 bytes=30242 (savePP)"
             ]
           },
           "g": {
@@ -200,18 +200,18 @@
             "wmBusy": null,
             "tween": false,
             "logs": [
-              "17:58:09.299 save applied room-save rev=16 changed=true bytes=29302",
-              "17:58:09.300 save save UI refreshed in place (room-save)",
-              "17:58:10.715 save applied room-save rev=17 changed=false bytes=29302",
-              "17:58:10.757 scene guest refreshed zenGarden after room-save",
-              "17:58:11.023 save applied room-save rev=18 changed=false bytes=29302",
-              "17:58:12.057 scene guest followed host scene worldMapScene WM=1",
-              "17:58:12.071 save applied room-save rev=19 changed=false bytes=29302",
-              "17:58:13.004 save applied room-save rev=20 changed=false bytes=29302",
-              "17:58:14.009 save applied room-save rev=21 changed=false bytes=29302",
-              "17:58:15.289 scene guest followed host scene storeScene",
-              "17:58:16.029 save applied room-save rev=22 changed=true bytes=29995",
-              "17:58:16.034 save save UI refreshed in place (room-save)"
+              "19:02:06.798 save applied room-save rev=16 changed=true bytes=29289",
+              "19:02:06.799 save save UI refreshed in place (room-save)",
+              "19:02:08.013 save applied room-save rev=17 changed=false bytes=29289",
+              "19:02:08.055 scene guest refreshed zenGarden after room-save",
+              "19:02:08.444 save applied room-save rev=18 changed=false bytes=29289",
+              "19:02:09.277 scene guest followed host scene worldMapScene WM=1",
+              "19:02:09.472 save applied room-save rev=19 changed=false bytes=29289",
+              "19:02:10.482 save applied room-save rev=20 changed=false bytes=29289",
+              "19:02:11.482 save applied room-save rev=21 changed=false bytes=29289",
+              "19:02:13.103 scene guest followed host scene storeScene",
+              "19:02:13.896 save applied room-save rev=22 changed=true bytes=29982",
+              "19:02:13.901 save save UI refreshed in place (room-save)"
             ]
           }
         }
@@ -333,8 +333,8 @@
           "h": "egypt2",
           "g": "egypt2"
         },
-        "startTsBefore": 1797875942200,
-        "startTsAfter": 1797875953755
+        "startTsBefore": 1797879780988,
+        "startTsAfter": 1797879792613
       }
     },
     {
@@ -350,8 +350,8 @@
           "g": 0
         },
         "d2State": "picked-and-started",
-        "startTsBefore": 1797875953755,
-        "startTsAfter": 1797875966390
+        "startTsBefore": 1797879792613,
+        "startTsAfter": 1797879804772
       }
     },
     {
@@ -516,7 +516,7 @@
       "name": "E1 guest native pause 退出游戏 via real clicks (exit -> confirm Delete): guest navigates back to lobby; host shows offline/waiting state",
       "pass": true,
       "detail": {
-        "guestUrl": "http://127.0.0.1:52281/?room=r14menu&game=pvz2-gardendless",
+        "guestUrl": "http://127.0.0.1:61052/?room=r14menu&game=pvz2-gardendless",
         "gp0": {
           "paused": true,
           "rootActive": true,
@@ -606,10 +606,10 @@
       "name": "E2 HUD 返回房间 real click on host navigates host to lobby URL (/?room=...)",
       "pass": true,
       "detail": {
-        "hostUrl": "http://127.0.0.1:52281/?room=r14menu&game=pvz2-gardendless"
+        "hostUrl": "http://127.0.0.1:61052/?room=r14menu&game=pvz2-gardendless"
       }
     }
   ],
   "pageErrors": [],
-  "verifiedAt": "2026-12-21T18:00:17.382Z"
+  "verifiedAt": "2026-12-21T19:04:15.501Z"
 }

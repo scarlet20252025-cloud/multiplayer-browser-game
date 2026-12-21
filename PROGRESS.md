@@ -22,6 +22,25 @@
 ### 边界
 - 客机 `Snow` 的真正冻结 `freeze>0/icetrap` 分支仍未实测（实测的是减速 `chill=4.99`、雪球投射物与命中）；`ArmatureDisplay.dispatchDBEvent` 全局守卫因页面未暴露 `cc.dragonBones.ArmatureDisplay` 而未安装，不能宣称生效；冻结根因的证据是截图错误栈 + `inLnC=null` 探针验证，未在用户现场直接插桩；`verify-round14` / `probe-r29` 运行于 `8a117cf0`，最终含 `playZombieGroan` 守卫的 `7acbb22e` 通过候选/公网平台完整流程与 92/92 单测，未重跑全套浏览器回归。
 
+## Round 31（2026-12-22，release `20261221-pvz2-e`，动画卡顿/主循环死机拓宽排查）
+
+用户要求继续检查修复相关 bug，包括动画卡顿、死机等。
+
+### 发现与修复
+- **一次性动画被漂移检测反复从第 0 帧重启（动画卡顿根因之一）**：`applyAnimEx` 的 `drifted` 判断对所有动画生效；当客机原生控制器播完一次性片段（`Shoot/Grow/Death/...`）自动切回 Idle，而 DragonBones 返回真实动画名与主机快照名存在别名差异时，每个 83ms 快照都会重新 `playAnimation(animName, 1)`，表现为射击/生长/死亡抽回第一帧。修复：一次性片段（`Shoot/Plant/Death/Die/Grow/Activate/Charging/Explode/Spawn*`）不再因漂移重播，只认真实 `nameChanged`；循环片段可漂移重断言但同一 `actual>wanted` 别名对 900ms 内最多一次。
+- **Cocos 主循环未捕获异常防护（死机拓宽）**：除 Round29 的 `Zombie.soundEventListener`/`playZombieGroan` 外，给 `CharacterManager.update`、`characterManagerUpdate`、`Zombie/Plant.animationListener`、`Mouse.onMouseMove/lateUpdate/onMouseDown/onMouseUp` 加 try/catch 守卫并节流记录 warning，防止瞬态空对象/已销毁节点在 Cocos 帧回调内中止主循环。探针向客机镜像僵尸注入 `isInLawn` 异常：主循环帧数仍从 3123 推进到 3198（75 帧）、无冻结覆盖层、记录 `CharacterManager.characterManagerUpdate guarded: r31 injected...`。
+- **世界地图拖动位移仍偏大约 1.24 倍**：Round30 已去掉节点 `worldScale`，但主机与手机的设计/可见分辨率不同（约 1280/1024，即 1.25 倍），双方各自按自己的宽度换算归一化 dx 导致长度不一致。彻底改为**精确 map 空间位移**：客机按固定逻辑宽 1024 计算 `dxMap/dyMap`，本地 `moveBy` 用同一数值，最多 30Hz 发送 `dxMap`，松手 flush 也发送 `dxMap`；主机优先直接用 `dxMap`（旧协议 `dx` 才按 1024 换算），不再依赖任何一端宽度。世界地图 `mapX` 是地图坐标，不使用节点渲染 `worldScale`。
+- **镜像完整性检查 O(n²)**：`guestCheckMirrorIntegrity`（4Hz）改为每列表先建 id `Set`，O(1) 查 stale id。
+
+### 验证与发布
+- 单测：15 个文件 **102/102 pass**（新增 `tests/pvz2-coop-r31.test.mjs` 4 项；更新 r30 地图断言）。
+- `probe-r29` **8/8 PASS**（72.9s）：新增注入异常主循环守卫；声音守卫、Death 单次+镜像移除、向日葵 Produce、土豆雷本体 Death_Baby+spudow、豌豆 pop、阳光确认、客机 Snow 全通过。
+- `probe-r30-input` **3/3 PASS**（48.8s）：单次触摸选卡保持、1 条 select intent；单次触摸种植 `tapMs` 约百毫秒成功并镜像；单次点 card1 只 1 条 select。
+- `probe-r30-worldmap` **3/3 PASS**（26.1s，最终 `667129a8`）：手机视口 13 步拖动产生 14 个不同本地 `mapX`、98 帧 rAF；松手后 host `-2809.20` / guest `-2809.15`，差约 0.06px（拖动中采样停在 mouseup 最终 flush 之前，故 `localXs` 末值小于最终值）。
+- `probe-r25-perf` **1/1 PASS**（65.0s）：静默 host 100.4fps / guest 102.4fps；压力战斗 host 44.4fps / guest 48.6fps（p95 28/27.9ms）、6s 73 快照（约 12.2Hz）、9335B/帧。
+- `verify-round14` **21/21 PASS**（182.9s）。
+- 构建/部署 release `20261221-pvz2-e`（from d）：8341 文件 / 521,013,852 B；`coop.js` 483,885 B，SHA-256 `667129a8ce0e9aff1662a218799fa16704c76897cc43b7543ddc3a74e3f824f5`；overlay 397,236 B（SHA-256 `babe6c0c8625d818dc22916adb1b46b947c23bd6813ee5aeea7fcc72a9b3d455`）；package zip 384,770,172 B（SHA-256 `22b1ba2f1a57689abbc6ce2d50ab49fb4103b21f63e101e6aee2ecda26401854`）。候选平台验收 **PASS/EXIT=0**；切换公网后公网平台验收 **PASS/EXIT=0**；公网 `coop.js` 483,885 B、哈希与本地一致；QA 清理后保留 `131313` 与 `19191`。记录 `builds/verification/pvz2-gardendless-20261222-e.json`。
+
 ## Round 30（2026-12-22，release `20261221-pvz2-d`，手机操作/死亡动画/性能）
 
 用户反馈：客机手机端每个操作要按很多次才生效或成功，点一次卡牌有时会被放回去；僵尸死亡动画会重复播放；选关世界地图划动极其卡顿，要求系统优化客机性能并亲自用真实双端/移动触屏探针验证，设目标和子代理持续推进。

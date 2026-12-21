@@ -26,8 +26,11 @@ test('world map guest drag pans locally and host drag intents broadcast promptly
   assert.match(guard, /guestDragState\.upAt && Date\.now\(\) - guestDragState\.upAt < 260/);
   const click = block('hostHandleClickIntent');
   assert.match(click, /cw\.velocity = dx; cw\.moveBy\(dx, 0\);/);
-  assert.match(click, /\(Number\(m\.dx\) \|\| 0\) \* \(visW > 0 \? visW : rect\.width\) \* ws/);
-  assert.match(COOP, /\(dxPx \/ rect\.width\) \* visW/);
+  assert.match(click, /m\.dxMap != null/);
+  assert.match(click, /\(Number\(m\.dx\) \|\| 0\) \* 1024/);
+  assert.doesNotMatch(click, /\* ws;/);
+  assert.match(COOP, /\(dxPx \/ rect\.width\) \* 1024/);
+  assert.match(COOP, /dxMap: Math\.round\(ndx \* 100\)/);
   assert.match(click, /sendSceneBroadcast\(false\)/);
   assert.match(COOP, /cwG\.moveBy\(localDx, 0\)/);
   assert.match(COOP, /guestDragState\.pendingDx/);
