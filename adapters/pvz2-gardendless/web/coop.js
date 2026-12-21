@@ -417,6 +417,7 @@ let hudEl = null, hudLineEl = null, hudStatusEl = null, debugEl = null, debugOpe
 let hudLastScene = '';
 let shellMode = false, pzPlayersEl = null, pzLevelEl = null, pzConnEl = null, pzRoomEl = null, pzBottomEl = null, pzActionsEl = null, pzNavEl = null, pzStageEl = null, pzHudSlotEl = null;
 let playersCardsSig = '';
+let hudLoadDone = false;
 function escHtml(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function sceneLabelForHud() {
   const sc = sceneName();
@@ -801,23 +802,34 @@ function heldDescriptor() {
     const ui = uiComp(); if (!ui) return null;
     const idx = Number(ui.index);
     if (idx === -1 || !Number.isFinite(idx)) return null;
-    const pf = powerupComp();
-    if (idx === -5 && pf) {
-      const pi = Number(pf.index) | 0; if (pi < 0 || pi > 4) return null;
-      let url = null;
-      try { const b = pf.allButtons && pf.allButtons[pi]; if (b && b.node) url = sfsToUrl(b.node); } catch (e) { /* ignore */ }
-      if (url && String(url).length > 400) url = null;
-      return { k: 'powerup', i: pi, n: ['火焰金手指', '寒冰金手指', '弹飞金手指', '电击金手指', '樱桃金手指'][pi] || '金手指', u: url };
-    }
-    if (idx === -2) return { k: 'tool', i: 'shovel', n: '铲子' };
-    if (idx === -3) return { k: 'tool', i: 'plantfood', n: '能量豆' };
-    if (idx === -4) return { k: 'tool', i: 'sniper', n: '瞄准' };
+    const pf = idx === -5 ? powerupComp() : null;
     let cf = null;
-    try { if (ui.currentCF) cf = ui.currentCF; else if (ui.index === 8 && ui.currentFreeCF) cf = ui.currentFreeCF; else if (ui.cards && ui.cards.CFs) cf = ui.cards.CFs[idx]; } catch (e) { cf = null; }
-    if (!cf && idx === 8) { try { cf = ui.currentFreeCF || null; } catch (e) { /* ignore */ } }
-    if (!cf || !cf.Type) return null;
-    const pk = heldPlantKey(cf.Type);
-    return { k: 'card', t: String(cf.Type).slice(0, 64), n: HELD_PLANT_NAMES[pk] || pk, u: cardIconFor(cf, cf.Type) };
+    if (idx >= 0) {
+      try { if (ui.currentCF) cf = ui.currentCF; else if (idx === 8 && ui.currentFreeCF) cf = ui.currentFreeCF; else if (ui.cards && ui.cards.CFs) cf = ui.cards.CFs[idx]; } catch (e) { cf = null; }
+      if (!cf && idx === 8) { try { cf = ui.currentFreeCF || null; } catch (e) { /* ignore */ } }
+    }
+    // Perf (Round 24): sent up to ~30 times/s while the cursor moves, and previously walked the
+    // native DragonBones/Sprite tree for a texture URL that the ghost tile never uses (the tile
+    // renders a glyph + name). Cache by the small selection signature instead.
+    const pfIdx = pf ? (Number(pf.index) | 0) : -1;
+    const cfType = cf ? String(cf.Type || '') : '';
+    const sig = idx + '|' + pfIdx + '|' + cfType + '|' + NAME;
+    const nowH = Date.now();
+    if (co._heldDesc && co._heldSig === sig && nowH - (co._heldAt || 0) < 1200) return co._heldDesc;
+    let h = null;
+    if (idx === -5 && pf) {
+      const pi = pfIdx; if (pi < 0 || pi > 4) return null;
+      h = { k: 'powerup', i: pi, n: ['火焰金手指', '寒冰金手指', '弹飞金手指', '电击金手指', '樱桃金手指'][pi] || '金手指' };
+    } else if (idx === -2) h = { k: 'tool', i: 'shovel', n: '铲子' };
+    else if (idx === -3) h = { k: 'tool', i: 'plantfood', n: '能量豆' };
+    else if (idx === -4) h = { k: 'tool', i: 'sniper', n: '瞄准' };
+    else if (idx >= 0) {
+      if (!cf || !cf.Type) return null;
+      const pk = heldPlantKey(cf.Type);
+      h = { k: 'card', t: cfType.slice(0, 64), n: HELD_PLANT_NAMES[pk] || pk };
+    }
+    co._heldDesc = h; co._heldSig = sig; co._heldAt = nowH;
+    return h;
   } catch (e) { return null; }
 }
 function sanitizeHeld(h) {
@@ -865,12 +877,40 @@ function cursorInit() {
     } catch { /* ignore */ }
   } catch (e) { pushWarn('cursorInit: ' + (e.message || e)); }
 }
+function guestPowerDomMove(fx, fy) {
+  try {
+    if (ROLE !== 'guest' || !state.frozen || !guestBattleActive()) return;
+    const w = window.__coop || {};
+    if (w._powerBy !== 'guest' || !w._powerPushed) return;
+    const pf = powerupComp(); if (!pf || !(Number(pf.index) >= 0)) return;
+    const nowM = Date.now();
+    if (nowM - (co._powerMoveAt || 0) < 12) return;
+    co._powerMoveAt = nowM;
+    const ccx = getCC(); if (!ccx || !ccx.view || typeof ccx.view.getVisibleSize !== 'function') return;
+    const vis = ccx.view.getVisibleSize();
+    const wx = fx * vis.width, wy = (1 - fy) * vis.height;
+    const prev = co._guestPowerLastW || { x: wx, y: wy };
+    co._guestPowerLastW = { x: wx, y: wy };
+    sendIntent('powerup', { action: 'move', wx: round2(wx), wy: round2(wy),
+      l0wx: round2(prev.x), l0wy: round2(prev.y), l1wx: round2(wx), l1wy: round2(wy),
+      l0x: 0, l0y: 0, l1x: 0, l1y: 0 });
+  } catch (e) { /* ignore */ }
+}
 function onLocalPointerMove(ev) {
   try {
-    const canvas = document.querySelector('canvas');
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    if (!(rect.width > 0 && rect.height > 0)) return;
+    // Perf (Round 24): pointermove can fire 60-120 times/s; never call querySelector or
+    // getBoundingClientRect per event. Reuse the cached canvas rect (refreshed on
+    // resize/scroll/fullscreen/ResizeObserver or every 800ms).
+    const nowR = Date.now();
+    let rect = cursor._rect;
+    if (!(rect && rect.width > 0 && rect.height > 0 && nowR - (cursor._rectAt || 0) < 800)) {
+      const canvas = cursor._canvas || (cursor._canvas = document.querySelector('canvas'));
+      if (!canvas) return;
+      rect = canvas.getBoundingClientRect();
+      if (!(rect.width > 0 && rect.height > 0)) return;
+      cursor._rect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height, right: rect.right, bottom: rect.bottom };
+      cursor._rectAt = nowR;
+    }
     const inside = ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
     if (!inside) {
       if (cursor.local.vis) { cursor.local.vis = false; cursor.pending = null; sendCursorFrame(false); }
@@ -881,6 +921,10 @@ function onLocalPointerMove(ev) {
     cursor.local.x = x; cursor.local.y = y; cursor.local.vis = true;
     cursor.pending = { x, y, vis: true };
     scheduleCursorFlush();
+    // Round 24: stream pressed-guest PowerUps pointer drags directly from the DOM pointer
+    // event. Relying on the native Mouse.onMouseMove hook missed drags in some loads (Toss
+    // never crossed a zombie without the 28ms keepalive sampling a nonzero frame segment).
+    guestPowerDomMove(x, y);
   } catch { /* ignore */ }
 }
 function scheduleCursorFlush() {
@@ -1115,6 +1159,7 @@ function setHostPaused(v, reason) {
   if (connState.hostPaused === nv) return;
   connState.hostPaused = nv; co._hostPaused = nv;
   state.hostPaused = nv;
+  if (nv) { try { abortHostGuestPower('host-paused' + (reason ? ':' + reason : '')); } catch (e) { /* ignore */ } }
   pushLog('conn', (nv ? 'HOST PAUSED' : 'HOST RESUMED') + (reason ? ' (' + reason + ')' : ''));
   updateHud();
 }
@@ -2429,6 +2474,7 @@ async function spawnDropMirror(d) {
   else if (kind === 'sun') ent = (M.sunflower && typeof M.sunflower.produceSun === 'function') ? M.sunflower.produceSun(d.value || 50, pos, 0, false)[0] : null;
   if (!ent) throw new Error('no drop helper for ' + kind);
   ent.__coopMirror = true; ent.__coopMirrorKind = 'drop'; ent.__netId = d.id; ent.__coopDropGold = kind === 'coinGold';
+  silenceMirrorDb(ent);
   try {
     ent.linearVelocity = new cc.Vec2(0, 0); ent.bodyLinearVelocity = 0; ent.gravity = 0;
     ent.existTime = 1e9; ent.willFade = false; ent.fadingStarted = false; ent.fadingCountdown = 1e9; ent.collected = false;
@@ -2567,7 +2613,7 @@ function hostDyingZombies(aliveIds) {
         if (aliveIds && z.__netId != null && aliveIds.has(z.__netId)) continue;
         if (seen.has(z)) continue; seen.add(z);
         if (!z.__netId) z.__netId = ++netSeq;
-        out.push({ id: z.__netId, type: z.Zombie_Type, l, x: round1(z.worldPositionX), y: round1(z.worldPositionY), ht: round1(z.height || 0), anim: animNameOf(z), animT: animTimeOf(z), hyp: !!z.hypnotized, rev: !!z.reversed, dead: true });
+        out.push({ id: z.__netId, type: z.Zombie_Type, l, x: round1(z.worldPositionX), y: round1(z.worldPositionY), ht: round1(z.height || 0), anim: animNameOf(z), hyp: !!z.hypnotized, rev: !!z.reversed, dead: true });
       }
     }
   } catch { /* ignore */ }
@@ -2655,6 +2701,7 @@ function finishGuestGame(result, snap) {
   pushLog('guest', 'level ended: ' + res + (snap && snap.gt != null ? ' gt=' + snap.gt : '') + ' -> keep mirroring, waiting for host native continue');
   // Round 17: do NOT freeze a final frame behind a custom 'return to room' overlay. Keep
   // mirroring snapshots and follow the host's native victory -> prize -> award / next level flow.
+  guestResetPowerLocal('level-ended');
   setFrozen(true);
   showEndOverlay(res);
   try { sendFrame({ t: 'guest-ended', seat: 1, room: ROOM, result: res }); } catch { /* ignore */ }
@@ -2692,7 +2739,10 @@ function updateHud() {
     } else if (st === 'unstable') { text = '网络不稳定 · 队友:' + peer + ' · ' + rtt; color = '#ffc107'; }
     else { text = '联机正常 · 队友:' + peer + ' · ' + rtt; color = '#4caf50'; }
     if (shellMode) { color = color === '#4caf50' ? '#1b8a4a' : (color === '#ffc107' ? '#b7791f' : '#d93025'); }
-    if (hudStatusEl) { hudStatusEl.textContent = text; hudStatusEl.style.color = color; }
+    if (hudStatusEl && (hudStatusEl.__txt !== text || hudStatusEl.__color !== color)) {
+      hudStatusEl.__txt = text; hudStatusEl.__color = color;
+      hudStatusEl.textContent = text; hudStatusEl.style.color = color;
+    }
     const line1 = `COOP ${ROLE.toUpperCase()} · room ${ROOM} · ${NAME}${connState.hostPaused ? ' · 已暂停' : ''}`;
     const line2 = `phase:${state.phase} · seq:${state.seq} · frozen:${state.frozen ? 'yes' : 'no'} · ${ROLE === 'host' ? '' : 'mirror '}${ROLE === 'host' ? '' : `p${mirror.plants.size}/z${mirror.zombies.size}/s${mirror.suns.size}/j${mirror.projectiles.size}`} · sun:${ROLE === 'host' ? (sunComp()?.CurrentValue ?? '-') : (snapSun ?? '-')}` + (state.ended ? ` · ENDED:${state.ended}` : '');
     let extra = '';
@@ -2720,8 +2770,10 @@ function updateHud() {
         }).join('');
         if (cards !== playersCardsSig) { pzPlayersEl.innerHTML = cards; playersCardsSig = cards; }
       }
-      if (pzLevelEl) { pzLevelEl.textContent = sceneLabelForHud(); }
-      if (pzRoomEl) { pzRoomEl.textContent = ROOM || '-'; }
+      const lvTxt = sceneLabelForHud();
+      if (pzLevelEl && pzLevelEl.__txt !== lvTxt) { pzLevelEl.__txt = lvTxt; pzLevelEl.textContent = lvTxt; }
+      const roomTxt = ROOM || '-';
+      if (pzRoomEl && pzRoomEl.__txt !== roomTxt) { pzRoomEl.__txt = roomTxt; pzRoomEl.textContent = roomTxt; }
       if (pzConnEl) {
         let ctext;
         if (state.wsState !== 'open') ctext = '连接中…';
@@ -2729,16 +2781,18 @@ function updateHud() {
         else if (st === 'offline') ctext = ROLE === 'host' ? '队友掉线' : '正在重连';
         else if (st === 'unstable') ctext = '网络不稳定';
         else ctext = '在线';
-        pzConnEl.textContent = ctext;
+        if (pzConnEl.__txt !== ctext) { pzConnEl.__txt = ctext; pzConnEl.textContent = ctext; }
       }
-      if (pzBottomEl) pzBottomEl.textContent = state.ready ? ('房间 ' + ROOM + ' · 你是' + (ROLE === 'host' ? '房主' : '队友') + ' · 切到后台标签页可能降低帧率') : '正在加载游戏…';
+      const botTxt = state.ready ? ('房间 ' + ROOM + ' · 你是' + (ROLE === 'host' ? '房主' : '队友') + ' · 切到后台标签页可能降低帧率') : '正在加载游戏…';
+      if (pzBottomEl && pzBottomEl.__txt !== botTxt) { pzBottomEl.__txt = botTxt; pzBottomEl.textContent = botTxt; }
       const loadEl = document.getElementById('pz-loading');
       if (loadEl) {
-        if (state.ready) { loadEl.classList.add('hide'); bootReadySignal(); }
-        else if (!window.__pvz2Boot) {
-          loadEl.classList.remove('hide');
+        if (state.ready) {
+          if (!hudLoadDone) { hudLoadDone = true; loadEl.classList.add('hide'); bootReadySignal(); }
+        } else if (!window.__pvz2Boot) {
+          if (loadEl.classList.contains('hide')) loadEl.classList.remove('hide');
           const loadText = document.getElementById('pz-loading-text');
-          if (loadText) loadText.textContent = '正在加载游戏资源…（共 500+ 个文件，首次进入约 10–20 秒）';
+          if (loadText && loadText.__txt !== '正在加载游戏资源…（共 500+ 个文件，首次进入约 10–20 秒）') { loadText.__txt = '正在加载游戏资源…（共 500+ 个文件，首次进入约 10–20 秒）'; loadText.textContent = loadText.__txt; }
         }
       }
       if (debugEl && debugOpen) { try { debugEl.textContent = JSON.stringify(dumpState(), null, 1).slice(0, 2500); } catch { /* ignore */ } }
@@ -2774,6 +2828,10 @@ function wsUrl() {
   return `${proto}//${location.host}/pvz2-gardendless?${q.toString()}`;
 }
 function wsOpen() { return ws && ws.readyState === 1; }
+function sendJsonRaw(json) {
+  if (!wsOpen()) return false;
+  try { ws.send(json); return true; } catch (e) { pushWarn('ws send: ' + e.message); return false; }
+}
 function sendFrame(obj) {
   if (!wsOpen()) return false;
   try { ws.send(JSON.stringify(obj)); return true; } catch (e) { pushWarn('ws send: ' + e.message); return false; }
@@ -2867,6 +2925,7 @@ function onControlMessage(m) {
     state.paired = false; state.peerLeftAt = Date.now(); connState.offlineSince = Date.now(); updateHud();
     pushLog('ws', 'peer-left seat=' + m.seat);
     if (ROLE === 'host') {
+      try { abortHostGuestPower('peer-left'); } catch (e) { /* ignore */ }
       if ((state.hostStarted || state.hostChoosing) && !connState.ignorePeerPause) setHostPaused(true, 'peer-left');
       updateConnectionState();
     } else {
@@ -3156,7 +3215,7 @@ function hostMaybeStartRequestedAuto() {
 // ---------------------------------------------------------------------------
 // Round 23: PowerUps (native "金手指" bottom-left buttons) co-op sync + level victory prize recovery
 // ---------------------------------------------------------------------------
-const powerSync = { seq: 0, sid: 0, sidIndex: -1, lastKey: '', lastSentAt: 0, lastActive: false, guestActive: false, guestPushed: false, guestIndex: -1, guestOwned: false };
+const powerSync = { seq: 0, sid: 0, sidIndex: -1, lastKey: '', lastSentAt: 0, lastActive: false, guestActive: false, guestPushed: false, guestIndex: -1, guestOwned: false, lastLogKey: '' };
 function powerupComp() { try { return M.PowerupFingers && M.PowerupFingers.component ? M.PowerupFingers.component : null; } catch (e) { return null; } }
 function powerMouseState() {
   try {
@@ -3167,6 +3226,59 @@ function powerMouseState() {
     const offx = (wp && org) ? (wp.x - org.x) : 0, offy = (wp && org) ? (wp.y - org.y) : 0;
     return { ox: round2(org ? org.x : 0), oy: round2(org ? org.y : 0), wx: round2(wp ? wp.x : 0), wy: round2(wp ? wp.y : 0), l: Number(I.mouseInL), c: Number(I.mouseInC), l0x: round2(l0x), l0y: round2(l0y), l1x: round2(l1x), l1y: round2(l1y), l0wx: round2(l0x + offx), l0wy: round2(l0y + offy), l1wx: round2(l1x + offx), l1wy: round2(l1y + offy) };
   } catch (e) { return {}; }
+}
+function silenceMirrorDb(ent) {
+  try {
+    if (!ent) return;
+    const db = ent.db;
+    if (db && typeof db.dispatchDBEvent === 'function' && !db.__coopSilenced) {
+      db.__coopSilenced = true;
+      db.dispatchDBEvent = function () { /* guest mirror: no native DragonBones frame events */ };
+    }
+    // Keep the property override too (older/spawned-late paths may consult it dynamically).
+    ent.animationListener = function () { };
+  } catch (e) { /* ignore */ }
+}
+function guestResetPowerLocal(reason) {
+  try {
+    const w = window.__coop || {};
+    const had = (w._powerBy === 'guest') || (Number(w._powerIndex) >= 0) || !!w._powerPushed || !!co._remotePowerActive;
+    w._powerBy = ''; w._powerIndex = -1; w._powerPushed = false; w._powerRemoteActive = false;
+    co._remotePowerActive = false; co._powerWasPushed = false; co._powerSid = -1; co._powerMoveAt = 0; co._guestPowerLastW = null;
+    const pf = powerupComp(); const ui = uiComp();
+    if (pf && (Number(pf.index) >= 0 || (Number(pf.countDown) || 0) > 0 || pf.mousePushed)) {
+      co._applyingPower = true;
+      try { pf.mousePushed = false; pf.countDown = 0; try { if (pf.killWizardPar) pf.killWizardPar(); if (pf.killFlamePar) pf.killFlamePar(); pf.tossedZombies = []; } catch (e) { /* ignore */ } try { pf.tryChangingIndex(-1, null, false); } catch (e) { /* ignore */ } pf.index = -1; } finally { co._applyingPower = false; }
+      if (ui && Number(ui.index) === -5) { try { M.UI.prototype.tryChangingIndex.call(ui, -1); if (Number(ui.index) === -5) ui.index = -1; } catch (e) { /* ignore */ } }
+    }
+    if (had) { try { pushLog('powerup', 'guest reset local power: ' + (reason || '')); } catch (e) { /* ignore */ } try { broadcastCursorHeld(); } catch (e) { /* ignore */ } }
+  } catch (e) { /* ignore */ }
+}
+function abortHostGuestPower(reason) {
+  if (ROLE !== 'host') return;
+  const had = !!(powerSync.guestOwned || powerSync.guestActive || co._hostGuestPowerActive);
+  powerSync.guestOwned = false; powerSync.guestActive = false; powerSync.guestPushed = false; powerSync.guestIndex = -1;
+  co._hostGuestPowerActive = false;
+  powerSync.sidIndex = -1;
+  if (!had) return;
+  try {
+    const pf = powerupComp(); const uiS = uiComp();
+    if (pf) {
+      const prev = co._applyingPower; co._applyingPower = true;
+      try {
+        if (Number(pf.index) >= 0 || (Number(pf.countDown) || 0) > 0 || pf.mousePushed) {
+          pf.mousePushed = false;
+          try { pf.onMouseUp && pf.onMouseUp({ preventSwallow: false, getButton: () => 0 }); } catch (e) { /* ignore */ }
+          try { pf.tryChangingIndex(-1, null); } catch (e) { /* ignore */ }
+          try { pf.index = -1; pf.countDown = 0; } catch (e) { /* ignore */ }
+        }
+      } finally { co._applyingPower = prev; }
+      if (uiS && Number(uiS.index) === -5) { try { M.UI.prototype.tryChangingIndex.call(uiS, -1); if (Number(uiS.index) === -5) uiS.index = -1; } catch (e) { /* ignore */ } }
+    }
+  } catch (e) { /* ignore */ }
+  powerSync.lastActive = false; powerSync.lastKey = 'idle'; powerSync.lastSentAt = Date.now();
+  try { pushLog('powerup', 'host aborted guest power session: ' + (reason || '')); } catch (e) { /* ignore */ }
+  try { if (wsOpen() && state.paired) sendFrame({ t: 'powerupState', sid: powerSync.sid, seq: ++powerSync.seq, by: 'host', index: -1, countdown: 0, total: 0, pushed: false, active: false, ts: Date.now() }); } catch (e) { /* ignore */ }
 }
 function setMousePowerState(m) {
   try {
@@ -3202,8 +3314,20 @@ function setMousePowerState(m) {
   } catch (e) { /* ignore */ }
 }
 function hostPowerBroadcastTick(force) {
-  if (ROLE !== 'host' || !state.ready || sceneName() !== 'inGameScene') return;
+  if (ROLE !== 'host' || !state.ready) return;
   const pf = powerupComp(); if (!pf) return;
+  // Lifecycle self-heal: a guest-owned PowerUps session must never leave the host's synthetic
+  // Mouse guard (co._hostGuestPowerActive) latched after the guest leaves, pauses, loses the
+  // socket, or the scene/level ends — that used to freeze the host's own mouse until reload.
+  if (powerSync.guestOwned || powerSync.guestActive || co._hostGuestPowerActive) {
+    const uiS0 = uiComp(); const c0 = lc();
+    const live = sceneName() === 'inGameScene' && c0 && c0.gameStarted && !c0.gameWon && !c0.gameLost && !c0.gameOver && !state.ended && !state.hostPaused && !(uiS0 && uiS0.paused) && wsOpen() && state.paired;
+    if (!live) {
+      abortHostGuestPower(!wsOpen() || !state.paired ? 'peer-offline' : (state.ended ? 'level-ended' : ((uiS0 && uiS0.paused) || state.hostPaused ? 'paused' : 'left-battle')));
+      if (sceneName() !== 'inGameScene') return;
+    }
+  }
+  if (sceneName() !== 'inGameScene') return;
   const now = Date.now();
   const idx = Number(pf.index) | 0, cd = Number(pf.countDown) || 0, pushed = !!pf.mousePushed;
   if (idx < 0 && cd <= 0 && !pushed && !powerSync.guestActive) {
@@ -3235,9 +3359,11 @@ function hostPowerBroadcastTick(force) {
   }
   const ms = powerMouseState();
   const key = [by, idx, pushed ? 1 : 0, ms.ox, ms.oy, ms.l, ms.c, ms.l0x, ms.l0y, ms.l1x, ms.l1y].join('|');
-  if (!force && key === powerSync.lastKey && now - powerSync.lastSentAt < 60) return;
-  if (!force && key === powerSync.lastKey && now - powerSync.lastSentAt < 34) return;
-  if (force || key !== powerSync.lastKey) { try { pushLog('powerup', 'host bcast by=' + by + ' idx=' + idx + ' pushed=' + (pushed ? 1 : 0) + ' cd=' + round2(cd) + ' sid=' + powerSync.sid); } catch (e) { /* ignore */ } }
+  // Moving pointer: key changes -> send on every 33ms tick. Stationary: 10Hz is plenty for the
+  // mirrored countdown; this removes duplicate 16Hz packets while nobody is dragging.
+  if (!force && key === powerSync.lastKey && now - powerSync.lastSentAt < 100) return;
+  const logKey = by + '|' + idx + '|' + (pushed ? 1 : 0) + '|' + Math.ceil(cd * 2) + '|' + powerSync.sid;
+  if (force || logKey !== powerSync.lastLogKey) { try { powerSync.lastLogKey = logKey; pushLog('powerup', 'host bcast by=' + by + ' idx=' + idx + ' pushed=' + (pushed ? 1 : 0) + ' cd=' + round2(cd) + ' sid=' + powerSync.sid); } catch (e) { /* ignore */ } }
   powerSync.lastKey = key; powerSync.lastSentAt = now; powerSync.lastActive = true;
   sendFrame(Object.assign({ t: 'powerupState', sid: powerSync.sid, seq: ++powerSync.seq, by, index: idx, countdown: round2(cd), total: round2(Number(pf.totalTime) || 0), pushed, active: true, ts: now }, ms));
 }
@@ -3249,7 +3375,12 @@ function guestPowerTick() {
   // Only stream pointer moves while the GUEST owns the active powerup; during host-owned
   // powerups the guest must not stomp the host's simulated pointer state.
   if (!selected || w._powerBy !== 'guest') return;
-  const now = Date.now(); if (now - (co._powerMoveAt || 0) < 28) return; co._powerMoveAt = now;
+  // Only an actively pressed pointer needs periodic keepalive; a selected-but-idle powerup
+  // must not keep sending pointer moves (or drag the host cursor around).
+  if (!w._powerPushed) return;
+  // Native mousemove events already stream drags at ~12ms; this tick is only a keepalive for
+  // stationary/held powerups so a throttled background tab still keeps the host pointer fresh.
+  const now = Date.now(); if (now - (co._powerMoveAt || 0) < 120) return; co._powerMoveAt = now;
   const st = powerMouseState();
   sendIntent('powerup', Object.assign({ action: 'move' }, st));
 }
@@ -3280,7 +3411,12 @@ function applyGuestPowerState(m) {
         if ((Number(pf.countDown) || 0) > 0 && curIdx !== idx) { try { pf.countDown = 0; pf.index = -1; } catch (e) { /* ignore */ } }
         try { pf.tryChangingIndex(idx, pf.getObjdataByIndex ? pf.getObjdataByIndex(idx) : null, false); } catch (e) { /* ignore */ }
       } else {
+        // Host idle/cancel: clear the local countdown first. Native tryChangingIndex(-1) returns
+        // early while countDown>0 or waiting, which could leave guest pf.index/UI.index=-5 stuck
+        // and swallow the next button click if the idle broadcast arrived a frame early.
+        try { pf.countDown = 0; pf.waiting = false; } catch (e) { /* ignore */ }
         try { pf.tryChangingIndex(-1, null, false); } catch (e) { /* ignore */ }
+        try { pf.index = -1; pf.mousePushed = false; } catch (e) { /* ignore */ }
       }
     }
     if (idx >= 0) {
@@ -3322,7 +3458,11 @@ function hostPowerIntent(act, m, rec) {
     }
     if ((Number(pf.countDown) || 0) > 0 || pf.waiting) { rec.err = 'powerup cooldown'; return; }
     try { hostGuestSel.index = -1; hostGuestSel.conveyorType = null; pf.tryChangingIndex(want, pf.getObjdataByIndex ? pf.getObjdataByIndex(want) : (pf.PowerUpProperties && pf.PowerUpProperties[want])); } catch (e) { rec.err = String(e && e.message || e); }
-    powerSync.guestOwned = true; powerSync.guestIndex = want; co._hostGuestPowerActive = true;
+    powerSync.guestOwned = true; powerSync.guestIndex = want;
+    // Selecting a powerup must NOT latch the host's synthetic-mouse guard: a guest who selects
+    // and walks away would otherwise freeze the host's own cursor until the guest cancels.
+    // The guard is enabled only for the duration of an actual press (down -> up).
+    co._hostGuestPowerActive = false;
     try { if (uiS && Number(uiS.index) !== -5 && uiS.tryChangingIndex) uiS.tryChangingIndex(-5); } catch (e) { /* ignore */ }
     rec.index = Number(pf.index) | 0;
     rec.ok = rec.index === want;
@@ -3356,14 +3496,19 @@ function hostPowerIntent(act, m, rec) {
   }
   if (act === 'move') {
     if (!powerSync.guestActive && !powerSync.guestOwned) { rec.err = 'no guest power'; return; }
-    setMousePowerState(m); rec.ok = true; return;
+    // Only a pressed guest pointer drives the host's synthetic mouse. Idle keepalive moves
+    // (or a lingering selection) must never pull the host's own cursor around.
+    if (powerSync.guestActive) setMousePowerState(m);
+    rec.ok = true; return;
   }
   if (act === 'up') {
     if (!powerSync.guestActive) { rec.ok = true; return; }
     setMousePowerState(m);
     try { pf.onMouseUp({ preventSwallow: false, getButton: () => 0 }); } catch (e) { rec.err = String(e && e.message || e); }
     powerSync.guestActive = false; powerSync.guestPushed = false;
-    co._hostGuestPowerActive = !!powerSync.guestOwned || (Number(pf.index) >= 0);
+    // All native PowerUp update paths are gated by mousePushed; once the guest lifts the
+    // button the host's own mouse is free again while the countdown/visuals finish.
+    co._hostGuestPowerActive = false;
     rec.index = Number(pf.index) | 0; rec.ok = !rec.err;
     return;
   }
@@ -3444,6 +3589,7 @@ function installPowerupPatches() {
           // lawn powerup down event; only lawn pointer events should become intents.
           if (guestPointerInPowerPanel()) { pushLog('powerup', 'guest down ignored (on power panel)'); return; }
           const st = powerMouseState();
+          try { co._guestPowerLastW = { x: Number(st.wx) || 0, y: Number(st.wy) || 0 }; } catch (e2) { co._guestPowerLastW = null; }
           sendIntent('powerup', Object.assign({ action: 'down' }, st));
           w._powerPushed = true;
           pushLog('powerup', 'guest power down');
@@ -3463,7 +3609,7 @@ function installPowerupPatches() {
           if (guestPointerInPowerPanel()) { pushLog('powerup', 'guest up ignored (on power panel)'); return; }
           const st = powerMouseState();
           sendIntent('powerup', Object.assign({ action: 'up' }, st));
-          w._powerPushed = false;
+          w._powerPushed = false; co._guestPowerLastW = null;
           pushLog('powerup', 'guest power up');
           return;
         }
@@ -3564,7 +3710,7 @@ function installPowerupPatches() {
       if (ROLE === 'guest' && state.frozen && w._powerPushed && !w._powerRemoteActive) {
         const st = powerMouseState();
         sendIntent('powerup', Object.assign({ action: 'up' }, st));
-        w._powerPushed = false;
+        w._powerPushed = false; co._guestPowerLastW = null;
         pushLog('powerup', 'guest power up (window fallback)');
       }
     });
@@ -4196,7 +4342,7 @@ function buildSnapshot() {
     seenP.add(p);
     if (!p.__netId) p.__netId = ++netSeq;
     plants.push({ id: p.__netId, type: p.Plant_Type, l: p.lIndex, c: p.cIndex, hp: Math.round(p.health), dead: !!p.dead,
-      x: round1(p.worldPositionX), y: round1(p.worldPositionY), anim: animNameOf(p), animT: animTimeOf(p) });
+      x: round1(p.worldPositionX), y: round1(p.worldPositionY), anim: animNameOf(p) });
   }
   const zombies = [];
   const seenZ = new Set();
@@ -4215,7 +4361,7 @@ function buildSnapshot() {
     zombies.push({ id: z.__netId, type: z.Zombie_Type, l, c: z.cIndex, x: round1(z.worldPositionX), y: round1(z.worldPositionY),
       ht: round1(z.height || 0), hp: Math.round(z.health), armor: armors, armors: armorFull, dead: !!z.dead, rev: !!z.reversed, hyp: !!z.hypnotized,
       freeze: round2(z.freeze || 0), chill: round2(z.chill || 0),
-      anim: animNameOf(z), animT: animTimeOf(z), eat: !!z.isEating, hurt: round2(z.hurting || 0) });
+      anim: animNameOf(z), eat: !!z.isEating, hurt: round2(z.hurting || 0) });
   }
   const suns = [];
   for (const s of (getDroppingsController()?.sunPool || [])) {
@@ -4315,7 +4461,7 @@ function buildSnapshot() {
   state.chooser = snap.chooser;
   return snap;
 }
-const hostVictoryState = { at: 0, lc: null, autoDone: false, movingDone: false, overlay: null, collectedOnce: false, log: [] };
+const hostVictoryState = { at: 0, lc: null, autoDone: false, movingDone: false, overlay: null, collectedOnce: false, collectAt: 0, forceExitAt: 0, log: [] };
 function hostVictoryPrizesAll() {
   const out = [];
   try {
@@ -4393,6 +4539,7 @@ function hostCollectVictoryPrizes(reason) {
     const pending = all.filter(p => p && p.node && p.node.isValid && p.node.activeInHierarchy && !p.collected && !p.__coopCollecting);
     if (pending.length) {
       hostVictoryState.collectedOnce = true;
+      if (!hostVictoryState.collectAt) hostVictoryState.collectAt = Date.now();
       pushLog('victory', 'collect native victory prize(s) count=' + pending.length + ' reason=' + (reason || 'auto'));
       for (const p of pending) {
         try { p.__coopCollecting = true; p.stopLeap && p.stopLeap(); } catch (e) { /* ignore */ }
@@ -4404,7 +4551,8 @@ function hostCollectVictoryPrizes(reason) {
     // A native collect tween is already running (e.g. the host mouse crossed the reward):
     // let it finish; forcing the exit now would skip the native collect animation.
     const tweening = all.some(p => p && p.collectTween && ((typeof p.collectTween.length === 'number' && p.collectTween.length > 0) || (p.collectTween.__running))) || all.some(p => p && p.collected);
-    if (tweening || hostVictoryState.collectedOnce) return true;
+    if (tweening) { if (!hostVictoryState.collectAt) hostVictoryState.collectAt = Date.now(); return true; }
+    if (hostVictoryState.collectedOnce) return true;
     // No prize entity exists at all (reward spawn failed or no reward): use the same native
     // exit route that UI.victoryExitTween would trigger after a prize tween.
     const ui = uiComp();
@@ -4420,14 +4568,14 @@ function hostVictoryTick() {
   try {
     const c = lc();
     if (ROLE !== 'host' || sceneName() !== 'inGameScene' || !c) {
-      if (hostVictoryState.at) { hideHostVictoryOverlay(); hostVictoryState.at = 0; hostVictoryState.lc = null; hostVictoryState.autoDone = false; hostVictoryState.collectedOnce = false; }
+      if (hostVictoryState.at) { hideHostVictoryOverlay(); hostVictoryState.at = 0; hostVictoryState.lc = null; hostVictoryState.autoDone = false; hostVictoryState.collectedOnce = false; hostVictoryState.collectAt = 0; hostVictoryState.forceExitAt = 0; }
       return;
     }
     if (c !== hostVictoryState.lc) {
-      if (hostVictoryState.lc !== null) { hideHostVictoryOverlay(); hostVictoryState.at = 0; hostVictoryState.autoDone = false; hostVictoryState.collectedOnce = false; }
+      if (hostVictoryState.lc !== null) { hideHostVictoryOverlay(); hostVictoryState.at = 0; hostVictoryState.autoDone = false; hostVictoryState.collectedOnce = false; hostVictoryState.collectAt = 0; hostVictoryState.forceExitAt = 0; }
       hostVictoryState.lc = c;
     }
-    if (!c.gameWon || c.gameLost) { if (hostVictoryState.at) { hideHostVictoryOverlay(); hostVictoryState.at = 0; hostVictoryState.autoDone = false; hostVictoryState.collectedOnce = false; } return; }
+    if (!c.gameWon || c.gameLost) { if (hostVictoryState.at) { hideHostVictoryOverlay(); hostVictoryState.at = 0; hostVictoryState.autoDone = false; hostVictoryState.collectedOnce = false; hostVictoryState.collectAt = 0; hostVictoryState.forceExitAt = 0; } return; }
     const now = Date.now();
     if (!hostVictoryState.at) {
       hostVictoryState.at = now;
@@ -4442,6 +4590,16 @@ function hostVictoryTick() {
     // that spawns late (or a first collect that fails) can never leave the host stuck.
     if (now - hostVictoryState.at > 3000 && (!hostVictoryState.autoDone || now - (hostVictoryState.lastAutoAt || 0) > 1500)) {
       hostVictoryState.autoDone = true; hostVictoryState.lastAutoAt = now; hostCollectVictoryPrizes('auto');
+    }
+    // Hard safety net: if a native collect tween stalls/never fires its fade-end (or a prize
+    // refuses to collect after auto-claim), force the same native exit route instead of leaving
+    // host + guest frozen on the victory screen forever.
+    if (hostVictoryState.collectAt && now - hostVictoryState.collectAt > 5000 && !hostVictoryState.forceExitAt) {
+      hostVictoryState.forceExitAt = now;
+      try {
+        const uiV = uiComp();
+        if (uiV && !uiV.exitNextTick) { pushLog('victory', 'collect tween overdue >5s -> forcing native exitNextTick'); uiV.exitNextTick = true; uiV.nextLevel = true; }
+      } catch (e) { /* ignore */ }
     }
   } catch (e) { /* ignore */ }
 }
@@ -4475,12 +4633,29 @@ function hostTickSnapshot(force) {
     }
     const snap = buildSnapshot();
     if (!snap) return;
-    if (state.snapAt && !force && snap.over && state.snapshotDetail?.over) { /* still send state changes */ }
-    sendFrame(snap);
-    state.snapshots++; state.seq = snap.seq; state.snapAt = Date.now();
+    // Perf (Round 24): once animT (unused by the guest since Round 20) is gone, a quiet battle
+    // produces identical snapshots except for monotonically increasing seq / gamedTime / hash.
+    // Compare with those three neutralised, skip duplicates and send a 500ms heartbeat instead
+    // (keeps snapshot-age / late joiners healthy) — idle traffic drops by ~80%.
+    const keepSeq = snap.seq, keepGt = snap.gt, keepHash = snap.hash;
+    snap.seq = 0; snap.gt = 0; snap.hash = '';
+    const snapSig = JSON.stringify(snap);
+    snap.seq = keepSeq; snap.gt = keepGt; snap.hash = keepHash;
+    const nowSnap = Date.now();
+    // When nothing gameplay-related exists yet (no plants/zombies/dying/projectiles/drops, no
+    // flying sun, no conveyor, not in chooser), limit UI-only updates (e.g. card cooldowns)
+    // to 4Hz; once the board is quiet and byte-identical the 500ms heartbeat below takes over.
+    const quietBoard = !(snap.plants.length || snap.zombies.length || (snap.dyingZombies && snap.dyingZombies.length) || snap.projectiles.length || (snap.drops && snap.drops.length) || (snap.suns || []).some(x => x && (x.fly || Math.abs(Number(x.h) || 0) > 0.5)) || snap.conveyor || snap.phase === 'choosing');
+    if (!force && quietBoard && nowSnap - (hostSnapLastSentAt || 0) < 250) return;
+    if (!force && snapSig === hostSnapLastSig && nowSnap - (hostSnapLastSentAt || 0) < 500) return;
+    const snapJson = JSON.stringify(snap);
+    if (!sendJsonRaw(snapJson)) return;
+    hostSnapLastSig = snapSig; hostSnapLastSentAt = nowSnap;
+    state.snapshots++; state.seq = snap.seq; state.snapAt = nowSnap;
     state.snapshotDetail = snap; co.lastSnapshot = snap;
   } catch (e) { pushWarn('snapshot: ' + (e.message || e)); }
 }
+let hostSnapLastSig = '', hostSnapLastSentAt = 0;
 function startHostSnapshots() {
   if (hostSnapshotTimer) return;
   hostSnapshotTimer = { raf: true };
@@ -5075,6 +5250,7 @@ function hostRestart(reason) {
   const inChooser = !c.gameStarted && !!state.hostChoosing;
   if (state.awaitingNewLc || (hostCycleRunning && !inChooser)) { pushWarn('host restart ignored: transition already running'); return false; }
   const oldLc = c;
+  try { abortHostGuestPower('restart'); } catch (e) { /* ignore */ }
   state.pendingLevelId = CURRENT_LEVEL;
   state.awaitingNewLc = true; state.hostStarted = false; state.hostChoosing = false;
   state.hostEnded = null; state.hostEndedSentAt = 0; state.ended = null;
@@ -5116,6 +5292,7 @@ function hostSwitchLevel(levelId, reason) {
     return true;
   }
   const oldLc = c;
+  try { abortHostGuestPower('switch-level'); } catch (e) { /* ignore */ }
   state.pendingLevelId = id;
   state.awaitingNewLc = true; state.hostStarted = false; state.hostChoosing = false;
   state.hostEnded = null; state.hostEndedSentAt = 0; state.ended = null;
@@ -5294,7 +5471,7 @@ async function spawnPlantMirror(p) {
   // Round 19: guest mirror plants must not run native animation EVENT scripts (sunflower
   // _produce/produceSun threw setParent errors & spawned local suns, other plants could
   // spawn duplicate projectiles/sounds). Keep the animation playback visual-only.
-  try { ent.animationListener = function () { }; } catch (e) { /* ignore */ }
+  silenceMirrorDb(ent);
   try { ent.unscheduleAllCallbacks?.(); } catch { /* ignore */ }
   updatePlantMirror(ent, p);
   return ent;
@@ -5325,6 +5502,15 @@ function applyAnimEx(e, animName, animT) {
 function maintainMirrorAnim(ent) {
   if (!ent || !ent.db || !ent.__coopAnim) return;
   try {
+    const clip = String(ent.__coopAnim || '');
+    // Perf (Round 24): one-shot clips hold their final pose; nothing to maintain every frame.
+    const oneShotClip = /^(Shoot|Plant|AbsorbStart|Death|Die)\b/i.test(clip);
+    if (oneShotClip) return;
+    // Perf (Round 24): this runs inside the 60fps mirror smoother for every plant/zombie.
+    // Checking the DragonBones animation state at 12.5Hz is plenty (snapshots arrive at 12Hz).
+    const nowCheck = Date.now();
+    if (ent.__coopAnimCheckAt && nowCheck - ent.__coopAnimCheckAt < 80) return;
+    ent.__coopAnimCheckAt = nowCheck;
     let arm = ent.db.armature;
     if (typeof arm === 'function') arm = arm.call(ent.db);
     const an = (arm && arm.animation) || ent.db.animation;
@@ -5345,8 +5531,7 @@ function maintainMirrorAnim(ent) {
     // Never auto-replay one-shot clips (Shoot/Plant/Death/...): hold the final pose until the
     // host reports the next animation. Only cyclic states are replayed when the host still
     // names the same animation after the clip ended.
-    const oneShotClip = /^(Shoot|Plant|AbsorbStart|Death|Die)\b/i.test(String(ent.__coopAnim || ''));
-    if (!oneShotClip && (ent.__coopAnimLastSnapAt || 0) > ent.__coopAnimEndedAt) {
+    if ((ent.__coopAnimLastSnapAt || 0) > ent.__coopAnimEndedAt) {
       try { ent.db.playAnimation(ent.__coopAnim, 1); } catch (e) { /* ignore */ }
       ent.__coopAnimReplayAt = now;
       ent.__coopAnimEndedAt = 0;
@@ -5382,6 +5567,10 @@ async function spawnZombieMirror(z) {
     throw lastErr || new Error('SpawnZombieByZombieType returned none for ' + type);
   }
   ent.__coopMirror = true; ent.__coopMirrorKind = 'zombie'; ent.__netId = z.id; ent.__coopType = type;
+  // Guest mirrors are visual-only: native DragonBones events such as "fall" call
+  // Character.soundEventListener -> this.inLnC.getSquareType(), which throws when a mirror
+  // entity has no registered lane (page errors / unstable guest). Silence animation events.
+  silenceMirrorDb(ent);
   try { ent.unscheduleAllCallbacks?.(); } catch { /* ignore */ }
   // Round 17: a wave can spawn the same base Zombie_Type with StartingArmors (cone/bucket...).
   // Snapshot now carries the armor ids; recreate the missing armor visuals before syncing health.
@@ -5476,6 +5665,7 @@ function spawnSunMirror(s) {
   if (!ent) throw new Error('produceSun returned none');
   for (let i = 1; i < arr.length; i++) { try { arr[i].node.destroy(); } catch { /* ignore */ } }
   ent.__coopMirror = true; ent.__coopMirrorKind = 'sun'; ent.__netId = s.id;
+  silenceMirrorDb(ent);
   try {
     ent.value = s.v;
     ent.mode = s.mode || 'Normal';
@@ -5522,6 +5712,7 @@ async function spawnProjectileMirror(p) {
   finally { co._allowMirrorPrj = false; }
   if (!ent) throw new Error('shootOnePea returned none for ' + type);
   ent.__coopMirror = true; ent.__coopMirrorKind = 'projectile'; ent.__netId = p.id;
+  silenceMirrorDb(ent);
   try { ent.unscheduleAllCallbacks?.(); } catch { /* ignore */ }
   ent.__coopTx = p.x; ent.__coopTy = p.y; ent.__coopTz = p.ht || 0;
   updateProjectileMirror(ent, p);
@@ -5542,6 +5733,23 @@ function updateProjectileMirror(ent, p) {
 // 60Hz-ish smoothing between 12.5Hz snapshots so mirror peas glide instead of stepping ~25px.
 function smoothProjectileMirrors() {
   if (ROLE !== 'guest' || !state.frozen) return;
+  // Hidden guest tabs keep simulating via the worker rAF, but nobody can see interpolation.
+  // Snap entity positions straight to the latest host targets (no per-frame animation state
+  // polling or DOM work) so the background tab burns much less CPU and is already in sync
+  // the instant the player switches back.
+  if (document.hidden) {
+    for (const kind of ['plants', 'zombies', 'suns', 'drops']) {
+      for (const e of mirror[kind].values()) {
+        const ent = e && e.entity; if (!ent || e.removed || !ent.node || !ent.node.isValid) continue;
+        if (ent.__coopLocalFly || ent.collected) continue;
+        const tx = ent.__coopTx, ty = ent.__coopTy, tz = ent.__coopTz || 0;
+        if (tx == null || ty == null) continue;
+        try { ent.worldPositionX = tx; ent.worldPositionY = ty; ent.height = tz; } catch (err) { /* ignore */ }
+      }
+    }
+    smoothGuestProgress();
+    return;
+  }
   const step = (ent, k, doJudge) => {
     if (!ent || !ent.node || !ent.node.isValid) return;
     const tx = ent.__coopTx, ty = ent.__coopTy, tz = ent.__coopTz || 0;
@@ -5857,6 +6065,7 @@ function applySnapshot(snap) {
     const uiP = uiComp();
     if (uiP && typeof snap.paused === 'boolean' && state.guestGameStarted && !state.ended) {
       const wantP = !!snap.paused, curP = !!uiP.paused;
+      if (wantP) guestResetPowerLocal('host-paused');
       if (curP !== wantP) {
         co._applyingPause = true;
         try { M.UI.prototype.pauseMenu.call(uiP); } catch (e) { /* ignore */ }
@@ -6002,6 +6211,7 @@ function onGuestData(m) {
     return;
   }
   if (m.t === 'ended') {
+    guestResetPowerLocal('host-ended');
     if (!state.ended) {
       if (state.frozen && state.guestGameStarted) finishGuestGame(m.result === 'lose' ? 'lose' : 'win', m);
       else { pendingEnded = m.result === 'lose' ? 'lose' : 'win'; }
@@ -6362,6 +6572,7 @@ async function guestOnNewLevelInstance(c) {
   state.snapshots = 0; state.snapAt = 0; state.seq = 0; state.snapshot = null; co.snapshot = null; co.lastSnapshot = null;
   state.hostChoosingStage = null; state.chooser = null; state.chosenCards = [];
   pendingSnapshot = null; pendingEnded = null; state.hostEnded = null;
+  guestResetPowerLocal('new-level');
   resetGuestEnded(); hideEndOverlay();
   clearMirrors();
   state.phase = 'level';
@@ -6871,9 +7082,9 @@ function installFreezeWatchdog() {
         try { pushLog('freeze', 'webglcontextrestored'); } catch (e) { /* ignore */ }
       }, false);
     }
-    rAFEvery(400, freezeWatchTick);
-    // Backup heartbeat in case the page rAF chain itself stops (interval still fires while visible).
-    try { setInterval(() => { try { freezeWatchTick(); } catch (e) { /* ignore */ } }, 1000); } catch (e) { /* ignore */ }
+    rAFEvery(400, () => { freezeWatch._rafAt = Date.now(); freezeWatchTick(); });
+    // Backup heartbeat only when the rAF chain itself has stopped (otherwise duplicate work).
+    try { setInterval(() => { try { if (Date.now() - (freezeWatch._rafAt || 0) > 1200) freezeWatchTick(); } catch (e) { /* ignore */ } }, 1000); } catch (e) { /* ignore */ }
   } catch (e) { /* ignore */ }
 }
 

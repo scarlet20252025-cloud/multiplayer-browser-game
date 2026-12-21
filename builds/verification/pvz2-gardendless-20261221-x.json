@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261221-pvz2-x",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-21T02:07:00Z",
+  "product": {
+    "release": "20261218-pvz2-x",
+    "previousRelease": "20261218-pvz2-w",
+    "version": "0.16.31",
+    "cocosEngine": "3.8.4",
+    "fileCount": 8341,
+    "bytes": 520938409,
+    "coopBytes": 410868,
+    "coopSha256": "439d78690a3f157a6a9f60f27df4023a41d4d065ae5a30c273f9d91abe2203a3",
+    "overlayBytes": 366021,
+    "overlaySha256": "aecbae350cad0bd7b8249438776d43f3759d8d6d09de2ae75122ed7f3b4310d3",
+    "packageZipBytes": 384750016,
+    "packageZipSha256": "c282b57baee8cc8e6a76eb28ecfcc8924f08ef6d0cfda448e3726fa7d7dc406f"
+  },
+  "performance": {
+    "probe": "local/pvz2-gardendless/dev/probe-r25-perf.mjs",
+    "environment": "real dual headless Edge contexts, 1280x860 host / 1000x760 guest, local relay; CDP Performance.getMetrics + rAF gap + Profiler",
+    "baselineRelease": "20261218-pvz2-w",
+    "idleBaseline": {
+      "hostFps": 71.0,
+      "guestFps": 76.0,
+      "snapshotsPer4s": 67,
+      "snapshotBytes": 1647
+    },
+    "idleOptimized": {
+      "fixture": "pinned suns, no zombies, card cooldowns cleared",
+      "hostFps": 76.1,
+      "guestFps": 80.3,
+      "snapshotsPer4s": 13,
+      "snapshotBytes": 1634,
+      "diffKeys": [
+        "seq",
+        "gt"
+      ]
+    },
+    "stress": {
+      "setup": "10 spawned peashooters + 20 mummies (some cone-armored), guest pointer moved continuously",
+      "baselineHostGuestFps": [
+        46.1,
+        54.5
+      ],
+      "optimizedHostGuestFpsRange": [
+        [
+          34.5,
+          39.3
+        ],
+        [
+          51.5,
+          63.6
+        ]
+      ],
+      "note": "headless software rendering FPS varies widely across runs; no reliable FPS gain claimed",
+      "coopCpuShare": "Profiler: coop.js functions ~14-30 ms per 4-6 s window (guest smoother) and buildSnapshot ~20 ms/4 s; Cocos/DragonBones rendering dominates"
+    },
+    "optimizations": [
+      "onLocalPointerMove reuses cached canvas rect (no querySelector/getBoundingClientRect per pointermove)",
+      "heldDescriptor cached by selection signature; removed unused DragonBones/Sprite texture-URL walk from ~30Hz cursor frames",
+      "maintainMirrorAnim skips one-shot clips and throttles DragonBones state polling to 80 ms per entity",
+      "snapshot drops unused animT; raw JSON send; quiet-board 4Hz cap; duplicate signature skip with 500 ms heartbeat (66 -> 13 snapshots per 4 s in quiet fixture)",
+      "HUD text/color writes diffed; loading overlay hide/ready once; watchdog 1 s backup interval only when rAF chain silent >1.2 s",
+      "host PowerUps stationary broadcast 10Hz + state-change-only logs; guest pressed keepalive 120 ms; visible pointer drags stream from DOM events at ~12 ms",
+      "hidden guest tab snaps entity positions directly to host targets and skips per-frame animation polling/DOM smoothing"
+    ]
+  },
+  "verification": {
+    "probeR24": {
+      "result": "PASS 12/12",
+      "durationSeconds": 124.5,
+      "code": "final coop 439d7869 (golden final)",
+      "checks": [
+        "remote held-item ghost both ways",
+        "powerup buttons visible",
+        "host Zap",
+        "guest Flame",
+        "host Snow",
+        "guest Toss",
+        "guest Cherry",
+        "host Cherry",
+        "host Flame",
+        "guest Zap",
+        "freeze watchdog no auto reload + auto resume + manual overlay",
+        "victory offscreen prize moved/auto-collected + both awardScene"
+      ]
+    },
+    "probeR25Stability": {
+      "result": "PASS 3/3",
+      "durationSeconds": 89.6,
+      "code": "coop 7ecd2072 (before final DOM-pointer/mirror-event hardening)",
+      "checks": [
+        "PowerUps guest disconnect clears host guard/native selection",
+        "after guest rejoin host real mouse moves again",
+        "victory prize.collect() sabotaged -> 5s safety net forces exitNextTick and both reach awardScene"
+      ]
+    },
+    "probeR25Perf": {
+      "result": "PASS 1/1",
+      "durationSeconds": 70.0,
+      "code": "coop 7ecd2072"
+    },
+    "probeR22": {
+      "result": "PASS 18/18 (0 page errors)",
+      "durationSeconds": 145.3,
+      "code": "coop 2c1ecec0 (after animationListener patch, before dispatchDBEvent hardening)",
+      "notes": "first run 17/18 due natural +50 sun breaking strict ===1000 fixture; second run 17/18 exposed native soundEventListener getSquareType page errors; fixed mirror DragonBones events and final run 18/18"
+    },
+    "unitTests": "66/66 pass (incl. tests/pvz2-coop-r24.test.mjs 11 tests)",
+    "utf8": "729 text files passed",
+    "regressions": {
+      "verify-round14": {
+        "result": "21/21 PASS",
+        "durationSeconds": 245.8,
+        "code": "coop 295ef2a4 (before mirror-event hardening)"
+      },
+      "verify-round13": {
+        "result": "10/10 PASS (rerun after multi-cell fixture)",
+        "durationSeconds": 115.0,
+        "code": "coop 2c1ecec0",
+        "notes": "first run 9/10: fixed cell (2,2) swallowed click (native tombstone); fixture now retries multiple cells"
+      },
+      "probe-loading-r21": {
+        "result": "6/6 PASS",
+        "durationSeconds": 54.4,
+        "code": "coop 2c1ecec0"
+      }
+    },
+    "candidatePlatformVerify": "PASS / EXIT=0",
+    "publicPlatformVerify": "PASS / EXIT=0",
+    "publicCoop": {
+      "http": 200,
+      "bytes": 410868,
+      "sha256": "439d78690a3f157a6a9f60f27df4023a41d4d065ae5a30c273f9d91abe2203a3"
+    },
+    "qaCleanup": {
+      "candidateRoomsRemoved": 1,
+      "candidateBlobsRemoved": 1,
+      "publicRoomsAfter": [
+        "131313",
+        "19191"
+      ],
+      "lanRoomsAfter": 0
+    }
+  },
+  "fixes": [
+    "host PowerUps pointer guard latched by guest select/idle: guard now active only during guest down->up; select/move/up rules tightened",
+    "PowerUps lifecycle self-heal: abortHostGuestPower on peer-left/pause/ws loss/gameWon/ended/scene change/restart/switch; guestResetPowerLocal on pause/end/new-level/ended",
+    "guest PowerUps drag streamed from DOM pointermove (world coords + previous/current line) so Toss/Flamethrower drags never depend on native Mouse hook timing; zero-length keepalive preserves last real segment",
+    "guest PowerUps idle reset clears countDown/waiting before native tryChangingIndex(-1) and forces pf.index=-1/mousePushed=false (fixes stuck UI.index=-5 swallowing next Flame click)",
+    "victory collect stall: collectAt recorded for pending and tweening prizes; 5s overdue forces native exitNextTick/nextLevel",
+    "guest mirror DragonBones events silenced via dispatchDBEvent override + no-op animationListener for plants/zombies/suns/drops/projectiles (fixes native Character.soundEventListener getSquareType null page errors)",
+    "performance optimisations listed under performance.optimizations"
+  ],
+  "knownLimits": [
+    "Headless software rendering limits FPS and FPS varies widely across runs; coop.js own CPU share is small, remaining bottleneck is native Cocos/DragonBones rendering",
+    "probe-r25-stability, probe-r25-perf, verify-round14 and probe-r22 were measured on final-parent code revisions before the last DOM-pointer / dispatchDBEvent isolation patches; probe-r24 12/12 and unit tests 66/66 ran on exact final coop 439d7869; public/candidate platform verify ran on exact final release",
+    "Field freeze/self-reload trigger still not captured in user's browser console/WebGL logs; watchdog only offers manual recovery and in-place resume",
+    "PowerUps guest Snow button, beghouled shovel/shuffle and other worlds not individually exercised; platform verify auto-starts only Egypt1",
+    "Hidden-tab direct snap sacrifices interpolation only while invisible",
+    "Local test fixtures adjusted: probe-r22 natural +50 sun tolerance; verify-round13 multi-cell retry for tombstone at fixed (2,2)"
+  ]
+}

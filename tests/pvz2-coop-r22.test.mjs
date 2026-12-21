@@ -44,7 +44,7 @@ test('freeze watchdog records errors/WebGL loss and never auto-reloads: manual o
   const tick = COOP.match(/function freezeWatchTick\(\)[\s\S]*?\n\}/);
   assert.ok(tick, 'freezeWatchTick not found');
   assert.doesNotMatch(tick[0], /location\.reload/);
-  assert.match(COOP, /setInterval\(\(\) => \{ try \{ freezeWatchTick\(\); \}/);
+  assert.match(COOP, /setInterval\(\(\) => \{ try \{ if \(Date\.now\(\) - \(freezeWatch\._rafAt \|\| 0\) > 1200\) freezeWatchTick\(\); \}/);
   assert.match(COOP, /installFreezeWatchdog\(\);/);
 });
 
@@ -58,7 +58,8 @@ test('mirror animations play one pass and only replay looping states reported ag
   assert.match(COOP, /if \(typeof arm === 'function'\) arm = arm\.call\(ent\.db\)/);
   assert.match(COOP, /\(ent\.__coopAnimLastSnapAt \|\| 0\) > ent\.__coopAnimEndedAt/);
   assert.match(COOP, /const oneShotClip = \/\^\(Shoot\|Plant\|AbsorbStart\|Death\|Die\)/);
-  assert.match(COOP, /if \(!oneShotClip && \(ent\.__coopAnimLastSnapAt \|\| 0\) > ent\.__coopAnimEndedAt\)/);
+  assert.match(COOP, /if \(oneShotClip\) return;/);
+  assert.match(COOP, /if \(\(ent\.__coopAnimLastSnapAt \|\| 0\) > ent\.__coopAnimEndedAt\)/);
   assert.match(COOP, /maintainMirrorAnim\(ent\)/);
 });
 

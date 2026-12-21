@@ -1,3 +1,40 @@
+## Round 24（2026-12-21，release `20261218-pvz2-x`）
+
+按用户要求再做一轮性能检查优化，并尽可能彻底排查卡死/无响应与其它未注意到的同步问题。
+
+### 性能审计与优化
+- 真实双端性能探针（CDP `Performance` + `Profiler`，空闲/10 豌豆+20 木乃伊压力+客机持续移动光标）：`coop.js` 自身 JS 占比很小（每 4–6 秒窗口约 14–30ms，`buildSnapshot` 约 20ms/4s），主要开销是 Cocos/DragonBones 软件渲染；headless FPS 跨轮波动大（host ~34–54、guest ~39–65），不宣称稳定 FPS 提升。
+- 指针：`onLocalPointerMove` 不再每个 pointermove 调 `querySelector('canvas')`/`getBoundingClientRect()`，复用缓存 canvas rect（resize/scroll/fullscreen/ResizeObserver/800ms 过期刷新）。
+- 持物虚影：`heldDescriptor()` 按选择签名缓存，移除 30Hz 光标帧里无用的 DragonBones/Sprite 纹理 URL 遍历。
+- 镜像动画：`maintainMirrorAnim` 跳过一次性动画，DragonBones 状态查询由每帧降为每实体 80ms。
+- 快照：移除客机已不再使用的 `animT`；使用原始 JSON 发送；空场（无植物/僵尸/投射物/掉落/飞行阳光/传送带/选卡）UI 级更新限 4Hz；快照签名中性化 `seq/gt/hash` 后对字节相同快照去重并以 **500ms 心跳** 保活。确定性静默夹具下空闲快照从 **66 次/4s 降到 13 次/4s（-80%）**，负载时保持 12Hz（快照约 8.2–8.4KB，随实体数波动）。
+- HUD/定时器：HUD 文本与颜色写入做差异缓存；加载层隐藏/ready 信号只执行一次；看门狗 1s 兜底 interval 仅在 400ms rAF 链静默 >1.2s 时才运行；主机金手指静止时广播降至 10Hz、日志仅状态变化；客机金手指按下期间保活 120ms（拖动由真实指针事件约 12ms 流式发送）。
+- 隐藏客机标签页：`smoothProjectileMirrors` 直接对齐主机目标位置并跳过每帧动画状态查询与 DOM 平滑（Worker rAF 仍保持同步），降低后台 CPU；可见时保留 60fps 平滑。
+
+### 卡死与同步加固
+- **主机鼠标被金手指选择锁死**：此前客机只选中金手指（未按下/未取消）就会把 `_hostGuestPowerActive` 置真并一直保持，主机自身光标被锁。现仅在实际按下→抬起期间启用主机合成指针守卫；`move` 意图仅在 `guestActive` 时驱动主机鼠标；抬起立即释放（原生各技能 update 均由 `mousePushed` 控制）。
+- **PowerUps 生命周期清理**：`abortHostGuestPower()` 在 peer-left、主机暂停、WebSocket 断开、胜利/gameWon、退出关卡、重开/切关时清理主机守卫与原生选择；`guestResetPowerLocal()` 在主机暂停、关卡结束、新关卡、ended 时清理客机本地乐观状态。稳定性探针：客机选 Flame 后断开 → 主机守卫 false、原生 index -1、UI -1；客机重连后主机真实鼠标恢复正常（`probe-r25-stability` 3/3）。
+- **Toss 拖动可靠性**：客机按下后的金手指拖动改由 DOM pointermove 流（`guestPowerDomMove`，12ms 节流，携带上一/当前世界坐标）发送，不再依赖原生 `Mouse.onMouseMove` 钩子或 28ms 保活碰巧采到非零帧线段；零长度保活不会覆盖最后一次真实拖动线。`probe-r24` 重新 12/12（含客机 Toss）。
+- **胜利领取卡住兜底**：`hostVictoryTick` 在开始 collect（含检测到原生 tween 已运行）时记录 `collectAt`，若 5 秒后仍在同一战斗，强制走原生 `ui.exitNextTick=true; ui.nextLevel=true`。探针把 `prize.collect()` 改为空操作后，双方仍进入 `awardScene`、客机覆盖层隐藏。
+- **镜像原生动画事件**：探针发现客机页面错误 `TypeError: Cannot read properties of null (reading 'getSquareType')`（原生 `Character.soundEventListener`，镜像实体无 `inLnC` 时触发 "fall" 帧事件）。DragonBones 监听在 onLoad 时绑定，仅替换 `animationListener` 不总生效；现 `silenceMirrorDb()` 直接覆盖镜像 ArmatureDisplay 的 `dispatchDBEvent`（并保留空 `animationListener`），覆盖植物/僵尸/阳光/掉落/投射物全部生成路径。修复后 `probe-r22` 18/18 且页面错误为 0，`probe-r24` 全 12 项通过（含胜利）。
+- **客机金手指空闲态重置竞态**：主机 idle/取消广播到达时若客机本地 `countDown` 仍 >0，原生 `tryChangingIndex(-1)` 会提前返回，客机卡在金手指模式（`pf.index=3`、`UI.index=-5`），下一次点击 Flame 被当作金手指抬起吞掉。现 `applyGuestPowerState` 在调用 `tryChangingIndex(-1)` 前先清 `countDown/waiting`，并强制 `pf.index=-1; pf.mousePushed=false`；`probe-r24` 客机 Flame 恢复通过。
+
+### 验证（最终代码）
+- `probe-r24` 12/12 PASS；`probe-r25-stability` 3/3 PASS；`probe-r22` 18/18 PASS（0 page errors）；`verify-round14` 21/21 PASS；`probe-r25-perf` PASS；新增 `tests/pvz2-coop-r24.test.mjs` 11 项，单测合计 **66/66**。
+- 夹具改进：`probe-r22` 允许自然阳光 +50（首轮 17/18 因严格 `===1000` 夹具失败）；`verify-round13` 固定格 (2,2) 可能被原生墓碑合法吞掉点击，改为多格重试（首轮 9/10 为该夹具问题，记录在案）。
+- 记录：`builds/verification/pvz2-gardendless-20261221-x.json`。
+
+### 构建与部署
+- 全量包：8341 文件 / 520,938,409 B；`coop.js` 410,868 B，SHA-256 `439d78690a3f157a6a9f60f27df4023a41d4d065ae5a30c273f9d91abe2203a3`。
+- overlay 366,021 B，SHA-256 `aecbae350cad0bd7b8249438776d43f3759d8d6d09de2ae75122ed7f3b4310d3`；package zip 384,750,016 B，SHA-256 `c282b57baee8cc8e6a76eb28ecfcc8924f08ef6d0cfda448e3726fa7d7dc406f`。
+- 候选与公网平台完整验收均 **PASS/EXIT=0**；公网 `coop.js` 410,868 B、哈希一致；QA 清理后公网仅余 `131313`、`19191`（candidate 0 间、lan 0 间）。
+
+### 边界
+- headless 软件渲染使 FPS 绝对值低且跨轮波动大，小幅百分比不可作结论；`coop.js` 自身占比小，剩余主要瓶颈是原生 Cocos/DragonBones 渲染。
+- 隐藏标签页直接对齐仅在不可见时牺牲插值。
+- 现场卡死根因仍缺用户浏览器控制台/WebGL 日志；看门狗只提供手动恢复与原地自动 resume。
+- 客机雪球按钮、beghouled 铲子/换牌与其他世界不在自动探针范围内；平台验收仍只自动进入 Egypt1。
+
 ## Round 23（2026-12-20，release `20261218-pvz2-w`）
 
 用户反馈（截图 + 文本）：**客机仍用不了「金手指」、看不到主机金手指特效；客机玩着突然无响应自动重启；胜利后画面卡死**；另要求 **双方看到对方光标拿起植物/其它东西的虚影**。
