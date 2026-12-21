@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261221-pvz2-c",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-21T16:47:00Z",
+  "product": {
+    "release": "20261221-pvz2-c",
+    "previousRelease": "20261221-pvz2-b",
+    "version": "0.16.31",
+    "cocosEngine": "3.8.4",
+    "files": 8341,
+    "bytes": 521001232,
+    "coop": {
+      "bytes": 471265,
+      "sha256": "7acbb22e83176111480c1bf661df5701d086ae1d10af6d2f1bd5b957a4586b30"
+    },
+    "overlay": {
+      "bytes": 389750,
+      "sha256": "36533f283589e9c86400e308616da8766071519b502e1d685b26e3fec6a317cb"
+    },
+    "packageZip": {
+      "bytes": 384766773,
+      "sha256": "0a7fcb6b4883001745fd7258b4c1f65a6f21e85ece9c48bb3633d4da18d198c1"
+    }
+  },
+  "verification": {
+    "probeR29": {
+      "result": "PASS 7/7",
+      "coopSha256": "8a117cf0ebd88d85e18b19b73104bf033c4e0d8718371d7460914457a97e92ac",
+      "checks": [
+        "Zombie.soundEventListener null-inLnC guard, frames advance",
+        "zombie Death animation hold",
+        "sunflower Produce animation",
+        "potato mine Death_Baby + spudow logs",
+        "pea projectile pop splat",
+        "sky sun host-confirmed localFly",
+        "guest Snow snowProjPeak=5 chill=4.99"
+      ]
+    },
+    "probeR18EarlyHost": "PASS 5/5 79.1s",
+    "verifyRound14": "PASS 21/21 193.9s",
+    "unitTests": "92/92 pass (13 files)",
+    "utf8Check": "738 text files passed (final incl. this record)",
+    "candidatePlatformVerify": "PASS EXIT=0",
+    "publicPlatformVerify": "PASS EXIT=0",
+    "publicCoop": {
+      "http": 200,
+      "bytes": 471265,
+      "sha256": "7acbb22e83176111480c1bf661df5701d086ae1d10af6d2f1bd5b957a4586b30"
+    },
+    "qaCleanup": {
+      "roomsLeft": [
+        {
+          "key": "131313",
+          "gameId": "pvz2-gardendless"
+        },
+        {
+          "key": "19191",
+          "gameId": "pvz-coop"
+        }
+      ]
+    }
+  },
+  "fixes": {
+    "freezeRootCause": "Zombie.soundEventListener override with inLnC=null threw getSquareType inside Cocos frame -> main loop stopped; added Zombie.prototype guard",
+    "groanGuard": "CharacterManager.playZombieGroan null.length on guest settlement; sanitize groan arrays + try/catch + guest skip",
+    "chooserRace": "guest stops partial guestDeck after ready; host ignores incomplete decks after ready; host chooser-close watchdog",
+    "animations": "deathAnims Death hold; produceFx Produce; potato body Death_Baby + spudow; projectile playParticle pop; plant reconcile after FX",
+    "snow": "guest drag segment tested against host zombie/tomb bodyRec; snowProjPeak=5 chill=4.99",
+    "sun": "guest collects only after host intentResult ok; visible sky sun via hostCollectDrop + sunCollected"
+  },
+  "knownLimits": [
+    "Snow freeze>0/icetrap branch not triggered in probe",
+    "ArmatureDisplay.dispatchDBEvent guard not installed (cc.dragonBones.ArmatureDisplay not exposed in-page)",
+    "probe-r29 and verify-round14 ran on coop 8a117cf0 before final playZombieGroan guard 7acbb22e",
+    "final 7acbb22e verified by unit tests and candidate/public platform flows, full browser probe suite not rerun",
+    "native ghost covers held plant cards only"
+  ]
+}

@@ -233,6 +233,15 @@ function guestDeckListFromCards(cards) {
 function handleGuestDeck(m) {
   try {
     const list = Array.isArray(m.cards) ? m.cards.filter(x => x && typeof x.type === 'string').slice(0, 12).map(x => ({ type: x.type, suncost: Number(x.suncost) || 0, cooldown: Number(x.cooldown) || 0 })) : [];
+    let maxNow = 0; try { maxNow = Number(cardsComp()?.maxSlotCount) || 0; } catch (e) { maxNow = 0; }
+    // Round 29: once the guest confirmed a full deck, a partial guestDeck frame (e.g. cards.CFs
+    // being pulled/cleared during its own start transition) must never reset guestReady on the
+    // host: doing so left the host stuck on the chooser ("收到卡组 5/5 未准备") while the guest
+    // was already fighting. Keep the confirmed full deck/ready latch until a new chooser session.
+    if (state.paired && maxNow > 0 && deckState.guestReady === true && list.length < maxNow && (list.length < (deckState.guestDeck || []).length)) {
+      pushLog('deck', 'host ignored partial guestDeck ' + list.length + '/' + maxNow + ' after guest ready');
+      return;
+    }
     const oldSig = (deckState.guestDeck || []).map(x => x.type).join('|');
     const newSig = list.map(x => x.type).join('|');
     deckState.guestDeck = list;
@@ -3313,6 +3322,41 @@ function installGuards() {
     C.prototype.__coopGuard = true;
     pushLog('patch', 'Character.prototype.update guard installed');
   }
+  // Round 29: Zombie overrides soundEventListener itself (Character.prototype wrapper does
+  // NOT cover it). A dying/mirror zombie with inLnC===null hit by a "fall" sound event threw
+  // inside DragonBones dispatch, escaped the Cocos frame callback and STOPPED THE MAIN LOOP
+  // (the real "客机突然卡死" root: overlay reported getSquareType/null@index.js:1295). Wrap the
+  // Zombie override too and make ALL DragonBones dispatch exceptions non-fatal to the loop.
+  try {
+    const ZP0 = M.Zombie && M.Zombie.prototype;
+    if (ZP0 && typeof ZP0.soundEventListener === 'function' && !ZP0.__coopZombieSoundGuard) {
+      const origZS = ZP0.soundEventListener;
+      ZP0.soundEventListener = function (t) {
+        try {
+          if (!this || !this.inLnC || (this.inLnC.node && !this.inLnC.node.isValid)) return;
+          return origZS.apply(this, arguments);
+        } catch (e) { try { pushWarn('zombie soundEventListener: ' + (e && e.message || e)); } catch (e2) { /* ignore */ } }
+      };
+      ZP0.__coopZombieSoundGuard = true;
+      pushLog('patch', 'Zombie.soundEventListener null-inLnC guard installed');
+    }
+  } catch (e) { /* ignore */ }
+  try {
+    const ccx = getCC();
+    const dbn = ccx && ccx.dragonBones;
+    const AD = dbn && dbn.ArmatureDisplay;
+    if (AD && AD.prototype && typeof AD.prototype.dispatchDBEvent === 'function' && !AD.prototype.__coopSafeDispatch) {
+      const origDispatch = AD.prototype.dispatchDBEvent;
+      AD.prototype.dispatchDBEvent = function () {
+        try { return origDispatch.apply(this, arguments); } catch (e) {
+          try { pushWarn('DragonBones event ignored (main loop protected): ' + (e && e.message || e)); } catch (e2) { /* ignore */ }
+          return undefined;
+        }
+      };
+      AD.prototype.__coopSafeDispatch = true;
+      pushLog('patch', 'ArmatureDisplay.dispatchDBEvent main-loop guard installed');
+    }
+  } catch (e) { /* ignore */ }
   // Round 25: native Character.soundEventListener fires on DragonBones "fall" frame events and
   // calls this.inLnC.getSquareType(). Entities without a lane cell (e.g. the mower, which lives
   // in inLane rather than inLnC) throw inside the DragonBones event dispatch, surfacing as
@@ -3327,6 +3371,22 @@ function installGuards() {
     CSp.__coopSoundGuard = true;
     pushLog('patch', 'Character.soundEventListener null-inLnC guard installed');
   }
+  // Round 29: native playZombieGroan can throw on null groan arrays (seen on guest after settlement).
+  // Never let a groan/audio helper kill the main loop.
+  try {
+    const CMP0 = M.CharacterManager && M.CharacterManager.prototype;
+    if (CMP0 && typeof CMP0.playZombieGroan === 'function' && !CMP0.__coopGroanGuard) {
+      const origGroan = CMP0.playZombieGroan;
+      CMP0.playZombieGroan = function (t) {
+        try {
+          if (ROLE === 'guest' && state.frozen) return; // mirror zombies have no host groan data
+          return origGroan.apply(this, arguments);
+        } catch (e) { try { pushWarn('playZombieGroan: ' + (e && e.message || e)); } catch (e2) { /* ignore */ } }
+      };
+      CMP0.__coopGroanGuard = true;
+      pushLog('patch', 'CharacterManager.playZombieGroan guard installed');
+    }
+  } catch (e) { /* ignore */ }
   const LCp = M.levelController && M.levelController.prototype;
   if (LCp && !LCp.__coopLetsRockPatch) {
     const origRock = LCp.letsRock;
@@ -3748,19 +3808,20 @@ function applyGuestPowerState(m) {
 // that segment crosses a leapable zombie, then invoke native tossUpdate immediately.
 function hostProcessTossLine(pf) {
   try {
-    if (!pf || (Number(pf.index) | 0) !== 2 || !pf.mousePushed) return;
+    if (!pf || ((Number(pf.index) | 0) !== 2 && (Number(pf.index) | 0) !== 1) || !pf.mousePushed) return;
     const I = M.Mouse; if (!I || !I.moveLine || !I.moveLine.getVec) return;
     const vec = I.moveLine.getVec(); if (!vec || vec.length() <= 3) return;
     const cm = getCm(); const zs = [...((cm && cm.zombiePool) || [])];
     let hit = false;
     for (const z of zs) {
       try {
-        if (z && !z.dead && z.leapable && z.specialZombieLeapable && z.specialZombieLeapable() && z.bodyRec && z.bodyRec.judgeCrossLine && z.bodyRec.judgeCrossLine(I.moveLine)) { hit = true; break; }
+        if (z && !z.dead && z.bodyRec && z.bodyRec.judgeCrossLine && z.bodyRec.judgeCrossLine(I.moveLine)) { hit = true; break; }
       } catch (e) { /* ignore */ }
     }
+    if (!hit) { for (const tb of ((cm && cm.tombPool) || [])) { try { if (tb && tb.bodyRec && tb.bodyRec.judgeCrossLine && tb.bodyRec.judgeCrossLine(I.moveLine)) { hit = true; break; } } catch (e) { /* ignore */ } } }
     if (!hit) return;
     if (!(Number(pf.countDown) > 0)) { try { pf.powerUpStart(); } catch (e) { /* ignore */ } }
-    if (Number(pf.countDown) > 0) { try { pf.tossUpdate(0.016); } catch (e) { /* ignore */ } }
+    if ((Number(pf.index) | 0) === 2 && Number(pf.countDown) > 0) { try { pf.tossUpdate(0.016); } catch (e) { /* ignore */ } }
   } catch (e) { /* ignore */ }
 }
 function hostPowerIntent(act, m, rec) {
@@ -3870,6 +3931,27 @@ function guestPlayZombieAsh(z, fx) {
     return true;
   } catch (e) { return false; }
 }
+function installPlantFxHooks() {
+  try {
+    const SP = M.SunflowerPlant && M.SunflowerPlant.prototype;
+    if (SP && !SP.__coopProduceHook && typeof SP._produce === 'function') {
+      const origProd = SP._produce;
+      SP._produce = function () {
+        try {
+          if (ROLE === 'host') {
+            if (!this.__netId) this.__netId = ++netSeq;
+            state.hostProduceFx = state.hostProduceFx || [];
+            state.hostProduceFx.push({ id: this.__netId, type: String(this.Plant_Type || ''), l: this.lIndex | 0, c: this.cIndex | 0, ts: Date.now(), seq: ++netSeq });
+            if (state.hostProduceFx.length > 20) state.hostProduceFx.shift();
+          }
+        } catch (e) { /* ignore */ }
+        return origProd.apply(this, arguments);
+      };
+      SP.__coopProduceHook = true;
+      pushLog('patch', 'SunflowerPlant._produce FX hook installed');
+    }
+  } catch (e) { /* ignore */ }
+}
 function installDeathFxHooks() {
   try {
     const ZP = M.Zombie && M.Zombie.prototype;
@@ -3883,7 +3965,9 @@ function installDeathFxHooks() {
             state.hostAshFx = state.hostAshFx || [];
             state.hostAshFx.push(rec);
             if (state.hostAshFx.length > 30) state.hostAshFx.shift();
-            const r = origAsh.apply(this, arguments);
+            let r = null;
+            try { this.__coopSkipDeathAnim = true; r = origAsh.apply(this, arguments); }
+            finally { try { delete this.__coopSkipDeathAnim; } catch (e) { /* ignore */ } }
             pushLog('deathfx', 'host ash ' + (electric ? 'electric' : 'ash') + ' id=' + rec.id + ' type=' + rec.type);
             return r;
           }
@@ -3901,6 +3985,14 @@ function installDeathFxHooks() {
       const origDie = ZP.playDie;
       ZP.playDie = function () {
         try {
+          if (ROLE === 'host' && !this.__coopSkipDeathAnim) {
+            if (!this.__netId) this.__netId = ++netSeq;
+            let anim = 'Death';
+            try { anim = (this.body && this.body.DeathAnm) || this.deathAnm || animNameOf(this) || 'Death'; } catch (e) { anim = 'Death'; }
+            state.hostDeathAnims = state.hostDeathAnims || [];
+            state.hostDeathAnims.push({ id: this.__netId, type: String(this.Zombie_Type || ''), anim: String(anim).slice(0, 32), l: this.lIndex | 0, x: round1(this.worldPositionX), y: round1(this.worldPositionY), ts: Date.now(), seq: ++netSeq });
+            if (state.hostDeathAnims.length > 24) state.hostDeathAnims.shift();
+          }
           if (ROLE === 'guest' && this.__coopMirror) {
             try { if (Array.isArray(this.armors)) { for (const a of this.armors.concat()) { if (a && a.node && a.node.isValid) { try { a.node.destroy(); } catch (e) { /* ignore */ } } } } this.armors = []; } catch (e) { /* ignore */ }
           }
@@ -3926,6 +4018,19 @@ function guestPlayExplosionFx(fx) {
     else if (fx.kind === 'spudowPrimal') prefab = P.spudowPrimal ? P.spudowPrimal() : null;
     else prefab = P.spudow ? P.spudow() : null;
     if (!prefab) return false;
+    try {
+      for (const e of mirror.plants.values()) {
+        const ent = e.entity; if (!ent || !ent.node || !ent.node.isValid) continue;
+        const d = e.data || {};
+        if (Number(d.l) !== Number(fx.l) || Number(d.c) !== Number(fx.c)) continue;
+        if (!/potato|squash/i.test(String(ent.Plant_Type || ''))) continue;
+        ent.__coopHoldUntil = Date.now() + 650; ent.__coopHoldAnimUntil = Date.now() + 650;
+        const an = ent.deathAnm || 'Charging';
+        try { if (ent.db && typeof ent.db.playAnimation === 'function') ent.db.playAnimation(String(an), 1); } catch (e2) { /* ignore */ }
+        ent.__coopAnim = String(an); ent.__coopHostAnimActive = false;
+        pushLog('explosionfx', 'guest plant death animation ' + an);
+      }
+    } catch (e2) { /* ignore */ }
     const cc = getCC();
     const node = cc.instantiate(prefab);
     node.parent = layer;
@@ -4319,7 +4424,7 @@ function installInputPatches() {
             if (!this.__coopIntentSent || Date.now() - (this.__coopIntentAt || 0) > 700) {
               this.__coopIntentSent = true; this.__coopIntentAt = Date.now();
               w.sendIntent('collectSun', { id: this.__netId });
-              playGuestSunCollectVisual(this);
+              // Round 29: wait for host confirmation before playing the local flight.
             }
           } else {
             if (!this.__coopIntentSent || Date.now() - (this.__coopIntentAt || 0) > 700) {
@@ -4987,6 +5092,8 @@ function buildSnapshot() {
   // ZombieAshParticle prefab from the same mirror zombie.
   let ashFx = []; try { ashFx = (state.hostAshFx || []).slice(-12); } catch { ashFx = []; }
   let explosions = []; try { explosions = (state.hostExplosions || []).slice(-12); } catch { explosions = []; }
+  let deathAnims = []; try { deathAnims = (state.hostDeathAnims || []).slice(-12); } catch { deathAnims = []; }
+  let produceFx = []; try { produceFx = (state.hostProduceFx || []).slice(-12); } catch { produceFx = []; }
   let conveyor = null; try { if (c.gameStarted || !chooserMode) conveyor = hostConveyorSnapshot(); } catch { conveyor = null; }
   let drops = []; try { drops = hostAllDrops().filter(d => d.kind !== 'sun').map(d => ({ id: d.id, kind: d.kind, value: d.value, gold: d.gold, x: d.x, y: d.y, h: d.h })); } catch { drops = []; }
   let graves = []; try { graves = hostTombs(); } catch { graves = []; }
@@ -5011,7 +5118,7 @@ function buildSnapshot() {
     paused: !!uiComp()?.paused,
     gs: (() => { try { return Number(M.UIExports?.gamingSpeed) || 1; } catch { return 1; } })(),
     lawn: M.FrontYard?.CurrentLawnID ?? null,
-    dyingZombies, ashFx, explosions, conveyor, drops, graves,
+    dyingZombies, ashFx, explosions, deathAnims, produceFx, conveyor, drops, graves,
   };
   snap.hash = computeSnapHash(snap);
   state.lastHash = snap.hash;
@@ -5571,7 +5678,12 @@ async function handleIntent(m) {
       const s = pool.find(x => x && x.__netId === id);
       if (s && s.collectable && s.collectable()) { s.collect(); rec.ok = true; state.intentsApplied++; }
       else if (hostCollectDrop(id)) { rec.ok = true; state.intentsApplied++; }
-      else { rec.err = 'sun not found'; }
+      else {
+        let exists = false;
+        try { if (s) exists = true; else { const layer = droppingLayerNode(); for (const nd of (layer && layer.children) || []) { const c = dropCompOfNode(nd); if (c && c.__netId === id && !c.collected) { exists = true; break; } } } } catch (e) { exists = false; }
+        rec.err = exists ? 'sun not ready' : 'sun not found';
+      }
+      try { sendFrame({ t: 'intentResult', seq, kind: 'collectSun', ok: !!rec.ok, err: rec.err || null, id }); } catch (e) { /* ignore */ }
     } else if (kind === 'mower') {
       const l = Number(m.l) | 0; rec.l = l;
       const mw = M.Square.getLane(l)?.mower;
@@ -5913,7 +6025,7 @@ async function sceneWatcherTick() {
       try { preloadCurrentWorldMap(); } catch (e) { /* ignore */ }
       try {
         const c0 = lc(); const cd0 = cardsComp();
-        if (c0 && cd0 && !c0.gameStarted) {
+        if (c0 && cd0 && !c0.gameStarted && !deckState.guestReady && !co._guestTransitioning && !state.guestStarting) {
           const list = guestDeckListFromCards(cd0);
           const sig = list.map(x => x.type).join('|');
           if (sig !== deckState.sentSig) {
@@ -5928,6 +6040,23 @@ async function sceneWatcherTick() {
       sendSceneBroadcast(false);
       if (sc === 'inGameScene') {
         hostMaybeNewLevel();
+        // Round 29: auto-start via LevelPlay.letsRock can leave the native seed-chooser panel up
+        // after gameStarted (host stuck on "卷心菜投手 / 一起摇滚吧" while the guest is already in
+        // battle). Once the host is started, force the chooser panel closed via native pullSeedBank
+        // and, if still active after the tween, deactivate it.
+        try {
+          const cUi = lc(); const cardsUi = cardsComp();
+          if (cUi && cUi.gameStarted && cardsUi) {
+            if (cardsUi.gameStartButton && cardsUi.gameStartButton.node) cardsUi.gameStartButton.node.active = false;
+            const scNode = cardsUi.seedChooser && cardsUi.seedChooser.node;
+            if (scNode && scNode.activeInHierarchy) {
+              if (!co._chooserCloseAt) co._chooserCloseAt = Date.now();
+              const held = Date.now() - co._chooserCloseAt;
+              if (held > 500) { try { if (typeof cardsUi.pullSeedBank === 'function') cardsUi.pullSeedBank(true); } catch (e) { /* ignore */ } }
+              if (held > 1500) { try { scNode.active = false; } catch (e) { /* ignore */ } }
+            } else co._chooserCloseAt = 0;
+          }
+        } catch (e) { /* ignore */ }
       } else if (state.hostStarted || state.hostChoosing || hostLastLc) {
         // Host left the level (worldmap / award / store / main)
         pushLog('scene', 'host scene changed to ' + sc + ' -> end in-game session state');
@@ -6036,6 +6165,14 @@ function releaseLocalFlySun(e) {
 function destroyMirror(e) {
   if (!e) return;
   if (e.__coopLocalFly) { releaseLocalFlySun(e); return; }
+  try {
+    if (e.__coopMirrorKind === 'projectile' && !e.__coopPopped && sceneName() === 'inGameScene' && state.frozen && e.node && e.node.isValid) {
+      e.__coopPopped = true;
+      try { pushLog('mirror', 'projectile pop id=' + (e.__netId != null ? e.__netId : '?') + ' type=' + (e.__coopPrjType || '')); } catch (e2) { /* ignore */ }
+      try { if (typeof e.playParticle === 'function') e.playParticle(); } catch (e2) { try { pushWarn('projectile pop particle: ' + (e2 && e2.message || e2)); } catch (e3) { /* ignore */ } }
+      try { if (typeof e.playPopSound === 'function') e.playPopSound(); } catch (e2) { /* ignore */ }
+    }
+  } catch (e2) { /* ignore */ }
   // Round 28: a guest mirror plant destroyed mid plant-food had its body reparented to the
   // lane's foodPlantLayer plus a foodLight particle; destroying only the plant node left those
   // orphan visuals behind. Finish the native food end/cleanup first when applicable.
@@ -6078,6 +6215,7 @@ function applyAnimEx(e, animName, animT) {
     // (PotatoMine "Grow", Shoot...). Without this, Grow/Charging etc. were replayed forever and
     // the buried/emerged potato mine flickered on the guest.
     const nowA = Date.now();
+    if (e.__coopHoldAnimUntil && nowA < e.__coopHoldAnimUntil && animName !== e.__coopAnim) return;
     const prevT = e.__coopHostAnimT;
     const hasT = Number.isFinite(animT);
     const progressed = hasT && (prevT == null || Math.abs(animT - prevT) > 0.012);
@@ -6195,6 +6333,9 @@ async function spawnZombieMirror(z) {
     throw lastErr || new Error('SpawnZombieByZombieType returned none for ' + type);
   }
   ent.__coopMirror = true; ent.__coopMirrorKind = 'zombie'; ent.__netId = z.id; ent.__coopType = type;
+  // Round 29: native CharacterManager.playZombieGroan reads z.groanSound.length / z.groanAudioNames.length;
+  // SpawnZombieByZombieType on some variants left them null, throwing inside the Cocos update loop.
+  try { if (!Array.isArray(ent.groanSound)) ent.groanSound = []; if (!Array.isArray(ent.groanAudioNames)) ent.groanAudioNames = []; } catch (e) { /* ignore */ }
   // Guest mirrors are visual-only: native DragonBones events such as "fall" call
   // Character.soundEventListener -> this.inLnC.getSquareType(), which throws when a mirror
   // entity has no registered lane (page errors / unstable guest). Silence animation events.
@@ -6547,6 +6688,14 @@ function reconcileList(map, list, spawn, update, opts) {
         }
         continue;
       }
+      if (deadEnt && deadEnt.__coopHoldUntil && Date.now() < deadEnt.__coopHoldUntil) {
+        // Round 29: keep the mirror long enough to play the native death/plant-explosion clip.
+        if (!e.__coopHoldTimer) {
+          const wait = Math.max(50, deadEnt.__coopHoldUntil - Date.now());
+          e.__coopHoldTimer = setTimeout(() => { try { if (map.get(id) === e) { e.removed = true; map.delete(id); destroyMirror(deadEnt); } } catch (e2) { /* ignore */ } }, wait);
+        }
+        continue;
+      }
       if (deadEnt && deadEnt.__coopMirrorKind === 'sun') pushLog('mirror', 'sun mirror removed id=' + id + ' localFly=' + !!deadEnt.__coopLocalFly + ' isValid=' + !!(deadEnt.node && deadEnt.node.isValid));
       e.removed = true; map.delete(id);
       if (deadEnt) destroyMirror(deadEnt);
@@ -6836,11 +6985,44 @@ function applySnapshot(snap) {
   try { state.chosenCards = Array.isArray(snap.chosen) ? snap.chosen.slice() : state.chosenCards; state.chooser = snap.chooser || state.chooser; } catch { /* ignore */ }
   applyCardsAndUi(snap);
   reconcileList(mirror.suns, snap.suns, spawnSunMirror, updateSunMirror);
-  reconcileList(mirror.plants, snap.plants, spawnPlantMirror, updatePlantMirror);
   // Round 5: alive zombies + dying (host-dead, still animating) zombies share one __netId namespace.
   // Round 27: replay native ash/electric death visuals using the still-present mirror zombie,
   // before reconcileList removes it (host destroyed its node at playAsh time).
   try {
+    if (!co._deathAnimSeen) co._deathAnimSeen = new Set();
+    for (const fx of (Array.isArray(snap.deathAnims) ? snap.deathAnims : [])) {
+      if (!fx || fx.id == null) continue;
+      const dk = 'd|' + fx.id + '|' + String(fx.ts || fx.seq || '');
+      if (co._deathAnimSeen.has(dk)) continue;
+      co._deathAnimSeen.add(dk);
+      if (co._deathAnimSeen.size > 300) { const first = co._deathAnimSeen.values().next().value; co._deathAnimSeen.delete(first); }
+      const e = mirror.zombies.get(fx.id); const z = e && e.entity;
+      if (z && z.node && z.node.isValid) {
+        z.__coopHostDead = true; z.__coopHoldUntil = Date.now() + 900; z.__coopHoldAnimUntil = Date.now() + 900;
+        z.__coopVx = 0; z.__coopVy = 0;
+        z.__coopTx = z.worldPositionX; z.__coopTy = z.worldPositionY;
+        const an = fx.anim || (z.body && z.body.DeathAnm) || 'Death';
+        try { if (z.db && typeof z.db.playAnimation === 'function') z.db.playAnimation(String(an), 1); } catch (e2) { /* ignore */ }
+        z.__coopAnim = String(an); z.__coopHostAnimActive = false;
+        pushLog('deathfx', 'guest death animation id=' + fx.id + ' anim=' + an);
+      }
+    }
+    if (!co._produceSeen) co._produceSeen = new Set();
+    for (const fx of (Array.isArray(snap.produceFx) ? snap.produceFx : [])) {
+      if (!fx) continue;
+      const pk = 'p|' + String(fx.id || '') + '|' + String(fx.ts || fx.seq || '');
+      if (co._produceSeen.has(pk)) continue;
+      co._produceSeen.add(pk);
+      if (co._produceSeen.size > 300) { const first = co._produceSeen.values().next().value; co._produceSeen.delete(first); }
+      let pe = mirror.plants.get(fx.id); let ent = pe && pe.entity;
+      if (!ent) { for (const e2 of mirror.plants.values()) { const x = e2.entity; if (!x || !x.node) continue; const d = e2.data || {}; if (Number(d.l) === Number(fx.l) && Number(d.c) === Number(fx.c) && (!fx.type || String(x.Plant_Type || '') === fx.type)) { ent = x; break; } } }
+      if (ent && ent.node && ent.node.isValid) {
+        ent.__coopHoldAnimUntil = Date.now() + 520;
+        try { if (ent.db && typeof ent.db.playAnimation === 'function') ent.db.playAnimation('Produce', 1); } catch (e2) { /* ignore */ }
+        ent.__coopAnim = 'Produce'; ent.__coopHostAnimActive = false;
+        pushLog('producefx', 'guest produce animation id=' + fx.id);
+      }
+    }
     if (!co._expSeen) co._expSeen = new Set();
     for (const ex of (Array.isArray(snap.explosions) ? snap.explosions : [])) {
       if (!ex) continue;
@@ -6864,6 +7046,9 @@ function applySnapshot(snap) {
       if (z && z.node && z.node.isValid) guestPlayZombieAsh(z, fx);
     }
   } catch (e) { /* ignore */ }
+  // Round 29: plant reconcile must run AFTER explosion/death FX marking so the mirror plant
+  // exists long enough to hold its native pre-explosion body animation.
+  reconcileList(mirror.plants, snap.plants, spawnPlantMirror, updatePlantMirror);
   const zList = [...(snap.zombies || [])];
   for (const dz of (snap.dyingZombies || [])) { if (dz && dz.id != null && !zList.some(x => x && x.id === dz.id)) zList.push({ ...dz, dead: true, dying: true }); }
   reconcileList(mirror.zombies, zList, spawnZombieMirror, updateZombieMirror, { keepDead: true });
@@ -6976,6 +7161,12 @@ function playGuestPowerFx(m) {
 function onGuestIntentResult(m) {
   try {
     if (!m || m.kind === 'cheat') { if (m && m.kind === 'cheat' && !m.ok) pushLog('cheat', 'guest cheat rejected: ' + (m.err || 'unknown')); return; }
+    if (m.kind === 'collectSun') {
+      const e = mirror.suns.get(Number(m.id));
+      if (m.ok) { if (e && e.entity && !e.entity.__coopLocalFly) playGuestSunCollectVisual(e.entity); }
+      else if (e && e.entity) { try { e.entity.__coopIntentSent = false; } catch (e2) { /* ignore */ } }
+      return;
+    }
     if (m.kind !== 'cell') return;
     const pc = co._guestPendCell; co._guestPendCell = null;
     if (!m.ok) {
@@ -7943,6 +8134,7 @@ async function main() {
     installPowerupPatches();
     try { installDeathFxHooks(); } catch (e) { /* ignore */ }
   try { installExplosionFxHooks(); } catch (e) { /* ignore */ }
+  try { installPlantFxHooks(); } catch (e) { /* ignore */ }
     installFreezeWatchdog();
     installPauseRestartPatch();
     installPauseSync();

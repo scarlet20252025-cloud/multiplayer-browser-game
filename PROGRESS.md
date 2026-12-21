@@ -1,3 +1,27 @@
+## Round 29（2026-12-22，release `20261221-pvz2-c`，彻底解决卡死与动画/雪球/阳光/选卡补齐）
+
+用户反馈：看门狗截图报 `TypeError: Cannot access property 'getSquareType', this.inLnC is null@index.js:1295`；很多动画缺失（豌豆命中绿色溅射、向日葵产阳光、土豆地雷爆炸前本体动画、僵尸死亡动画），金手指雪球无效/点金手概率卡死，小概率客机捡不到阳光，客机已准备进关而主机仍停在选卡界面（“5/5 未准备”）。
+
+### 修复
+- **卡死根因（已定位）**：`Zombie` 自己覆写了 `Character.prototype.soundEventListener`，旧的 Character 守卫没有覆盖到它；DragonBones 事件派发中 `Zombie.soundEventListener` 在 `inLnC=null` 时调用 `getSquareType()` 抛出未捕获异常，直接中止 Cocos 帧更新且不再续订，客机主循环停止。新增 `Zombie.prototype.soundEventListener` 空 `inLnC` 守卫（`__coopZombieSoundGuard`），并尝试包装 `ArmatureDisplay.dispatchDBEvent`（探针显示 `cc.dragonBones.ArmatureDisplay` 未在页面暴露，`dbGuard=false`；真正生效并验证的是 Zombie 原型守卫）。
+- **结算阶段第二次主循环异常**：候选平台验收时客机在胜利/结算阶段又出现 `TypeError: Cannot read properties of null (reading 'length')` 于 `CharacterManager.playZombieGroan`（`groanSound/groanAudioNames` 为 null）。镜像僵尸创建时补齐这两个数组；`CharacterManager.prototype.playZombieGroan` 包装为 try/catch 且客机冻结时直接跳过（镜像无主机叫声数据），防止音频空值再次杀死主循环。
+- **选卡/准备竞态**：客机点了“一起摇滚”/进入过渡后不再发送不完整 `guestDeck`；主机收到 incomplete `guestDeck` 时若已确认卡组完整就忽略，不再把 `guestReady` 重置回 false；主机开局后看门狗强制关闭残留 `gameStartButton`/调用 `Cards.pullSeedBank`/最终隐藏 `seedChooser`，避免“主机停在选卡界面、客机已进关”。
+- **缺失动画**：主机包装 `Zombie.playDie` 记录 `deathAnims`，客机镜像在死亡特效期间锁住 `Death` 动画并在原位保持约 900ms 再移除（不再被快照 `Walk` 覆盖）；包装 `SunflowerPlant._produce` 记录 `produceFx`，客机播放 `Produce` 并短暂保持；土豆地雷/倭瓜爆炸时客机镜像播放本体 `Death_Baby`/`Charging` 动画并保持约 650ms，同时生成原生 `spudow`/`spudowPrimal`/`cherry` 爆炸粒子；植物对账顺序移到爆炸/死亡特效处理之后，保证镜像植物还活着时能播本体动画；客机镜像投射物消失时调用原生 `playParticle()`/`playPopSound()` 补绿色命中溅射。
+- **雪球金手指**：`hostProcessTossLine` 支持 Snow：客机拖拽线段直接与主机僵尸/墓碑 `bodyRec` 求交，命中即触发 `powerUpStart`（解决 12–30Hz move 意图被下一帧覆盖导致雪球不启动）；探针真实客机点击 Snow 按钮并拖动后，`snowProjPeak=5`，客机 chill 4.99/5 与主机一致。
+- **阳光收集**：客机点击天空阳光不再先本地播放/消耗，改为只发 `collectSun` intent；等主机确认（`intentResult kind:'collectSun' ok`）后才播放本地飞行；主机会区分 `sun not ready` 与 `sun not found`，失败时清 `__coopIntentSent` 允许重试。
+- **客机天空阳光**：`hostCollectDrop` 可收集天空层阳光并广播 `sunCollected` 让客机播放飞行；探针确认天空太阳被主机接受后客机 `localFly` 正常（不再静默丢失）。
+
+### 验证与发布
+- `probe-r29` **7/7 PASS**（最终产品逻辑，guard 前哈希 8a117cf0）：声音守卫（`inLnC=null` 不抛错、帧 3763→3792 继续推进）；僵尸死亡动画 `Death` 保持≥280ms；向日葵 `Produce`；土豆雷本体 `Death_Baby`+`spudow` 日志与后续移除；豌豆命中 `mirror projectile pop id=19/20 type=pea`；天空阳光确认后 `localFly=true`；客机 Snow 真实点击拖动 `snowProjPeak=5`、`chill=4.99/5`。
+- `probe-r18-early-host` **5/5 PASS**（79.1s：提前 Let's Rock 被挡、请求记住；晚到客机进入同一选卡；ready+4卡 ACK；主机自动继续且双方 started；0 页面错误）。
+- `verify-round14` **21/21 PASS**（193.9s，含 A7/A8 Store 转发、E1 客机真实暂停退出回大厅）。
+- 单测：13 个测试文件 **92/92 PASS**（新增 `tests/pvz2-coop-r29.test.mjs` 5 项：声音守卫、选卡竞态、Snow/阳光/投射物、死亡/产阳光/土豆雷/植物对账、`playZombieGroan` 守卫与 groan 数组补齐）。
+- 构建 release `20261221-pvz2-c`：全量 provision 8341 文件 / 521,001,232 B；`coop.js` 471,265 B，SHA-256 `7acbb22e83176111480c1bf661df5701d086ae1d10af6d2f1bd5b957a4586b30`；overlay 389,750 B（SHA-256 `36533f283589e9c86400e308616da8766071519b502e1d685b26e3fec6a317cb`）；package zip 384,766,773 B（SHA-256 `0a7fcb6b4883001745fd7258b4c1f65a6f21e85ece9c48bb3633d4da18d198c1`）。
+- 候选平台验收 **PASS/EXIT=0**；切公网 `20261221-pvz2-c` 后公网平台验收 **PASS/EXIT=0**；公网根页 200、`coop.js` 471,265 B 哈希与本地一致；QA 清理后保留 `131313` 与 `19191`。记录 `builds/verification/pvz2-gardendless-20261221-c.json`。
+
+### 边界
+- 客机 `Snow` 的真正冻结 `freeze>0/icetrap` 分支仍未实测（实测的是减速 `chill=4.99`、雪球投射物与命中）；`ArmatureDisplay.dispatchDBEvent` 全局守卫因页面未暴露 `cc.dragonBones.ArmatureDisplay` 而未安装，不能宣称生效；冻结根因的证据是截图错误栈 + `inLnC=null` 探针验证，未在用户现场直接插桩；`verify-round14` / `probe-r29` 运行于 `8a117cf0`，最终含 `playZombieGroan` 守卫的 `7acbb22e` 通过候选/公网平台完整流程与 92/92 单测，未重跑全套浏览器回归。
+
 ## Round 28（2026-12-21，release `20261221-pvz2-b`，关联问题拓宽检查）
 
 用户追加反馈：主机暂停退出后客机卡死/重进异常；土豆地雷反复土埋冒出闪烁、爆炸不同步没动画、客机卡死、僵尸帽子留在原地；客机叶绿素强化动画仍只有一帧；客机又会卡死。对 Round 27 同类机制做拓宽回归：`probe-r19-sun` 11/11（含新天空阳光快照下主人/客机拾取飞行）、`probe-r25-stability` 3/3、`probe-r24` 金手指全套 11/12（唯一失败是旧探针选卡后鼠标离开草坪导致原生虚影隐藏，探针夹具已修正），并新增 `probe-potato`、`probe-food`、`probe-reenter-tmp`。
