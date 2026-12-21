@@ -213,10 +213,6 @@ const PVZ2_SHELL_CSS = `
   #pvz2-shell .pz-bottom{display:none}
   #pvz2-shell .pz-stage{width:min(100%,calc((100dvh - 66px) * 1.6));max-width:none;aspect-ratio:16/10;border-width:2px;border-radius:10px;margin:0 auto}
   #pvz2-shell .pz-banner{font-size:11px;padding:5px 8px}
-  #pvz2-shell #coop-remote-ghost{width:58px!important;height:66px!important;left:8px!important;top:28px!important;border-width:1px!important;border-radius:8px!important;background:rgba(18,28,38,.4)!important;box-shadow:none!important}
-  #pvz2-shell #coop-remote-ghost-icon{font-size:26px!important;line-height:30px!important}
-  #pvz2-shell #coop-remote-ghost-text{font-size:10px!important;padding:0 4px!important}
-  #pvz2-shell #coop-remote-ghost-img{max-width:50px!important;max-height:36px!important}
   #pvz2-shell .pz-loading{padding:10px;gap:6px}
   #pvz2-shell .pz-loading-logo{font-size:22px;letter-spacing:1px}
   #pvz2-shell .pz-loading-sub{font-size:12px}

@@ -89,12 +89,16 @@ test('Round 25 DragonBones event safety: mirrors silence body.db too, mower filt
   assert.match(COOP, /guardMowerSoundEvents\(keep\.c\);/);
 });
 
-test('Round 26 mobile: no separate powerup ghost button on touch devices; compact held ghost CSS; desktop ghost unchanged', () => {
+test('Round 27: custom DOM ghost is gone; peer held plant uses the original native plantDIS ghost (all pointer types)', () => {
   const rr = block('renderRemoteCursor');
-  assert.match(rr, /const h0 = c\.held \|\| null;/);
-  assert.match(rr, /h0\.k === 'powerup' && coarsePointer\(\)\) \? null : h0/);
-  const cp = block('coarsePointer');
-  assert.match(cp, /matchMedia\('\(pointer: coarse\)'\)/);
-  assert.ok(PROV.includes('#coop-remote-ghost{width:58px!important;height:66px!important'));
-  assert.ok(PROV.includes('#coop-remote-ghost-text{font-size:10px!important'));
+  assert.match(rr, /updateRemotePlantGhost\(c\);/);
+  assert.ok(!COOP.includes('coop-remote-ghost-icon'), 'custom glyph ghost removed');
+  assert.ok(!PROV.includes('#coop-remote-ghost{width:58px!important'), 'obsolete custom ghost CSS removed from provision? no-op check');
+  const ng = block('updateRemotePlantGhost');
+  assert.match(ng, /getPlantEnumWithPropByPlantTypes\(h\.t\)/);
+  assert.match(ng, /loadPlantsInCard\(en\.id, false, spf\.RES\)/);
+  assert.match(ng, /plantghostLayer/);
+  assert.match(ng, /playIdle\(0, 0\)/);
+  assert.match(ng, /timeScale = 0/);
+  assert.match(ng, /new cc\.Color\(255, 255, 255, 155\)/);
 });

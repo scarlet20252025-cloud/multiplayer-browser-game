@@ -88,7 +88,7 @@ test('Round 24 lock fix: host pointer lock only lasts during a guest press, neve
   const intent = block('hostPowerIntent');
   assert.match(intent, /Selecting a powerup must NOT latch/);
   assert.match(intent, /co\._hostGuestPowerActive = false;/);
-  assert.match(intent, /if \(powerSync\.guestActive\) setMousePowerState\(m\);/);
+  assert.match(COOP, /if \(powerSync\.guestActive\) \{ setMousePowerState\(m\); try \{ hostProcessTossLine\(pf\); \}/);
   assert.match(intent, /All native PowerUp update paths are gated by mousePushed/);
   const tick = block('guestPowerTick');
   assert.match(tick, /if \(!w\._powerPushed\) return;/);

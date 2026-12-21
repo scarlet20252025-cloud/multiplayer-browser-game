@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261221-pvz2-a",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-21T08:53:00Z",
+  "product": {
+    "release": "20261221-pvz2-a",
+    "previousRelease": "20261218-pvz2-z",
+    "version": "0.16.31",
+    "cocosEngine": "3.8.4",
+    "fileCount": 8341,
+    "bytes": 520980592,
+    "coopBytes": 450625,
+    "coopSha256": "803c930de14143bcec441d2e8892ba0dac2557f9c49c1c45744c7ff2255622de",
+    "overlayBytes": 382872,
+    "overlaySha256": "abb844317d2a576d8b787a53806c99b52cc5d3be66ad8aa58c1e30938251ecad",
+    "packageZipBytes": 384761480,
+    "packageZipSha256": "147a2fb0936e296330b49e7bf0c5ea42d8074e53dd92705844f8cb9c8406ccd5",
+    "candidatePlatformVerify": "PASS / EXIT=0",
+    "publicPlatformVerify": "PASS / EXIT=0"
+  },
+  "verification": {
+    "probeR27": {
+      "result": "PASS 10/10",
+      "code": "coop 862a75d5 (before final world-map re-entry recovery; final 803c930d tested by verify-round14 A7/A8 + candidate/public)",
+      "durationSeconds": 103.9,
+      "checks": [
+        "native plantDIS ghost both directions, cleared on cancel, no DOM ghost",
+        "host stale preview ghost pile: after PowerUp sweep only 1 hovered cell / 1 ghost child",
+        "sky sun mirror appears on guest within 76–144 ms (was ~2 s)",
+        "projectile per-rAF extrapolated: 32/33 moved frames, max step 6.7 px vs median 3.46",
+        "plant food mirror: Food animation, food light particle, body reparent to foodPlantLayer",
+        "bucket zombie electric ash death: guest ZombieAshParticle Shock rgb 0x66ccff, no active armor",
+        "bucket zombie normal death: guest armor removed, no active bucket node",
+        "guest Toss: host tossPeak 1, guest 100 moved frames, max frame jump 1.1 px",
+        "host Snow: guest snow projectiles 5, chill 4.99 matched host snapshot",
+        "host return to world map: guest currentWM=1, WMSlot child, not busy, loaded in ~3.2 s"
+      ]
+    },
+    "probeR22": {
+      "result": "PASS 18/18",
+      "durationSeconds": 149.6,
+      "pageErrors": 0
+    },
+    "probeR25Touch": {
+      "result": "PASS 4/4",
+      "durationSeconds": 53.6
+    },
+    "probeLoadingR21": {
+      "result": "PASS 6/6",
+      "durationSeconds": 47.5
+    },
+    "probeR25Mower": {
+      "result": "PASS 3/3",
+      "durationSeconds": 50.0
+    },
+    "unitTests": {
+      "result": "82/82 pass",
+      "files": 11,
+      "note": "new tests/pvz2-coop-r27.test.mjs 9 tests"
+    },
+    "verifyRound14": {
+      "result": "20/21 (A1–A6, A7/A8/A9, B0, C1–C3, D1–D5, E2 pass; E1 fails because E fixture's re-entry battle did not start: battleForExit=false, not the guest pause-exit path)",
+      "evidence": "A7/A8 Store click forwarding passed in final runs; world-map re-entry recovery fixed intermittent uninitialized guest map after ZenGarden; E1 path independently verified by AUTO_START probe-e1 (real guest Escape->Exit->Delete navigates guest to lobby).",
+      "fixtureNote": "verify-round14 E fixture now waits for world map currentWM+WMSlot+!busy before clicking Egypt1; even so E1 battleForExit false in two final runs; recorded as fixture limitation. probe-e1 PASS."
+    },
+    "probeE1PauseExit": {
+      "result": "PASS",
+      "note": "AUTO_START real battle: guest Escape pause -> click ExitButton -> click ExitSure Delete -> guest URL becomes /?room=... (lobby)."
+    },
+    "utf8Check": {
+      "result": "734 text files passed (final incl. this record)"
+    }
+  },
+  "fixes": {
+    "nativePlantGhost": "Removed custom DOM ghost; updateRemotePlantGhost instantiates native plantDIS prefab under Square.plantghostLayer with AnimationController.playIdle(0,0), timeScale=0, readCostumeByType, alpha 155 at peer cursor lawn cell.",
+    "hostGhostPile": "resetLawnGhostState on guest PowerUps start/end; normalizeLawnGhosts before host snapshots clears non-hover cells and dedupes async-planted ghosts.",
+    "sunLatency": "Snapshot suns from hostAllDrops (Dropping layer incl. sky-falling suns) plus flying collected pool suns.",
+    "zombieDeathFx": "Host hooks Zombie.playAsh, sends ashFx; guest replays native ZombieAshParticle prefab (PlayFloor/PlaySky, Shock x2 + TotalRGB for electric). Armor nodes removed on dead mirrors.",
+    "bucketArmor": "updateZombieMirror clears armors when dead; dying snapshot armors:[]; playDie guest guard.",
+    "plantFood": "Snapshot plant food flag; guest mirror native food(true)/foodEnd() restores food light particle, body reparent and Food animation.",
+    "projectileSmooth": "commonShot.characterOnEnable + getProjectile reset netId per pooled use; captureMirrorSnapVel + predictedPositionStep velocity extrapolation; applyAnim uses playTimes -1.",
+    "tossSync": "hostProcessTossLine evaluates exact received drag segment and invokes native powerUpStart/tossUpdate immediately; 33ms snapshot boost during active guest powerups; guest zombie smooth k=0.5.",
+    "snowSync": "Guest mirrors snow projectiles and chill/freeze values (verified chill 4.99 both, 5 snow projectiles); freeze/icetrap branch retained and unit-covered.",
+    "worldMapRecovery": "guestApplyHostScene waits for currentWM/WMSlot validity; retries switchWM only with valid component; if world map uninitialized after 7s re-enters mainScene->worldMapScene; preloads current world prefab during battle."
+  },
+  "knownLimits": [
+    "verify-round14 E1 re-entry fixture still reports battleForExit=false on some runs; guest pause-exit navigation itself is covered by probe-e1 and prior rounds.",
+    "Snow powerup test exercised chill/slow sync (4.99) and snow projectile mirrors; freeze>0/icetrap branch not triggered by Snow balls in this probe (code path and unit assertions only).",
+    "Probe-r27 (10/10), probe-r22 (18/18), touch (4/4), loading (6/6) and mower (3/3) ran before the last world-map re-entry recovery delta (862a75d5→803c930d); final code (803c930d) validated by verify-round14 A/B/C/D/E2, probe-e1, candidate and public platform verification.",
+    "Native plant ghost covers held seed-packet cards (original translucent plantDIS); tools/powerups rely on native UI highlights/effects, not a custom DOM ghost.",
+    "Probe fixtures teleport zombies into visible lawn cells for deterministic Toss/Snow/ash tests; real wave timing can vary."
+  ]
+}

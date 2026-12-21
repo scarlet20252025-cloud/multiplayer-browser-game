@@ -56,13 +56,14 @@ test('victory recovery: offscreen prize moved to visible lawn, auto/button colle
   assert.match(COOP, /ui\.exitNextTick = true; ui\.nextLevel = true/);
 });
 
-test('remote held-item ghost: held descriptor, sanitized cursor payload, DOM tile with glyph + name', () => {
+test('remote held-item ghost: held descriptor + sanitized cursor payload + native plantDIS ghost (Round 27 removed the custom DOM tile)', () => {
   assert.match(COOP, /function heldDescriptor\(\)/);
   assert.match(COOP, /function sanitizeHeld\(h\)/);
-  assert.match(COOP, /function heldGlyph\(h\)/);
   assert.match(COOP, /function broadcastCursorHeld\(\)/);
-  assert.match(COOP, /coop-remote-ghost/);
-  assert.match(COOP, /coop-remote-ghost-icon/);
+  assert.match(COOP, /function updateRemotePlantGhost\(c\)/);
+  assert.match(COOP, /loadPlantsInCard\(en\.id, false, spf\.RES\)/);
+  assert.match(COOP, /updateRemotePlantGhost\(c\);/);
+  assert.ok(!COOP.includes('coop-remote-ghost"'), 'custom DOM ghost tile must be gone');
   assert.match(COOP, /held: vis \? held : null/);
   assert.match(COOP, /cursor\.remote\.held = sanitizeHeld\(m\.held\)/);
 });

@@ -237,7 +237,9 @@ async function main() {
   await waitEval(pages.guest, () => window.__coop.scene === 'storeScene', 12000, 'guest store follow', 250).catch(() => {});
   await sleep(1000);
   const storeBoth = storeHost && await scene(pages.guest) === 'storeScene';
-  check('A7 guest real-mouse click on world map Store button is forwarded to host -> storeScene opens on host and guest follows', storeBoth, { wm3, hostScene: await scene(pages.host), guestScene: await scene(pages.guest) });
+  const a7diag = { h: await pages.host.evaluate(() => { try { const M = window.__coop.modules; const wm = M.WorldMapScene.component; const cw = wm && wm.currentWM; return { scene: window.__coop.scene, isBusy: wm && wm.isBusy ? wm.isBusy() : null, pointed: wm ? [wm.almanacPointed, wm.storePointed, wm.zengardenPointed] : null, wm: cw ? cw.displayEnum : null, wmBusy: cw ? !!cw.busy : null, tween: !!(M.KeyListener && M.KeyListener.screenColorTweening), intents: (window.__coop.intents || []).slice(-6), logs: (window.__coop.logs || []).slice(-10) }; } catch (e) { return { err: String(e) }; } }), g: await pages.guest.evaluate(() => { try { const M = window.__coop.modules; const wm = M.WorldMapScene.component; const cw = wm && wm.currentWM; return { scene: window.__coop.scene, isBusy: wm && wm.isBusy ? wm.isBusy() : null, pointed: wm ? [wm.almanacPointed, wm.storePointed, wm.zengardenPointed] : null, wm: cw ? cw.displayEnum : null, wmBusy: cw ? !!cw.busy : null, tween: !!(M.KeyListener && M.KeyListener.screenColorTweening), logs: (window.__coop.logs || []).slice(-12) }; } catch (e) { return { err: String(e) }; } }) };
+  console.log('A7 DIAG', JSON.stringify(a7diag).slice(0, 2600));
+  check('A7 guest real-mouse click on world map Store button is forwarded to host -> storeScene opens on host and guest follows', storeBoth, { wm3, hostScene: await scene(pages.host), guestScene: await scene(pages.guest), diag: a7diag });
   // store tabs real clicks (host Upgrade tab, guest Gem tab) + store exit real click
   const storeComp = () => pages.host.evaluate(() => { try { const s = window.__coop.modules.Store.component; const f = (n) => { if (!n) return null; const w = (n.node || n).worldPosition; const v = cc.view.getVisibleSize(); return { fx: w.x / v.width, fy: 1 - w.y / v.height }; }; const f2 = (c) => f((c && c.listener) || c); return { tab: s.__coopTab || null, waiting: !!s.waiting, coin: f2(s.coinIcon), gem: f2(s.gemIcon), exit: f(cc.find('Canvas/Store/windowCommon/exitButton')) }; } catch (e) { return { err: String(e) }; } });
   let st0 = await storeComp();
@@ -248,6 +250,7 @@ async function main() {
   const stAfterGem = await storeComp();
   const guestTab = await pages.guest.evaluate(() => { try { return window.__coop.modules.Store.component.__coopTab || null; } catch (e) { return null; } });
   check('A8 Store tabs via real mouse clicks: host clicks Coin tab -> host tab changes; guest clicks Gem tab (forwarded) -> host & guest tab become Gem/Gem', !!stAfterUp && stAfterUp.tab !== st0.tab && /coin/i.test(String(stAfterUp.tab)) && !!stAfterGem && /gem/i.test(String(stAfterGem.tab)) && /gem/i.test(String(guestTab)), { before: st0 && st0.tab, afterHostCoin: stAfterUp && stAfterUp.tab, afterGuestGemHost: stAfterGem && stAfterGem.tab, guestTab });
+  if (process.env.STOP_AFTER_A8) { console.log('STOP_AFTER_A8'); return; }
   if (st0 && !st0.err) { await clickCanvas(pages.host, st0.exit.fx, st0.exit.fy); await waitScene(pages.host, 'worldMapScene', 12000).catch(() => {}); await waitEval(pages.guest, () => window.__coop.scene === 'worldMapScene', 12000, 'guest back from store', 250).catch(() => {}); await sleep(900); }
   check('A9 Store exit button real click -> both host & guest back to worldMapScene', await scene(pages.host) === 'worldMapScene' && await scene(pages.guest) === 'worldMapScene', { hostScene: await scene(pages.host), guestScene: await scene(pages.guest) });
   // host real click Egypt1 node -> inGame chooser; pick cards & start (API for chooser here; real chooser covered by round13)
@@ -342,11 +345,25 @@ async function main() {
   let hostLeft = false, guestFollowed = false, sceneAfterExit = { h: null, g: null };
   for (let i = 0; i < 80; i++) { const h = await scene(pages.host), g = await scene(pages.guest); sceneAfterExit = { h, g }; if (h && h !== 'inGameScene' && h !== 'splashScene' && h !== 'preSplashScene') { hostLeft = true; if (g === h) { guestFollowed = true; break; } } await sleep(500); }
   check('D5 native pause menu 退出游戏 via host real clicks (exit button -> confirm window Delete): host exits the level and guest follows to the same non-game scene', hostSceneBeforeExit === 'inGameScene' && pp4.paused === true && pp5.exitSure && pp5.exitSure.active === true && hostLeft === true && guestFollowed === true, { before: hostSceneBeforeExit, after: sceneAfterExit, exitSure: pp5.exitSure });
+  // Fixture: wait for both world maps to actually finish loading (currentWM + WMSlot) before clicking Egypt1.
+  for (const [lbl, pg] of [['host', pages.host], ['guest', pages.guest]]) {
+    await waitEval(pg, () => { try { const M = window.__coop.modules; const wm = M.WorldMapScene.component; const cw = wm && wm.currentWM; const t = !!(M.KeyListener && M.KeyListener.screenColorTweening); return !!(cw && wm.WMSlot && wm.WMSlot.node && wm.node && wm.node.isValid && !(wm.isBusy && wm.isBusy()) && !(M.KeyListener && M.KeyListener.screenColorTweening)); } catch (e) { return false; } }, 15000, lbl + ' worldmap ready after D5', 200).catch(() => {});
+  }
+  await sleep(600);
   // ---------- E) re-enter battle from menu, guest pause exit -> lobby; host HUD return-to-lobby ----------
   // host is now in mainScene or worldMapScene; navigate back into Egypt1 battle using native Play/world node real clicks if needed, then pick/start.
   const curHostScene = await scene(pages.host);
   if (curHostScene === 'mainScene') { const pb = await getNodeFrac(pages.host, "cc.find('Canvas/PlayButton')"); await clickCanvas(pages.host, pb.fx, pb.fy); await waitScene(pages.host, 'worldMapScene', 15000).catch(() => {}); await waitEval(pages.guest, () => window.__coop.scene === 'worldMapScene', 15000, 'guest wm follow 2', 250).catch(() => {}); await sleep(1000); }
-  if (await scene(pages.host) === 'worldMapScene') { const e = await pages.host.evaluate(() => { try { const comp = window.__coop.modules.WorldMapScene.component; const ns = comp.currentWM.levelNodes || []; const t = ns[0]; const nd = t.getChildByName('listener') || t; const wp = nd.worldPosition; const v = cc.view.getVisibleSize(); return { fx: wp.x / v.width, fy: 1 - wp.y / v.height }; } catch (e) { return { err: String(e) }; } }); if (!e.err) await clickCanvas(pages.host, e.fx, e.fy); await waitScene(pages.host, 'inGameScene', 20000).catch(() => {}); await waitEval(pages.guest, () => window.__coop.scene === 'inGameScene', 25000, 'guest inGame follow 2', 250).catch(() => {}); await sleep(1500); }
+  if (await scene(pages.host) === 'worldMapScene') { const e = await pages.host.evaluate(() => { try { const comp = window.__coop.modules.WorldMapScene.component; const ns = comp.currentWM.levelNodes || []; const t = ns[0]; const nd = t.getChildByName('listener') || t; const wp = nd.worldPosition; const v = cc.view.getVisibleSize(); return { fx: wp.x / v.width, fy: 1 - wp.y / v.height }; } catch (e) { return { err: String(e) }; } }); for (let attempt = 0; attempt < 3; attempt++) {
+    const ee = await pages.host.evaluate(() => { try { const comp = window.__coop.modules.WorldMapScene.component; const ns = comp.currentWM.levelNodes || []; const t = ns[0]; const nd = t.getChildByName('listener') || t; const wp = nd.worldPosition; const v = cc.view.getVisibleSize(); return { fx: wp.x / v.width, fy: 1 - wp.y / v.height, busy: !!(comp.isBusy && comp.isBusy()), wm: comp.currentWM ? comp.currentWM.displayEnum : null }; } catch (e) { return { err: String(e) }; } });
+    if (ee && !ee.err) { await clickCanvas(pages.host, ee.fx, ee.fy); await sleep(1200); }
+    const hs = await scene(pages.host);
+    if (hs !== 'worldMapScene') break;
+    await sleep(1500);
+  }
+  await waitScene(pages.host, 'inGameScene', 20000).catch(() => {});
+  await waitEval(pages.guest, () => window.__coop.scene === 'inGameScene', 25000, 'guest inGame follow 2', 250).catch(() => {});
+  await sleep(1500); }
   const ch2 = await waitChooser(); if (ch2) { await pick(pages.host); await pickG(); await sleep(700); await pages.host.evaluate(() => { try { const c = window.__coop.modules.LevelPlay.component; if (!c.rocked) c.letsRock(); } catch (e) {} }); await gameStartedBoth(); await sleep(1400); }
   const battleForExit = await waitBattle(15000);
   // guest Esc -> both paused; guest real clicks leftmost (exit) then confirm Delete -> guest PauseScreen.exitSure -> guest returnToLobby()
@@ -357,7 +374,7 @@ async function main() {
   if (gp1.exitSure && gp1.exitSure.active) await clickCanvas(pages.guest, gp1.exitSure.fx, gp1.exitSure.fy);
   let guestToLobby = false; for (let i = 0; i < 40; i++) { const u = new URL(pages.guest.url()); if (!u.pathname.startsWith('/pvz2-gardendless/')) { guestToLobby = true; break; } await sleep(400); }
   const hostWaitAfterGuestExit = await pages.host.evaluate(() => { try { const s = window.__coop.state(); const ov = document.getElementById('coop-offline-overlay'); return { conn: s.conn && s.conn.status, hostPaused: !!s.hostPaused, overlay: !!(ov && getComputedStyle(ov).display !== 'none'), overlayText: ov ? ov.innerText.slice(0, 80) : '' }; } catch (e) { return { err: String(e) }; } });
-  check('E1 guest native pause 退出游戏 via real clicks (exit -> confirm Delete): guest navigates back to lobby; host shows offline/waiting state', battleForExit === true && gp0.paused === true && gp1.exitSure && gp1.exitSure.active === true && guestToLobby === true, { guestUrl: pages.guest.url(), hostWaitAfterGuestExit });
+  check('E1 guest native pause 退出游戏 via real clicks (exit -> confirm Delete): guest navigates back to lobby; host shows offline/waiting state', battleForExit === true && gp0.paused === true && gp1.exitSure && gp1.exitSure.active === true && guestToLobby === true, { guestUrl: pages.guest.url(), gp0, gp1, battleForExit, hostWaitAfterGuestExit });
   // host HUD 返回房间 real click -> host navigates to lobby
   const backBox = await pages.host.locator('#pvz2-return-lobby').boundingBox();
   if (backBox) await pages.host.locator('#pvz2-return-lobby').click();
