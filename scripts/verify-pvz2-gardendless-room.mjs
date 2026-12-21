@@ -246,7 +246,7 @@ try {
   const hostZombiePool = () => hostEval(async () => {
     const CM = await System.import('chunks:///_virtual/CharacterManager.ts');
     const cm = cc.find('CharacterManager')?.getComponent(CM.CharacterManager);
-    return (cm?.zombiePool || []).filter(z => z && !z.dead).map(z => ({id: z.__netId ?? null, type: z.Zombie_Type ?? null, hp: z.health ?? null}));
+    return (cm?.zombiePool || []).filter(z => z && !z.dead).map(z => ({id: (Number(z.__netId) > 0 ? z.__netId : null), type: z.Zombie_Type ?? null, hp: z.health ?? null}));
   });
   const waitSunSync = async (label, timeout = 10000) => {
     return waitNode(async () => {

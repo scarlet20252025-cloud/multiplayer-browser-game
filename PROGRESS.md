@@ -22,6 +22,27 @@
 ### 边界
 - 客机 `Snow` 的真正冻结 `freeze>0/icetrap` 分支仍未实测（实测的是减速 `chill=4.99`、雪球投射物与命中）；`ArmatureDisplay.dispatchDBEvent` 全局守卫因页面未暴露 `cc.dragonBones.ArmatureDisplay` 而未安装，不能宣称生效；冻结根因的证据是截图错误栈 + `inLnC=null` 探针验证，未在用户现场直接插桩；`verify-round14` / `probe-r29` 运行于 `8a117cf0`，最终含 `playZombieGroan` 守卫的 `7acbb22e` 通过候选/公网平台完整流程与 92/92 单测，未重跑全套浏览器回归。
 
+## Round 30（2026-12-22，release `20261221-pvz2-d`，手机操作/死亡动画/性能）
+
+用户反馈：客机手机端每个操作要按很多次才生效或成功，点一次卡牌有时会被放回去；僵尸死亡动画会重复播放；选关世界地图划动极其卡顿，要求系统优化客机性能并亲自用真实双端/移动触屏探针验证，设目标和子代理持续推进。
+
+### 发现与修复
+- **手机操作要按很多次才生效（根因）**：`installTouchBridge` 在 `touchstart` 的同一个 JS 任务里连续派发合成 `mousemove` + `mousedown`。Cocos 只在下一帧 `Square.update()` 里根据 `Mouse.position` 刷新 `mouseInL/C/LnC`，所以 `mousedown` 命中的是**上一次悬停的格子**（或没命中），表现为第一次点草坪没反应、要再点一次，甚至种到错误格；这也解释了旧探针里第二次点击才补发第一次格子的 `cell` intent。修复：触摸桥先派发 `mousemove`，把合成 `mousedown` 延迟 32ms（让至少一帧 Cocos 更新悬停格）再发；快速 tap 时等 `down` 真正发出后 30ms 再发 `mouseup`；主动清理残留 `active`（`blur`/`visibilitychange`/`ev.touches` 校验），避免一次丢失的 `touchend` 永久吞掉后续触摸。
+- **选卡被旧快照放回/重复点击漂移**：快照新增 `hostIntentSeq`；客机记录 `_guestPendSel = {at, want, seq}`，主机已处理序号 ≥ 请求序号或目标一致后才结束 pending，旧快照不再把选择打回；同时保留 90ms 同卡重复 tap 去重；主机 `select/cell/collectSun` 处理完后立即 `hostTickSnapshot(true)`，不等 83ms 基础 tick。世界地图/触屏探针：单次触摸选卡后 1.1s 保持选中、主机收到且仅收到 1 条 select intent；单次点草坪 114ms 完成种植并镜像，0 重复 cell。
+- **世界地图划动卡顿（根因）**：客机触摸被 `installTouchBridge` + `installMenuClickForwarding` 拦成 `drag` intent，本地地图不动，只靠主机 4Hz 的 scene 广播回传 `mapX`，所以手机像幻灯片。修复：客机拖动时本地 `cw.moveBy(localDx, 0)` 逐帧平滑平移，同时最多 30Hz 发送已归一化的 delta，松手 flush；主机立即 `cw.moveBy` 并 `sendSceneBroadcast(false)`（80ms 节流）；客机在拖动中与松手 260ms 内忽略 host `mapX` 纠正。统一单位：两端都用**设计分辨率宽度** `cc.view.getVisibleSize().width` 而非各自 canvas CSS 宽度（否则手机/主机视口不同会让主机平移量差 3 倍）。探针：手机视口 13 次拖动步骤产生 14 个不同的本地 `mapX`、约 105 rAF 帧；松手后 host/guest `mapX` 收敛到 0.1px 内。
+- **僵尸死亡动画重复（根因）**：主机 `playDie` 包装在调用原函数前就记录 `deathAnims` 且不检查 `this.dead`，原生多条路径会对已死僵尸再次 `playDie`，产生新 `ts/seq` 记录；客机去重键含时间戳，于是重复重播 `Death`。同时客机 `_deathHandledIds` 在 id 离开 `zList` 后被立刻删除，下一帧又从未结束的 host `dyingZombies` 重建同 id 镜像，再播一次 `Death`。修复：主机只在 `!this.dead` 时记录；`Zombie.characterOnEnable` 重置 `__netId/__coopDeathRecAt/__coopDeathPlayed`；客机 `_deathHandledIds` 只按 8s 过期、不因不在 `zList` 提前删；`deathAnims` 记住 `__coopDeathPlayed`，`applyAnimEx` 对已播放过 Death 的镜像拒绝后续任何 `Death*` 重播。探针：真实击杀后客机 `Death` 只播 1 次（`deathLogCount=1`），镜像随后被正确移除（`deathGone=true`），不再重生。
+- **性能优化**：金手指激活时强制全量快照从 30Hz（33ms）限到 66ms，保留 83ms 普通快照与输入即时快照；远程光标 DOM 元素/箭头/标签引用缓存，隐藏/显示状态只在变化时写，移动端光标刷新间隔 33→50ms；`CharacterManager.playZombieGroan` 在客机冻结时跳过并加 try/catch（同时规范化镜像 `groanSound/groanAudioNames`，防止 `null.length` 再次中断主循环）。
+- **选卡/准备竞态（Round 29 补丁）**：客机 ready 后不再发 partial `guestDeck`；主机忽略 ready 后的不完整卡组，避免 `guestReady` 被冲回 false；主机开局后看门狗强制关闭残留选卡界面。
+
+### 验证
+- 单测：14 个文件 **98/98 pass**（新增 `tests/pvz2-coop-r30.test.mjs` 6 项）。
+- `probe-r30-input` **3/3 PASS**：单次触摸选卡保持 1.1s、主机收到 1 条 select；单次触摸草坪 114ms 种植成功（host+guest mirror+音效）；单次点 card1 仅 1 条 select intent。
+- `probe-r30-worldmap` **3/3 PASS**：手机视口连续拖动 13 步产生 14 个不同本地 `mapX`、无等待主机回传；rAF 105 帧；松手后 host/guest mapX 收敛（-2890.90 vs -2890.80）。
+- `probe-r29` **7/7 PASS**（最终代码）：声音空 `inLnC` 守卫帧数持续；僵尸 `Death` 仅 1 次且镜像移除；向日葵 `Produce`；土豆雷本体 `Death_Baby`+spudow；豌豆命中 pop；天空阳光 host 确认；客机 Snow 真实拖动 snowProjPeak=5/chill≈5。
+- `probe-r25-perf` **PASS 1/1**：静默 guest 94.5fps / host 91.8fps；压力战斗 guest 50.8fps / host 47.8fps（p95 27.8ms）、6s 75 快照（12.5Hz）、9.5KB/帧。
+- `verify-round14` **21/21 PASS**（183.5s，最终代码；A7 Store 转发、D5 主机暂停退出回世界地图、E1 客机暂停退出返回大厅、E2 返回房间全部通过）。
+- 构建/部署：release `20261221-pvz2-d`（from c），8341 文件 / 521,009,857 B；`coop.js` 479,890 B，SHA-256 `83bca0f455589706c587f08fbc24af5e5cadbacacef5bd3937e075478c7f89a7`；overlay 395,140 B（`c88566b3…`）；package zip 384,769,135 B（`9ef4b200…`）。最终补丁（`characterOnEnable` 仅对非镜像僵尸重置 `__netId`，防止客机镜像启用时被清零）后仅重跑了 98/98 单测与候选/公网平台流程；`probe-r30-input/worldmap`、`probe-r29`、`probe-r25-perf`、`verify-round14` 跑在上一版 `a360a073` 上。候选平台验收 PASS，切换公网后公网平台验收 PASS，公网 `coop.js` 哈希一致，QA 清理保留 `131313` 与 `19191`。记录 `builds/verification/pvz2-gardendless-20261222-d.json`。
+
 ## Round 28（2026-12-21，release `20261221-pvz2-b`，关联问题拓宽检查）
 
 用户追加反馈：主机暂停退出后客机卡死/重进异常；土豆地雷反复土埋冒出闪烁、爆炸不同步没动画、客机卡死、僵尸帽子留在原地；客机叶绿素强化动画仍只有一帧；客机又会卡死。对 Round 27 同类机制做拓宽回归：`probe-r19-sun` 11/11（含新天空阳光快照下主人/客机拾取飞行）、`probe-r25-stability` 3/3、`probe-r24` 金手指全套 11/12（唯一失败是旧探针选卡后鼠标离开草坪导致原生虚影隐藏，探针夹具已修正），并新增 `probe-potato`、`probe-food`、`probe-reenter-tmp`。

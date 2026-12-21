@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261221-pvz2-d",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-21T18:44:31Z",
+  "version": "0.16.31",
+  "cocosEngine": "3.8.4",
+  "product": {
+    "release": "20261221-pvz2-d",
+    "previousRelease": "20261221-pvz2-c",
+    "coopBytes": 479890,
+    "coopSha256": "83bca0f455589706c587f08fbc24af5e5cadbacacef5bd3937e075478c7f89a7",
+    "packageFiles": 8341,
+    "packageBytes": 521009857,
+    "overlayBytes": 395140,
+    "overlaySha256": "c88566b3de4b03276c1681f95fd7674426589df880a463b802ee5f7f93adf59b",
+    "packageZipBytes": 384769135,
+    "packageZipSha256": "9ef4b200023aa73e289af9218ec19ee56de14c013e8372929089bbb7fe7ab76d"
+  },
+  "changes": [
+    "mobile touch bridge: synthetic mousemove and mousedown no longer dispatched in the same task; mousedown deferred 32ms so Cocos Square.update refreshes the hovered cell; deferred mouseup 30ms after down; stale active cleared on blur/visibilitychange/lost touch identifiers",
+    "select pending guard: snapshots echo hostIntentSeq; guest _guestPendSel waits for host seq ack; 90ms duplicate tap dedupe; host pushes immediate snapshot after select/cell/collectSun",
+    "world map: guest pans locally every touch move while sending <=30Hz design-width-normalized drags; host applies moveBy and broadcasts promptly; guest ignores host mapX during drag +260ms; both ends use cc.view.getVisibleSize().width instead of each CSS rect width",
+    "death replay: host playDie records only when !this.dead; Zombie.characterOnEnable resets __netId/__coopDeathRecAt/__coopDeathPlayed only for non-mirror zombies; guest _deathHandledIds only expires by 8s (not when absent from zList); Death animation locked after first play",
+    "performance: powerup-active forced full snapshot throttled 30Hz->66ms; cached remote cursor DOM refs and coarse-pointer flush 50ms; CharacterManager.playZombieGroan skipped on frozen guest + try/catch, mirror groan arrays normalized",
+    "selection/ready race: guest stops partial guestDeck after ready; host ignores partial guestDeck after ready; host chooser cleanup watchdog (from Round 29)"
+  ],
+  "verification": {
+    "unitTests": {
+      "files": 14,
+      "tests": 98,
+      "pass": 98,
+      "fail": 0,
+      "testedOnFinal": "83bca0f4"
+    },
+    "probeR30Input": {
+      "result": "PASS 3/3",
+      "seconds": 47.7,
+      "testedOn": "a360a073",
+      "notes": "single touch card select stays selected 1.1s with exactly 1 select intent; single touch lawn plants in 114ms (host+guest mirror+sound); single touch card1 exactly 1 select intent"
+    },
+    "probeR30Worldmap": {
+      "result": "PASS 3/3",
+      "seconds": 24.9,
+      "testedOn": "a360a073",
+      "notes": "13 drag steps -> 14 distinct local mapX values; 105 rAF frames; host/guest converge within 0.1px after release"
+    },
+    "probeR29": {
+      "result": "PASS 7/7",
+      "seconds": 65.9,
+      "testedOn": "a360a073",
+      "notes": "sound guard; Death plays once (deathLogCount=1) and mirror removed (deathGone=true); Produce; potato body Death_Baby+spudow; pea pop; sky sun confirm; guest Snow snowProjPeak=5 chill=4.99"
+    },
+    "probeR25Perf": {
+      "result": "PASS 1/1",
+      "seconds": 64.1,
+      "testedOn": "a360a073",
+      "notes": "idle guest 94.5fps/host 91.8fps; stress guest 50.8fps/host 47.8fps p95 27.8ms; 75 snapshots/6s (12.5Hz), 9506B/frame"
+    },
+    "verifyRound14": {
+      "result": "PASS 21/21",
+      "seconds": 183.5,
+      "testedOn": "a360a073",
+      "notes": "A7 Store forwarding, D5 pause-exit world map, E1 guest pause-exit to lobby, E2 return-to-room all pass"
+    },
+    "candidatePlatformVerify": {
+      "result": "PASS",
+      "testedOn": "83bca0f4",
+      "log": "local/tmp/candidate-verify-d.log"
+    },
+    "publicPlatformVerify": {
+      "result": "PASS",
+      "testedOn": "83bca0f4",
+      "log": "local/tmp/public-verify-d.log",
+      "note": "clean PASS on run d7 after transient public-network failures; QA rooms cleaned afterwards, rooms left 131313 and 19191"
+    },
+    "platformVerifyHarnessFix": "hostZombiePool treated __netId=0 as a valid id (0 !== null) and polled for a nonexistent zombie id 0; fixed to require Number(id)>0",
+    "utf8Check": {
+      "result": "740 text files passed (final incl. docs/records)"
+    }
+  },
+  "knownLimits": [
+    "probes and verify-round14 ran on coop a360a073; final 83bca0f4 only guards characterOnEnable __netId reset against __coopMirror, and was verified by 98/98 units plus candidate platform flow",
+    "world map local pan may reconcile to host mapX after drag release +260ms; probe verifies final convergence within 0.1px but not a hard max jump bound at map boundaries",
+    "select pending seq ack covered by static unit assertions and local low-RTT browser probe; no injected high-RTT browser test",
+    "death replay probe uses direct host playDie(false)+real guest mirror; not a full multi-minute natural battle replay",
+    "touch tests use Edge headless touch emulation (mobile viewport 844x390), not real phone hardware",
+    "public verify runs were intermittently affected by transient network/static resource errors; candidate platform flow passed and functional public steps passed on multiple runs (see logs)",
+    "Snow freeze>0/icetrap branch still not triggered in probes (chill only)"
+  ]
+}

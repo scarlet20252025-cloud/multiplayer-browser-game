@@ -899,7 +899,7 @@ function installTouchBridge() {
   if (window.__coopTouchBridge) return;
   window.__coopTouchBridge = true;
   const findCanvas = () => document.getElementById('GameCanvas') || document.querySelector('#pz-stage canvas') || document.querySelector('canvas');
-  let active = null, lastX = 0, lastY = 0, lastMoveAt = 0, moveTimer = 0, pendingMove = null;
+  let active = null, lastX = 0, lastY = 0, lastMoveAt = 0, moveTimer = 0, pendingMove = null, downTimer = 0;
   const synth = (type, x, y, buttons) => {
     try {
       const cv = findCanvas(); if (!cv) return;
@@ -910,22 +910,44 @@ function installTouchBridge() {
   const flushMove = () => {
     moveTimer = 0;
     const p = pendingMove; pendingMove = null;
-    if (p && active) synth('mousemove', p.x, p.y, 1);
+    if (p && active) synth('mousemove', p.x, p.y, active.downFired ? 1 : 0);
   };
   const touchOnCanvas = (ev) => {
     try { const cv = findCanvas(); return !!(cv && ev && ev.target === cv); } catch (e) { return false; }
+  };
+  const fireTouchDown = () => {
+    downTimer = 0;
+    const a = active; if (!a || a.downFired) return;
+    a.downFired = true;
+    // Round 30: do NOT dispatch mousedown in the same task as the first mousemove. Cocos only
+    // refreshes Mouse.mouseInL/C/LnC in Square.update() on the next frame; dispatching both in one
+    // task made the tap hit the PREVIOUS cell (or nothing), so mobile planting/first tap was lost
+    // until a second tap. 32ms lets one Cocos frame process the move before the down.
+    synth('mousedown', lastX, lastY, 1);
+    if (a.ended) {
+      a.upTimer = setTimeout(() => {
+        a.upTimer = 0;
+        if (active === a) { synth('mousemove', a.endX == null ? lastX : a.endX, a.endY == null ? lastY : a.endY, 1); synth('mouseup', a.endX == null ? lastX : a.endX, a.endY == null ? lastY : a.endY, 0); active = null; }
+      }, 30);
+    }
   };
   const onStart = (ev) => {
     try {
       if (!touchOnCanvas(ev)) return;
       const t = ev.changedTouches && ev.changedTouches[0];
-      if (active) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
       if (!t) return;
+      if (active) {
+        let stillDown = false;
+        try { for (const c of (ev.touches || [])) if (c.identifier === active.id) stillDown = true; } catch (e) { /* ignore */ }
+        if (stillDown) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+        try { if (downTimer) clearTimeout(downTimer); if (moveTimer) clearTimeout(moveTimer); if (active.upTimer) clearTimeout(active.upTimer); } catch (e2) { /* ignore */ }
+        downTimer = 0; moveTimer = 0; active = null;
+      }
       ev.preventDefault(); ev.stopImmediatePropagation();
-      active = { id: t.identifier };
+      active = { id: t.identifier, downFired: false, ended: false, upTimer: 0 };
       lastX = t.clientX; lastY = t.clientY; lastMoveAt = 0;
       synth('mousemove', lastX, lastY, 0);
-      synth('mousedown', lastX, lastY, 1);
+      downTimer = setTimeout(fireTouchDown, 32);
     } catch (e) { /* ignore */ }
   };
   const onMove = (ev) => {
@@ -937,7 +959,7 @@ function installTouchBridge() {
       if (!t) return;
       lastX = t.clientX; lastY = t.clientY;
       const now = performance.now();
-      if (now - lastMoveAt >= 16) { lastMoveAt = now; synth('mousemove', lastX, lastY, 1); }
+      if (now - lastMoveAt >= 16) { lastMoveAt = now; synth('mousemove', lastX, lastY, active.downFired ? 1 : 0); }
       else { pendingMove = { x: lastX, y: lastY }; if (!moveTimer) moveTimer = setTimeout(flushMove, 16); }
     } catch (e) { /* ignore */ }
   };
@@ -946,15 +968,22 @@ function installTouchBridge() {
       if (!active) return;
       let hit = false; for (const c of (ev.changedTouches || [])) if (c.identifier === active.id) { hit = true; lastX = c.clientX; lastY = c.clientY; }
       if (!hit) return;
-      if (!touchOnCanvas(ev)) return;
-      ev.preventDefault(); ev.stopImmediatePropagation();
       if (moveTimer) { clearTimeout(moveTimer); moveTimer = 0; }
       pendingMove = null;
-      synth('mousemove', lastX, lastY, 1);
-      synth('mouseup', lastX, lastY, 0);
-      active = null;
+      if (active.downFired) {
+        if (touchOnCanvas(ev)) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+        if (active.upTimer) { clearTimeout(active.upTimer); active.upTimer = 0; }
+        synth('mousemove', lastX, lastY, 1);
+        synth('mouseup', lastX, lastY, 0);
+        active = null;
+      } else {
+        if (touchOnCanvas(ev)) { ev.preventDefault(); ev.stopImmediatePropagation(); }
+        active.ended = true; active.endX = lastX; active.endY = lastY;
+      }
     } catch (e) { /* ignore */ }
   };
+  window.addEventListener('blur', () => { try { if (downTimer) clearTimeout(downTimer); if (moveTimer) clearTimeout(moveTimer); if (active && active.upTimer) clearTimeout(active.upTimer); } catch (e) {} downTimer = 0; moveTimer = 0; active = null; });
+  document.addEventListener('visibilitychange', () => { try { if (document.hidden && active) { if (downTimer) clearTimeout(downTimer); if (moveTimer) clearTimeout(moveTimer); if (active.upTimer) clearTimeout(active.upTimer); downTimer = 0; moveTimer = 0; active = null; } } catch (e) {} });
   window.addEventListener('touchstart', onStart, { capture: true, passive: false });
   window.addEventListener('touchmove', onMove, { capture: true, passive: false });
   window.addEventListener('touchend', onEnd, { capture: true, passive: false });
@@ -1015,7 +1044,7 @@ function onLocalPointerMove(ev) {
 }
 function scheduleCursorFlush() {
   if (cursor.timer) return;
-  const wait = Math.max(0, 33 - (Date.now() - cursor.lastSentAt));
+  const wait = Math.max(0, (coarsePointer() ? 50 : 33) - (Date.now() - cursor.lastSentAt));
   cursor.timer = setTimeout(() => {
     cursor.timer = null;
     const p = cursor.pending; if (!p) return;
@@ -1164,9 +1193,9 @@ function renderRemoteCursor() {
   // updates (scene switches / disconnect hide it); this prevents a stale arrow
   // from the previous scene (e.g. hovering the watering can) from misleading.
   const stale = c.updatedAt ? (Date.now() - c.updatedAt > 8000) : false;
-  if (!c.vis || stale || state.wsState !== 'open' || !state.paired) { el.style.display = 'none'; if (remotePlantGhost.node) destroyRemotePlantGhost(); return; }
+  if (!c.vis || stale || state.wsState !== 'open' || !state.paired) { if (el.style.display !== 'none') el.style.display = 'none'; if (remotePlantGhost.node) destroyRemotePlantGhost(); return; }
   const color = c.seat === 0 ? '#4caf50' : '#ff9800';
-  el.style.display = 'block';
+  if (el.style.display !== 'block') el.style.display = 'block';
   // Perf (Round 19): avoid forcing a layout read via getBoundingClientRect on every cursor
   // frame (30 Hz from the peer); cache the canvas/layer rect and position via transform.
   refreshRemoteCursorRect(false);
@@ -1179,8 +1208,8 @@ function renderRemoteCursor() {
   if (el.style.left !== '0px') el.style.left = '0px';
   if (el.style.top !== '0px') el.style.top = '0px';
   if (el.__tx !== Math.round(px) || el.__ty !== Math.round(py)) { el.__tx = Math.round(px); el.__ty = Math.round(py); el.style.transform = 'translate3d(' + Math.round(px) + 'px,' + Math.round(py) + 'px,0)'; }
-  const arrow = document.getElementById('coop-remote-cursor-arrow'); if (arrow && arrow.__fill !== color) { arrow.__fill = color; arrow.setAttribute('fill', color); }
-  const label = document.getElementById('coop-remote-cursor-label');
+  const arrow = el.__arrow || (el.__arrow = document.getElementById('coop-remote-cursor-arrow')); if (arrow && arrow.__fill !== color) { arrow.__fill = color; arrow.setAttribute('fill', color); }
+  const label = el.__label || (el.__label = document.getElementById('coop-remote-cursor-label'));
   if (label) { const nm = c.name || ('P' + c.seat); if (label.__nm !== nm) { label.__nm = nm; label.textContent = nm; } if (label.__bg !== color) { label.__bg = color; label.style.background = color; } }
   // Round 27: peer's held plant uses the native placement ghost (see updateRemotePlantGhost).
   updateRemotePlantGhost(c);
@@ -1986,6 +2015,10 @@ function guestApplyWorldMapX(info) {
     if (!cur || (wmComp.isBusy && wmComp.isBusy())) return;
     if (guestWorldWM() !== (Number(info.currentWM) || 0)) return;
     const x = Number(info.mapX); if (!Number.isFinite(x)) return;
+    // Round 30: local guest panning is authoritative for feel during the swipe; do not yank it
+    // back to the host's slightly-behind mapX until 260ms after release.
+    if (guestDragState.down && guestDragState.moved) return;
+    if (guestDragState.upAt && Date.now() - guestDragState.upAt < 260) return;
     if (Math.abs((Number(cur.mapX) || 0) - x) > 0.5) { cur.velocity = 0; cur.mapX = x; }
   } catch (e) { /* ignore */ }
 }
@@ -2308,25 +2341,54 @@ function installMenuClickForwarding() {
       // mouse / engine touch id 0 state. A short press (no movement) still becomes a click.
       if (sc === 'worldMapScene' && (ev.type === 'mousedown' || ev.type === 'mousemove' || ev.type === 'mouseup')) {
         if (ev.type === 'mousedown') {
-          guestDragState.down = true; guestDragState.moved = false; guestDragState.lastMove = now;
+          guestDragState.down = true; guestDragState.moved = false; guestDragState.lastMove = 0;
           guestDragState.startX = ev.clientX; guestDragState.startY = ev.clientY; guestDragState.lastX = ev.clientX; guestDragState.lastY = ev.clientY;
+          guestDragState.pendingDx = 0; guestDragState.upAt = 0;
           ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation();
           return;
         }
         if (!guestDragState.down) return;
         if (ev.type === 'mousemove') {
           const tx = ev.clientX - guestDragState.startX, ty = ev.clientY - guestDragState.startY;
-          if (!guestDragState.moved && Math.abs(tx) + Math.abs(ty) < 6) { ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation(); return; }
-          if (now - guestDragState.lastMove < 33) { ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation(); return; }
+          if (guestDragState.moved) {
+            // Local, immediate pan on the guest's own world map: waiting for host moveBy + scene
+            // broadcasts made the phones feel like 3-4 fps. Host still receives drag intents
+            // (<=30Hz) to remain authoritative; guestApplyWorldMapX ignores host mapX while dragging.
+            const dxPx = ev.clientX - guestDragState.lastX, dyPx = ev.clientY - guestDragState.lastY;
+            guestDragState.lastX = ev.clientX; guestDragState.lastY = ev.clientY;
+            if (dxPx || dyPx) {
+              try {
+                const wmC = M.WorldMapScene && M.WorldMapScene.component; const cwG = wmC && wmC.currentWM;
+                if (cwG && cwG.node && cwG.node.isValid) {
+                  const wsG = Number(cwG.node && cwG.node.worldScale && cwG.node.worldScale.x) || 1;
+                  let visW = 0; try { visW = Number(cc.view.getVisibleSize().width) || 0; } catch (eV) { visW = 0; }
+                  const localDx = (visW > 0 ? (dxPx / rect.width) * visW : dxPx) * wsG;
+                  if (localDx) { try { cwG.velocity = localDx; } catch (e) { /* ignore */ } try { cwG.moveBy(localDx, 0); } catch (e) { /* ignore */ } }
+                }
+              } catch (e) { /* ignore */ }
+              guestDragState.pendingDx += dxPx / rect.width;
+              guestDragState.pendingDy = (guestDragState.pendingDy || 0) + dyPx / rect.height;
+            }
+            if (now - guestDragState.lastMove >= 33) {
+              const ndx = guestDragState.pendingDx, ndy = guestDragState.pendingDy || 0;
+              guestDragState.pendingDx = 0; guestDragState.pendingDy = 0; guestDragState.lastMove = now;
+              if (ndx || ndy) sendIntent('click', { type: 'drag', dx: Math.round(ndx * 100000) / 100000, dy: Math.round(ndy * 100000) / 100000 });
+            }
+            ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation();
+            return;
+          }
+          if (Math.abs(tx) + Math.abs(ty) < 6) { ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation(); return; }
           guestDragState.moved = true; guestDragState.lastMove = now;
-          const dx = (ev.clientX - guestDragState.lastX) / rect.width, dy = (ev.clientY - guestDragState.lastY) / rect.height;
           guestDragState.lastX = ev.clientX; guestDragState.lastY = ev.clientY;
-          if (dx || dy) sendIntent('click', { type: 'drag', dx: Math.round(dx * 100000) / 100000, dy: Math.round(dy * 100000) / 100000 });
           ev.preventDefault(); ev.stopImmediatePropagation(); ev.stopPropagation();
           return;
         }
         if (ev.type === 'mouseup') {
-          guestDragState.down = false;
+          guestDragState.down = false; guestDragState.upAt = Date.now();
+          if (guestDragState.moved && guestDragState.pendingDx) {
+            sendIntent('click', { type: 'drag', dx: Math.round(guestDragState.pendingDx * 100000) / 100000, dy: Math.round(guestDragState.pendingDy || 0) });
+            guestDragState.pendingDx = 0; guestDragState.pendingDy = 0;
+          }
           if (!guestDragState.moved) {
             const sx = Math.round(fx * 10000) / 10000, sy = Math.round(fy * 10000) / 10000;
             sendIntent('click', { type: 'down', fx: sx, fy: sy, wx, wy });
@@ -2385,8 +2447,10 @@ function hostHandleClickIntent(m) {
         const wm = M.WorldMapScene?.component; const cw = wm?.currentWM;
         if (!cw || (wm.isBusy && wm.isBusy())) return false;
         const ws = Number(cw.node && cw.node.worldScale && cw.node.worldScale.x) || 1;
-        const dx = (Number(m.dx) || 0) * rect.width * ws;
+        let visW = 0; try { visW = Number(cc.view.getVisibleSize().width) || 0; } catch (eV) { visW = 0; }
+        const dx = (Number(m.dx) || 0) * (visW > 0 ? visW : rect.width) * ws;
         if (dx) { cw.velocity = dx; cw.moveBy(dx, 0); }
+        try { sendSceneBroadcast(false); } catch (e2) { /* ignore */ }
         return true;
       } catch (e) { return false; }
     }
@@ -3720,9 +3784,9 @@ function hostPowerBroadcastTick(force) {
   if (force || logKey !== powerSync.lastLogKey) { try { powerSync.lastLogKey = logKey; pushLog('powerup', 'host bcast by=' + by + ' idx=' + idx + ' pushed=' + (pushed ? 1 : 0) + ' cd=' + round2(cd) + ' sid=' + powerSync.sid); } catch (e) { /* ignore */ } }
   powerSync.lastKey = key; powerSync.lastSentAt = now; powerSync.lastActive = true;
   sendFrame(Object.assign({ t: 'powerupState', sid: powerSync.sid, seq: ++powerSync.seq, by, index: idx, countdown: round2(cd), total: round2(Number(pf.totalTime) || 0), pushed, active: true, ts: now }, ms));
-  // Round 27: Toss/Snow throw zombies/projectiles fast; send snapshots at the 33ms powerup tick
-  // while a powerup is active so the guest can follow thrown zombies smoothly instead of at 12Hz.
-  try { hostTickSnapshot(true); } catch (e) { /* ignore */ }
+  // Round 27/30: while a powerup is active send snapshots faster than the 83ms base tick, but
+  // cap forced full snapshots to ~66ms (was every 33ms: 30Hz*8KB on low-end phones).
+  try { if (!powerSync.lastForceSnapAt || now - powerSync.lastForceSnapAt >= 66) { powerSync.lastForceSnapAt = now; hostTickSnapshot(true); } } catch (e) { /* ignore */ }
 }
 function guestPowerTick() {
   if (ROLE !== 'guest' || !state.frozen || !guestBattleActive()) return;
@@ -3985,13 +4049,17 @@ function installDeathFxHooks() {
       const origDie = ZP.playDie;
       ZP.playDie = function () {
         try {
-          if (ROLE === 'host' && !this.__coopSkipDeathAnim) {
+          if (ROLE === 'host' && !this.__coopSkipDeathAnim && !this.dead) {
             if (!this.__netId) this.__netId = ++netSeq;
             let anim = 'Death';
             try { anim = (this.body && this.body.DeathAnm) || this.deathAnm || animNameOf(this) || 'Death'; } catch (e) { anim = 'Death'; }
-            state.hostDeathAnims = state.hostDeathAnims || [];
-            state.hostDeathAnims.push({ id: this.__netId, type: String(this.Zombie_Type || ''), anim: String(anim).slice(0, 32), l: this.lIndex | 0, x: round1(this.worldPositionX), y: round1(this.worldPositionY), ts: Date.now(), seq: ++netSeq });
-            if (state.hostDeathAnims.length > 24) state.hostDeathAnims.shift();
+            const dieNow = Date.now();
+            if (!this.__coopDeathRecAt || dieNow - this.__coopDeathRecAt > 3000) {
+              this.__coopDeathRecAt = dieNow;
+              state.hostDeathAnims = state.hostDeathAnims || [];
+              state.hostDeathAnims.push({ id: this.__netId, type: String(this.Zombie_Type || ''), anim: String(anim).slice(0, 32), l: this.lIndex | 0, x: round1(this.worldPositionX), y: round1(this.worldPositionY), ts: dieNow, seq: ++netSeq });
+              if (state.hostDeathAnims.length > 24) state.hostDeathAnims.shift();
+            }
           }
           if (ROLE === 'guest' && this.__coopMirror) {
             try { if (Array.isArray(this.armors)) { for (const a of this.armors.concat()) { if (a && a.node && a.node.isValid) { try { a.node.destroy(); } catch (e) { /* ignore */ } } } } this.armors = []; } catch (e) { /* ignore */ }
@@ -4000,6 +4068,12 @@ function installDeathFxHooks() {
         return origDie.apply(this, arguments);
       };
       ZP.__coopArmorDeathHook = true;
+    }
+    // Round 30: reset per-zombie death record when a pooled zombie is enabled again.
+    if (ZP && typeof ZP.characterOnEnable === 'function' && !ZP.__coopDeathResetHook) {
+      const origZEn = ZP.characterOnEnable;
+      ZP.characterOnEnable = function () { try { if (!this.__coopMirror) { this.__coopDeathRecAt = 0; this.__coopDeathPlayed = false; this.__netId = 0; } } catch (e) { /* ignore */ } return origZEn.apply(this, arguments); };
+      ZP.__coopDeathResetHook = true;
     }
   } catch (e) { /* ignore */ }
 }
@@ -4318,6 +4392,11 @@ function installInputPatches() {
         // next cell click was rejected ("P2 can't plant").
         if (this.__coopToggling) return orig.call(this, i, t);
         const idx = Number(i) | 0;
+        // Round 30: mobile browsers can synthesize duplicate down/up pairs (touch bridge + compat
+        // mouse); two selects of the same slot within 90ms would toggle the card right back off.
+        const tapNow = Date.now();
+        if (w._guestTapIdx === idx && tapNow - (w._guestTapAt || 0) < 90) { try { pushLog('input', 'guest duplicate tap ignored idx=' + idx); } catch (e) { /* ignore */ } return; }
+        w._guestTapIdx = idx; w._guestTapAt = tapNow;
         // Round 17: native UI.tryChangingIndex toggles the currently selected card/tool by
         // recursively calling tryChangingIndex(-1). Sending only the original index kept
         // hostGuestSel at the old slot, so the next snapshot re-selected the card and the
@@ -4338,7 +4417,10 @@ function installInputPatches() {
         } else if (idx === -2 || idx === -3) {
           if ((Number(this.index) | 0) === idx) sendIdx = -1;
         }
-        try { w.sendIntent('select', { index: sendIdx }); } catch (e) { /* ignore */ }
+        try {
+          const seqSel = w.sendIntent('select', { index: sendIdx });
+          if (seqSel) co._guestPendSel = { at: Date.now(), want: sendIdx, seq: seqSel };
+        } catch (e) { /* ignore */ }
         this.__coopToggling = true;
         try { return orig.call(this, i, t); } finally { this.__coopToggling = false; try { broadcastCursorHeld(); } catch (e) { /* ignore */ } }
       }
@@ -5113,6 +5195,7 @@ function buildSnapshot() {
     // (UI.index=-5). Otherwise gsel=-1 from the card selection store makes applyCardsAndUi
     // call tryChangingIndex(-1) every snapshot, which kills the guest's powerup click routing.
     gsel: (() => { try { const p = powerupComp(); if (p && ((Number(p.index) | 0) >= 0 || (Number(p.countDown) || 0) > 0)) return -5; } catch (e) { /* ignore */ } return hostGuestSel.index; })(),
+    hostIntentSeq: hostIntentState.lastSeq || 0,
     gconv: (() => { try { const p = powerupComp(); if (p && ((Number(p.index) | 0) >= 0 || (Number(p.countDown) || 0) > 0)) return null; } catch (e) { /* ignore */ } return hostGuestSel.conveyorType || null; })(),
     gdeck: (deckState.guestDeck || []).map(d => d.type), gcards: guestCardsView(), gready: !!deckState.guestReady,
     paused: !!uiComp()?.paused,
@@ -5697,6 +5780,11 @@ async function handleIntent(m) {
   }
   if (!rec.ok) pushLog('intent', JSON.stringify(rec));
   else if (kind === 'select') pushLog('intent', JSON.stringify({ seq, kind, ok: true, hostUiIndex: uiComp()?.index }));
+  // Round 30: push an immediate snapshot after guest selection/placement/sun so phones do not
+  // wait for the next 83ms snapshot tick (plus WAN RTT) before seeing the selection/plant.
+  if (ROLE === 'host' && (kind === 'select' || kind === 'cell' || kind === 'collectSun')) {
+    try { hostTickSnapshot(true); } catch (e) { /* ignore */ }
+  }
 }
 
 // Track level instances so restarts / level switches (new inGameScene + new LevelPlay) are noticed.
@@ -6207,6 +6295,9 @@ async function spawnPlantMirror(p) {
 // (PrjFunctions.shootOnePea) and the frozen Character.update guard.
 function applyAnimEx(e, animName, animT) {
   if (!animName || !e || !e.db) return;
+  // Round 30: once a mirror zombie's Death has been played, never restart Death from later
+  // dying snapshots or native judgeDeath re-asserting the clip.
+  if (e.__coopHostDead && e.__coopDeathPlayed && /^Death/i.test(String(animName || ''))) return;
   try {
     // Round 20: play each changed animation and let DragonBones advance it continuously
     // (no 12Hz host-time seeks that snapped guest animations back/forth).
@@ -6835,6 +6926,16 @@ function applyCardsAndUi(snap) {
       if (Date.now() - pc.at > 1500) co._guestPendCell = null;
       else if (target === pc.sel) skipUi = true; // stale snapshot built before host handled the cell intent
     }
+    if (ROLE === 'guest' && co._guestPendSel) {
+      // Round 30: mobile/WAN select intents take a round trip. Do not let a snapshot built before
+      // the host handled the select clear/toggle the optimistic local card choice for up to 1s;
+      // snapshots carrying the requested target confirm and clear the pending window.
+      const ps = co._guestPendSel;
+      const acked = ps.seq != null && Number(snap.hostIntentSeq || 0) >= Number(ps.seq);
+      if (Date.now() - ps.at > 1500 || acked) co._guestPendSel = null;
+      else if (target === ps.want) co._guestPendSel = null;
+      else skipUi = true;
+    }
     if (!skipUi && ui.index !== target) {
       co._applyingUi = true;
       try { M.UI.prototype.tryChangingIndex.call(ui, target); } catch { /* ignore */ }
@@ -6996,8 +7097,14 @@ function applySnapshot(snap) {
       if (co._deathAnimSeen.has(dk)) continue;
       co._deathAnimSeen.add(dk);
       if (co._deathAnimSeen.size > 300) { const first = co._deathAnimSeen.values().next().value; co._deathAnimSeen.delete(first); }
+      if (!co._deathHandledIds) co._deathHandledIds = new Map();
+      const dPrev = co._deathHandledIds.get(fx.id);
+      if (dPrev && Date.now() - dPrev < 2500) continue; // Round 30: host may emit multiple death records for one zombie
       const e = mirror.zombies.get(fx.id); const z = e && e.entity;
       if (z && z.node && z.node.isValid) {
+        if (z.__coopDeathPlayed) continue;
+        z.__coopDeathPlayed = true;
+        co._deathHandledIds.set(fx.id, Date.now());
         z.__coopHostDead = true; z.__coopHoldUntil = Date.now() + 900; z.__coopHoldAnimUntil = Date.now() + 900;
         z.__coopVx = 0; z.__coopVy = 0;
         z.__coopTx = z.worldPositionX; z.__coopTy = z.worldPositionY;
@@ -7050,8 +7157,21 @@ function applySnapshot(snap) {
   // exists long enough to hold its native pre-explosion body animation.
   reconcileList(mirror.plants, snap.plants, spawnPlantMirror, updatePlantMirror);
   const zList = [...(snap.zombies || [])];
-  for (const dz of (snap.dyingZombies || [])) { if (dz && dz.id != null && !zList.some(x => x && x.id === dz.id)) zList.push({ ...dz, dead: true, dying: true }); }
+  for (const dz of (snap.dyingZombies || [])) {
+    if (!dz || dz.id == null || zList.some(x => x && x.id === dz.id)) continue;
+    // Round 30: once a death FX was played and the held mirror was released, do not respawn
+    // the same dying zombie from the host's still-animating dying list (that replayed Death).
+    const dh = co._deathHandledIds && co._deathHandledIds.get(dz.id);
+    if (dh && Date.now() - dh < 8000) continue;
+    zList.push({ ...dz, dead: true, dying: true });
+  }
   reconcileList(mirror.zombies, zList, spawnZombieMirror, updateZombieMirror, { keepDead: true });
+  if (co._deathHandledIds && co._deathHandledIds.size) {
+    const still = new Set(); for (const z2 of zList) if (z2 && z2.id != null) still.add(z2.id);
+    // Round 30: do NOT delete handled ids just because they left zList; the host dying list may
+    // still reference them, and deleting here let the same dying id respawn and replay its death.
+    co._deathHandledIds.forEach((dt, did) => { if (Date.now() - dt > 8000) co._deathHandledIds.delete(did); });
+  }
   reconcileList(mirror.projectiles, snap.projectiles, spawnProjectileMirror, updateProjectileMirror);
   reconcileList(mirror.drops, (snap.drops || []).map(d => ({ ...d, type: d.kind })), spawnDropMirror, updateDropMirror);
   reconcileMowers(snap.mowers);
