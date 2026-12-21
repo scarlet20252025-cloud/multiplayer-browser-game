@@ -1,3 +1,11 @@
+## Round 26（2026-12-21，release `20261218-pvz2-z`）
+
+用户反馈：“手机别单独搞个金手指按键，pvz2原版就是手机版”。核查截图后发现“单独的金手指按钮”是 Round 23 加的远程持物虚影卡片：当队友选中金手指时，手机端会在对方光标旁画出一张 82×98 深色大卡片（图标+“火焰金手指”），看起来像额外按钮；而 PvZ2 原生手机版左下角本就有一排 PowerUps 圆形按钮，且本轮已同步选中/倒计时/按下状态，原生高亮已经足够。
+
+- 修复：`renderRemoteCursor()` 在 `(pointer: coarse)` 触屏设备上对 `h.k === 'powerup'` 不再渲染虚影卡片（`coarsePointer()` 检测）；植物/工具虚影保留，但手机端 CSS 缩小为 58×66、降低底色和描边、字号 10px，不再像独立按钮；桌面端行为不变。
+- 验证：`probe-r25-touch` 新增断言，客机触摸选中 Flame 并按住拖动时，主机 `coop-remote-ghost` 为 `display:none`，同时主机/客机原生 PowerUps `index=0`、`ui=-5`、倒计时约 1.9s、`pushed=true` 正常同步——`probe-r25-touch` **4/4 PASS**；单测新增 Round 26 用例，10 个测试文件 **73/73 pass**。
+- 构建/发布：release `20261218-pvz2-z`（from y）；全量 provision 8341 文件 / 520,956,190 B；`coop.js` 425,720 B，SHA-256 `001e62a344e086cf128ed46965a97369a0e178d1b988f8d2aef7d6156fcd389a`；overlay 373,594 B；package zip 384,754,642 B；候选平台验收 PASS、公网验收 PASS；公网 `coop.js` 425,720 B 且 SHA-256 与本地一致；QA 清理后仅剩 `131313` 与 `19191`；记录见 `builds/verification/pvz2-gardendless-20261221-z.json`。
+
 ## Round 25（2026-12-21，release `20261218-pvz2-y`）
 
 用户反馈：**客机没有小推车动画**，以及**没有触屏适配、有手机**。

@@ -1,6 +1,6 @@
 {
   "origin": "http://39.108.93.52:10011/",
-  "roomName": "QA-pvz2-mxws6mr7",
+  "roomName": "QA-pvz2-mxwuyyuv",
   "checks": {
     "cover": {
       "src": "http://39.108.93.52:10011/__lobby__/art/covers/pvz2-gardendless.webp",
@@ -18,7 +18,7 @@
       "host": {
         "pathname": "/pvz2-gardendless/index.html",
         "query": {
-          "room": "QA-pvz2-mxws6mr7",
+          "room": "QA-pvz2-mxwuyyuv",
           "game": "pvz2-gardendless",
           "level": "0",
           "seat": "0",
@@ -29,7 +29,7 @@
       "guest": {
         "pathname": "/pvz2-gardendless/index.html",
         "query": {
-          "room": "QA-pvz2-mxws6mr7",
+          "room": "QA-pvz2-mxwuyyuv",
           "game": "pvz2-gardendless",
           "level": "0",
           "seat": "1",
@@ -41,23 +41,29 @@
     "ws": {
       "host": [
         {
-          "url": "ws://39.108.93.52:10011/pvz2-gardendless?token=32197b7a95f3e022e9ffbc22ad6e8cd1c930aa2b1d0e9608&seat=0&room=QA-pvz2-mxws6mr7",
+          "url": "ws://39.108.93.52:10011/pvz2-gardendless?token=8ec4639ee59cd9a77349e14065ab598499dc2e4bbdb6d24e&seat=0&room=QA-pvz2-mxwuyyuv",
           "events": [
             "open"
           ],
           "messages": [
-            "peer-joined"
+            "peer-joined",
+            "json",
+            "json"
           ]
         }
       ],
       "guest": [
         {
-          "url": "ws://39.108.93.52:10011/pvz2-gardendless?token=08fab4ebd142e1c791d66cee33a60f06bdee359bf02d7449&seat=1&room=QA-pvz2-mxws6mr7",
+          "url": "ws://39.108.93.52:10011/pvz2-gardendless?token=ae05464a06d8475dbce92c23dba7b5aa8d4eda8f084dc6a4&seat=1&room=QA-pvz2-mxwuyyuv",
           "events": [
             "open"
           ],
           "messages": [
-            "peer-joined"
+            "peer-joined",
+            "json",
+            "json",
+            "json",
+            "json"
           ]
         }
       ]
@@ -69,7 +75,7 @@
         "scene": "mainScene",
         "role": "host",
         "seat": 0,
-        "room": "QA-pvz2-mxws6mr7",
+        "room": "QA-pvz2-mxwuyyuv",
         "level": "egypt1",
         "levelParam": "0",
         "names": [
@@ -97,7 +103,7 @@
         "resyncError": null,
         "adoptedEpoch": 0,
         "connStatus": "init",
-        "rttMs": 52,
+        "rttMs": 42,
         "hostPaused": false,
         "save": {
           "rev": 1,
@@ -105,7 +111,7 @@
           "appliedRev": 0,
           "pending": false,
           "error": null,
-          "bytes": 7609
+          "bytes": 7618
         },
         "resync": {
           "count": 1,
@@ -138,7 +144,7 @@
         "scene": "mainScene",
         "role": "guest",
         "seat": 1,
-        "room": "QA-pvz2-mxws6mr7",
+        "room": "QA-pvz2-mxwuyyuv",
         "level": "egypt1",
         "levelParam": "0",
         "names": [
@@ -166,7 +172,7 @@
         "resyncError": null,
         "adoptedEpoch": 0,
         "connStatus": "ok",
-        "rttMs": 58,
+        "rttMs": 43,
         "hostPaused": false,
         "save": {
           "rev": 1,
@@ -238,17 +244,17 @@
       "room": null,
       "evolve": {
         "host": {
-          "rev": 12,
-          "ackRev": 12,
+          "rev": 11,
+          "ackRev": 11,
           "appliedRev": 0,
           "pending": false,
           "error": null,
-          "bytes": 10533
+          "bytes": 10524
         },
         "guest": {
-          "rev": 12,
-          "ackRev": 12,
-          "appliedRev": 12,
+          "rev": 11,
+          "ackRev": 11,
+          "appliedRev": 11,
           "pending": false,
           "error": null,
           "bytes": 0
@@ -291,7 +297,7 @@
         "scene": "inGameScene",
         "role": "host",
         "seat": 0,
-        "room": "QA-pvz2-mxws6mr7",
+        "room": "QA-pvz2-mxwuyyuv",
         "level": "egypt1",
         "levelParam": "0",
         "names": [
@@ -304,7 +310,7 @@
         "frozen": false,
         "sun": 50,
         "uiIndex": -1,
-        "snapshots": 18,
+        "snapshots": 19,
         "intentsApplied": 0,
         "mirror": {
           "plants": [],
@@ -319,15 +325,15 @@
         "resyncError": null,
         "adoptedEpoch": 0,
         "connStatus": "ok",
-        "rttMs": 53,
+        "rttMs": 55,
         "hostPaused": false,
         "save": {
-          "rev": 12,
-          "ackRev": 12,
+          "rev": 11,
+          "ackRev": 11,
           "appliedRev": 0,
           "pending": false,
           "error": null,
-          "bytes": 10533
+          "bytes": 10524
         },
         "resync": {
           "count": 1,
@@ -375,7 +381,7 @@
         "scene": "inGameScene",
         "role": "guest",
         "seat": 1,
-        "room": "QA-pvz2-mxws6mr7",
+        "room": "QA-pvz2-mxwuyyuv",
         "level": "egypt1",
         "levelParam": "0",
         "names": [
@@ -403,12 +409,12 @@
         "resyncError": null,
         "adoptedEpoch": 0,
         "connStatus": "ok",
-        "rttMs": 55,
+        "rttMs": 50,
         "hostPaused": false,
         "save": {
-          "rev": 12,
-          "ackRev": 12,
-          "appliedRev": 12,
+          "rev": 11,
+          "ackRev": 11,
+          "appliedRev": 11,
           "pending": false,
           "error": null,
           "bytes": 0
@@ -423,7 +429,7 @@
         },
         "sceneSync": {
           "hostSeq": 89,
-          "appliedSeq": 32,
+          "appliedSeq": 33,
           "hostScene": "inGameScene",
           "hostLevelId": "egypt1",
           "hostWorldWM": null,
@@ -456,7 +462,7 @@
     },
     "hud": {
       "host": {
-        "text": "联机正常 · 队友:豌豆射手 · 51ms\n房主:向日葵队长 · 队友:豌豆射手",
+        "text": "联机正常 · 队友:豌豆射手 · 55ms\n房主:向日葵队长 · 队友:豌豆射手",
         "pointerEvents": "none",
         "back": {
           "text": "返回房间",
@@ -465,25 +471,25 @@
         "debugDisplay": "none"
       },
       "guest": {
-        "text": "联机正常 · 队友:向日葵队长 · 59ms\n房主:向日葵队长 · 队友:豌豆射手"
+        "text": "联机正常 · 队友:向日葵队长 · 50ms\n房主:向日葵队长 · 队友:豌豆射手"
       }
     },
     "conn": {
       "host": {
         "status": "ok",
-        "rttMs": 51,
+        "rttMs": 55,
         "peerName": "豌豆射手",
         "hostPaused": false,
         "overlay": null,
-        "statusText": "联机正常 · 队友:豌豆射手 · 51ms"
+        "statusText": "联机正常 · 队友:豌豆射手 · 55ms"
       },
       "guest": {
         "status": "ok",
-        "rttMs": 59,
+        "rttMs": 50,
         "peerName": "向日葵队长",
         "hostPaused": false,
         "overlay": null,
-        "statusText": "联机正常 · 队友:向日葵队长 · 59ms"
+        "statusText": "联机正常 · 队友:向日葵队长 · 50ms"
       }
     },
     "shell": {
@@ -587,15 +593,15 @@
         },
         "conn": {
           "status": "ok",
-          "rttMs": 51,
+          "rttMs": 53,
           "peerName": "豌豆射手",
           "hostPaused": false,
           "overlay": null
         },
         "hostPaused": false,
         "save": {
-          "rev": 12,
-          "ackRev": 12,
+          "rev": 11,
+          "ackRev": 11,
           "appliedRev": 0,
           "pending": false,
           "error": null
@@ -734,11 +740,11 @@
         "connStatus": "waiting",
         "overlayShown": true,
         "title": "队友已掉线，已暂停等待重连",
-        "statusText": "等待队友加入…（房间 QA-pvz2-mxws6mr7）"
+        "statusText": "等待队友加入…（房间 QA-pvz2-mxwuyyuv）"
       },
       "hostFreeze": {
-        "t1": 11.46,
-        "t2": 11.46,
+        "t1": 11.3,
+        "t2": 11.3,
         "frozen": true
       },
       "pairedAgain": {
@@ -760,14 +766,14 @@
         "connStatus": "ok",
         "overlayShown": false,
         "resync": {
-          "count": 4,
-          "hostCount": 4,
+          "count": 5,
+          "hostCount": 5,
           "guestCount": 0,
           "reqCount": 0,
-          "epoch": 4,
-          "lastReason": "guest-req:guest-rejoined"
+          "epoch": 5,
+          "lastReason": "guest-intent:integrity:suns:dead-node#9"
         },
-        "statusText": "联机正常 · 队友:豌豆射手 · 64ms"
+        "statusText": "联机正常 · 队友:豌豆射手 · 49ms"
       },
       "resyncBefore": {
         "host": {
@@ -789,24 +795,24 @@
       },
       "resyncAfter": {
         "host": {
-          "count": 4,
-          "hostCount": 4,
+          "count": 5,
+          "hostCount": 5,
           "guestCount": 0,
           "reqCount": 0,
-          "epoch": 4,
-          "lastReason": "guest-req:guest-rejoined"
+          "epoch": 5,
+          "lastReason": "guest-intent:integrity:suns:dead-node#9"
         },
         "guest": {
-          "count": 4,
+          "count": 5,
           "hostCount": 0,
-          "guestCount": 4,
-          "reqCount": 0,
-          "epoch": 4,
-          "lastReason": "guest-req:guest-rejoined"
+          "guestCount": 5,
+          "reqCount": 1,
+          "epoch": 5,
+          "lastReason": "guest-intent:integrity:suns:dead-node#9"
         }
       },
-      "snapshotsBefore": 63,
-      "snapshotsAfter": 66,
+      "snapshotsBefore": 66,
+      "snapshotsAfter": 70,
       "after": {
         "host": {
           "gameStarted": true,
@@ -826,8 +832,8 @@
         }
       },
       "offlineConsoleErrors": [
-        "guest: Failed to load resource: net::ERR_INTERNET_DISCONNECTED @ http://39.108.93.52:10011/pvz2-gardendless/audio/Sounds/Zombies/Modern/Basic/Groan2.mp3:0",
-        "guest: [audio] load error: http://39.108.93.52:10011/pvz2-gardendless/audio/Sounds/Zombies/Modern/Basic/Groan2.mp3 @ http://39.108.93.52:10011/pvz2-gardendless/game-audio.js:91",
+        "guest: Failed to load resource: net::ERR_INTERNET_DISCONNECTED @ http://39.108.93.52:10011/pvz2-gardendless/audio/Sounds/Zombies/Modern/Basic/Groan1.mp3:0",
+        "guest: [audio] load error: http://39.108.93.52:10011/pvz2-gardendless/audio/Sounds/Zombies/Modern/Basic/Groan1.mp3 @ http://39.108.93.52:10011/pvz2-gardendless/game-audio.js:91",
         "guest: Failed to load resource: net::ERR_INTERNET_DISCONNECTED @ http://39.108.93.52:10011/pvz2-gardendless/audio/Music/VOID.mp3:0",
         "guest: [audio] load error: http://39.108.93.52:10011/pvz2-gardendless/audio/Music/VOID.mp3 @ http://39.108.93.52:10011/pvz2-gardendless/game-audio.js:91"
       ]
@@ -840,12 +846,12 @@
       },
       "before": {
         "resync": {
-          "count": 4,
+          "count": 5,
           "hostCount": 0,
-          "guestCount": 4,
-          "reqCount": 0,
-          "epoch": 4,
-          "lastReason": "guest-req:guest-rejoined"
+          "guestCount": 5,
+          "reqCount": 1,
+          "epoch": 5,
+          "lastReason": "guest-intent:integrity:suns:dead-node#9"
         },
         "plants": [
           5,
@@ -859,11 +865,11 @@
         ],
         "guest": {
           "resync": {
-            "count": 5,
+            "count": 6,
             "hostCount": 0,
-            "guestCount": 5,
-            "reqCount": 1,
-            "epoch": 5,
+            "guestCount": 6,
+            "reqCount": 2,
+            "epoch": 6,
             "lastReason": "guest-intent:integrity:plants:dead-node#5"
           },
           "plants": [
@@ -871,7 +877,7 @@
             7
           ],
           "entities": 2,
-          "toast": "同步已修正 (#5)"
+          "toast": "同步已修正 (#6)"
         },
         "grew": true
       }
@@ -892,11 +898,11 @@
       }
     },
     "hostReload": {
-      "hostSaveRevBefore": 17,
+      "hostSaveRevBefore": 16,
       "blobRevBefore": null,
       "hostReloaded": {
-        "rev": 19,
-        "ackRev": 19,
+        "rev": 17,
+        "ackRev": 17,
         "phase": "menu",
         "scene": "mainScene"
       },
@@ -920,10 +926,10 @@
         }
       }
     },
-    "returned": "http://39.108.93.52:10011/?room=QA-pvz2-mxws6mr7&game=pvz2-gardendless"
+    "returned": "http://39.108.93.52:10011/?room=QA-pvz2-mxwuyyuv&game=pvz2-gardendless"
   },
   "errors": [],
   "consoleErrors": [],
   "badResponses": [],
-  "verifiedAt": "2026-12-21T04:36:06.992Z"
+  "verifiedAt": "2026-12-21T05:54:08.108Z"
 }

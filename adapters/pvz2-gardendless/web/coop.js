@@ -1059,6 +1059,9 @@ function heldGlyph(h) {
     return m[pk] || '🌿';
   } catch (e) { return '🌿'; }
 }
+function coarsePointer() {
+  try { return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); } catch (e) { return false; }
+}
 function renderRemoteCursor() {
   const el = document.getElementById('coop-remote-cursor'); if (!el) return;
   const c = cursor.remote;
@@ -1085,9 +1088,13 @@ function renderRemoteCursor() {
   const label = document.getElementById('coop-remote-cursor-label');
   if (label) { const nm = c.name || ('P' + c.seat); if (label.__nm !== nm) { label.__nm = nm; label.textContent = nm; } if (label.__bg !== color) { label.__bg = color; label.style.background = color; } }
   // Round 23: translucent ghost of the item the other player is holding (plant card / tool / powerup).
+  // Round 26: on phones/tablets the native PvZ2 PowerUps row already highlights the active powerup on
+  // both seats, so do not draw a second standalone "金手指" tile on touch devices (it looked like an
+  // extra button). Desktop keeps the powerup ghost; plants/tools keep the compact ghost everywhere.
   const ghost = document.getElementById('coop-remote-ghost');
   if (ghost) {
-    const h = c.held || null;
+    const h0 = c.held || null;
+    const h = (h0 && h0.k === 'powerup' && coarsePointer()) ? null : h0;
     const key = h ? [h.k, h.t || '', h.i || '', h.n || '', h.u || ''].join('|') : '';
     if (ghost.__key !== key) {
       ghost.__key = key;

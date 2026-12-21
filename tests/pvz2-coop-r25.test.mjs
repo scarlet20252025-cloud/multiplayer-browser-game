@@ -88,3 +88,13 @@ test('Round 25 DragonBones event safety: mirrors silence body.db too, mower filt
   assert.match(COOP, /guardMowerSoundEvents\(mw\);/);
   assert.match(COOP, /guardMowerSoundEvents\(keep\.c\);/);
 });
+
+test('Round 26 mobile: no separate powerup ghost button on touch devices; compact held ghost CSS; desktop ghost unchanged', () => {
+  const rr = block('renderRemoteCursor');
+  assert.match(rr, /const h0 = c\.held \|\| null;/);
+  assert.match(rr, /h0\.k === 'powerup' && coarsePointer\(\)\) \? null : h0/);
+  const cp = block('coarsePointer');
+  assert.match(cp, /matchMedia\('\(pointer: coarse\)'\)/);
+  assert.ok(PROV.includes('#coop-remote-ghost{width:58px!important;height:66px!important'));
+  assert.ok(PROV.includes('#coop-remote-ghost-text{font-size:10px!important'));
+});

@@ -429,5 +429,13 @@ Root causes and fixes:
 
 Deployment: release `20261218-pvz2-y` (from x) — full provision 8341 files / 520,955,157 B; `coop.js` 425,190 B SHA-256 `9464e1d7…`; overlay 372,922 B; package zip 384,754,294 B; candidate platform verify PASS; public switched to y with Lan/Public Running, public platform verify PASS; public `coop.js` 425,190 B with matching hash; QA cleanup left only rooms `131313` and `19191`. Record: `builds/verification/pvz2-gardendless-20261221-y.json`.
 
+## Round 26 — phone PowerUps UI (no separate cheat ghost button), release z
+
+User feedback: on mobile do not add a separate 金手指 button; PvZ2 original is a mobile game. The “separate button” seen in the portrait screenshot was the remote held-item ghost card: when a teammate selected a PowerUp, the other seat rendered an 82×98 dark “🔥 火焰金手指” tile near the remote cursor, which looked like an extra button. The native PvZ2 PowerUps row (bottom-left round icons) already highlights the active powerup on both seats and mirrors countdown/pressed state, so no extra tile is needed.
+
+- `renderRemoteCursor()` now drops `powerup` held ghosts on coarse-pointer devices (`coarsePointer()`), relying on the native PowerUps highlight; desktop keeps the powerup ghost; plant/tool ghosts remain everywhere but shrink to 58×66 with a lighter background/border on mobile so they read as ghost previews, not buttons.
+- `probe-r25-touch` now asserts that while the guest touch-holds Flame, the host's `#coop-remote-ghost` is `display:none` and both native rows are `index=0`, `ui=-5`, countdown≈1.9s, `pushed=true` — **4/4 PASS**. Unit tests: **73/73 pass** (new Round 26 assertion in `tests/pvz2-coop-r25.test.mjs`).
+- Release `20261218-pvz2-z`: 8341 files / 520,956,190 B; `coop.js` 425,720 B SHA-256 `001e62a3…`; overlay 373,594 B; package zip 384,754,642 B; candidate and public platform verification PASS; public `coop.js` 425,720 B with matching SHA-256; QA cleanup left only rooms `131313` and `19191`. Record: `builds/verification/pvz2-gardendless-20261221-z.json`.
+
 Known limits: touch verification uses Chromium/Edge mobile emulation (`hasTouch`, `isMobile`, dpr 2, CDP touch events), not physical iOS Safari/Android WebView hardware; iOS Safari fullscreen for a div may still be unsupported (the responsive layout works without fullscreen). Very small portrait phone screens show a compact 16:10 stage plus a landscape hint rather than a portrait-native game layout. Mower test triggers the native `launch()` API directly (lane 1) rather than walking a zombie across the lane; the launch path is the same native method used by `detectEnemy`/`ManualMower`. Other powerups/mowers in special worlds are not individually exercised. Platform verification still auto-starts only Egypt1.
 

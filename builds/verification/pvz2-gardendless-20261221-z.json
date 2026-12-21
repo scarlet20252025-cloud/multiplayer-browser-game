@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261221-pvz2-z",
+  "game": "pvz2-gardendless",
+  "verifiedAt": "2026-12-21T05:55:00Z",
+  "product": {
+    "release": "20261218-pvz2-z",
+    "previousRelease": "20261218-pvz2-y",
+    "version": "0.16.31",
+    "cocosEngine": "3.8.4",
+    "fileCount": 8341,
+    "bytes": 520956190,
+    "coopBytes": 425720,
+    "coopSha256": "001e62a344e086cf128ed46965a97369a0e178d1b988f8d2aef7d6156fcd389a",
+    "overlayBytes": 373594,
+    "overlaySha256": "ee085cab5aca095ef2d38636d63ce5ab0ab8fbc13e0e3d846bf3499d3a80c136",
+    "packageZipBytes": 384754642,
+    "packageZipSha256": "33c05a2ba75b5bf4513c3ac012a07d1c32e0da375d71ed98fd2126dd459dd6e3",
+    "candidatePlatformVerify": "PASS / EXIT=0",
+    "publicPlatformVerify": "PASS / EXIT=0"
+  },
+  "verification": {
+    "probeR25Touch": {
+      "result": "PASS 4/4",
+      "code": "final coop 001e62a3",
+      "durationSeconds": 58.9,
+      "checks": [
+        "mobile 844x390 layout fits, no page scroll, panels hidden, touch-action none",
+        "host touch select card + tap lawn -> plant mirrored on guest",
+        "guest touch select (forwarded) + tap lawn -> host plants guest card, guest mirror",
+        "guest touch Flame button + touch-hold drag -> host/guest native index 0, ui -5, countdown ~1.9s, pushed true; host remote ghost display none; lifting sets pushed false; portrait 390x844 stage [5,68,384,242], hint block"
+      ]
+    },
+    "unitTests": {
+      "result": "73/73 pass",
+      "files": 10,
+      "note": "new Round 26 assertion in tests/pvz2-coop-r25.test.mjs (7 tests)"
+    },
+    "round25Reference": {
+      "probeR22": "18/18 PASS on coop 9464e1d7 (Round 25 final)",
+      "probeR25Mower": "3/3 PASS on coop 9464e1d7",
+      "probeLoadingR21": "6/6 PASS on coop 9464e1d7",
+      "probeR24": "12/12 PASS on coop 8a53be6c (preceding)",
+      "verifyRound14": "21/21 PASS on coop 8a53be6c (preceding)"
+    },
+    "utf8Check": {
+      "result": "732 text files passed (final incl. this record)"
+    }
+  },
+  "fixes": {
+    "mobilePowerupUI": "renderRemoteCursor() suppresses powerup held ghosts on coarse-pointer devices (native PvZ2 PowerUps row highlight is used instead); desktop powerup ghost unchanged; plant/tool ghost compacted on mobile via CSS (58x66, lighter background/border, 10px text)."
+  },
+  "knownLimits": [
+    "Touch validated in Chromium/Edge mobile emulation, not physical iOS Safari/Android WebView.",
+    "probe-r25-touch verifies PowerUps native highlight/countdown/pushed and absence of powerup ghost on mobile; plant/tool ghost display on mobile still shares the existing DOM ghost path.",
+    "Only the touch probe and unit suites were rerun for this Round 26 delta; earlier Round 25 regression evidence remains on the hashes recorded above."
+  ]
+}
