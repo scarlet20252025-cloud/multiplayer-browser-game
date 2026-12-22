@@ -1,3 +1,38 @@
+## Round 35（2026-12-23，release `20261223-pvz2-i`，实机修复：客机植物全黑 / 僵尸头与断肢悬浮 / 主机远端虚影过淡）
+
+用户实机反馈（附截图）："客机植物全部发黑，而且僵尸头和断肢悬浮空中"、"主机看客机的植物预览虚影太淡了，应该跟客机看到的一样"，并要求"要做实机验证"。本轮用有头（可见窗口）Edge 真实点击运行游戏取证并逐项修复，而不是只做静态/单测。
+
+### 根因（均经实机实验证明）
+- **客机植物全黑**：原生 `Plant.addColor` 是 `cc.Color`（`highLight` 特效的 **vec4 uniform `addColor`**），不是标量。Round 33 快照把它写成 `round2(Number(p.addColor)||0)`（`Number(Color)` 为 `NaN` → 0），客机 `ent.addColor = 0` 后调用 `shouldMaterial()`，`setUniform(vec4, 0)` 破坏了 uniform，导致所有客机镜像植物渲染成纯黑剪影。实机对照：只跑字段赋值 → 正常彩色；字段 + `shouldMaterial()` → 黑；把 `addColor` 恢复为真实 `cc.Color` → 恢复彩色。另一个潜在问题：`bodyPartsDB[i]` 是 ArmatureDisplay 包装对象，没有 `.db`；旧 `baseCol` 读取/写入 `part.db.color` 永远为空，且当它存在时会跳过 `shouldColor()`。
+- **僵尸头/断肢悬浮**：主机 `Zombie.dropHead/breakArm/throwArmor` 经 `Zombie.drop` 生成带物理的 `commonShot` 节点；客机镜像由原生 `dropHead/breakArm/throwArmor` 生成同样的 `commonShot`，但客机处于冻结模拟，`commonShot` 物理不推进，节点就停在生成点悬空。实测：主机头从 (1178,346)→(1127,276) 持续下落旋转，客机头停在 (1219,321) 不动。
+- **主机看到客机的预览虚影过淡**：远端虚影额外套了 `cc.Color(255,255,255,155)` 的 alpha 覆盖（原生 `LnC.plantGhost` 只 `playIdle(0,0)`、`timeScale=0`、`readCostumeByType`，无颜色覆盖）；且把它挂到 `plantghostLayer` 而非原生 `ghostPoint` 结构。本轮一度改为 `ghostPoint` 子节点，但主机的 `plantGhost()/readIndex()` 会 `ghostPoint.destroyAllChildren()` 把远端虚影删掉，故改为 `ghostPoint` 的**同级兄弟节点**（`ghostPoint.parent` 下、紧随 ghostPoint、layer 取 ghostPoint.layer），既不被原生清空又渲染一致。
+
+### 修复
+- **植物颜色**：快照 `addColor` 改为真实 `cc.Color` 的 rgba 数组；新增 `partCols`（`bodyPartsDB[i].color` 的真实渲染色），`baseCol` 同样改读 `part.color`。客机字段循环移除 `addColor` 标量赋值，改为 `ent.addColor = new cc.Color(...)`；先调用 `shouldMaterial()` 与 `shouldColor()`，再把宿主每个 `partCols[i]` 写入 `part.color`（不再写不存在的 `part.db.color`）。
+- **掉落头/臂/护甲**：主机包装 `Zombie.prototype.drop`，记录每个掉落 prefab 节点的 id、uuid、实时父层；快照新增 `partDrops`（世界坐标、角度、缩放、父层）。客机在 `guestDropZombieHead/Arm` 与 armor 事件里临时把 `ent.drop` 置空，仅保留原生状态副作用（隐藏头/臂、移除护甲、日志/声音钩子），不生成冻结 `commonShot`；由 `guestApplyPartDrops` 用主机 prefab uuid 实例化纯视觉节点（禁用 commonShot），挂到主机实时父层（优先 `prjLayer`），在现有 rAF 平滑循环中 `smoothPartDropMirrors()` 按快照间隔插值位置/旋转/缩放，主机节点消失后同步销毁。
+- **远端预览虚影**：`positionRemotePlantGhost`/`updateRemotePlantGhost` 对齐原生 `LnC.plantGhost`：`ghostPoint.parent` 下、紧随 `ghostPoint` 的兄弟节点、`plantPoint.worldPosition`（+ `currentPlantStartingHeight`）、ghost layer、`playIdle(0,0)`、`timeScale=0`、`selfFixTimeScale=true`、`readCostumeByType(h.t)`，**移除 155 alpha 覆盖与额外颜色设置**。
+- **测试/探针**：新增 `tests/pvz2-coop-r35.test.mjs`（6 项：addColor Color/partCols、宿主掉落捕获、客机 partDrops 镜像与清理、原生掉落抑制、虚影对齐、快照接线）；更新 r25/r27 虚影透明度旧断言、r33 addColor/baseCol 断言。新增 `probe-r35-live.mjs`（有头桌面：真实鼠标点击选卡/种植/悬停，像素分析+运行时+掉落追踪+虚影对比，5 项）与 `probe-r35-mobile.mjs`（有头手机触屏上下文：836×382、isMobile、hasTouch、DPR2，真实触屏点击选卡/种植，4 项，跳过无 hover 的虚影检查）。更新 `probe-r33-all.mjs` 材质夹具为真实 `cc.Color`。
+
+### 实机验证结果（最终 hash `d433eaf4`）
+- **有头桌面 Edge，真实点击，`probe-r35-live` 5/5 PASS（62.2s）**：
+  - 主机真实点击种下向日葵/豌豆射手，客机真实点击种下向日葵，客机镜像全部出现。
+  - 客机植物恢复彩色：`addColor` 为 `Color(0,0,0,255)`、`partCols` 与宿主一致、customMaterial 一致；96×96 细胞像素裁剪纯黑像素：客机向日葵 60、客机 4,1 向日葵 9（宿主 53，修复前黑剪影实机裁剪为 472–2000 纯黑像素），彩色像素 6996/6697。
+  - 远端虚影：`remotePlantGhostInfo.active=true`，在 `ghostPoint` 同级出现 `WallnutDIS`（layer 32、颜色 alpha 255、AnimationController timeScale 0/selfFix true、anim `Rand12`），与客机原生虚影完全一致（截图 `probe-r35-host-ghost.png` / `probe-r35-guest-ghost.png`）。
+  - 僵尸掉落：快照 `partDrops` 峰值 3，客机掉落节点移动 90.6px；主客机同名头/臂位置误差采样 7.8/5.8/2.2/0/0 px；客机掉落节点 commonShot 全部 disabled；落地后双端掉落列表为空；客机 `guest dropHead`/`guest armor drop` 状态日志仍产生。截图 `probe-r35-guest-drops-mid.png`。
+  - 全流程 0 page error / 0 console error / 0 bad response。
+- **有头手机触屏上下文 Edge，`probe-r35-mobile` 4/4 PASS（63.2s）**：真实触摸点卡/点格成功种植并镜像；客机向日葵纯黑像素 100/36864、4,1 向日葵 18/36864（空白格 0），彩色像素 28236/23032（空白 26098）；掉落节点移动 135.7px，位置误差 12.2/13.0/2/0/0 px，落地后清空，commonShot 均 disabled；0 错误。触屏无 hover，虚影检查在桌面有头运行中已验证。
+- **单测**：17 文件 / **116 项全通过**。
+- **回归**：`probe-r33-all` **7/7**（65.1s，改为真实 Color 夹具后）、`probe-r34-fx` **10/10**（66.4s）、`probe-r32-anim` **5/5**（58.7s）、`probe-r29` **8/8**（65.8s）、`probe-r27` **10/10**（100.6s）、`probe-r30-input` **3/3**（46.2s）、`probe-r32-almanac` **8/8**（40.9s）、`probe-r34-menus` **3/3**（24.0s，首次 2/3 因世界地图闲置约 10s 自动进关导致 Store 点击时已在战斗，属已知探针时序问题，立即单独重跑通过）、`probe-r32-map` **2/2**（24.8s）、`probe-food` **1/1**（50.5s）、`probe-r25-perf` **1/1**（64.3s）、`verify-round14` **21/21**（186.6s）。
+- **发布**：全量 provision **8341 文件 / 521,114,072 B**；`coop.js` **584,105 B**，SHA-256 `d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb`；overlay **427,777 B**（SHA-256 `e2289637…`）；package zip **384,795,007 B**（SHA-256 `2c63689c…`）。候选 release `20261223-pvz2-i` 平台验收 **PASS/EXIT=0**（日志 `local/tmp/candidate-verify-i.log`）；切公网后公网平台验收 **PASS/EXIT=0**（日志 `local/tmp/public-verify-i.log`），公网 root 200、`/pvz2-gardendless/coop.js` 200 / 584,105 B / SHA 与本地一致。QA 清理：public 删 1 房 1 blob（剩 2），lan 0，candidate 删 1 房 1 blob（剩 0）；重启后 Lan/Public Running、Candidate Ready，`/api/rooms` 仅剩 `131313` 与 `19191`。
+- **记录**：`builds/verification/pvz2-gardendless-20261223-i.json`；日志 `local/tmp/probe-r35-live.log`、`local/tmp/probe-r35-mobile-live.log`、`local/tmp/r35-reg-*.log`、`local/tmp/candidate-verify-i.log`、`local/tmp/public-verify-i.log`；截图 `local/pvz2-gardendless/dev/shots/probe-r35-*.png`。
+
+### 边界
+- 像素级着色验证覆盖向日葵、豌豆射手（主机种）与客机真实点击种的向日葵；其余植物由共享的 `addColor`/`partCols`/`shouldMaterial` 路径 + `probe-r33-all` 18 种植物字段/材质检查覆盖，未逐种植物的逐像素比对。
+- 掉落镜像覆盖经 `Zombie.prototype.drop` 生成的头/臂/护甲 prefab；客机节点是按 12Hz 主机快照 + rAF 插值的纯视觉节点（禁用 commonShot 物理），无本地碰撞；若快照中断会停在最后采样，下一次快照/重同步后清理。首次遇到未缓存掉落 prefab 时走 `loadAny` 异步加载，可能比主机略晚出现。
+- 虚影一致性用 wallnut 在桌面有头浏览器验证；客机原生 `ghostPoint` 观察到两个 `WallnutDIS` 子节点（既有原生重复，未改）。手机触屏探针跳过无 hover 的虚影项。
+- “实机”为有头 Edge 桌面窗口 + 有头 Edge 手机触屏上下文仿真（836×382 DPR2），不是物理手机；公网流程由标准脚本验收，公网 `coop.js` 字节/哈希与已测本地产物一致。
+- 沿用 Round 34 边界：不在 ParticleRes 的 per-entity FX（DoomShroom `doomParticle`、SnapDragon `foodPar/attPar`、EscapeRoot `grapeExplParticle`、newspaper `paperDestroyPar`、`ZombieAshParticle_`）与自定义 FX 脚本字段（GroundFire 等）、ZombossMech `deathJump`、一层 child armature、Gum 单 prefab、单 iceblock 场景、WorldMap `unlock/keyShower` 浏览器面板未逐一验证。
+
 ## Round 34（2026-12-23，release `20261223-pvz2-h`，通用特效事件层 / 子 armature / 持久视觉 / Gum / 菜单交互）
 
 用户要求继续收口 Round 33 的边界（"继续"）：把"同类问题全解决"推进到特效与子动画层，补齐薄荷/护盾/冰花/冰块/冻结/口香糖等独立视觉实体，并把图鉴奖章窗客机关闭、真实装扮切换、Store 滚动、WorldMap 面板做浏览器验证。

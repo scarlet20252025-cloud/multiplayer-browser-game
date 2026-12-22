@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261223-pvz2-i",
+  "game": "pvz2-gardendless",
+  "version": "0.16.31",
+  "cocosEngine": "3.8.4",
+  "previousRelease": "20261223-pvz2-h",
+  "verifiedAt": "2026-12-22T19:04:00Z",
+  "product": {
+    "release": "20261223-pvz2-i",
+    "coopBytes": 584105,
+    "coopSha256": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb",
+    "packageFiles": 8341,
+    "packageBytes": 521114072,
+    "overlayBytes": 427777,
+    "overlaySha256": "e2289637ea13188d57244610749e71c342c58d4402f0b78d7373cbb43b370a08",
+    "packageZipBytes": 384795007,
+    "packageZipSha256": "2c63689c2a914ec8c1a388e34662e05ebc506f4bf879948d11b9f9e6286e20e4"
+  },
+  "changes": {
+    "blackPlants": {
+      "problem": "Guest mirrored plants rendered as pure black silhouettes (user screenshot). Root cause proved by real headed-browser runtime/experiment: Plant.addColor is a cc.Color bound to the highLight shader's vec4 uniform addColor. Round 33 serialized addColor with Number(p.addColor)||0 -> NaN->0 and assigned ent.addColor=0 (a number) on the guest; calling shouldMaterial() then passed a bare number to setUniform for a vec4, corrupting the uniform block so every guest plant drew black. Experiments: disabling the material block fixed color; fields alone fixed; fields+shouldMaterial reproduced black; only host/guest Color mismatch. Additionally baseCol read the nonexistent bodyPartsDB[i].db.color and skipped shouldColor.",
+      "fix": "Snapshot addColor as rgba array from the real Color object; snapshot per-part actual render colors as partCols from bodyPartsDB[i].color (baseCol also from part.color). Guest assigns ent.addColor = new cc.Color(...) (never a scalar), calls shouldMaterial() and shouldColor(), then applies each host partCols[i] to part.color (never part.db.color)."
+    },
+    "zombieDrops": {
+      "problem": "Guest dropped zombie heads / broken arms / thrown armor hung motionless mid-air. Native guest dropHead/breakArm/throwArmor create commonShot physics nodes, but guest CharacterManager is frozen so commonShot physics never advances; the nodes stayed at spawn positions while host drops fell/rolled.",
+      "fix": "Host wraps Zombie.prototype.drop to record every dropped prefab node (head/arm/armor) with id/uuid/live parent; snapshot carries partDrops with live world transforms. Guest keeps native dropHead/breakArm/throwArmor only for state side effects by temporarily making ent.drop a no-op, and mirrors partDrops as plain instantiated prefab nodes (commonShot disabled) under the host's lane prjLayer, interpolated in the existing rAF smooth loop and destroyed when the host node disappears."
+    },
+    "remoteGhost": {
+      "problem": "Host-side remote preview of the guest's held plant was much fainter than the native ghost the guest sees (artificial cc.Color(255,255,255,155) alpha override and plantghostLayer placement).",
+      "fix": "Remote plantDIS ghost now follows native LnC.plantGhost: placed on the ghost layer at plantPoint world position (+ currentPlantStartingHeight), playIdle(0,0), timeScale 0, selfFixTimeScale, readCostumeByType, with NO alpha tint. It lives as a sibling right after the cell's ghostPoint (parent = ghostPoint.parent), not a child, because host plantGhost()/readIndex() calls ghostPoint.destroyAllChildren() which deleted a child-placed remote ghost."
+    }
+  },
+  "verification": {
+    "unit": {
+      "files": 17,
+      "tests": 116,
+      "pass": 116,
+      "fail": 0,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb",
+      "notes": "new tests/pvz2-coop-r35.test.mjs (6 tests: addColor Color/partCols, host drop capture, guest partDrops mirror, native drop suppression, remote ghost parity, snapshot wiring); updated r25/r27 ghost tint assertions, r33 addColor/baseCol assertions."
+    },
+    "probeR35LiveHeaded": {
+      "pass": true,
+      "checks": "5/5",
+      "seconds": 62.2,
+      "headed": true,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb",
+      "notes": "Headed (visible) Edge windows, real clicks/card+cell planting on both sides. Checks: (1) guest mirrors host sunflower/peashooter + guest real-click sunflower; (2) guest plants colored: addColor is Color [0,0,0,255], part color [255,255,255,255] matches host, customMaterial matches; 96x96 cell pixel crop pureBlack 60 (guest sunflower) / 9 (guest 4,1) vs 53 host, with 6996/6697 colored pixels (before fix black silhouette crops had 472-2000 pure-black pixels); (3) remote ghost active with WallnutDIS sibling of ghostPoint, alpha 255, AnimationController timeScale 0 selfFix true, anim Rand12 identical to guest native ghost; (4) drops: peak partDrops 3, guest nodes moved 90.6px, host/guest matched drop position error samples 7.8/5.8/2.2/0/0 px, all guest drop commonShot components disabled, host+guest drop lists empty after landing, guest dropHead/armor logs present; (5) zero page errors/console errors/bad responses. Screenshots: probe-r35-host-plants.png, probe-r35-guest-plants.png, probe-r35-host-ghost.png, probe-r35-guest-ghost.png, probe-r35-guest-drops-mid.png."
+    },
+    "probeR35MobileHeaded": {
+      "pass": true,
+      "checks": "4/4",
+      "seconds": 63.2,
+      "headed": true,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb",
+      "notes": "Headed Edge mobile/touch context for guest (836x382, isMobile, hasTouch, deviceScaleFactor 2); real touch taps for guest card+cell, real mouse for host. Same 4 non-hover checks PASS: guest plants colored (cell sunflower pureBlack 100 of 36864, 4,1 pureBlack 18, colored 28236/23032 vs empty 26098), addColor Color, part colors match; drops moved 135.7px, position-error samples 12.2/13.0/2/0/0 px, all drops gone after landing, commonShot disabled; no errors. Ghost hover check skipped on touch (no hover) — verified in desktop headed run."
+    },
+    "probeR33All": {
+      "pass": true,
+      "checks": "7/7",
+      "seconds": 65.1,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb",
+      "notes": "updated material fixture to set a real cc.Color addColor and compare rgba arrays; multi-plant slots/armor/headCount, material/hurt/glow fields + customMaterial, multi-zombie buffs, armor stage, armor thrown drop, death timing, grid tile all pass."
+    },
+    "probeR34Fx": {
+      "pass": true,
+      "checks": "10/10",
+      "seconds": 66.4,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb",
+      "notes": "generic ParticleRes FX, child armature, mint/shield/icebloom/freeze/gum/real iceblock unchanged and passing."
+    },
+    "probeR32Anim": {
+      "pass": true,
+      "checks": "5/5",
+      "seconds": 58.7,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb",
+      "notes": "Wall-nut armor, potato mine, PF zombie, head hide/drop, Lostcity Gargantuar dropHead pass."
+    },
+    "probeR29": {
+      "pass": true,
+      "checks": "8/8",
+      "seconds": 65.8,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb"
+    },
+    "probeR27": {
+      "pass": true,
+      "checks": "10/10",
+      "seconds": 100.6,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb"
+    },
+    "probeR30Input": {
+      "pass": true,
+      "checks": "3/3",
+      "seconds": 46.2,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb",
+      "notes": "touch single tap select/plant + duplicate guard pass."
+    },
+    "probeR32Almanac": {
+      "pass": true,
+      "checks": "8/8",
+      "seconds": 40.9,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb"
+    },
+    "probeR34Menus": {
+      "pass": true,
+      "checks": "3/3",
+      "seconds": 24.0,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb",
+      "notes": "First run 2/3 failed because host idled from worldMapScene into inGameScene before the Store click (probe timing flake, known idle auto-enter); immediate single rerun 3/3 PASS with worldMap/Store scroll checks."
+    },
+    "probeR32Map": {
+      "pass": true,
+      "checks": "2/2",
+      "seconds": 24.8,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb"
+    },
+    "probeFood": {
+      "pass": true,
+      "checks": "1/1",
+      "seconds": 50.5,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb"
+    },
+    "perf": {
+      "pass": true,
+      "checks": "1/1",
+      "seconds": 64.3,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb"
+    },
+    "verifyRound14": {
+      "pass": true,
+      "checks": "21/21",
+      "seconds": 186.6,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb"
+    },
+    "candidatePlatformVerify": {
+      "pass": true,
+      "exit": 0,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb",
+      "log": "local/tmp/candidate-verify-i.log"
+    },
+    "publicPlatformVerify": {
+      "pass": true,
+      "exit": 0,
+      "testedOn": "d433eaf4a71c0b888dbb5766676fd059de540cf097204a0fcf7bfeb77b5748bb",
+      "log": "local/tmp/public-verify-i.log",
+      "coopHttp": 200,
+      "coopBytes": 584105
+    },
+    "qaCleanup": {
+      "removed": {
+        "public": 1,
+        "publicBlobs": 1,
+        "lan": 0,
+        "candidate": 1,
+        "candidateBlobs": 1
+      },
+      "kept": [
+        "131313",
+        "19191"
+      ],
+      "tasksRestarted": [
+        "GameLobby-Lan",
+        "GameLobby-Public"
+      ],
+      "tasksFinal": {
+        "GameLobby-Lan": "Running",
+        "GameLobby-Public": "Running",
+        "GameLobby-Pvz2Candidate": "Ready"
+      },
+      "endpointRoomsAfter": [
+        "131313",
+        "19191"
+      ]
+    }
+  },
+  "knownLimits": [
+    "Black-plant pixel checks cover sunflower, peashooter (host-planted) and guest-placed sunflower; runtime addColor/partCols/material checks cover the shared plant path, and r33-all checks 18 plant types at field/material level, not pixel-level for every plant art.",
+    "Zombie part drop mirroring covers prefabs created through Zombie.prototype.drop (head/arm/armor). Guest nodes are plain visuals driven by 12Hz host snapshots with rAF interpolation and commonShot physics disabled; they have no local collision. If snapshots stop, nodes hold last sample until absent from the next snapshot/resync.",
+    "Prefab uuid drop resolution uses cached assetManager assets with async loadAny fallback; first spawn of an uncached drop prefab may appear slightly later than the host.",
+    "Remote ghost parity verified with wallnut using headed Edge desktop; guest native ghostPoint was observed to contain two native WallnutDIS children (pre-existing native duplication, untouched). Mobile probe skipped hover ghost check because touch has no hover.",
+    "probe-r34-menus first regression run flaked 2/3 because host idled into inGameScene before Store click; immediate single rerun passed 3/3.",
+    "Real-device verification is headed Edge desktop + headed Edge mobile/touch emulation on this machine, not a physical phone; the public platform flow passed via the standard verify script and public coop.js bytes/hash match the tested build.",
+    "Round 34 known limits remain: per-entity FX prefabs not in ParticleRes (DoomShroom doomParticle, SnapDragon foodPar/attPar, EscapeRoot grapeExplParticle, newspaper paperDestroyPar, ZombieAshParticle_), custom FX script fields like GroundFire, ZombossMech deathJump, one-level child armature, Gum single-prefab test, single iceblock scenario, WorldMap unlock/keyShower panel browser test."
+  ]
+}

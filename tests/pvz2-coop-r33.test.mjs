@@ -42,14 +42,14 @@ test('Round 33 generic plant slot state: host serializes armature slot display i
 
 test('Round 33 generic plant material/color + extra visual state: hurt/plantern/glitter/cdScale/holo/highRed/evolve/fooded/chidden/resting/showType/LifeCD and host body color', () => {
   const snap = block('buildSnapshot');
-  for (const re of [/hurt: round2\(p\.hurting/, /plantern: round2\(p\.PlanternHidden/, /glitter: round2\(p\.countDownInvincibleGlitter/, /addColor: round2/, /cdScale: round2\(Number\(p\._cdScaleByPlantCD\)/, /holo: round2\(Number\(p\.extraHolo\)/, /highRedCD: round2/, /evolve: round2\(p\.evolvableCD/, /fooded: !!p\.fooded/, /chidden: !!p\.chidden/, /resting: !!p\.resting/, /showType:/, /lifeCD: round2\(p\.LifeCD/, /baseCol:/]) assert.match(snap, re);
+  for (const re of [/hurt: round2\(p\.hurting/, /plantern: round2\(p\.PlanternHidden/, /glitter: round2\(p\.countDownInvincibleGlitter/, /addColor: \(\(\) => \{ try \{ const c = p\.addColor/, /cdScale: round2\(Number\(p\._cdScaleByPlantCD\)/, /holo: round2\(Number\(p\.extraHolo\)/, /highRedCD: round2/, /evolve: round2\(p\.evolvableCD/, /fooded: !!p\.fooded/, /chidden: !!p\.chidden/, /resting: !!p\.resting/, /showType:/, /lifeCD: round2\(p\.LifeCD/, /baseCol:/]) assert.match(snap, re);
   const up = block('updatePlantMirror');
   assert.match(up, /\['hurting', p\.hurt\]/);
   assert.match(up, /\['PlanternHidden', p\.plantern\]/);
   assert.match(up, /\['countDownInvincibleGlitter', p\.glitter\]/);
   assert.match(up, /typeof ent\.shouldMaterial === 'function'\) \{ ent\.shouldMaterial\(\)/);
-  assert.match(up, /Array\.isArray\(p\.baseCol\)/);
-  assert.match(up, /part\.db\.color = col/);
+  assert.match(up, /Array\.isArray\(p\.partCols\)/);
+  assert.match(up, /part\.color = new ccx\.Color/);
 });
 
 test('Round 33 generic zombie buffs: backing fields for poison/perfume/potion (no setters side effects), chilibean green, exact host body color, ice/stuck/bloom fields', () => {

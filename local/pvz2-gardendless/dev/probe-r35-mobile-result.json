@@ -1,0 +1,150 @@
+{
+  "startedAt": "2026-12-22T18:54:11.265Z",
+  "finishedAt": "2026-12-22T18:55:14.419Z",
+  "headed": true,
+  "checks": [
+    {
+      "name": "Real-click planting: host real-clicked sunflower/peashooter and guest real-clicked sunflower appear on guest mirrors",
+      "pass": true,
+      "detail": [
+        {
+          "type": "sunflower",
+          "l": 0,
+          "c": 0,
+          "valid": true
+        },
+        {
+          "type": "peashooter",
+          "l": 1,
+          "c": 0,
+          "valid": true
+        },
+        {
+          "type": "sunflower",
+          "l": 4,
+          "c": 1,
+          "valid": true
+        }
+      ]
+    },
+    {
+      "name": "Guest plants no longer render as black silhouettes: addColor is a Color object on host/guest, part colors match host; rendered cell pixels contain color and far fewer pure-black pixels than the black-plant screenshot (threshold <300 pure black in 96x96 cell crop)",
+      "pass": true,
+      "detail": {
+        "pxH0": {
+          "dpr": 1.0000000149011612,
+          "screen": {
+            "x": 547,
+            "y": 291
+          },
+          "n": 9216,
+          "colored": 6963,
+          "pureBlack": 63
+        },
+        "pxG0": {
+          "dpr": 2.0000000298023224,
+          "screen": {
+            "x": 359,
+            "y": 164
+          },
+          "n": 36864,
+          "colored": 28236,
+          "pureBlack": 100
+        },
+        "pxG4": {
+          "dpr": 2.0000000298023224,
+          "screen": {
+            "x": 393,
+            "y": 323
+          },
+          "n": 36864,
+          "colored": 23032,
+          "pureBlack": 18
+        },
+        "pxEmpty": {
+          "dpr": 2.0000000298023224,
+          "screen": {
+            "x": 493,
+            "y": 243
+          },
+          "n": 36864,
+          "colored": 26098,
+          "pureBlack": 0
+        },
+        "g0": {
+          "found": true,
+          "type": "sunflower",
+          "id": 12,
+          "addColorIsObject": true,
+          "addColor": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "parts": [
+            [
+              255,
+              255,
+              255,
+              255
+            ]
+          ],
+          "mat": true,
+          "cm": true,
+          "anim": "Idle"
+        }
+      }
+    },
+    {
+      "name": "Guest dropped heads/arms/armor follow the host physics instead of floating at the spawn point: guest saw partDrops samples, guest nodes moved, host/guest matching head/arm positions stay close, and all drops are gone after landing",
+      "pass": true,
+      "detail": {
+        "peakPartDrops": 3,
+        "guestDropSeen": 3,
+        "hostDropSeen": 2,
+        "guestMovedMax": 135.76450198781714,
+        "errSamples": [
+          12.206555615733702,
+          13.038404810405298,
+          2,
+          0,
+          0,
+          0
+        ],
+        "shotEnabledSeen": 0,
+        "hEndHead": [],
+        "gEndHead": [],
+        "gDropLogs": [
+          "18:55:09.116 deathfx guest armor drop id=21 armor=egypt_armor2",
+          "18:55:09.116 deathfx guest dropHead id=19",
+          "18:55:09.116 deathfx guest dropHead id=20",
+          "18:55:09.116 deathfx guest dropHead id=21"
+        ],
+        "guestMidShot": true
+      }
+    },
+    {
+      "name": "No page errors / console errors / bad responses during the real-browser Round 35 flow",
+      "pass": true,
+      "detail": {
+        "pageErrors": [],
+        "consoleErrors": [],
+        "badResponses": []
+      }
+    }
+  ],
+  "extras": {
+    "noiseConsole": [],
+    "pageErrors": [],
+    "consoleErrors": [],
+    "badResponses": []
+  },
+  "shots": [
+    "probe-r35-host-plants.png",
+    "probe-r35-guest-plants.png",
+    "probe-r35-host-ghost.png",
+    "probe-r35-guest-ghost.png",
+    "probe-r35-guest-drops-mid.png"
+  ]
+}

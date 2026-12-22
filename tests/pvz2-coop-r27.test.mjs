@@ -16,11 +16,12 @@ test('Round 27 native plant ghost: real plantDIS prefab, original ghost layer, i
   assert.match(fn, /getPlantEnumWithPropByPlantTypes\(h\.t\)/);
   assert.match(fn, /loadPlantsInCard\(en\.id, false, spf\.RES\)/);
   assert.match(fn, /loaded\.plantDIS/);
-  assert.match(fn, /plantghostLayer/);
+  // Round 35: native ghostPoint parent and no alpha override (host preview must match guest).
+  assert.match(fn, /ghostPoint/);
   assert.match(fn, /playIdle\(0, 0\)/);
   assert.match(fn, /timeScale = 0/);
   assert.match(fn, /ac\.readCostumeByType\(h\.t\)/);
-  assert.match(fn, /255, 255, 255, 155/);
+  assert.ok(!/255, 255, 255, 155/.test(fn), 'no faint alpha tint on remote native ghost');
   assert.ok(!COOP.includes('coop-remote-ghost-icon'));
   assert.match(block('renderRemoteCursor'), /updateRemotePlantGhost\(c\);/);
 });

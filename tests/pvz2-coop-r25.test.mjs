@@ -97,8 +97,10 @@ test('Round 27: custom DOM ghost is gone; peer held plant uses the original nati
   const ng = block('updateRemotePlantGhost');
   assert.match(ng, /getPlantEnumWithPropByPlantTypes\(h\.t\)/);
   assert.match(ng, /loadPlantsInCard\(en\.id, false, spf\.RES\)/);
-  assert.match(ng, /plantghostLayer/);
+  // Round 35: remote ghost is created under the cell's ghostPoint like native LnC.plantGhost
+  // and no longer gets a faint Color alpha override.
+  assert.match(ng, /ghostPoint/);
   assert.match(ng, /playIdle\(0, 0\)/);
   assert.match(ng, /timeScale = 0/);
-  assert.match(ng, /new cc\.Color\(255, 255, 255, 155\)/);
+  assert.ok(!/255, 255, 255, 155/.test(ng), 'no faint alpha tint on remote native ghost');
 });
