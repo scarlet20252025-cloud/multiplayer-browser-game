@@ -1,0 +1,169 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261222-pvz2-g",
+  "game": "pvz2-gardendless",
+  "version": "0.16.31",
+  "cocosEngine": "3.8.4",
+  "previousRelease": "20261222-pvz2-f",
+  "verifiedAt": "2026-12-22T15:25:20Z",
+  "product": {
+    "release": "20261222-pvz2-g",
+    "coopBytes": 542041,
+    "coopSha256": "6890f89806dcfc8d9d131dac9179ea561b7d28c2fdcf0dfbc98a993925345579",
+    "packageFiles": 8341,
+    "packageBytes": 521072008,
+    "overlayBytes": 413836,
+    "overlaySha256": "fb737cc2b88dd0385f1c063af06a3fbc9778ec234d7bb0a6aea314fdfd3d2a3f",
+    "packageZipBytes": 384784526,
+    "packageZipSha256": "ab134ff98f461a554f55b0c08a81d8a61caa791b28592fa0397ddaa082863d42"
+  },
+  "changes": {
+    "genericSlots": {
+      "problem": "Round 32 fixed specific plants/zombies; many other subclasses toggle DragonBones display slots (PeaPod heads/upgrade, Chomper mouth, Cactus light/stab, Chard Guard hands, Endurian armor, Bowling Bulb balls, MirrorNut charge, iceweed spikes, grimrose pins, armor stages, zombie head/arm/armor).",
+      "fix": "hostSlotState() serializes the top-level armature display indexes for every plant and living/dying zombie; guestApplySlotState() applies the same display indexes. updatePlantMirror additionally mirrors headCount/upgraded/inMouth/leftBounce/spikeLeft/pinLeft/costume. Armor health/stage/display/hurt flash/material now refresh on the guest; StartingArmors created by SpawnZombieByZombieType are deduplicated instead of duplicated."
+    },
+    "plantMaterial": {
+      "problem": "Plant.shouldMaterial/shouldColor only ran on the host; hurt flash, Plantern shading, Heavenly Peach glitter, mint saturation, PuffShroom flicker, high-red cooldown, holo etc. were invisible on the guest for most plants.",
+      "fix": "Snapshot now carries hurt/plantern/glitter/addColor/cdScale/holo/highRedCD/evolve/fooded/chidden/resting/showType/lifeCD and the exact base body color; guest writes those fields, calls native shouldMaterial() and applies the host body color (fallback shouldColor())."
+    },
+    "zombieBuffs": {
+      "problem": "Poison was a getter-only property and perfume/potion setters spawn particles or run scale tweens; generic buff visuals/material/color were missing for most zombie types.",
+      "fix": "Snapshot now carries perfume/dark/poisoned/warn/oldest/pSpeed/pTough/invis/glitter/spore/tele/teleColor/totalRgb/chiliStun/honey/gum/ice/iceBloom/stuck and exact host body RGBA. Guest writes backing fields (_poison_stacked/_perfume/_potionSpeedLevel/_potionToughnessLevel/_iceblock etc.), sets butter face active, chilibean green tint, and applies host color to the body material."
+    },
+    "deathTiming": {
+      "problem": "playDie only marks dead/hides head; the actual Death clip starts later in judgeDeath (LOOP_COMPLETE on normal death, immediate on heavy hit or special subclasses); guest could play Death too early with the wrong animation/speed.",
+      "fix": "Host hooks BodyGrouper.playAnimation and Zombie.judgeDeath to record real death-start {anim,fade,speed:1}; snapshots carry deathStarts. Guest deathAnims now queues pending and plays the same clip/fade when deathStarts arrives; silent playDie/blew removals are immediate. Host dropHead/breakArm/throwArmor events are mirrored (guest replays native head/arm/armor drops)."
+    },
+    "gridTiles": {
+      "problem": "Tile entities (GoldLeaf goldtile, TileTurnip powertile, ice/freeze tiles) are independent GridItems, not plants; guest never created them.",
+      "fix": "Host snapshots lnc.tilesInSquare for all 5x9 cells; guest reconciles each cell through native LnC.SpawnTile(type, {}, false), destroying stale tiles and coalescing pending updates."
+    },
+    "almanacMenus": {
+      "problem": "Only Almanac open/tab/selection/scroll were synced; medals window, plant costume state, Store scroll, world-map unlock/keyShower panels were missing.",
+      "fix": "Almanac scene key/snapshot now includes MedalsWindow active state and plantDisplayed AnimationController.currentCos; guest applies medals, costume (with retry after async switchPlantID), tab/selection/scroll. Store scroll offset and WorldMap unlock/keyShower panel visibility are mirrored. Almanac probe expanded to 8 checks (medals open/close + costume parity)."
+    }
+  },
+  "verification": {
+    "unit": {
+      "files": 15,
+      "tests": 106,
+      "pass": 106,
+      "fail": 0,
+      "testedOn": "6890f89806dcfc8d9d131dac9179ea561b7d28c2fdcf0dfbc98a993925345579",
+      "notes": "tests/pvz2-*.test.mjs; new tests/pvz2-coop-r33.test.mjs (7 tests) covers generic slots/material/plant extra state/zombie backing buffs/armor dedupe+drop/deathStarts/tiles/Almanac+Store+WorldMap; updated r29/r30/r32 assertions."
+    },
+    "probeR33All": {
+      "pass": true,
+      "checks": "7/7",
+      "seconds": 67.0,
+      "testedOn": "6890f89806dcfc8d9d131dac9179ea561b7d28c2fdcf0dfbc98a993925345579",
+      "notes": "18 plant types Plant Food: PeaPod headCount/upgraded, Chomper inMouth, armor stage/health and generic slots match host at idle; material/hurt/glow fields + native customMaterial match; 5 zombie types buffs (PF carry, Sun Bean, chill, butter, perfume, darkmatter, poison, glitter, color) pass; armor stage sync mummy_armor2 1100->550 stage 0->1 Broken0->Broken1; host throwArmor -> guest armor drop event; mummy death queued -> host death start -> guest Death (no early play); host SpawnTile goldtile -> guest tilesInSquare ['goldtile'] via guest tiles applied."
+    },
+    "probeR32Almanac": {
+      "pass": true,
+      "checks": "8/8",
+      "seconds": 38.4,
+      "testedOn": "6890f89806dcfc8d9d131dac9179ea561b7d28c2fdcf0dfbc98a993925345579",
+      "notes": "plant card 1->12, scroll -500 both, zombie tab/zombie 0, guest click zombie card 3 forwarded; MedalsWindow open/close mirrored; costume parity both currentCos -1 (no unlocked costume on test save, so no costume change exercised)."
+    },
+    "probeR32Anim": {
+      "pass": true,
+      "checks": "5/5",
+      "seconds": 63.3,
+      "testedOn": "63c83a971a8fef4cf298aaaf6acdb92deb37a9871a9d50e44538e1979024df8e",
+      "notes": "Wall-nut Food armor, potato Charging/spudow/death-done, PF zombie lightning, mummy Death, Lostcity Gargantuar dropHead; final hash differs only by removal of a debug tiles pushLog line."
+    },
+    "probeR29": {
+      "pass": true,
+      "checks": "8/8",
+      "seconds": 129.0,
+      "testedOn": "63c83a971a8fef4cf298aaaf6acdb92deb37a9871a9d50e44538e1979024df8e",
+      "notes": "sound guards, death start/Death single play, Produce, potato Spawn_Baby/Death_Baby+spudow, pea pop, sun confirmation, guest Snow."
+    },
+    "probeR27": {
+      "pass": true,
+      "checks": "10/10",
+      "seconds": 104.2,
+      "testedOn": "63c83a971a8fef4cf298aaaf6acdb92deb37a9871a9d50e44538e1979024df8e",
+      "notes": "native ghost, sky sun, projectile extrapolation, plant food, electric ash, Toss, Snow chill 5 both (freeze=0; freeze>0/icetrap branch not exercised), world map loaded."
+    },
+    "probeR32Map": {
+      "pass": true,
+      "checks": "2/2",
+      "seconds": 77.6,
+      "testedOn": "63c83a971a8fef4cf298aaaf6acdb92deb37a9871a9d50e44538e1979024df8e",
+      "notes": "cross-viewport host 1280x820 + guest 844x390 touch drag max |mapX diff| 0.063px."
+    },
+    "probeR30Input": {
+      "pass": true,
+      "checks": "3/3",
+      "seconds": 66.1,
+      "testedOn": "63c83a971a8fef4cf298aaaf6acdb92deb37a9871a9d50e44538e1979024df8e",
+      "notes": "mobile tap bridge single select, cell send, host intent handling."
+    },
+    "probeFood": {
+      "pass": true,
+      "checks": "1/1",
+      "seconds": 83.0,
+      "testedOn": "63c83a971a8fef4cf298aaaf6acdb92deb37a9871a9d50e44538e1979024df8e",
+      "notes": "Cherry/potato plant-food visual and spudow."
+    },
+    "perf": {
+      "pass": true,
+      "checks": "1/1",
+      "seconds": 77.8,
+      "testedOn": "63c83a971a8fef4cf298aaaf6acdb92deb37a9871a9d50e44538e1979024df8e",
+      "notes": "idle host/guest rAF 83.0/83.3 fps; stress battle 49.3/52.4 fps, both pages responsive, snapshots flowing."
+    },
+    "verifyRound14": {
+      "pass": true,
+      "checks": "21/21",
+      "seconds": 180.5,
+      "testedOn": "63c83a971a8fef4cf298aaaf6acdb92deb37a9871a9d50e44538e1979024df8e",
+      "notes": "real-mouse menu/level select/pause/restart/exit/store/return flows on both sides."
+    },
+    "candidatePlatformVerify": {
+      "pass": true,
+      "exit": 0,
+      "testedOn": "6890f89806dcfc8d9d131dac9179ea561b7d28c2fdcf0dfbc98a993925345579",
+      "log": "local/tmp/candidate-verify-g.log",
+      "notes": "candidate task GameLobby-Pvz2Candidate on release 20261222-pvz2-g via SSH tunnel 19787/19788; full room flow PASS."
+    },
+    "publicPlatformVerify": {
+      "pass": true,
+      "exit": 0,
+      "testedOn": "6890f89806dcfc8d9d131dac9179ea561b7d28c2fdcf0dfbc98a993925345579",
+      "log": "local/tmp/public-verify-g.log",
+      "coopHttp": 200,
+      "coopBytes": 542041,
+      "coopSha256": "6890f89806dcfc8d9d131dac9179ea561b7d28c2fdcf0dfbc98a993925345579",
+      "notes": "http://39.108.93.52:10011/ root 200; full room flow PASS EXIT=0."
+    },
+    "qaCleanup": {
+      "roomsPublicRemoved": 1,
+      "roomsLanRemoved": 0,
+      "roomsCandidateRemoved": 1,
+      "kept": [
+        "131313",
+        "19191"
+      ],
+      "tasksRestarted": [
+        "GameLobby-Lan",
+        "GameLobby-Public"
+      ],
+      "endpointRoomsAfter": [
+        "131313",
+        "19191"
+      ],
+      "candidateTaskStopped": true
+    }
+  },
+  "knownLimits": [
+    "Generic slot/material coverage is top-level armature + host fields. Child-armature animations (e.g. ModernNewspaper paper, EscapeRoot child armature), special attached FX prefabs (shieldPFB/mintEffect/plantWaterWave/plantHeat/burn nodes) and particle-only class FX (DoomShroom/Jalapeno/other self-implemented explode particles outside LnC explosion hooks) still need a per-effect event/FX layer in a future round.",
+    "ZombossMech deathJump, Gum/iceblock special entities and several special head/arm prefabs were not browser-retested this round (audit identified them); normal judgeDeath, heavy-hit, silent death and armor/head/arm drop paths were covered.",
+    "Almanac medals close was verified from host-initiated close; guest click on the MedalsWindow close button inside the window is not part of hostAlmanacClick tab/card forwarding yet.",
+    "Costume parity was observed with currentCos=-1 on both sides (test save has no unlocked costume); the actual switchCostume visual transition was not exercised in browser. Store scroll helper and WorldMap unlock/keyShower panel fields are covered by unit assertions, not dedicated browser probes.",
+    "Snow freeze>0/icetrap branch remained unexercised: probe-r27 run logged chill=5 on both sides with freeze=0; only chill/slow sync was verified. Probes use headless Edge emulation, not physical phones.",
+    "Regression probes r29/r32anim/r32map/food/r30input/r27/perf/verify-round14 ran on hash 63c83a97; the only functional change afterward was removal of a tiles debug pushLog line. Final hash 6890f898 was re-verified by 106/106 unit tests, probe-r33-all 7/7, probe-r32-almanac 8/8, and candidate/public platform verify."
+  ]
+}

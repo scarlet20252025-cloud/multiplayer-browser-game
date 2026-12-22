@@ -1950,6 +1950,7 @@ function almanacHostSnapshot() {
     if (win === 0 && al.almanacPlant) {
       out.plant = al.almanacPlant.currentPlantCF ? al.almanacPlant.currentPlantCF.ID : null;
       out.scroll = scrollOf(al.almanacPlant);
+      try { const disp = al.almanacPlant.plantDisplayed; const ctrl = disp && M.AnimationController ? disp.getComponent(M.AnimationController) : null; out.costume = ctrl && ctrl.currentCos != null ? Number(ctrl.currentCos) : null; } catch (e0) { out.costume = null; }
     } else if (win === 1 && al.almanacZombie) {
       out.zombie = al.almanacZombie.currentZombieCF ? al.almanacZombie.currentZombieCF.ID : null;
       out.scroll = scrollOf(al.almanacZombie);
@@ -1977,6 +1978,8 @@ function guestApplyAlmanac(info) {
       co._applyingAlmanac = false;
       return true;
     }
+    // Round 33: complete Almanac visible state: medals window + plant costume selection.
+    try { if (a.medals != null && al.MedalsWindow && al.MedalsWindow.node) al.MedalsWindow.node.active = !!a.medals; } catch (e0) { /* ignore */ }
     const page = win === 0 ? al.almanacPlant : (win === 1 ? al.almanacZombie : al.almanacUpgrade);
     if (!page) return false;
     if (win === 0 && a.plant != null && !page.waiting) {
@@ -1988,6 +1991,9 @@ function guestApplyAlmanac(info) {
           try { const r = page.switchPlantID(cf.ID); if (r && typeof r.catch === 'function') r.catch(() => {}); } catch (e0) { /* ignore */ }
           co._applyingAlmanac = false;
           pushLog('almanac', 'guest switchPlantID -> ' + cf.ID);
+          // switchPlantID loads the plant display asynchronously and calls readCostume() which resets
+          // the costume to guest PP; re-apply host costume after it settles (and retry once).
+          try { setTimeout(() => { try { guestApplyAlmanac(info); } catch (e0) { /* ignore */ } }, 380); } catch (e0) { /* ignore */ }
           return true;
         }
       }
@@ -2003,6 +2009,12 @@ function guestApplyAlmanac(info) {
           return true;
         }
       }
+    }
+    if (win === 0 && a.costume != null) {
+      try {
+        const disp = page.plantDisplayed; const ctrl = disp && M.AnimationController ? disp.getComponent(M.AnimationController) : null;
+        if (ctrl && Number(ctrl.currentCos) !== Number(a.costume) && typeof ctrl.switchCostume === 'function') { ctrl.switchCostume(Number(a.costume)); pushLog('almanac', 'guest costume -> ' + a.costume); }
+      } catch (e0) { /* ignore */ }
     }
     if (a.scroll && page.scrollView && page.scrollView.scrollToOffset) {
       try {
@@ -2043,12 +2055,20 @@ function computeHostSceneInfo() {
       info.mapVelocity = cw ? (Number(cw.velocity) || 0) : 0;
       info.chooserPos = (M.AllPlayerProperties?.currentPlayer?.worldProps || {}).worldChooserPos ?? 0;
       info.busy = !!(wm && wm.isBusy && wm.isBusy());
-      info.wmPanel = { setting: !!(wm && wm.settingWindow && wm.settingWindow.active), arcade: !!(wm && wm.arcadeWindow && wm.arcadeWindow.active) };
+      info.wmPanel = { setting: !!(wm && wm.settingWindow && wm.settingWindow.active), arcade: !!(wm && wm.arcadeWindow && wm.arcadeWindow.active),
+        unlock: !!(wm && wm.unlockWindow && wm.unlockWindow.node && wm.unlockWindow.node.active),
+        keyShower: !!(wm && wm.KeyShower && wm.KeyShower.node && wm.KeyShower.node.active) };
     } catch { info.currentWM = sceneState.lastHostWM ?? 0; }
   } else if (sc === 'almanacScene') {
     try { info.almanac = almanacHostSnapshot(); } catch (e) { info.almanac = null; }
   } else if (sc === 'storeScene') {
     try { info.tab = detectStoreTab(M.Store?.component); } catch { info.tab = null; }
+    try {
+      const st = M.Store && M.Store.component; const sv = st && (st.scrollview || st.scrollView);
+      const o = sv && sv.getScrollOffset ? sv.getScrollOffset() : null;
+      info.storeScroll = o ? { x: Math.round((Number(o.x) || 0) * 10) / 10, y: Math.round((Number(o.y) || 0) * 10) / 10 } : null;
+      info.storeWaiting = !!(st && st.waiting);
+    } catch (e) { info.storeScroll = null; }
   } else if (sc === 'awardScene') {
     try {
       captureHostAward();
@@ -2073,7 +2093,7 @@ function computeHostSceneInfo() {
   }
   return info;
 }
-function hostSceneKeyOf(info) { return [info.scene, info.currentWM ?? '', info.levelEpoch ?? '', info.tab ?? '', info.choosing ? 1 : 0, info.award ? [info.award.type, info.award.param, info.award.next, info.award.toMap ? 1 : 0].join(',') : '', info.mainPanel ? [info.mainPanel.setting ? 1 : 0, info.mainPanel.players ? 1 : 0].join(',') : '', info.wmPanel ? [info.wmPanel.setting ? 1 : 0, info.wmPanel.arcade ? 1 : 0].join(',') : '', info.almanac ? [info.almanac.win, info.almanac.plant, info.almanac.zombie, info.almanac.scroll ? [info.almanac.scroll.x, info.almanac.scroll.y].join(',') : ''].join(',') : ''].join('|'); }
+function hostSceneKeyOf(info) { return [info.scene, info.currentWM ?? '', info.levelEpoch ?? '', info.tab ?? '', info.choosing ? 1 : 0, info.award ? [info.award.type, info.award.param, info.award.next, info.award.toMap ? 1 : 0].join(',') : '', info.mainPanel ? [info.mainPanel.setting ? 1 : 0, info.mainPanel.players ? 1 : 0].join(',') : '', info.wmPanel ? [info.wmPanel.setting ? 1 : 0, info.wmPanel.arcade ? 1 : 0].join(',') : '', info.almanac ? [info.almanac.win, info.almanac.plant, info.almanac.zombie, info.almanac.costume ?? '', info.almanac.medals ? 1 : 0, info.almanac.scroll ? [info.almanac.scroll.x, info.almanac.scroll.y].join(',') : ''].join(',') : '', info.storeScroll ? [info.storeScroll.x, info.storeScroll.y].join(',') : ''].join('|'); }
 function guestApplyMainPanels(info) {
   try {
     if (ROLE !== 'guest' || !info || info.scene !== 'mainScene' || !info.mainPanel) return;
@@ -2093,6 +2113,21 @@ function guestApplyWorldMapPanels(info) {
     const wantS = !!info.wmPanel.setting, wantA = !!info.wmPanel.arcade;
     try { if (wm.settingWindow) wm.settingWindow.active = wantS; } catch (e) { /* ignore */ }
     try { if (wm.arcadeWindow) wm.arcadeWindow.active = wantA; wm.arcadeShown = wantA; } catch (e) { /* ignore */ }
+    try { if (info.wmPanel.unlock != null && wm.unlockWindow && wm.unlockWindow.node) wm.unlockWindow.node.active = !!info.wmPanel.unlock; } catch (e) { /* ignore */ }
+    try { if (info.wmPanel.keyShower != null && wm.KeyShower && wm.KeyShower.node) wm.KeyShower.node.active = !!info.wmPanel.keyShower; } catch (e) { /* ignore */ }
+  } catch (e) { /* ignore */ }
+}
+function guestApplyStoreScroll(info) {
+  try {
+    if (ROLE !== 'guest' || sceneName() !== 'storeScene') return;
+    const st = M.Store && M.Store.component; const sv = st && (st.scrollview || st.scrollView);
+    const s = info && info.storeScroll; if (!st || !sv || !s || !sv.scrollToOffset) return;
+    const o = sv.getScrollOffset ? sv.getScrollOffset() : null;
+    const dx = Math.abs((Number(o && o.x) || 0) - Number(s.x)); const dy = Math.abs((Number(o && o.y) || 0) - Number(s.y));
+    if (dx > 4 || dy > 4) {
+      // Native Store.scrowL/R also passes negated getScrollOffset() to scrollToOffset.
+      sv.scrollToOffset(new (getCC().Vec2)(-Number(s.x) || 0, -Number(s.y) || 0), 0.1);
+    }
   } catch (e) { /* ignore */ }
 }
 function guestApplyWorldMapX(info) {
@@ -2253,6 +2288,7 @@ async function guestApplyHostScene(info) {
   }
   if (target === 'storeScene') {
     if (sceneName() !== 'storeScene') { await waitTweenOk(); await K.GoToStore(); await guestWaitScene('storeScene'); }
+    try { guestApplyStoreScroll(info); } catch (e) { /* ignore */ }
     await sleep(350);
     const store = M.Store?.component;
     if (store && info.tab && store.__coopTab !== info.tab) {
@@ -3024,7 +3060,7 @@ function hostDyingZombies(aliveIds) {
         if (aliveIds && z.__netId != null && aliveIds.has(z.__netId)) continue;
         if (seen.has(z)) continue; seen.add(z);
         if (!z.__netId) z.__netId = ++netSeq;
-        out.push({ id: z.__netId, type: z.Zombie_Type, l, x: round1(z.worldPositionX), y: round1(z.worldPositionY), ht: round1(z.height || 0), anim: animNameOf(z), animT: animTimeOf(z), hyp: !!z.hypnotized, rev: !!z.reversed, dead: true, armors: [] });
+        out.push({ id: z.__netId, type: z.Zombie_Type, l, x: round1(z.worldPositionX), y: round1(z.worldPositionY), ht: round1(z.height || 0), head: !!z.haveHead, arm: !!z.haveArm, slots: hostSlotState(z), anim: animNameOf(z), animT: animTimeOf(z), hyp: !!z.hypnotized, rev: !!z.reversed, dead: true, armors: [] });
       }
     }
   } catch { /* ignore */ }
@@ -3365,7 +3401,7 @@ async function loadModules() {
     'UI', 'Cards', 'SunCount', 'PlantFoodCount', 'FrontYard', 'Droppings', 'dropping', 'sun', 'Sunflower', 'LawnMower', 'CardUIUpper', 'Mouse',
     'ProjectileManager', 'Projectiles', 'NPC_Controller', 'commonShot', 'PauseScreen', 'SettingWindow', 'MultiLanguage', 'Levels',
     'mainScene', 'worldMapScene', 'awardScene', 'Store', 'PlayerProperties', 'Conveyor', 'CoinCount', 'GemCount', 'TicketCount', 'WorldMap',
-    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket', 'Armors', 'PowerupFingers', 'levelPrize', 'Plants', 'AnimationController', 'Particles', 'Almanac'];
+    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket', 'Armors', 'PowerupFingers', 'levelPrize', 'Plants', 'AnimationController', 'Particles', 'Almanac', 'BodyGrouper'];
   const ns = {};
   for (const n of names) {
     try { ns[n] = await imp(n); } catch (e) { pushWarn('import ' + n + ': ' + (e.message || e)); }
@@ -3426,6 +3462,7 @@ async function loadModules() {
   M.AwardScene = ns.awardScene?.awardScene || null;
   M.Store = ns.Store?.Store || null;
   M.Almanac = ns.Almanac?.Almanac || null;
+  M.BodyGrouper = ns.BodyGrouper?.BodyGrouper || null;
   M.AllPlayerProperties = ns.PlayerProperties?.AllPlayerProperties || null;
   M.WorldMapSceneDisplayEnum = ns.PlayerProperties?.WorldMapSceneDisplayEnum || null;
   M.Conveyor = ns.Conveyor?.Conveyor || null;
@@ -4242,9 +4279,60 @@ function installPlantFxHooks() {
     }
   } catch (e) { /* ignore */ }
 }
+// Round 33: record the ACTUAL start of a zombie's death clip (Zombie.playDie does not play it:
+// normal deaths wait for the current Walk/Idle LOOP_COMPLETE -> judgeDeath, heavy hits call
+// judgeDeath immediately, some subclasses call body.playAnimation directly). Guest mirrors
+// must not start Death early; they wait for this event.
+function hostRecordDeathStart(z, anim, fade, speed) {
+  try {
+    if (!z || z.__coopMirror) return;
+    const now = Date.now();
+    if (z.__coopDeathStartAt && now - z.__coopDeathStartAt < 400) return;
+    z.__coopDeathStartAt = now;
+    if (!z.__netId) z.__netId = ++netSeq;
+    state.hostDeathStarts = state.hostDeathStarts || [];
+    state.hostDeathStarts.push({ id: z.__netId, anim: String(anim || 'Death').slice(0, 32), fade: round2(Number(fade) || 0), speed: round2(Number(speed) || 1), l: z.lIndex | 0, x: round1(z.worldPositionX), y: round1(z.worldPositionY), ts: now, seq: ++netSeq });
+    if (state.hostDeathStarts.length > 24) state.hostDeathStarts.shift();
+    pushLog('deathfx', 'host death start id=' + z.__netId + ' anim=' + anim + ' fade=' + fade + ' speed=' + speed);
+  } catch (e) { /* ignore */ }
+}
 function installDeathFxHooks() {
   try {
+    // Round 33: host BodyGrouper.playAnimation catches every real Death/Shock/Explode clip start
+    // (judgeDeath, heavy-hit judgeDeath, special subclass direct plays) and records it.
+    const BG = M.BodyGrouper && M.BodyGrouper.prototype;
+    if (BG && typeof BG.playAnimation === 'function' && !BG.__coopDeathStartHook) {
+      const origPlay = BG.playAnimation;
+      BG.playAnimation = function (name, times, fadeIn, progress) {
+        try {
+          if (ROLE === 'host') {
+            const z = this.zombie;
+            if (z && !z.__coopMirror && z.dead && this === z.body && String(name) === String(this.DeathAnm || 'Death')) {
+              // Native characterUpdate sets dead zombies' db.timeScale to 1 on the next frame;
+              // never copy walk/eat timeScale into the death clip.
+              hostRecordDeathStart(z, name, fadeIn, 1);
+            }
+          }
+        } catch (e0) { /* ignore */ }
+        return origPlay.apply(this, arguments);
+      };
+      BG.__coopDeathStartHook = true;
+      pushLog('patch', 'BodyGrouper death-start hook installed');
+    }
     const ZP = M.Zombie && M.Zombie.prototype;
+    if (ZP && typeof ZP.judgeDeath === 'function' && !ZP.__coopJudgeDeathHook) {
+      const origJudge = ZP.judgeDeath;
+      ZP.judgeDeath = function (fade) {
+        try {
+          if (ROLE === 'host' && !this.__coopMirror && this.dead && this.body && this.body.currentAnimationName !== this.body.DeathAnm && (!this.judgeDeathNow || this.judgeDeathNow())) {
+            hostRecordDeathStart(this, this.body.DeathAnm || 'Death', arguments.length > 0 ? fade : this.deathAnmFadeInTime, 1);
+          }
+        } catch (e0) { /* ignore */ }
+        return origJudge.apply(this, arguments);
+      };
+      ZP.__coopJudgeDeathHook = true;
+      pushLog('patch', 'Zombie.judgeDeath death-start hook installed');
+    }
     if (ZP && !ZP.__coopAshHook && typeof ZP.playAsh === 'function') {
       const origAsh = ZP.playAsh;
       ZP.playAsh = function (electric, rgb) {
@@ -4284,7 +4372,7 @@ function installDeathFxHooks() {
             if (!this.__coopDeathRecAt || dieNow - this.__coopDeathRecAt > 3000) {
               this.__coopDeathRecAt = dieNow;
               state.hostDeathAnims = state.hostDeathAnims || [];
-              state.hostDeathAnims.push({ id: this.__netId, type: String(this.Zombie_Type || ''), anim: String(anim).slice(0, 32), head: !!dropHeadArg, dir: Number(arguments[1]) || 0, l: this.lIndex | 0, x: round1(this.worldPositionX), y: round1(this.worldPositionY), ts: dieNow, seq: ++netSeq });
+              state.hostDeathAnims.push({ id: this.__netId, type: String(this.Zombie_Type || ''), anim: String(anim).slice(0, 32), head: !!dropHeadArg, dir: Number(arguments[1]) || 0, silent: (!!arguments[0] || !!this.blew), l: this.lIndex | 0, x: round1(this.worldPositionX), y: round1(this.worldPositionY), ts: dieNow, seq: ++netSeq });
               if (state.hostDeathAnims.length > 24) state.hostDeathAnims.shift();
             }
           }
@@ -4331,6 +4419,26 @@ function installDeathFxHooks() {
       };
       ZP.__coopArmDropHook = true;
       pushLog('patch', 'Zombie.breakArm hook installed');
+    }
+    // Round 33: dropped armor (cone/bucket/helmet) is a native physics entity via throwArmor ->
+    // drop(armorDROP). Record each throw so guest can replay the same flying armor (also on death).
+    if (ZP && typeof ZP.throwArmor === 'function' && !ZP.__coopThrowArmorHook) {
+      const origThrowArmor = ZP.throwArmor;
+      ZP.throwArmor = function (armor, dir) {
+        try {
+          if (ROLE === 'host' && !this.__coopMirror && armor) {
+            if (!this.__netId) this.__netId = ++netSeq;
+            let aid = null; try { aid = armorAliasOf(armor.ID != null ? armor.ID : (armor.Zombie_Armor_Type != null ? armor.Zombie_Armor_Type : null)); } catch (e0) { aid = null; }
+            state.hostArmorDrops = state.hostArmorDrops || [];
+            state.hostArmorDrops.push({ id: this.__netId, armorId: aid, dir: (dir == null ? null : (Number(dir) || 0)), l: this.lIndex | 0, x: round1(this.worldPositionX), y: round1(this.worldPositionY), ts: Date.now(), seq: ++netSeq });
+            if (state.hostArmorDrops.length > 24) state.hostArmorDrops.shift();
+            pushLog('deathfx', 'host throwArmor id=' + this.__netId + ' armor=' + aid);
+          }
+        } catch (e0) { /* ignore */ }
+        return origThrowArmor.apply(this, arguments);
+      };
+      ZP.__coopThrowArmorHook = true;
+      pushLog('patch', 'Zombie.throwArmor hook installed');
     }
     // Round 30: reset per-zombie death record when a pooled zombie is enabled again.
     if (ZP && typeof ZP.characterOnEnable === 'function' && !ZP.__coopDeathResetHook) {
@@ -5316,6 +5424,107 @@ function hostFindMower(lane) {
   } catch (e) { /* ignore */ }
   return { mw: null, launched: false };
 }
+// Round 33: generic DragonBones slot display state. Many native plants/zombies keep their
+// visible state in slot display indexes (PeaPod heads, Chomper mouth, Cactus light/stab, Bowling
+// Bulb loaded balls, Chard Guard hands, Grimrose pins, Iceweed spikes, MirrorNut charge,
+// MurkadamiaNut shield/jelly, InFiNut shield, EscapeRoot weapon, all armor slots, zombie head/arm
+// slots, costumes...). Sending the compact index array mirrors ALL of them without per-class code.
+function hostSlotState(e) {
+  try {
+    if (!e) return null;
+    const cands = [e.anmControl && e.anmControl.db, e.body && e.body.db, e.db];
+    for (const db of cands) {
+      if (!db || !db.armature) continue;
+      const arm = db.armature && db.armature(); const ss = arm && arm.getSlots ? arm.getSlots() : null;
+      if (!ss || !ss.length) continue;
+      const out = [];
+      for (const sl of ss) {
+        let v = 0;
+        try { v = (sl._displayIndex != null ? sl._displayIndex : sl.displayIndex); } catch (e0) { v = 0; }
+        out.push(Number.isFinite(Number(v)) ? (Number(v) | 0) : 0);
+      }
+      return out;
+    }
+  } catch (e) { /* ignore */ }
+  return null;
+}
+function guestApplySlotState(ent, arr) {
+  try {
+    if (!ent || !Array.isArray(arr) || !arr.length) return false;
+    const cands = [ent.anmControl && ent.anmControl.db, ent.body && ent.body.db, ent.db];
+    for (const db of cands) {
+      if (!db || !db.armature) continue;
+      const arm = db.armature && db.armature(); const ss = arm && arm.getSlots ? arm.getSlots() : null;
+      if (!ss || ss.length !== arr.length) continue;
+      let changed = 0;
+      for (let i = 0; i < ss.length; i++) {
+        const want = arr[i] | 0; const sl = ss[i];
+        let cur = null;
+        try { cur = (sl._displayIndex != null ? sl._displayIndex : sl.displayIndex); } catch (e0) { cur = null; }
+        if (Number(cur) === want) continue;
+        try { if (typeof sl._setDisplayIndex === 'function') sl._setDisplayIndex(want); else sl.displayIndex = want; changed++; } catch (e0) { try { sl.displayIndex = want; changed++; } catch (e2) { /* ignore */ } }
+      }
+      if (changed) ent.__coopSlotsAt = Date.now();
+      return true;
+    }
+  } catch (e) { /* ignore */ }
+  return false;
+}
+// Round 33: grid tiles (GoldLeaf goldtile / TileTurnip powertile / ice/freeze tiles etc.) are
+// independent GridItem entities not present in plantPool, so snapshot them per lane/cell and let
+// the guest re-create the same tile entities through native LnC.SpawnTile(type, {}, false).
+function hostTilesSnapshot() {
+  const out = [];
+  try {
+    for (let l = 0; l < 5; l++) for (let c = 0; c < 9; c++) {
+      let lnc = null; try { lnc = M.Square.getLnC(l, c); } catch (e) { lnc = null; }
+      const arr = lnc && lnc.tilesInSquare; if (!arr || !arr.length) continue;
+      for (const t of arr) {
+        try {
+          if (!t || t.dead || !t.node || !t.node.isValid || t.inLnC !== lnc) continue;
+          const type = String(t.Tile_Type || ''); if (!type) continue;
+          out.push({ l, c, type });
+        } catch (e) { /* ignore */ }
+      }
+    }
+  } catch (e) { /* ignore */ }
+  return out;
+}
+function guestApplyTiles(tiles) {
+  if (ROLE !== 'guest' || !Array.isArray(tiles)) return false;
+  try {
+    if (sceneName() !== 'inGameScene') return false;
+    const plan = [];
+    for (let l = 0; l < 5; l++) for (let c = 0; c < 9; c++) {
+      let lnc = null; try { lnc = M.Square.getLnC(l, c); } catch (e) { lnc = null; }
+      const arr = (lnc && Array.isArray(lnc.tilesInSquare) ? lnc.tilesInSquare : []).filter(t => t && t.node && t.node.isValid);
+      const cur = arr.map(t => String(t.Tile_Type || '')).sort().join('|');
+      const want = tiles.filter(t => t && Number(t.l) === l && Number(t.c) === c).map(t => String(t.type || '')).filter(Boolean).sort();
+      const wantSig = want.join('|');
+      if (cur === wantSig) { lnc.__coopTilesSig = wantSig; continue; }
+      if (lnc && typeof lnc.SpawnTile === 'function') plan.push({ lnc, l, c, want, wantSig });
+    }
+    if (!plan.length) return false;
+    if (co.__coopTilesBusy) { co.__coopTilesPending = tiles; return true; }
+    co.__coopTilesBusy = true;
+    (async () => {
+      try {
+        for (const p of plan) {
+          const arr = Array.isArray(p.lnc.tilesInSquare) ? p.lnc.tilesInSquare.slice() : [];
+          for (const t of arr) { try { t.inLnC = null; if (t.node && t.node.isValid) t.node.destroy(); } catch (e) { /* ignore */ } }
+          if (Array.isArray(p.lnc.tilesInSquare)) p.lnc.tilesInSquare.length = 0;
+          for (const tp of p.want) { try { await p.lnc.SpawnTile(tp, {}, false); } catch (e) { /* ignore */ } }
+          try { p.lnc.__coopTilesSig = p.wantSig; } catch (e) { /* ignore */ }
+        }
+        pushLog('tiles', 'guest tiles applied n=' + plan.reduce((n, p) => n + p.want.length, 0));
+      } catch (e) { /* ignore */ } finally {
+        co.__coopTilesBusy = false;
+        if (co.__coopTilesPending) { const next = co.__coopTilesPending; co.__coopTilesPending = null; try { guestApplyTiles(next); } catch (e) { /* ignore */ } }
+      }
+    })();
+    return true;
+  } catch (e) { pushWarn('guest tiles error: ' + (e && e.message || e)); return false; }
+}
 function buildSnapshot() {
   const c = lc();
   if (!c) return null;
@@ -5333,7 +5542,19 @@ function buildSnapshot() {
       armorStage: (p.armorStage != null ? Number(p.armorStage) : null), armorHealth: (p.armorHealth != null ? Math.round(p.armorHealth) : null),
       armorToughness: (p.armorToughness != null ? Math.round(p.armorToughness) : null), hurtStage: (p.hurtStage != null ? Number(p.hurtStage) : null),
       grown: (p.grown != null ? !!p.grown : null), activated: (p.activated != null ? !!p.activated : null),
-      growthCountdown: (p.growthCountdown_ != null ? round2(p.growthCountdown_) : null), deathAnm: String(p.deathAnm || '') });
+      growthCountdown: (p.growthCountdown_ != null ? round2(p.growthCountdown_) : null), deathAnm: String(p.deathAnm || ''),
+      headCount: (p.headCount != null ? Number(p.headCount) : null), upgraded: (p.upgraded != null ? !!p.upgraded : null),
+      inMouth: (p.inMouthAmount != null ? Number(p.inMouthAmount) : null), leftBounce: (p.leftBounceTime != null ? Number(p.leftBounceTime) : null),
+      spikeLeft: (p.spikeLeft != null ? Number(p.spikeLeft) : null), pinLeft: (p.leftPinCount != null ? Number(p.leftPinCount) : null),
+      cos: (p.anmControl && p.anmControl.currentCos != null ? Number(p.anmControl.currentCos) : null), slots: hostSlotState(p),
+      // Round 33: generic plant visual/material fields consumed by native Plant.shouldMaterial /
+      // shouldColor (damage flash, Plantern hidden, invincibility glitter, cooldown scale, holo,
+      // HighRed, evolution glow, fooded/chidden/resting states) + host body color.
+      hurt: round2(p.hurting || 0), plantern: round2(p.PlanternHidden || 0), glitter: round2(p.countDownInvincibleGlitter || 0),
+      addColor: round2(Number(p.addColor) || 0), cdScale: round2(Number(p._cdScaleByPlantCD) || 0), holo: round2(Number(p.extraHolo) || 0),
+      highRedCD: round2(p.highRedCD || 0), evolve: round2(p.evolvableCD || 0), chill: !!(p.plantInLnC && (p.plantInLnC.PlantChilling || p.plantInLnC.iceblock)),
+      fooded: !!p.fooded, chidden: !!p.chidden, resting: !!p.resting, showType: (p.showPlantType != null ? Number(p.showPlantType) : null),
+      lifeCD: round2(p.LifeCD || 0), baseCol: (() => { try { const c = p.anmControl && p.anmControl.bodyPartsDB && p.anmControl.bodyPartsDB[0] && p.anmControl.bodyPartsDB[0].db && p.anmControl.bodyPartsDB[0].db.color; if (c) return [Math.round(c.r), Math.round(c.g), Math.round(c.b), Math.round(c.a)]; } catch (e) { /* ignore */ } return null; })() });
   }
   const zombies = [];
   const seenZ = new Set();
@@ -5348,12 +5569,21 @@ function buildSnapshot() {
     if (!(l >= 0 && l <= 4)) { l = z.inLane?.LaneIndex ?? z.spawnLane?.LaneIndex ?? 0; }
     if (!(l >= 0 && l <= 4)) l = 0;
     const armors = Array.isArray(z.armors) ? z.armors.map(a => Math.round(a && a.health != null ? a.health : 0)) : [];
-    const armorFull = Array.isArray(z.armors) ? z.armors.map(a => ({ id: a ? armorAliasOf(a.ID != null ? a.ID : (a.Zombie_Armor_Type != null ? a.Zombie_Armor_Type : null)) : null, stage: a && a.stage != null ? a.stage : null, hp: Math.round(a && a.health != null ? a.health : 0) })) : [];
+    const armorFull = Array.isArray(z.armors) ? z.armors.map(a => ({ id: a ? armorAliasOf(a.ID != null ? a.ID : (a.Zombie_Armor_Type != null ? a.Zombie_Armor_Type : null)) : null, stage: a && a.stage != null ? a.stage : null, hp: Math.round(a && a.health != null ? a.health : 0), toughness: Math.round(a && a.toughness != null ? a.toughness : 0), hurt: round2(a && a.hurting != null ? a.hurting : 0) })) : [];
     zombies.push({ id: z.__netId, type: z.Zombie_Type, l, c: z.cIndex, x: round1(z.worldPositionX), y: round1(z.worldPositionY),
       ht: round1(z.height || 0), hp: Math.round(z.health), armor: armors, armors: armorFull, dead: !!z.dead, rev: !!z.reversed, hyp: !!z.hypnotized,
       freeze: round2(z.freeze || 0), chill: round2(z.chill || 0),
       head: !!z.haveHead, arm: !!z.haveArm, pf: !!z.havePlantfood, sun: !!(Number(z.haveSun) > 0), green: !!z.chilibeanPoisoning,
       stun: round2(z.stunned || 0), butter: round2(z.butterStun || 0), scale: round2(Number(z.scale) || 1),
+      perfume: !!(Number(z.perfume) > 0), dark: !!(Number(z.darkmatter) > 0), poisoned: !!z.poisoned,
+      warn: round2(z.warningCD || 0), oldest: round2(z.oldestCD || 0),
+      pSpeed: round2(Number(z.potionSpeedLevel) || 0), pTough: round2(Number(z.potionToughnessLevel) || 0), invis: !!z.potionInvisible,
+      glitter: round2(Number(z.glittering) || 0), spore: !!z.CarriedSporeShroom, tele: !!z.teleporting,
+      ice: !!z.iceblock, iceBloom: !!z.icebloom_block, stuck: !!z.displayedStuck, silent: false,
+      teleColor: round2(Number(z.teleport_Color) || 0), totalRgb: round2(Number(z.TotalRGB) || 0),
+      chiliStun: round2(Number(z.chiliStun) || 0), honey: !!(z._stickyrice || z.stickyriced), gum: !!(z._gum || z.gummed),
+      col: (() => { try { const ccx = getCC(); const c = z.body && z.body.db && z.body.db.color; if (c) return [Math.round(c.r), Math.round(c.g), Math.round(c.b), Math.round(c.a)]; } catch (e) { /* ignore */ } return null; })(),
+      slots: hostSlotState(z),
       anim: animNameOf(z), animT: animTimeOf(z), eat: !!z.isEating, hurt: round2(z.hurting || 0) });
   }
   const suns = [];
@@ -5456,10 +5686,13 @@ function buildSnapshot() {
   let plantDeaths = []; try { plantDeaths = (state.hostPlantDeaths || []).slice(-16); } catch { plantDeaths = []; }
   let plantDeathDone = []; try { plantDeathDone = (state.hostPlantDeathDone || []).slice(-16); } catch { plantDeathDone = []; }
   let headDrops = []; try { headDrops = (state.hostHeadDrops || []).slice(-12); } catch { headDrops = []; }
+  let deathStarts = []; try { deathStarts = (state.hostDeathStarts || []).slice(-16); } catch { deathStarts = []; }
+  let armorDrops = []; try { armorDrops = (state.hostArmorDrops || []).slice(-16); } catch { armorDrops = []; }
   let armDrops = []; try { armDrops = (state.hostArmDrops || []).slice(-12); } catch { armDrops = []; }
   let conveyor = null; try { if (c.gameStarted || !chooserMode) conveyor = hostConveyorSnapshot(); } catch { conveyor = null; }
   let drops = []; try { drops = hostAllDrops().filter(d => d.kind !== 'sun').map(d => ({ id: d.id, kind: d.kind, value: d.value, gold: d.gold, x: d.x, y: d.y, h: d.h })); } catch { drops = []; }
   let graves = []; try { graves = hostTombs(); } catch { graves = []; }
+  let tiles = []; try { tiles = hostTilesSnapshot(); } catch { tiles = []; }
   const snap = {
     t: 'snapshot', seq: ++snapSeq,
     levelId: CURRENT_LEVEL, levelEpoch: sceneState.hostLevelEpoch,
@@ -5482,7 +5715,7 @@ function buildSnapshot() {
     paused: !!uiComp()?.paused,
     gs: (() => { try { return Number(M.UIExports?.gamingSpeed) || 1; } catch { return 1; } })(),
     lawn: M.FrontYard?.CurrentLawnID ?? null,
-    dyingZombies, ashFx, explosions, deathAnims, produceFx, plantDeaths, plantDeathDone, headDrops, armDrops, conveyor, drops, graves,
+    dyingZombies, ashFx, explosions, deathAnims, deathStarts, armorDrops, produceFx, plantDeaths, plantDeathDone, headDrops, armDrops, conveyor, drops, graves, tiles,
   };
   snap.hash = computeSnapHash(snap);
   state.lastHash = snap.hash;
@@ -6827,7 +7060,32 @@ function updatePlantMirror(ent, p) {
       }
     }
   } catch (e) { pushWarn('guest setArmor: ' + (e && e.message || e)); }
-  if (!ent.__coopPlantDying) applyAnimEx(ent, p.anim, p.animT);
+  // Round 33 extra generic state (slot-driven plant counters): apply after armor/food visuals.
+  try { if (p.headCount != null && Number(ent.headCount) !== Number(p.headCount)) ent.headCount = Number(p.headCount); } catch (e) { /* ignore */ }
+  try { if (p.upgraded != null && ent.upgraded !== !!p.upgraded) ent.upgraded = !!p.upgraded; } catch (e) { /* ignore */ }
+  try { if (p.inMouth != null && ent.inMouthAmount !== Number(p.inMouth)) ent.inMouthAmount = Number(p.inMouth); } catch (e) { /* ignore */ }
+  try { if (p.leftBounce != null && Number(ent.leftBounceTime) !== Number(p.leftBounce)) ent.leftBounceTime = Number(p.leftBounce); } catch (e) { /* ignore */ }
+  try { if (p.spikeLeft != null && Number(ent.spikeLeft) !== Number(p.spikeLeft)) ent.spikeLeft = Number(p.spikeLeft); } catch (e) { /* ignore */ }
+  try { if (p.pinLeft != null && Number(ent.leftPinCount) !== Number(p.pinLeft)) ent.leftPinCount = Number(p.pinLeft); } catch (e) { /* ignore */ }
+  try { if (p.cos != null && ent.anmControl && ent.anmControl.currentCos !== Number(p.cos) && typeof ent.anmControl.switchCostume === 'function') ent.anmControl.switchCostume(Number(p.cos)); } catch (e) { /* ignore */ }
+  // Round 33: generic plant material/color state (all plant subclasses): assign the same fields
+  // Plant.shouldMaterial/shouldColor read, rebuild native material, then apply exact host body color.
+  try {
+    for (const [k, v] of [['hurting', p.hurt], ['PlanternHidden', p.plantern], ['countDownInvincibleGlitter', p.glitter], ['addColor', p.addColor], ['_cdScaleByPlantCD', p.cdScale], ['extraHolo', p.holo], ['highRedCD', p.highRedCD], ['evolvableCD', p.evolve], ['fooded', p.fooded], ['chidden', p.chidden], ['resting', p.resting], ['showPlantType', p.showType], ['LifeCD', p.lifeCD]]) {
+      if (v !== undefined && v !== null) { try { ent[k] = v; } catch (e) { /* ignore */ } }
+    }
+    let matOk = false;
+    try { if (typeof ent.shouldMaterial === 'function') { ent.shouldMaterial(); matOk = true; } } catch (e) { /* ignore */ }
+    if (Array.isArray(p.baseCol) && p.baseCol.length >= 3) {
+      const ccx = getCC(); const col = new ccx.Color(Number(p.baseCol[0]) || 0, Number(p.baseCol[1]) || 0, Number(p.baseCol[2]) || 0, p.baseCol.length > 3 ? (Number(p.baseCol[3]) || 0) : 255);
+      try {
+        const parts = ent.anmControl && ent.anmControl.bodyPartsDB;
+        if (parts && parts.length) { for (const part of parts) { try { if (part && part.db && part.db.color !== undefined) part.db.color = col.clone ? col.clone() : col; } catch (e) { /* ignore */ } } }
+        else if (ent.db && ent.db.color !== undefined) ent.db.color = col;
+      } catch (e) { /* ignore */ }
+    } else { try { if (typeof ent.shouldColor === 'function') ent.shouldColor(); } catch (e) { /* ignore */ } }
+  } catch (e) { /* ignore */ }
+  if (!ent.__coopPlantDying) { applyAnimEx(ent, p.anim, p.animT); guestApplySlotState(ent, p.slots); }
 }
 async function spawnZombieMirror(z) {
   let type = z.type || 'basic';
@@ -6865,7 +7123,14 @@ async function spawnZombieMirror(z) {
   // Snapshot now carries the armor ids; recreate the missing armor visuals before syncing health.
   if (Array.isArray(z.armors) && z.armors.length && typeof ent.addArmor === 'function') {
     ent.__coopArmorSig = z.armors.map(a => String(a && a.id)).join('|');
-    for (const a of [...z.armors].reverse()) { try { const p = ent.addArmor(String(a.id), true); if (p && typeof p.then === 'function') await p; } catch (e) { /* ignore */ } }
+    // Round 33: SpawnZombieByZombieType may already build StartingArmors (e.g. mummy_armor2).
+    // Add only missing armor ids; previously every armor zombie mirror got a duplicate armor.
+    let have = [];
+    try { have = (Array.isArray(ent.armors) ? ent.armors : []).map(a => String(armorAliasOf(a && (a.ID != null ? a.ID : a.Zombie_Armor_Type)))); } catch (e0) { have = []; }
+    for (const a of [...z.armors].reverse()) {
+      if (a && a.id != null && have.includes(String(a.id))) continue;
+      try { const p = ent.addArmor(String(a.id), true); if (p && typeof p.then === 'function') await p; } catch (e) { /* ignore */ }
+    }
   }
   updateZombieMirror(ent, z);
   return ent;
@@ -6913,7 +7178,19 @@ function updateZombieMirror(ent, z) {
           }
         }
       } else {
-        for (let i = 0; i < want.length; i++) if (cur[i] && want[i].hp != null && cur[i].health !== want[i].hp) cur[i].health = want[i].hp;
+        for (let i = 0; i < want.length; i++) {
+          const ar = cur[i], wa = want[i]; if (!ar || wa.hp == null) continue;
+          const prevHp = ar.health;
+          if (ar.health !== wa.hp) ar.health = wa.hp;
+          if (wa.hurt != null) ar.hurting = Number(wa.hurt) || 0;
+          // Round 33: Armor.stage is derived from health and its visual is `Broken<stage>`; the
+          // frozen guest never runs Armor.update/dealDamage, so refresh native display/material.
+          const prevStage = ar.stage;
+          if (ar.health !== prevHp) { try { if (ar.setDisplay) ar.setDisplay(); } catch (e) { /* ignore */ } }
+          if (ar.stage !== prevStage) { try { if (ar.setDisplay) ar.setDisplay(); } catch (e) { /* ignore */ } }
+          try { if (ar.shouldMaterial) ar.shouldMaterial(); } catch (e) { /* ignore */ }
+          try { if (ar.shouldColor) ar.shouldColor(); } catch (e) { /* ignore */ }
+        }
       }
     } else if (Array.isArray(z.armor) && Array.isArray(ent.armors)) {
       for (let i = 0; i < z.armor.length && i < ent.armors.length; i++) {
@@ -6950,12 +7227,18 @@ function updateZombieMirror(ent, z) {
     const db = ent.body && ent.body.db;
     if (db && typeof db.color !== 'undefined') {
       const cc = getCC();
-      const x = ent.worldPositionX ?? z.x;
-      const hidden = !ent.displayed && ent.hiddenWhenTooFar && (x > 1200 || x < -200);
-      if (hidden) db.color = new cc.Color(255, 255, 255, 0);
-      else if (ent.coloredWhenHypnotized && ent.hypnotized) db.color = new cc.Color(150, 255, 150, 255);
-      else if (ent.chilibeanPoisoning) db.color = new cc.Color(140, 235, 140, 255);
-      else db.color = new cc.Color(255, 255, 255, 255);
+      if (Array.isArray(z.col) && z.col.length >= 3) {
+        // Round 33: exact host body color (chili-bean green tween, hypnosis tint, iceblock alpha,
+        // dead reset) — all native color effects on every zombie subclass are mirrored verbatim.
+        db.color = new cc.Color(Number(z.col[0]) || 0, Number(z.col[1]) || 0, Number(z.col[2]) || 0, z.col.length > 3 ? (Number(z.col[3]) || 0) : 255);
+      } else {
+        const x = ent.worldPositionX ?? z.x;
+        const hidden = !ent.displayed && ent.hiddenWhenTooFar && (x > 1200 || x < -200);
+        if (hidden) db.color = new cc.Color(255, 255, 255, 0);
+        else if (ent.coloredWhenHypnotized && ent.hypnotized) db.color = new cc.Color(150, 255, 150, 255);
+        else if (ent.chilibeanPoisoning) db.color = new cc.Color(140, 235, 140, 255);
+        else db.color = new cc.Color(255, 255, 255, 255);
+      }
     }
   } catch { /* ignore */ }
   // Round 32: mirror head/arm visibility and Plant Food carrying state. The host's
@@ -6964,7 +7247,7 @@ function updateZombieMirror(ent, z) {
   try {
     if (z.head != null && ent.haveHead !== !!z.head) ent.haveHead = !!z.head;
     if (z.arm != null && ent.haveArm !== !!z.arm) ent.haveArm = !!z.arm;
-    if (ent.body && ent.body.showHead && !ent.__coopZombieDying) { try { ent.body.showHead(!!z.head); } catch (e) { /* ignore */ } }
+    if (ent.body && ent.body.showHead && !ent.__coopZombieDying && !ent.__coopDeathPending) { try { ent.body.showHead(!!z.head); } catch (e) { /* ignore */ } }
     if (ent.body && ent.body.showArm) { try { ent.body.showArm(!!z.arm); } catch (e) { /* ignore */ } }
     if (z.pf != null) ent.havePlantfood = !!z.pf;
     if (z.sun != null) ent.haveSun = z.sun ? Math.max(1, Number(ent.haveSun) || 1) : 0;
@@ -6972,6 +7255,23 @@ function updateZombieMirror(ent, z) {
     if (z.stun != null) ent.stunned = Number(z.stun) || 0;
     if (z.butter != null) ent.butterStun = Number(z.butter) || 0;
     if (z.scale != null) ent.scale = Number(z.scale) || 1;
+    // Round 33: generic visual/buff fields consumed by native Zombie.shouldMaterial / shouldColor
+    // and Armor.shouldMaterial. They cover every zombie subclass (perfume, darkmatter, poison,
+    // potion speed/toughness/invisibility, warning glow, oldest, glittering, spore shroom,
+    // teleport color, chili/honey/gum, butter face) without per-zombie code.
+    // Write backing fields directly: native setters for perfume/potionSpeedLevel/
+    // potionToughnessLevel spawn particles or scale tweens, and `poisoned` is getter-only.
+    for (const [k, v] of [['_perfume', z.perfume ? 1 : 0], ['darkmatter', z.dark], ['warningCD', z.warn], ['oldestCD', z.oldest], ['_potionSpeedLevel', z.pSpeed], ['_potionToughnessLevel', z.pTough], ['potionInvisible', z.invis], ['glittering', z.glitter], ['CarriedSporeShroom', z.spore], ['teleporting', z.tele], ['teleport_Color', z.teleColor], ['TotalRGB', z.totalRgb], ['chiliStun', z.chiliStun], ['icebloom_block', z.iceBloom], ['displayedStuck', z.stuck]]) {
+      if (v !== undefined && v !== null) { try { ent[k] = v; } catch (e) { /* getter-only or absent */ } }
+    }
+    try {
+      if (z.poisoned != null) ent._poison_stacked = z.poisoned ? [{ isValid: () => true }] : [];
+    } catch (e) { /* ignore */ }
+    try {
+      if (z.ice != null) ent._iceblock = z.ice ? (ent._iceblock || { dead: false, isIce: true }) : null;
+    } catch (e) { /* ignore */ }
+    if (z.butter != null) { try { ent.butterStun = Number(z.butter) || 0; if (ent.butterFace && ent.butterFace.node) ent.butterFace.node.active = ent.butterStun > 0; } catch (e) { /* ignore */ } }
+    if (z.green != null) ent.chilibeanPoisoning = !!z.green;
   } catch (e) { /* ignore */ }
   // Round 32: guest Character.update is frozen, so drive native plantFoodPar (PFLightning
   // particle every 3-6s) using the host's authoritative havePlantfood flag.
@@ -6981,7 +7281,7 @@ function updateZombieMirror(ent, z) {
       ent.plantFoodPar(dtP);
     }
   } catch (e) { /* ignore */ }
-  if (!ent.__coopZombieDying) applyAnimEx(ent, z.anim, z.animT);
+  if (!ent.__coopZombieDying) { applyAnimEx(ent, z.anim, z.animT); if (Array.isArray(z.slots)) { guestApplySlotState(ent, z.slots); } }
 }
 
 function spawnSunMirror(s) {
@@ -7548,31 +7848,60 @@ function applySnapshot(snap) {
       if (!fx || fx.id == null) continue;
       const dk = 'd|' + fx.id + '|' + String(fx.ts || fx.seq || '');
       if (co._deathAnimSeen.has(dk)) continue;
-      co._deathAnimSeen.add(dk);
-      if (co._deathAnimSeen.size > 300) { const first = co._deathAnimSeen.values().next().value; co._deathAnimSeen.delete(first); }
       if (!co._deathHandledIds) co._deathHandledIds = new Map();
       const dPrev = co._deathHandledIds.get(fx.id);
       if (dPrev && Date.now() - dPrev < 2500) continue; // Round 30: host may emit multiple death records for one zombie
       const e = mirror.zombies.get(fx.id); const z = e && e.entity;
       if (z && z.node && z.node.isValid) {
-        if (z.__coopDeathPlayed) continue;
-        z.__coopDeathPlayed = true;
+        if (z.__coopDeathPlayed || z.__coopDeathPending) continue;
+        co._deathAnimSeen.add(dk);
+        if (co._deathAnimSeen.size > 300) { const first = co._deathAnimSeen.values().next().value; co._deathAnimSeen.delete(first); }
         co._deathHandledIds.set(fx.id, Date.now());
-        z.__coopHostDead = true; z.__coopZombieDying = true;
-        const an = fx.anim || (z.body && z.body.DeathAnm) || 'Death';
-        let durMs = 1400;
-        try { const cn = String(an); const arm = z.db.armature && z.db.armature(); const st = arm && arm.animation && arm.animation.getState ? arm.animation.getState(cn) : null; if (st && Number(st.totalTime) > 0) durMs = Math.max(1000, Number(st.totalTime) * 1000 + 350); } catch (e2) { durMs = 1400; }
-        z.__coopHoldUntil = Date.now() + durMs; z.__coopHoldAnimUntil = Date.now() + durMs;
+        if (fx.silent) {
+          // Silent removal (mower/dropSea/blow, playDie t=true): native does not play Death and
+          // destroys/loses the zombie immediately; guest must not keep a standing ghost 4.5s.
+          z.__coopHostDead = true; z.__coopZombieDying = true; z.__coopDeathPlayed = true; z.__coopDeathPending = false;
+          z.__coopVx = 0; z.__coopVy = 0; z.__coopHoldUntil = Date.now() + 250; z.__coopHoldAnimUntil = 0;
+          pushLog('deathfx', 'guest silent death remove id=' + fx.id);
+          continue;
+        }
+        // Round 33: playDie is only the "dead + head hide/drop" event; the Death clip starts later
+        // (waiting for LOOP_COMPLETE/judgeDeath, or immediately on heavy hits). Keep the mirror
+        // alive and keep mirroring the host's current animation until the deathStarts event.
+        z.__coopHostDead = true; z.__coopDeathPending = true;
+        z.__coopHoldUntil = Date.now() + 4500; z.__coopHoldAnimUntil = 0;
         z.__coopVx = 0; z.__coopVy = 0;
         z.__coopTx = z.worldPositionX; z.__coopTy = z.worldPositionY;
-        // Round 32: host playDie normally hides the head slot (body.showHead(false)) even when
-        // the zombie has no separate head prefab. Mirror that here; real dropHead/breakArm are
-        // replayed from the headDrops/armDrops events with the host's exact direction.
         try { if (fx.head !== false && z.body && z.body.showHead) z.body.showHead(false); } catch (e2) { /* ignore */ }
-        try { if (z.db && typeof z.db.playAnimation === 'function') z.db.playAnimation(String(an), 1); } catch (e2) { /* ignore */ }
-        z.__coopAnim = String(an); z.__coopHostAnimActive = false;
-        pushLog('deathfx', 'guest death animation id=' + fx.id + ' anim=' + an + ' headHide=' + (fx.head !== false) + ' hold=' + durMs);
+        pushLog('deathfx', 'guest death queued id=' + fx.id + ' pending host Death clip anim=' + (fx.anim || 'Death') + ' headHide=' + (fx.head !== false));
       }
+    }
+    // Round 33: actual host death clip starts (BodyGrouper.playAnimation / judgeDeath).
+    if (!co._deathStartSeen) co._deathStartSeen = new Set();
+    for (const fx of (Array.isArray(snap.deathStarts) ? snap.deathStarts : [])) {
+      if (!fx || fx.id == null) continue;
+      const dsk = 'ds|' + fx.id + '|' + String(fx.ts || fx.seq || '');
+      if (co._deathStartSeen.has(dsk)) continue;
+      const se = mirror.zombies.get(fx.id); const sz = se && se.entity;
+      if (!sz || !sz.node || !sz.node.isValid || sz.__coopDeathPlayed) continue; // don't mark seen while mirror is still spawning; retry next snapshot
+      co._deathStartSeen.add(dsk);
+      if (co._deathStartSeen.size > 300) { const first = co._deathStartSeen.values().next().value; co._deathStartSeen.delete(first); }
+      sz.__coopDeathPlayed = true; sz.__coopDeathPending = false; sz.__coopHostDead = true; sz.__coopZombieDying = true;
+      const san = String(fx.anim || (sz.body && sz.body.DeathAnm) || 'Death');
+      let sdur = 1400;
+      try { const arm = sz.db.armature && sz.db.armature(); const st = arm && arm.animation && arm.animation.getState ? arm.animation.getState(san) : null; if (st && Number(st.totalTime) > 0) sdur = Math.max(1000, Number(st.totalTime) * 1000 + 600); } catch (e2) { sdur = 1400; }
+      sz.__coopHoldUntil = Date.now() + sdur; sz.__coopHoldAnimUntil = sz.__coopHoldUntil;
+      sz.__coopVx = 0; sz.__coopVy = 0; sz.__coopTx = sz.worldPositionX; sz.__coopTy = sz.worldPositionY;
+      let splayed = false;
+      try {
+        if (sz.body && typeof sz.body.playAnimation === 'function') {
+          try { if (sz.body.db) sz.body.db.timeScale = Number(fx.speed) || 1; } catch (e2) { /* ignore */ }
+          sz.body.playAnimation(san, 1, Math.max(0, Number(fx.fade) || 0)); splayed = true;
+        }
+      } catch (e2) { splayed = false; }
+      if (!splayed) { try { if (sz.db) sz.db.timeScale = Number(fx.speed) || 1; if (sz.db && sz.db.playAnimation) sz.db.playAnimation(san, 1); } catch (e2) { /* ignore */ } }
+      sz.__coopAnim = san; sz.__coopHostAnimActive = false;
+      pushLog('deathfx', 'guest death start id=' + fx.id + ' anim=' + san + ' fade=' + fx.fade + ' speed=' + fx.speed + ' hold=' + sdur);
     }
     if (!co._produceSeen) co._produceSeen = new Set();
     for (const fx of (Array.isArray(snap.produceFx) ? snap.produceFx : [])) {
@@ -7652,6 +7981,23 @@ function applySnapshot(snap) {
         try { if (pe.__coopHoldTimer) { clearTimeout(pe.__coopHoldTimer); pe.__coopHoldTimer = null; } } catch (e0) { /* ignore */ }
         try { pe.removed = true; mirror.plants.delete(fx.id); destroyMirror(ent); } catch (e0) { /* ignore */ }
         pushLog('plantdeath', 'guest plant death done id=' + fx.id);
+      }
+    }
+    if (!co._armorDropSeen) co._armorDropSeen = new Set();
+    for (const fx of (Array.isArray(snap.armorDrops) ? snap.armorDrops : [])) {
+      if (!fx || fx.id == null) continue;
+      const dkey = 'adrop|' + fx.id + '|' + String(fx.seq || fx.ts || '');
+      if (co._armorDropSeen.has(dkey)) continue;
+      const ze = mirror.zombies.get(fx.id); const z = ze && ze.entity;
+      if (!z || !z.node || !z.node.isValid) continue;
+      co._armorDropSeen.add(dkey);
+      if (co._armorDropSeen.size > 300) { const first = co._armorDropSeen.values().next().value; co._armorDropSeen.delete(first); }
+      let arm = null; try { if (fx.armorId != null && Array.isArray(z.armors)) arm = z.armors.find(a => a && armorAliasOf(a.ID != null ? a.ID : a.Zombie_Armor_Type) === fx.armorId) || z.armors[0] || null; } catch (e0) { arm = null; }
+      if (arm) {
+        try { if (typeof z.throwArmor === 'function') z.throwArmor(arm, fx.dir == null ? null : (Number(fx.dir) || 0)); } catch (e0) { /* ignore */ }
+        try { if (arm.node && arm.node.isValid) arm.node.destroy(); } catch (e0) { /* ignore */ }
+        try { const idx = z.armors.indexOf(arm); if (idx >= 0) z.armors.splice(idx, 1); } catch (e0) { /* ignore */ }
+        pushLog('deathfx', 'guest armor drop id=' + fx.id + ' armor=' + (fx.armorId != null ? fx.armorId : '?'));
       }
     }
     if (!co._headDropSeen) co._headDropSeen = new Set();
@@ -7738,6 +8084,8 @@ function applySnapshot(snap) {
   if (!state.ended && (snap.won || snap.lost)) {
     finishGuestGame(snap.won ? 'win' : 'lose', snap);
   }
+  // Round 33: grid tile entities (GoldLeaf/TileTurnip/ice tiles) tied to the snapshot.
+  try { if (Array.isArray(snap.tiles)) guestApplyTiles(snap.tiles); } catch (e) { /* ignore */ }
 }
 
 let guestSoundMod = null;
@@ -8576,6 +8924,7 @@ function onDataMessage(m) {
       if (m.scene === 'splashScene' || m.scene === 'preSplashScene') return;
       if (mainMenuReady && !sceneState.applying && Date.now() >= (sceneState.nextFollowAt || 0) && !guestSceneMatches(m)) void guestFollowHostScene(m);
       else if (m.scene === 'worldMapScene') guestApplyWorldMapX(m);
+      else if (m.scene === 'storeScene') guestApplyStoreScroll(m);
       else if (m.scene === 'mainScene') guestApplyMainPanels(m);
       else if (m.scene === 'almanacScene' && sceneName() === 'almanacScene') guestApplyAlmanac(m);
     } else { onHostData(m); }

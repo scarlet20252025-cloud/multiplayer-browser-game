@@ -50,7 +50,8 @@ test('Round 29 missing animations: deathAnims hold, produceFx, explosion plant b
   assert.match(COOP, /function installPlantFxHooks/);
   assert.match(COOP, /hostProduceFx/);
   const apply = block('applySnapshot');
-  assert.match(apply, /guest death animation id=/);
+  assert.match(apply, /guest death queued id=/);
+  assert.match(apply, /guest death start id=/);
   assert.match(apply, /guest produce animation id=/);
   assert.match(apply, /__coopHoldAnimUntil/);
   assert.match(apply, /plant reconcile must run AFTER explosion\/death FX marking/);

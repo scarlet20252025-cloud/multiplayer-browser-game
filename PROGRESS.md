@@ -1,3 +1,32 @@
+## Round 33（2026-12-22，release `20261222-pvz2-g`，全植物/全僵尸通用镜像 / 地块实体 / 图鉴与菜单补充）
+
+用户反馈：Round 32 只是针对土豆雷、坚果、木乃伊等几个例子的补丁；"相关的同类问题都要解决，因为不只有这几个植物和僵尸"。本轮把逐类补丁改成主机→客机的通用状态/动画镜像机制，并用代表性矩阵探针验证。
+
+### 发现与修复
+- **通用 DragonBones 槽位**：很多植物子类通过切换 armature 显示槽来表达状态（PeaPod 头数/升级、Chomper 嘴里植物、Cactus 光/刺、Chard Guard 手、Endurian 护甲、Bowling Bulb 球、MirrorNut 充能、iceweed 刺、grimrose 针、各类护甲阶段、僵尸头/臂/护甲槽）。新增 `hostSlotState()` 读取顶层 armature 的 `displayIndex/_displayIndex`，快照带 `slots`；客机 `guestApplySlotState()` 写回同一组显示索引。`updatePlantMirror` 额外同步 `headCount/upgraded/inMouth/leftBounce/spikeLeft/pinLeft/cos`。实测 18 种植物：Idle 前后槽位与宿主一致（Food 动画中只比较关键状态，mid 槽位仅作诊断），PeaPod/Chomper 关键状态零差异。
+- **植物材质/颜色统一**：原版 `Plant.shouldMaterial()` 读取 `PlanternHidden/hurting/countDownInvincibleGlitter/addColor/evolvableCD/_cdScaleByPlantCD/extraHolo/highRedCD/TotalRGB` 等字段，`shouldColor()` 读 `baseColor/sheepend/iceblock`；旧客机只在少数类里零散调用。快照新增 `hurt/plantern/glitter/addColor/cdScale/holo/highRedCD/evolve/fooded/chidden/resting/showType/lifeCD` 及宿主实际 body 颜色；客机逐字段写入后调用原生 `shouldMaterial()`，再按宿主颜色设置 `bodyPartsDB[].db.color`（无颜色则回退 `shouldColor()`）。实测向日葵：双方 `hurt/plantern/glitter/holo/evolve/addColor/cdScale/baseCol/customMaterial` 在快照滞后容差内一致。
+- **僵尸通用 buff/材质/颜色**：`poisoned` 是只读 getter，原代码直接赋值不生效；`perfume`/`potionSpeedLevel`/`potionToughnessLevel` 的 setter 会生成粒子或启动缩放 tween，也不能在冻结客机调用。快照新增 `perfume/dark/poisoned/warn/oldest/pSpeed/pTough/invis/glitter/spore/tele/teleColor/totalRgb/chiliStun/honey/gum/ice/iceBloom/stuck` 和宿主 body RGBA；客机写 backing 字段（`_poison_stacked/_perfume/_potionSpeedLevel/_potionToughnessLevel/_iceblock` 等）、同步 butter face、chili-bean 绿色和精确宿主颜色。实测 buckethead/newspaper/balloon/mummy/mummy_armor2 的 PF 携带、Sun Bean、chill、butter、perfume、darkmatter、poison、glitter、颜色全部镜像。
+- **真实死亡动画开始时序**：`playDie()` 只负责标记 dead/隐头/掉头，真正的 `Death` clip 是在 `judgeDeath()` 里（普通死亡等 `LOOP_COMPLETE`，重击立即，特殊子类可能另走流程）才播放；旧快照把 `playDie` 当作死亡动画开始，导致客机早播/错速。现在主机包装 `BodyGrouper.playAnimation` 与 `Zombie.judgeDeath`，记录真实 `deathStarts {anim,fade,speed:1}`；`deathAnims` 只让客机进入 pending 并隐头，等 `deathStarts` 到达才以同一 clip/fade 播放；`playDie(t=true)/blew` 的 silent 死亡立即移除不等待。新增 `hostArmorDrops`/`armorDrops` 镜像原生 `throwArmor` 掉甲（含护甲节点销毁与数组移除）。探针：木乃伊主机 death start 后客机才进入死亡（无提前播放）；mummy_armor2 护甲 1100→550、stage 0→1、`Broken0→Broken1`；host throwArmor id/armor 事件在客机日志对应。
+- **护甲状态补漏**：`SpawnZombieByZombieType` 可能已经为 `mummy_armor2` 建好 StartingArmors，旧客机又按快照 `addArmor` 加一遍导致双护甲；现在按 armor alias 去重，只补缺失 id。护甲 `toughness/hurting` 进快照，客机同步 health/hurting/stage 并刷新 `setDisplay/shouldMaterial/shouldColor`。
+- **网格地块实体（tile）**：`GoldLeaf` 的 `goldtile`、`TileTurnip` 的 `powertile`、冰/冻结地块等是独立 `GridItem`（`LnC.tilesInSquare`），不属于 plantPool，旧快照没有。新增 `hostTilesSnapshot()` 扫描 5×9 格子的 `tilesInSquare`，快照带 `tiles:[{l,c,type}]`；客机 `guestApplyTiles()` 通过原生 `LnC.SpawnTile(type, {}, false)` 重建，销毁旧地块，异步忙时合并 pending。实测 host `SpawnTile('goldtile')` 后客机 `tilesInSquare=['goldtile']`，日志 `guest tiles applied n=1`。
+- **图鉴/商店/世界地图补充**：Almanac scene key/snapshot 新增 `MedalsWindow.node.active` 与 `plantDisplayed` 的 `AnimationController.currentCos`；客机同步奖章窗显隐、`switchCostume`（`switchPlantID` 异步重置后 380ms 重试一次）；Store 滚动偏移与 WorldMap 的 `unlockWindow/KeyShower` 面板状态也纳入 scene 信息；图鉴探针扩到 8 项（奖章窗开/关、`currentCos` 双端一致）。
+- **世界地图/输入/性能**：沿用前两轮修复（`dxMap` 精确 map 空间位移、velocity=0、触屏桥、选卡 pending、金手指/输入/动画防重入等）；本轮新增 tile 扫描与材质字段后重跑性能探针仍通过（idle 83/83 fps，20 僵尸+10 植物压力战斗 49.3/52.4 fps）。
+
+### 验证
+- 单测：15 个文件 **106/106 pass**（新增 `tests/pvz2-coop-r33.test.mjs` 7 项，覆盖通用槽位/材质/僵尸 buff backing 字段/护甲去重与掉落/deathStarts/tiles/图鉴商店世界地图字段；更新 r29/r30/r32 过时断言）。
+- `probe-r33-all` **7/7 PASS**（67.0s，最终 hash `6890f898`）：18 种植物 Food 槽位/关键状态、植物材质、5 种僵尸 buff、护甲阶段、掉甲事件、死亡时序、goldtile 地块同步。
+- `probe-r32-almanac` **8/8 PASS**（38.4s，最终 hash `6890f898`）：原 5 项 + 奖章窗打开/关闭 + costume 状态一致（测试存档未解锁装扮，双方 `currentCos=-1`，实际切换未触发）。
+- 回归：`probe-r32-anim` **5/5 PASS**（63.3s）、`probe-r29` **8/8 PASS**（129.0s）、`probe-r27` **10/10 PASS**（104.2s，Snow 本次 chill=5/freeze=0）、`probe-r30-input` **3/3 PASS**（66.1s）、`probe-r32-map` **2/2 PASS**（77.6s）、`probe-food` **1/1 PASS**（83.0s）、`probe-r25-perf` **1/1 PASS**（77.8s）、`verify-round14` **21/21 PASS**（180.5s）；这些回归跑在 hash `63c83a97`，与最终 `6890f898` 仅相差删除一行 tiles 调试 `pushLog`。
+- 发布：全量 provision **8341 文件 / 521,072,008 B**；`coop.js` **542,041 B**，SHA-256 `6890f89806dcfc8d9d131dac9179ea561b7d28c2fdcf0dfbc98a993925345579`；overlay **413,836 B**（SHA-256 `fb737cc2…`）；package zip **384,784,526 B**（SHA-256 `ab134ff9…`）。候选 `20261222-pvz2-g` 平台验收 **PASS/EXIT=0**；切公网后公网平台验收 **PASS/EXIT=0**；公网 root 200、`/pvz2-gardendless/coop.js` 200 / 542,041 B / 哈希与本地一致。QA 清理（public 删 1 个 qa 房间、candidate 删 1 个）并重启 `GameLobby-Lan`/`GameLobby-Public` 后，`/api/rooms` 仅保留 `131313` 与 `19191`；候选任务已停止/Ready。
+- 记录：`builds/verification/pvz2-gardendless-20261222-g.json`；日志 `local/tmp/candidate-verify-g.log`、`local/tmp/public-verify-g.log`。
+
+### 边界
+- 通用槽位/材质只覆盖顶层 armature 与宿主快照字段；子 armature 动画（如 ModernNewspaper 的报纸、EscapeRoot 武器子 armature）、附件式特效预制体（`shieldPFB/mintEffect/plantWaterWave/plantHeat/plantBurnt` 等）和部分自实现爆炸的纯粒子效果（DoomShroom/Jalapeno 等不经 LnC explosion hook 的粒子）仍需后续按效果事件层补齐。
+- ZombossMech `deathJump`、Gum/iceblock 等特殊实体及部分独立头/臂预制体本轮未逐一浏览器复测；正常 judgeDeath、重击、silent 死亡和护甲/头/臂掉落路径已覆盖。
+- 图鉴奖章窗关闭只验证了主机发起关闭的同步；客机点击奖章窗内关闭按钮尚未纳入 `hostAlmanacClick` 的 tab/card 转发。Store 滚动和 WorldMap unlock/KeyShower 仅有单测字段断言，未做独立浏览器探针。
+- 图鉴装扮测试双方 `currentCos=-1`（无解锁装扮），实际 `switchCostume` 视觉切换未触发；Snow `freeze>0/icetrap` 分支本轮仍未触发（仅验证 chill=5 慢速）；所有探针为无头 Edge 模拟，不是实体手机。
+- 回归探针（r29/r32-anim/r32-map/food/r30-input/r27/perf/verify-round14）运行在 `63c83a97`，最终 hash `6890f898` 仅删除 tiles 调试日志，随后重跑 106/106 单测、`probe-r33-all` 7/7、`probe-r32-almanac` 8/8、候选与公网平台验收。
+
 ## Round 32（2026-12-22，release `20261222-pvz2-f`，原版动画逐帧对照 / 叶绿素状态 / 图鉴 / 世界地图锁步）
 
 用户反馈：土豆地雷爆炸动画不严谨、突然删除；身上带叶绿素的僵尸状态没同步；主机僵尸死亡断头动画没播放（只有普通死亡）；坚果墙叶绿素升级动画只播一下、没变成升级状态；图鉴只同步打开、没同步当前页；选关界面客机拖动屏幕时主机拖动速度不一样导致画面错位；要求所有动画以主机原版为验收基准。

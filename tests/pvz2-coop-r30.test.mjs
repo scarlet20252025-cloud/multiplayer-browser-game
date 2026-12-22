@@ -52,7 +52,7 @@ test('death animations are emitted and replayed at most once per zombie id; dyin
   assert.match(apply, /Date\.now\(\) - dPrev < 2500/);
   assert.match(apply, /const dh = co\._deathHandledIds && co\._deathHandledIds\.get\(dz\.id\)/);
   assert.match(apply, /if \(dh && Date\.now\(\) - dh < 8000\) continue;/);
-  assert.match(apply, /if \(z\.__coopDeathPlayed\) continue;/);
+  assert.match(apply, /if \(z\.__coopDeathPlayed \|\| z\.__coopDeathPending\) continue;/);
   assert.match(apply, /forEach\(\(dt, did\) => \{ if \(Date\.now\(\) - dt > 8000\)/);
 });
 
