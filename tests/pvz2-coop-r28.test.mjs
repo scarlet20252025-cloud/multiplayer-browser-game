@@ -61,7 +61,8 @@ test('Round 28 guest pause cleanup when host leaves battle (pause screen/paused 
 
 test('Round 28 plant mirror destruction mid plant-food finishes foodEnd/light cleanup; freeze detection no longer requires focus', () => {
   const dm = block('destroyMirror');
-  assert.match(dm, /e\.__coopFooding && typeof e\.foodEnd === 'function'/);
+  assert.match(dm, /if \(e\.__coopFooding\) \{ try \{ guestPlantFoodVisualEnd\(e\); \} catch \(e2\)/);
+  assert.doesNotMatch(dm, /e\.foodEnd\(\)/);
   assert.match(dm, /e\.foodLightParticle\.destroy/);
   const tick = block('freezeWatchTick');
   assert.ok(!/!focused/.test(tick), 'freeze detection should work for side-by-side unfocused guest window');

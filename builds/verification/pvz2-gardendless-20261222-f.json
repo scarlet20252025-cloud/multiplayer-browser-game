@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261222-pvz2-f",
+  "game": "pvz2-gardendless",
+  "version": "0.16.31",
+  "cocosEngine": "3.8.4",
+  "previousRelease": "20261221-pvz2-e",
+  "verifiedAt": "2026-12-22T11:58:18Z",
+  "product": {
+    "release": "20261222-pvz2-f",
+    "coopBytes": 515932,
+    "coopSha256": "5f3a3766483d2705203ba293115dc1c6720579e84ec79d9808a52452ac83ac3c",
+    "packageFiles": 8341,
+    "packageBytes": 521045899,
+    "overlayBytes": 406840,
+    "overlaySha256": "a8fbd2bfca325f5ea5830475c106c77bbc54e0fc652b89edb4fd32d830dd3e89",
+    "packageZipBytes": 384777657,
+    "packageZipSha256": "ad17d102a26e48f025c82bef5d35615aedbdba7db2ef5306815ab63ad15bcd82"
+  },
+  "changes": {
+    "potatoMine": "host Plant.die records exact death clip/speed + id; host playDeathParticle records death-done; snapshot plantDeaths/plantDeathDone; guest plays the same host clip at host timeScale, keeps mirror under hold until host death-done then mirrors playDeathParticle+destroy; snapshot/explosion FX cannot interrupt; integrity/resync clearMirrors(true) preserve active holds",
+    "wallnutPlantFood": "guest pure-visual guestPlantFoodVisualStart/End (native foodLight Start/End, body reparent to foodPlantLayer/back; no native Plant.food/foodEnd stateful side effects); snapshot plant armorStage/armorHealth/hurtStage/grown/activated/growthCountdown/foodable/deathAnm; per-field guarded updatePlantMirror calls native setArmor(stage); fixed getter-only armorToughness assignment aborting state sync; produceFx skipped during Food",
+    "zombieHeadArmPF": "snapshot zombie head/arm/pf/sun/green/stun/butter/scale; host playDie records head/dir and fixes DeathAnm fallback; deathAnims hide head slots (body.showHead(false)); host dropHead/breakArm hooks -> headDrops/armDrops; guest replays native dropHead/drop/breakArm; guest havePlantfood drives shouldMaterial plantfood pulse + native plantFoodPar PFLightning + chilibean green tint; plantfood drops reuse drops mirror",
+    "almanac": "loads Almanac module; host scene info almanac {win,plant,zombie,scroll,medals} included in scene key; guest guestApplyAlmanac syncs tab/currentPlantCF/currentZombieCF and scroll (negated offset convention); guest clicks on Almanac cards/tabs forwarded via hostAlmanacClick direct UI-world hit-test (synthetic MouseEvent does not fire TOUCH_END in ScrollView)",
+    "worldMapDrag": "both ends zero velocity before moveBy(dx) to eliminate native WorldMap.update inertia double-count; host scene broadcasts mapVelocity; guest mirrors mapVelocity when not dragging; dxMap exact map-space delta retained"
+  },
+  "verification": {
+    "unit": {
+      "files": 16,
+      "tests": 110,
+      "pass": 110,
+      "fail": 0,
+      "testedOn": "5f3a3766",
+      "notes": "new tests/pvz2-coop-r32.test.mjs 8 tests; r27/r28/r29/r30 assertions updated for pure-visual food / host-death events / zero-velocity drag"
+    },
+    "probeR32Anim": {
+      "result": "PASS",
+      "checks": "5/5",
+      "seconds": 60.1,
+      "testedOn": "5f3a3766",
+      "notes": "Wall-nut Food: host armor sample 7, guest sample 8 (40ms follow), Food frames played, both end armorStage=0 armorHealth=4000 fooding=false; Potato: guest plays Charging host clip, host node gone 483ms guest 526ms (43ms), spudow log + death anim/done logs; zombie death headHidden=true Death; Lostcity Gargantuar guest dropHead id=20; PF zombie guest havePlantfood=true and forced pfParCD=0 spawns PFLightning (lane.prjLayer 1->2)"
+    },
+    "probeR32Almanac": {
+      "result": "PASS",
+      "checks": "5/5",
+      "seconds": 33.0,
+      "testedOn": "5f3a3766",
+      "notes": "host plant card 1->12 guest 12; hosts scrowR both scroll.x=-500; zombie tab both win=1 zombie=0; guest real click zombie card 3 -> host+guest zombie=3"
+    },
+    "probeR32Map": {
+      "result": "PASS",
+      "checks": "2/2",
+      "seconds": 25.2,
+      "testedOn": "cd7cfcba",
+      "notes": "cross viewport host 1280x820 + guest 844x390 touch: 14-step drag max |host-guest mapX|=0.063px; after release both velocity=0 final diff=0.063px; final 5f3a only changed Almanac, world-map code identical (unit-covered)"
+    },
+    "probeR29": {
+      "result": "PASS",
+      "checks": "8/8",
+      "seconds": 67.1,
+      "testedOn": "5f3a3766",
+      "notes": "updated probe to native pm.die() flow and new plantdeath log text; sound guard, injected update guard, Death once, Produce, potato body+spudow+done, pea pop, sun confirm, Snow"
+    },
+    "probeFood": {
+      "result": "PASS",
+      "checks": "1/1",
+      "seconds": 49.1,
+      "testedOn": "5f3a3766"
+    },
+    "probeR30Input": {
+      "result": "PASS",
+      "checks": "3/3",
+      "seconds": 47.8,
+      "testedOn": "5f3a3766"
+    },
+    "probeR27": {
+      "result": "PASS",
+      "checks": "10/10",
+      "seconds": 103.3,
+      "testedOn": "5f3a3766"
+    },
+    "verifyRound14": {
+      "result": "PASS",
+      "checks": "21/21",
+      "seconds": 180.0,
+      "testedOn": "5f3a3766"
+    },
+    "candidatePlatformVerify": {
+      "result": "PASS",
+      "exitCode": 0,
+      "testedOn": "5f3a3766",
+      "log": "local/tmp/candidate-verify-f.log"
+    },
+    "publicPlatformVerify": {
+      "result": "PASS",
+      "exitCode": 0,
+      "testedOn": "5f3a3766",
+      "log": "local/tmp/public-verify-f.log",
+      "coopHttp": 200,
+      "coopBytes": 515932,
+      "coopSha256": "5f3a3766483d2705203ba293115dc1c6720579e84ec79d9808a52452ac83ac3c"
+    },
+    "qaCleanup": {
+      "dataFilesRemoved": "rooms-public qa room removed=1 blobsRemoved=1; candidate removed=1 blobsRemoved=1",
+      "kept": [
+        "131313",
+        "19191"
+      ],
+      "tasksRestarted": [
+        "GameLobby-Lan",
+        "GameLobby-Public"
+      ],
+      "endpointRoomsAfter": [
+        "131313",
+        "19191"
+      ]
+    }
+  },
+  "knownLimits": [
+    "Only zombie prefabs that configure zombieHead/zombieArm have independent flying head/arm drops (e.g. lostcitygargantuar, kongfu bronze, pirate pelican); ordinary mummies only hide head slots exactly as native Zombie.playDie o=true does.",
+    "Plant Food zombie glow/lightning verified by havePlantfood=true and native plantFoodPar spawning PFLightning; material uniform visuals not pixel-compared.",
+    "Potato/Wall-nut probes trigger host native food(true)/die() (same methods the game invokes) rather than clicking Plant Food cards; guest node destruction lags host by ~43ms (snapshot link).",
+    "probe-r32-map ran on cd7cfcba (velocity/map fixes); final 5f3a3766 only changed Almanac scroll/host click and was re-verified by 110/110 unit tests + Almanac probe + platform flows.",
+    "Snow freeze>0/icetrap not retriggered; probe-r27 Snow test remains chill=5/freeze=0. Touch/mouse probes run in headless Edge emulation, not physical phones.",
+    "Plant death-done event is timestamped from native PlayDeathParticle; if a future plant subclass calls it outside die COMPLETE the event may be early; current bundle calls only from Plant.die COMPLETE/immediate."
+  ]
+}

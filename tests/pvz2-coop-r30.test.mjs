@@ -25,7 +25,7 @@ test('world map guest drag pans locally and host drag intents broadcast promptly
   assert.match(guard, /guestDragState\.down && guestDragState\.moved/);
   assert.match(guard, /guestDragState\.upAt && Date\.now\(\) - guestDragState\.upAt < 260/);
   const click = block('hostHandleClickIntent');
-  assert.match(click, /cw\.velocity = dx; cw\.moveBy\(dx, 0\);/);
+  assert.match(click, /cw\.velocity = 0; cw\.moveBy\(dx, 0\);/);
   assert.match(click, /m\.dxMap != null/);
   assert.match(click, /\(Number\(m\.dx\) \|\| 0\) \* 1024/);
   assert.doesNotMatch(click, /\* ws;/);

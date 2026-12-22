@@ -54,8 +54,9 @@ test('Round 29 missing animations: deathAnims hold, produceFx, explosion plant b
   assert.match(apply, /guest produce animation id=/);
   assert.match(apply, /__coopHoldAnimUntil/);
   assert.match(apply, /plant reconcile must run AFTER explosion\/death FX marking/);
-  const exp = block('guestPlayExplosionFx');
-  assert.match(exp, /guest plant death animation/);
+  assert.match(COOP, /guest plant death anim id=/);
+  assert.match(block('installPlantFxHooks'), /hostPlantDeaths/);
+  assert.match(block('applySnapshot'), /plantDeathDone/);
   assert.match(block('reconcileList'), /deadEnt\.__coopHoldUntil/);
 });
 

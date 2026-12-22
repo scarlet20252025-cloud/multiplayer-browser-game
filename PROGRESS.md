@@ -1,3 +1,30 @@
+## Round 32（2026-12-22，release `20261222-pvz2-f`，原版动画逐帧对照 / 叶绿素状态 / 图鉴 / 世界地图锁步）
+
+用户反馈：土豆地雷爆炸动画不严谨、突然删除；身上带叶绿素的僵尸状态没同步；主机僵尸死亡断头动画没播放（只有普通死亡）；坚果墙叶绿素升级动画只播一下、没变成升级状态；图鉴只同步打开、没同步当前页；选关界面客机拖动屏幕时主机拖动速度不一样导致画面错位；要求所有动画以主机原版为验收基准。
+
+### 发现与修复
+- **土豆地雷爆炸/本体动画**：原生 `Plant.die()` 立即把植物移出池子但节点会保留到死亡 clip 播完（`Charging`/`Death_Baby`），第 14 帧 `explode` 才调用 `explodeSqudow1x1`，COMPLETE 时 `playDeathParticle()+node.destroy()`；旧实现只在 `explode` 事件给客机一个 650ms 硬编码 hold，并且按 `deathAnm` 猜测，常被快照/reconcile 提前删除。现在主机包装 `Plant.prototype.die` 记录 `{id,type,anim,speed,immediate,ts}`，包装 `playDeathParticle` 记录死亡完成时刻，快照下发 `plantDeaths/plantDeathDone`；客机 `guestPlayPlantDeathAnim` 用**主机同一个 clip 名和主机实际 timeScale** 播放（不再用被本地修改过的 deathAnm），`applyAnimEx/maintainMirrorAnim` 在 dying 期间不覆盖，爆炸事件只补原生 spudow 粒子，等主机 `plantDeathDone` 再镜像 `playDeathParticle` 并销毁。完整性检查和 resync 的 `clearMirrors(true)` 都会保留 hold 中的死亡动画。探针实测：客机 `Charging` 实际保持，主机关闭节点 483ms、客机 526ms（差 43ms，阈值 150ms）；客机日志有 `guest plant death anim`、`guest explosion spudow`、`guest plant death done`。
+- **坚果墙叶绿素升级**：原生坚果 Food 的帧事件 `wearArmor` 才设置 `armorStage=0/armorHealth=4000` 并显示 ARMOR 槽，`foodEnd` 帧结束；旧客机直接调用原生 `ent.food(true)/foodEnd()` 但 `silenceMirrorDb` 吞掉事件，且快照没有 armor 状态，导致只播一下 Food 永远不升级。现在客机用纯视觉 `guestPlantFoodVisualStart/End`（原生 `foodLight` 粒子 Start/End、body 重挂到 foodPlantLayer 再归位，不再触发 health/specialPlantFood/die 等副作用）；快照新增 `foodable/armorStage/armorHealth/hurtStage/grown/activated/growthCountdown/deathAnm`，`updatePlantMirror` 逐字段容错同步，并在 `armorStage` 变化时调用原生 `setArmor(stage)` 显示 ARMOR 槽；`produceFx` 在 Food 期间跳过以免打断 Food。实测（修复了 `armorToughness` 只读属性抛错中断整个状态同步的 bug）：主机第 7 个采样点出现 `armorStage=0/armorHealth=4000`，客机第 8 个采样点跟随（延迟 40ms）；客机 Food 动画持续多帧，结束后任意 `fooding=false`、双端 `armorStage=0/armorHealth=4000`。
+- **僵尸死亡与断头**：原生 `playDie(o=true)` 会 `body.showHead(false)` 隐藏头部槽，带有独立 `zombieHead` 预制体的僵尸（实测 `lostcitygargantuar` 有）会 `dropHead(dir)` 生成物理掉落头（`drop()` 抛物线 + 旋转），普通木乃伊没有独立头预制体，只隐藏头槽——这就是“只有普通死亡动画”。现在快照新增 `head/arm/pf/sun/green/stun/butter/scale`；主机包装 `dropHead`/`breakArm` 记录 `headDrops/armDrops`；`playDie` 记录 `head` 标志与方向并修正 `Death` 动画名 fallback（不再回退到 Walk/Idle）；客机死亡事件设置 `showHead(false)`，`headDrops` 事件调用不产生掉落护甲的 `guestDropZombieHead`（走原生 `dropHead`/`drop` 同一预制体和物理），`armDrops` 调 `guestDropZombieArm`；存活时按快照 `showHead/showArm`。实测：普通木乃伊死亡客机 `headHidden=true`、`Death` 播放；`lostcitygargantuar` 死亡客机日志 `guest dropHead id=20`，与主机 `host dropHead id=20` 对应。
+- **身上带叶绿素的僵尸**：原版状态是 `havePlantfood`，通过材质 uniform `plantfood` 做 0↔1 脉冲泛光并每 3–6s 在脚下生成 `PFLightning` 粒子；旧快照没传该字段。现在快照带 `pf`，客机设置 `havePlantfood` 并由每帧 `shouldMaterial()` 驱动 plantfood 材质泛光、`chilibeanPoisoning` 绿色材质、在 update 中驱动原生 `plantFoodPar(dt)` 生成 PFLightning；死亡时由主机 `producePlantFood` 产生的掉落通过既有 `drops/plantfood` 镜像处理。实测：主机设 `havePlantfood=true` 后客机镜像 `pf=true`、`pfParCD` 从 5 递减到 4.18，强制冷却后原生 `plantFoodPar` 在 lane.prjLayer 生成粒子（children 1→2）。
+- **图鉴同步**：原生 `Almanac.currentWindow`（0 植物/1 僵尸/2 升级）+ `AlmanacPlantPage.currentPlantCF.ID` / `AlmanacZombiePage.currentZombieCF.ID` + `scrollView.getScrollOffset()` 才是“当前页”。现在 `loadModules` 导入 `Almanac`，主机 scene 信息新增 `almanac` 快照（窗口/当前植物/当前僵尸/滚动偏移/奖章窗）并纳入 scene key；客机 `guestApplyAlmanac` 跟随切换 tab、调用原生 `switchPlantID/switchZombieID` 同步详情，滚动按原生约定取负值调用 `scrollToOffset`（之前直接传 `-500` 被钳到 0，正确应为 `+500`）；客机在图鉴 ScrollView 内点击卡片/标签时原生合成鼠标不触发 TOUCH_END，新增 `hostAlmanacClick` 在主机侧对卡片/标签做世界坐标命中并调用同一原生切换方法。实测 5/5：主机点植物卡 1→12 客机同步 12；主机 scrowR 后双端 scroll.x 都是 -500；主机切僵尸页双端 window=1/zombie=0；客机实际点僵尸卡 3 主机+客机都变为 3。
+- **世界地图拖动速度不一致**：`WorldMap.update()` 每帧按 `velocity` 再 `moveBy(velocity)` 并 `/1.05` 衰减；Round30/31 在 guest 本地和 host drag 都写了 `velocity=delta` 后再 `moveBy(delta)`，主机按 33ms 批量 dx 产生更大的惯性附加位移（实测约 1.24 倍），画面越拖越错位。修复：两端应用拖动增量前都 `velocity=0; moveBy(dx)`，主机在 scene 广播中带 `mapVelocity`，客机非拖动时同步宿主速度；`dxMap` 精确 map 空间 delta 保持不变。实测跨视口（主机 1280×820、客机 844×390 触屏）14 步拖动全过程 host/guest `mapX` 最大差 **0.063px**，松手后双方 `velocity=0`、最终差 0.063px。
+
+### 验证
+- 单测：16 个文件 **110/110 pass**（新增 `tests/pvz2-coop-r32.test.mjs` 8 项；更新 r27/r28/r29/r30 过时断言并修正 r32 测试自身）。
+- `probe-r32-anim` **5/5 PASS**（60.1s）：坚果墙叶绿素升级（40ms 跟随、Food 帧、末尾 armor 保留）、土豆地雷死亡逐帧+按时移除（43ms 差、spudow）、叶绿素僵尸状态+闪电粒子、僵尸死亡隐头、`lostcitygargantuar` 独立头掉落。
+- `probe-r32-almanac` **5/5 PASS**（33s）：打开/植物页/滚动/僵尸页/客机点击转发。
+- `probe-r32-map` **2/2 PASS**（25.2s）：跨视口拖动锁步最大差 0.063px、松手 velocity=0 且差 0.063px。
+- 回归：`probe-r29` **8/8 PASS**（67s）、`probe-food` **1/1 PASS**、`probe-r30-input` **3/3 PASS**、`probe-r27` **10/10 PASS**、`verify-round14` **21/21 PASS**（180s）。
+- 发布：全量 provision **8341 文件 / 521,045,899 B**；`coop.js` **515,932 B**，SHA-256 `5f3a3766483d2705203ba293115dc1c6720579e84ec79d9808a52452ac83ac3c`；overlay 406,840 B（SHA-256 `a8fbd2bf…`）；package zip **384,777,657 B**（SHA-256 `ad17d102…`）。候选 `20261222-pvz2-f` 平台验收 **PASS/EXIT=0**，切公网后公网平台验收 **PASS/EXIT=0**；公网 root 200，`/pvz2-gardendless/coop.js` 200 / 515,932 B / 哈希与本地一致。QA 清理（rooms-public 删 1 个 qa 房间、candidate 1 个）并重启 `GameLobby-Lan`/`GameLobby-Public` 后，`/api/rooms` 仅保留 `131313`（pvz2-gardendless）与 `19191`（pvz-coop）。
+- 记录：`builds/verification/pvz2-gardendless-20261222-f.json`；提交并推送 GitHub（`git -c http.version=HTTP/1.1 push origin main`）。
+
+### 边界
+- 独立掉落头/臂只在原生 prefab 配置了 `zombieHead`/`zombieArm` 的僵尸上存在（例如 `lostcitygargantuar`、`kongfu` 铜人、`piratepelican`、`piratseagull` 等）；普通木乃伊按原版只隐藏头槽，不会飞头。
+- 叶绿素僵尸的泛光/闪电通过检查 `havePlantfood=true`、`plantFoodPar` 实际生成粒子验证；材质 uniform 的逐帧视觉未做像素级比对。
+- 坚果墙/土豆探针通过主机原生 `food(true)` / `die()`（与游戏内实际调用同一方法）触发，未逐张点击能量豆卡片；土豆死亡检查使用主机与客机节点存活对照，客机销毁滞后约 43ms（快照链路延迟，节点 destroy 顺序一致）。
+- Snow `freeze>0`/icetrap 等既有边界未在本轮重测；`probe-r27` 中 Snow 实测仍为 chill=5/freeze=0。
+
 ## Round 29（2026-12-22，release `20261221-pvz2-c`，彻底解决卡死与动画/雪球/阳光/选卡补齐）
 
 用户反馈：看门狗截图报 `TypeError: Cannot access property 'getSquareType', this.inLnC is null@index.js:1295`；很多动画缺失（豌豆命中绿色溅射、向日葵产阳光、土豆地雷爆炸前本体动画、僵尸死亡动画），金手指雪球无效/点金手概率卡死，小概率客机捡不到阳光，客机已准备进关而主机仍停在选卡界面（“5/5 未准备”）。

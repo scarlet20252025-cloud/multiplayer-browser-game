@@ -63,13 +63,19 @@ test('Round 27 ash/electric death FX: host playAsh hook records effects, guest r
   assert.match(COOP, /armors: \[\] \}\);/);
 });
 
-test('Round 27 plant food mirror: snapshot food flag; guest runs native food()/foodEnd() and light/body animation', () => {
+test('Round 32 plant food mirror: snapshot food flag; guest uses pure-visual foodLight/body start/end (no native food()/foodEnd side effects)', () => {
   assert.match(COOP, /food: !!p\.fooding/);
   const up = block('updatePlantMirror');
   assert.match(up, /const wantFood = !!p\.food/);
-  assert.match(up, /ent\.food\(true\)/);
-  assert.match(up, /ent\.foodEnd\(\)/);
-  assert.match(up, /__coopFooding/);
+  assert.match(up, /guestPlantFoodVisualStart\(ent\)/);
+  assert.match(up, /guestPlantFoodVisualEnd\(ent\)/);
+  assert.doesNotMatch(up, /ent\.food\(true\)/);
+  assert.doesNotMatch(up, /ent\.foodEnd\(\)/);
+  const start = block('guestPlantFoodVisualStart');
+  assert.match(start, /Particle\.foodLight/);
+  assert.match(start, /ent\.body\.setParent\(layer, true\)/);
+  assert.match(start, /fooding = true/);
+  assert.match(block('guestPlantFoodVisualEnd'), /ent\.body\.setParent\(ent\.node, true\)/);
 });
 
 test('Round 27 projectile smoothness: fresh netId per shot, velocity extrapolation, infinite playTimes -1', () => {

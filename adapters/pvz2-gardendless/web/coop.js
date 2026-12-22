@@ -1935,6 +1935,92 @@ function installAwardHooks() {
   A.prototype.__coopAwardHook = true;
   pushLog('patch', 'award hook installed');
 }
+// Round 32: Almanac (图鉴) state — native Almanac has currentWindow (0 plants/1 zombies/2
+// upgrades); AlmanacPlantPage/AlmanacZombiePage keep currentPlantCF/currentZombieCF and a
+// ScrollView whose offset changes when the user presses the page arrows or drags the list.
+function almanacHostSnapshot() {
+  try {
+    const al = M.Almanac && M.Almanac.component;
+    if (!al) return null;
+    const scrollOf = (page) => {
+      try { const sv = page && page.scrollView; const o = sv && sv.getScrollOffset ? sv.getScrollOffset() : null; return o ? { x: Math.round((Number(o.x) || 0) * 10) / 10, y: Math.round((Number(o.y) || 0) * 10) / 10 } : null; } catch (e) { return null; }
+    };
+    const win = Number(al.currentWindow) || 0;
+    const out = { win, plant: null, zombie: null, scroll: null, medals: !!(al.MedalsWindow && al.MedalsWindow.node && al.MedalsWindow.node.active) };
+    if (win === 0 && al.almanacPlant) {
+      out.plant = al.almanacPlant.currentPlantCF ? al.almanacPlant.currentPlantCF.ID : null;
+      out.scroll = scrollOf(al.almanacPlant);
+    } else if (win === 1 && al.almanacZombie) {
+      out.zombie = al.almanacZombie.currentZombieCF ? al.almanacZombie.currentZombieCF.ID : null;
+      out.scroll = scrollOf(al.almanacZombie);
+    } else if (win === 2 && al.almanacUpgrade) {
+      out.scroll = scrollOf(al.almanacUpgrade);
+    }
+    return out;
+  } catch (e) { return null; }
+}
+function guestApplyAlmanac(info) {
+  try {
+    if (ROLE !== 'guest' || sceneName() !== 'almanacScene') return false;
+    const a = info && info.almanac;
+    const al = M.Almanac && M.Almanac.component;
+    if (!a || !al) return false;
+    try { if (al.isBusy && al.isBusy()) return false; } catch (e0) { /* ignore */ }
+    const win = Number(a.win) || 0;
+    if ((Number(al.currentWindow) || 0) !== win) {
+      co._applyingAlmanac = true;
+      try {
+        if (win === 0 && typeof al.switchToPlants === 'function') al.switchToPlants();
+        else if (win === 1 && typeof al.switchToZombies === 'function') al.switchToZombies();
+        else if (win === 2 && typeof al.switchToUpgrades === 'function') al.switchToUpgrades();
+      } catch (e0) { /* ignore */ }
+      co._applyingAlmanac = false;
+      return true;
+    }
+    const page = win === 0 ? al.almanacPlant : (win === 1 ? al.almanacZombie : al.almanacUpgrade);
+    if (!page) return false;
+    if (win === 0 && a.plant != null && !page.waiting) {
+      const cur = page.currentPlantCF;
+      if (!cur || String(cur.ID) !== String(a.plant)) {
+        const cf = (page.plantCFs || []).find(c => c && (String(c.ID) === String(a.plant) || String(c.oID) === String(a.plant)));
+        if (cf) {
+          page.currentPlantCF = cf; co._applyingAlmanac = true;
+          try { const r = page.switchPlantID(cf.ID); if (r && typeof r.catch === 'function') r.catch(() => {}); } catch (e0) { /* ignore */ }
+          co._applyingAlmanac = false;
+          pushLog('almanac', 'guest switchPlantID -> ' + cf.ID);
+          return true;
+        }
+      }
+    } else if (win === 1 && a.zombie != null && !page.waiting) {
+      const cur = page.currentZombieCF;
+      if (!cur || String(cur.ID) !== String(a.zombie)) {
+        const cf = (page.zombieCFs || []).find(c => c && (String(c.ID) === String(a.zombie) || String(c.oID) === String(a.zombie)));
+        if (cf) {
+          page.currentZombieCF = cf; co._applyingAlmanac = true;
+          try { const r = page.switchZombieID(cf.ID); if (r && typeof r.catch === 'function') r.catch(() => {}); } catch (e0) { /* ignore */ }
+          co._applyingAlmanac = false;
+          pushLog('almanac', 'guest switchZombieID -> ' + cf.ID);
+          return true;
+        }
+      }
+    }
+    if (a.scroll && page.scrollView && page.scrollView.scrollToOffset) {
+      try {
+        const o = page.scrollView.getScrollOffset ? page.scrollView.getScrollOffset() : null;
+        const dx = Math.abs((Number(o && o.x) || 0) - Number(a.scroll.x));
+        const dy = Math.abs((Number(o && o.y) || 0) - Number(a.scroll.y));
+        if (dx > 4 || dy > 4) {
+          const ccx = getCC();
+          pushLog('almanac', 'guest scroll -> ' + JSON.stringify(a.scroll) + ' cur=' + JSON.stringify(o));
+          // Native Almanac scrowL/R passes the NEGATED getScrollOffset() value to scrollToOffset (offset
+          // convention: getScrollOffset returns -offset). Passing a.scroll.x directly clamped to 0.
+          page.scrollView.scrollToOffset(new ccx.Vec2(-(Number(a.scroll.x) || 0), -(Number(a.scroll.y) || 0)), 0.1);
+        }
+      } catch (e0) { /* ignore */ }
+    }
+    return true;
+  } catch (e) { return false; }
+}
 function computeHostSceneInfo() {
   hostMaybeNewLevel();
   try { captureHostAward(); } catch (e) { /* ignore */ }
@@ -1954,10 +2040,13 @@ function computeHostSceneInfo() {
       info.currentWM = cw ? (cw.displayEnum ?? 0) : null; // null = world map still loading; don't broadcast a bogus WM
       if (cw) sceneState.lastHostWM = cw.displayEnum ?? 0;
       info.mapX = cw ? cw.mapX : null;
+      info.mapVelocity = cw ? (Number(cw.velocity) || 0) : 0;
       info.chooserPos = (M.AllPlayerProperties?.currentPlayer?.worldProps || {}).worldChooserPos ?? 0;
       info.busy = !!(wm && wm.isBusy && wm.isBusy());
       info.wmPanel = { setting: !!(wm && wm.settingWindow && wm.settingWindow.active), arcade: !!(wm && wm.arcadeWindow && wm.arcadeWindow.active) };
     } catch { info.currentWM = sceneState.lastHostWM ?? 0; }
+  } else if (sc === 'almanacScene') {
+    try { info.almanac = almanacHostSnapshot(); } catch (e) { info.almanac = null; }
   } else if (sc === 'storeScene') {
     try { info.tab = detectStoreTab(M.Store?.component); } catch { info.tab = null; }
   } else if (sc === 'awardScene') {
@@ -1984,7 +2073,7 @@ function computeHostSceneInfo() {
   }
   return info;
 }
-function hostSceneKeyOf(info) { return [info.scene, info.currentWM ?? '', info.levelEpoch ?? '', info.tab ?? '', info.choosing ? 1 : 0, info.award ? [info.award.type, info.award.param, info.award.next, info.award.toMap ? 1 : 0].join(',') : '', info.mainPanel ? [info.mainPanel.setting ? 1 : 0, info.mainPanel.players ? 1 : 0].join(',') : '', info.wmPanel ? [info.wmPanel.setting ? 1 : 0, info.wmPanel.arcade ? 1 : 0].join(',') : ''].join('|'); }
+function hostSceneKeyOf(info) { return [info.scene, info.currentWM ?? '', info.levelEpoch ?? '', info.tab ?? '', info.choosing ? 1 : 0, info.award ? [info.award.type, info.award.param, info.award.next, info.award.toMap ? 1 : 0].join(',') : '', info.mainPanel ? [info.mainPanel.setting ? 1 : 0, info.mainPanel.players ? 1 : 0].join(',') : '', info.wmPanel ? [info.wmPanel.setting ? 1 : 0, info.wmPanel.arcade ? 1 : 0].join(',') : '', info.almanac ? [info.almanac.win, info.almanac.plant, info.almanac.zombie, info.almanac.scroll ? [info.almanac.scroll.x, info.almanac.scroll.y].join(',') : ''].join(',') : ''].join('|'); }
 function guestApplyMainPanels(info) {
   try {
     if (ROLE !== 'guest' || !info || info.scene !== 'mainScene' || !info.mainPanel) return;
@@ -2019,7 +2108,11 @@ function guestApplyWorldMapX(info) {
     // back to the host's slightly-behind mapX until 260ms after release.
     if (guestDragState.down && guestDragState.moved) return;
     if (guestDragState.upAt && Date.now() - guestDragState.upAt < 260) return;
-    if (Math.abs((Number(cur.mapX) || 0) - x) > 0.5) { cur.velocity = 0; cur.mapX = x; }
+    // Round 32: mirror host map velocity too (host's own drag has native inertia). While the
+    // guest is dragging or within 260ms after release, keep the local position untouched.
+    const v = Number(info.mapVelocity) || 0;
+    if (Math.abs((Number(cur.mapX) || 0) - x) > 0.5) { cur.mapX = x; }
+    if (Number(cur.velocity || 0) !== v) { try { cur.velocity = v; } catch (e) { /* ignore */ } }
   } catch (e) { /* ignore */ }
 }
 function sendSceneBroadcast(force) {
@@ -2197,6 +2290,9 @@ async function guestApplyHostScene(info) {
       else await K.GoToScene('almanacScene');
       await guestWaitScene('almanacScene', 20000);
     }
+    // Round 32: sync the selected plant/tab/scroll once the scene exists; repeated scene
+    // broadcasts (700ms) keep applying further host changes.
+    try { await waitUntil(() => !!M.Almanac && !!M.Almanac.component, 3000, 'almanac component', 100).catch(() => false); guestApplyAlmanac(info); } catch (e) { /* ignore */ }
     return;
   }
   if (target === 'zenGardenScene') {
@@ -2276,7 +2372,7 @@ async function guestFollowHostScene(info) {
   if (info.scene === 'splashScene' || info.scene === 'preSplashScene') return;
   if (sceneState.applying) return;
   if (Date.now() < (sceneState.nextFollowAt || 0)) return;
-  if (guestSceneMatches(info)) { sceneState.nextFollowAt = 0; if (info.scene === 'worldMapScene') guestApplyWorldMapX(info); sendSceneAck(info); return; }
+  if (guestSceneMatches(info)) { sceneState.nextFollowAt = 0; if (info.scene === 'worldMapScene') guestApplyWorldMapX(info); else if (info.scene === 'almanacScene') guestApplyAlmanac(info); sendSceneAck(info); return; }
   sceneState.applying = true; sceneState.lastFollowAt = Date.now(); sceneState.lastError = null;
   try {
     await guestApplyHostScene(info);
@@ -2365,7 +2461,7 @@ function installMenuClickForwarding() {
                   // different visible/design resolutions, 1280 vs 1024, which made host pan 1.25x
                   // farther). The exact same map delta is sent to the host via dxMap below.
                   const localDx = (dxPx / rect.width) * 1024;
-                  if (localDx) { try { cwG.velocity = localDx; } catch (e) { /* ignore */ } try { cwG.moveBy(localDx, 0); } catch (e) { /* ignore */ } }
+                  if (localDx) { try { cwG.velocity = 0; } catch (e) { /* ignore */ } try { cwG.moveBy(localDx, 0); } catch (e) { /* ignore */ } }
                   guestDragState.pendingDx += localDx;
                   guestDragState.pendingDy = (guestDragState.pendingDy || 0) + (dyPx / rect.height) * 1024;
                 }
@@ -2423,6 +2519,49 @@ function dispatchSyntheticMouse(type, clientX, clientY, buttons) {
     cv.dispatchEvent(ev); return true;
   } catch { return false; }
 }
+// Round 32: synthetic MouseEvents reach normal menu buttons but not Almanac cards (they listen
+// TOUCH_END inside a ScrollView). For guest clicks on the Almanac, hit-test card/tab nodes
+// directly in UI/world space and run the same native switch methods host clicks use.
+function hostAlmanacClick(fx, fy) {
+  try {
+    if (ROLE !== 'host' || sceneName() !== 'almanacScene') return false;
+    const al = M.Almanac && M.Almanac.component; if (!al) return false;
+    const v = cc.view.getVisibleSize(); const pt = new cc.Vec2(fx * v.width, (1 - fy) * v.height);
+    const inBox = (node) => {
+      try {
+        if (!node || !node.isValid || !node.activeInHierarchy) return false;
+        const ut = node.getComponent && node.getComponent(cc.UITransform);
+        if (ut && ut.getBoundingBoxToWorld) { const b = ut.getBoundingBoxToWorld(); return !!b && pt.x >= b.x && pt.x <= b.x + b.width && pt.y >= b.y && pt.y <= b.y + b.height; }
+        const w = node.worldPosition; return !!w && Math.abs(w.x - pt.x) < 80 && Math.abs(w.y - pt.y) < 110;
+      } catch (e) { return false; }
+    };
+    const hitTab = (comp) => {
+      try {
+        let n = comp && (comp.node || comp); if (!n) return false;
+        for (let d = 0; d < 3 && n; d++) { if (inBox(n)) return true; n = n.parent; }
+      } catch (e) { /* ignore */ }
+      return false;
+    };
+    if (hitTab(al.zombieIcon) && (Number(al.currentWindow) | 0) !== 1) { al.switchToZombies(); pushLog('almanac', 'host click tab zombies'); return true; }
+    if (hitTab(al.upgradeIcon) && (Number(al.currentWindow) | 0) !== 2) { al.switchToUpgrades(); pushLog('almanac', 'host click tab upgrades'); return true; }
+    if (hitTab(al.plantIcon) && (Number(al.currentWindow) | 0) !== 0) { al.switchToPlants(); pushLog('almanac', 'host click tab plants'); return true; }
+    const win = Number(al.currentWindow) | 0;
+    const page = win === 0 ? al.almanacPlant : (win === 1 ? al.almanacZombie : null); if (!page) return false;
+    const arr = win === 0 ? page.plantCFs : page.zombieCFs;
+    for (const cf of (arr || [])) {
+      if (!cf || !cf.node || !inBox(cf.node)) continue;
+      if (win === 0) {
+        if (page.currentPlantCF === cf) return true;
+        page.currentPlantCF = cf; try { const r = page.switchPlantID(cf.ID); if (r && typeof r.catch === 'function') r.catch(() => {}); } catch (e) { /* ignore */ }
+        pushLog('almanac', 'host click plant card -> ' + cf.ID); return true;
+      }
+      if (page.currentZombieCF === cf) return true;
+      page.currentZombieCF = cf; try { const r = page.switchZombieID(cf.ID); if (r && typeof r.catch === 'function') r.catch(() => {}); } catch (e) { /* ignore */ }
+      pushLog('almanac', 'host click zombie card -> ' + cf.ID); return true;
+    }
+    return false;
+  } catch (e) { return false; }
+}
 function hostHandleClickIntent(m) {
   try {
     const type = String(m.type || 'down');
@@ -2451,7 +2590,7 @@ function hostHandleClickIntent(m) {
         // Prefer the exact map-space delta computed by the guest (dxMap); legacy dx is a
         // fraction of the guest's 1024-unit logical width. Both pan the same map distance.
         const dx = (m.dxMap != null) ? (Number(m.dxMap) || 0) : ((Number(m.dx) || 0) * 1024);
-        if (dx) { cw.velocity = dx; cw.moveBy(dx, 0); }
+        if (dx) { cw.velocity = 0; cw.moveBy(dx, 0); }
         try { sendSceneBroadcast(false); } catch (e2) { /* ignore */ }
         return true;
       } catch (e) { return false; }
@@ -2469,7 +2608,11 @@ function hostHandleClickIntent(m) {
     if (type === 'up') {
       if (!hostClickState.down) return false;
       hostClickState.down = false;
-      return dispatchSyntheticMouse('mouseup', cx, cy, 0);
+      const okNative = dispatchSyntheticMouse('mouseup', cx, cy, 0);
+      // Almanac cards/tabs are TOUCH_END inside a ScrollView and don't respond to synthetic
+      // mouse events; run the authoritative hit-test as well (idempotent if native already hit).
+      if (sceneName() === 'almanacScene') { try { if (hostAlmanacClick(fx, fy)) return true; } catch (e) { /* ignore */ } }
+      return okNative;
     }
     return false;
   } catch { return false; }
@@ -2519,7 +2662,7 @@ async function guestApplyResync(m) {
     if (m.scene) { sceneState.hostInfo = m.scene; if (m.scene.hostName) connState.peerName = m.scene.hostName; }
     const inSameLevel = sceneName() === 'inGameScene' && !!lc() && (Number(m.levelEpoch) || 0) === sceneState.guestLevelEpoch;
     if (m.snapshot && state.frozen && state.guestGameStarted && inSameLevel && !state.ended) {
-      clearMirrors(); pendingSnapshot = null; applySnapshot(m.snapshot);
+      clearMirrors(true); pendingSnapshot = null; applySnapshot(m.snapshot);
     } else if (m.snapshot) {
       pendingSnapshot = m.snapshot;
     }
@@ -2550,6 +2693,7 @@ function guestCheckMirrorIntegrity() {
       const arrIds = new Set(); for (const x of arr) if (x && x.id != null) arrIds.add(x.id);
       for (const [id, e] of map) {
         if (e && e.entity && e.entity.__coopLocalFly) continue; // guest is playing the ~1s collect flight; host already removed it from the list
+        if (e && e.entity && ((e.entity.__coopHoldUntil && Date.now() < e.entity.__coopHoldUntil) || (e.entity.__coopHoldAnimUntil && Date.now() < e.entity.__coopHoldAnimUntil) || e.entity.__coopHostDead)) continue; // Round 32: dying animation in progress, intentionally absent from snapshot
         if (!arrIds.has(id)) { problems.push(kind + ':stale#' + id); if (problems.length > 6) break; }
       }
     }
@@ -3221,7 +3365,7 @@ async function loadModules() {
     'UI', 'Cards', 'SunCount', 'PlantFoodCount', 'FrontYard', 'Droppings', 'dropping', 'sun', 'Sunflower', 'LawnMower', 'CardUIUpper', 'Mouse',
     'ProjectileManager', 'Projectiles', 'NPC_Controller', 'commonShot', 'PauseScreen', 'SettingWindow', 'MultiLanguage', 'Levels',
     'mainScene', 'worldMapScene', 'awardScene', 'Store', 'PlayerProperties', 'Conveyor', 'CoinCount', 'GemCount', 'TicketCount', 'WorldMap',
-    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket', 'Armors', 'PowerupFingers', 'levelPrize', 'Plants', 'AnimationController', 'Particles'];
+    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket', 'Armors', 'PowerupFingers', 'levelPrize', 'Plants', 'AnimationController', 'Particles', 'Almanac'];
   const ns = {};
   for (const n of names) {
     try { ns[n] = await imp(n); } catch (e) { pushWarn('import ' + n + ': ' + (e.message || e)); }
@@ -3281,6 +3425,7 @@ async function loadModules() {
   M.WorldMapScene = ns.worldMapScene?.worldMapScene || null;
   M.AwardScene = ns.awardScene?.awardScene || null;
   M.Store = ns.Store?.Store || null;
+  M.Almanac = ns.Almanac?.Almanac || null;
   M.AllPlayerProperties = ns.PlayerProperties?.AllPlayerProperties || null;
   M.WorldMapSceneDisplayEnum = ns.PlayerProperties?.WorldMapSceneDisplayEnum || null;
   M.Conveyor = ns.Conveyor?.Conveyor || null;
@@ -4052,6 +4197,49 @@ function installPlantFxHooks() {
       SP.__coopProduceHook = true;
       pushLog('patch', 'SunflowerPlant._produce FX hook installed');
     }
+    // Round 32: host-authoritative plant death sequence. Native Plant.die() removes the plant
+    // from the pool immediately but keeps its node until the death clip COMPLETE (or destroys it
+    // right away when deathAnm is empty). Snapshot the exact death clip + host clip speed and a
+    // separate "done" event (fired when native playDeathParticle/node.destroy runs).
+    const PP = M.Plant && M.Plant.prototype;
+    if (PP && typeof PP.die === 'function' && !PP.__coopPlantDeathHook) {
+      const origDie = PP.die;
+      PP.die = function () {
+        try {
+          if (ROLE === 'host' && !this.dead && !this.__coopMirror) {
+            if (!this.__netId) this.__netId = ++netSeq;
+            const anim = String(this.deathAnm || '');
+            let speed = 1;
+            try { speed = Number(this.anmControl && this.anmControl.timeScale) || 1; } catch (e0) { speed = 1; }
+            state.hostPlantDeaths = state.hostPlantDeaths || [];
+            state.hostPlantDeaths.push({ id: this.__netId, type: String(this.Plant_Type || ''), anim: anim.slice(0, 32), speed: Math.round(speed * 1000) / 1000,
+              l: this.lIndex | 0, c: this.cIndex | 0, x: round1(this.worldPositionX), y: round1(this.worldPositionY), immediate: !anim, ts: Date.now(), seq: ++netSeq });
+            if (state.hostPlantDeaths.length > 24) state.hostPlantDeaths.shift();
+            pushLog('plantdeath', 'host plant die id=' + this.__netId + ' type=' + this.Plant_Type + ' anim=' + anim + ' speed=' + speed + ' immediate=' + !anim);
+          }
+        } catch (e0) { /* ignore */ }
+        return origDie.apply(this, arguments);
+      };
+      PP.__coopPlantDeathHook = true;
+      pushLog('patch', 'Plant.die death-anim hook installed');
+    }
+    if (PP && typeof PP.playDeathParticle === 'function' && !PP.__coopPlantDeathDoneHook) {
+      const origParticle = PP.playDeathParticle;
+      PP.playDeathParticle = function () {
+        try {
+          if (ROLE === 'host' && !this.__coopMirror) {
+            if (!this.__netId) this.__netId = ++netSeq;
+            state.hostPlantDeathDone = state.hostPlantDeathDone || [];
+            state.hostPlantDeathDone.push({ id: this.__netId, ts: Date.now(), seq: ++netSeq });
+            if (state.hostPlantDeathDone.length > 24) state.hostPlantDeathDone.shift();
+            pushLog('plantdeath', 'host plant death done id=' + this.__netId);
+          }
+        } catch (e0) { /* ignore */ }
+        return origParticle.apply(this, arguments);
+      };
+      PP.__coopPlantDeathDoneHook = true;
+      pushLog('patch', 'Plant.playDeathParticle done hook installed');
+    }
   } catch (e) { /* ignore */ }
 }
 function installDeathFxHooks() {
@@ -4090,12 +4278,13 @@ function installDeathFxHooks() {
           if (ROLE === 'host' && !this.__coopSkipDeathAnim && !this.dead) {
             if (!this.__netId) this.__netId = ++netSeq;
             let anim = 'Death';
-            try { anim = (this.body && this.body.DeathAnm) || this.deathAnm || animNameOf(this) || 'Death'; } catch (e) { anim = 'Death'; }
+            try { anim = String((this.body && this.body.DeathAnm) || 'Death'); } catch (e) { anim = 'Death'; }
             const dieNow = Date.now();
+            const dropHeadArg = (arguments.length < 5 || arguments[4] !== false) && !!this.haveHead;
             if (!this.__coopDeathRecAt || dieNow - this.__coopDeathRecAt > 3000) {
               this.__coopDeathRecAt = dieNow;
               state.hostDeathAnims = state.hostDeathAnims || [];
-              state.hostDeathAnims.push({ id: this.__netId, type: String(this.Zombie_Type || ''), anim: String(anim).slice(0, 32), l: this.lIndex | 0, x: round1(this.worldPositionX), y: round1(this.worldPositionY), ts: dieNow, seq: ++netSeq });
+              state.hostDeathAnims.push({ id: this.__netId, type: String(this.Zombie_Type || ''), anim: String(anim).slice(0, 32), head: !!dropHeadArg, dir: Number(arguments[1]) || 0, l: this.lIndex | 0, x: round1(this.worldPositionX), y: round1(this.worldPositionY), ts: dieNow, seq: ++netSeq });
               if (state.hostDeathAnims.length > 24) state.hostDeathAnims.shift();
             }
           }
@@ -4106,6 +4295,42 @@ function installDeathFxHooks() {
         return origDie.apply(this, arguments);
       };
       ZP.__coopArmorDeathHook = true;
+    }
+    // Round 32: native dropHead/breakArm spawn separate head/arm prefabs with physics and hide
+    // the body slots. Record them on the host so the guest can run the same drop on its mirror.
+    if (ZP && typeof ZP.dropHead === 'function' && !ZP.__coopHeadDropHook) {
+      const origDropHead = ZP.dropHead;
+      ZP.dropHead = function (dir) {
+        try {
+          if (ROLE === 'host' && !this.__coopMirror && this.haveHead && this.zombieHead) {
+            if (!this.__netId) this.__netId = ++netSeq;
+            state.hostHeadDrops = state.hostHeadDrops || [];
+            state.hostHeadDrops.push({ id: this.__netId, type: String(this.Zombie_Type || ''), dir: Number(dir) || 0, l: this.lIndex | 0, x: round1(this.worldPositionX), y: round1(this.worldPositionY), ts: Date.now(), seq: ++netSeq });
+            if (state.hostHeadDrops.length > 24) state.hostHeadDrops.shift();
+            pushLog('deathfx', 'host dropHead id=' + this.__netId);
+          }
+        } catch (e) { /* ignore */ }
+        return origDropHead.apply(this, arguments);
+      };
+      ZP.__coopHeadDropHook = true;
+      pushLog('patch', 'Zombie.dropHead hook installed');
+    }
+    if (ZP && typeof ZP.breakArm === 'function' && !ZP.__coopArmDropHook) {
+      const origBreakArm = ZP.breakArm;
+      ZP.breakArm = function (dir) {
+        try {
+          if (ROLE === 'host' && !this.__coopMirror && this.haveArm && this.zombieArm) {
+            if (!this.__netId) this.__netId = ++netSeq;
+            state.hostArmDrops = state.hostArmDrops || [];
+            state.hostArmDrops.push({ id: this.__netId, type: String(this.Zombie_Type || ''), dir: Number(dir) || 0, l: this.lIndex | 0, x: round1(this.worldPositionX), y: round1(this.worldPositionY), ts: Date.now(), seq: ++netSeq });
+            if (state.hostArmDrops.length > 24) state.hostArmDrops.shift();
+            pushLog('deathfx', 'host breakArm id=' + this.__netId);
+          }
+        } catch (e) { /* ignore */ }
+        return origBreakArm.apply(this, arguments);
+      };
+      ZP.__coopArmDropHook = true;
+      pushLog('patch', 'Zombie.breakArm hook installed');
     }
     // Round 30: reset per-zombie death record when a pooled zombie is enabled again.
     if (ZP && typeof ZP.characterOnEnable === 'function' && !ZP.__coopDeathResetHook) {
@@ -4136,11 +4361,16 @@ function guestPlayExplosionFx(fx) {
         const d = e.data || {};
         if (Number(d.l) !== Number(fx.l) || Number(d.c) !== Number(fx.c)) continue;
         if (!/potato|squash/i.test(String(ent.Plant_Type || ''))) continue;
-        ent.__coopHoldUntil = Date.now() + 650; ent.__coopHoldAnimUntil = Date.now() + 650;
-        const an = ent.deathAnm || 'Charging';
-        try { if (ent.db && typeof ent.db.playAnimation === 'function') ent.db.playAnimation(String(an), 1); } catch (e2) { /* ignore */ }
-        ent.__coopAnim = String(an); ent.__coopHostAnimActive = false;
-        pushLog('explosionfx', 'guest plant death animation ' + an);
+        if (!ent.__coopPlantDying) {
+          // Fallback only when the host Plant.die event was missed: use the host explosion's
+          // plantAnim (recorded from host deathAnm), never the guest's mutated local deathAnm.
+          const an = String(fx.plantAnim || 'Charging');
+          ent.__coopPlantDying = true; ent.__coopPlantDeathAnim = an;
+          ent.__coopHoldUntil = Date.now() + 1800; ent.__coopHoldAnimUntil = ent.__coopHoldUntil;
+          try { if (ent.db && typeof ent.db.playAnimation === 'function') ent.db.playAnimation(an, 1); } catch (e2) { /* ignore */ }
+          ent.__coopAnim = an; ent.__coopHostAnimActive = false;
+          pushLog('explosionfx', 'guest plant fallback death animation ' + an);
+        }
       }
     } catch (e2) { /* ignore */ }
     const cc = getCC();
@@ -4165,8 +4395,10 @@ function installExplosionFxHooks() {
             try { const wp = this.plantPoint && this.plantPoint.worldPosition || this.node && this.node.worldPosition; if (wp) { x = round1(wp.x); y = round1(wp.y); } } catch (e) { /* ignore */ }
             let cherry = false;
             try { cherry = kind === 'cherry' ? !!arguments[1] : false; } catch (e2) { cherry = false; }
+            let plantAnim = '';
+            try { const pds = state.hostPlantDeaths || []; for (let i = pds.length - 1; i >= 0; i--) { if (Number(pds[i].l) === (this.lIndex | 0) && Number(pds[i].c) === (this.cIndex | 0) && Date.now() - pds[i].ts < 2500) { plantAnim = String(pds[i].anim || ''); break; } } } catch (e2) { plantAnim = ''; }
             state.hostExplosions = state.hostExplosions || [];
-            state.hostExplosions.push({ kind, cherry, l: this.lIndex | 0, c: this.cIndex | 0, x, y, ts: Date.now(), seq: ++netSeq });
+            state.hostExplosions.push({ kind, cherry, plantAnim, l: this.lIndex | 0, c: this.cIndex | 0, x, y, ts: Date.now(), seq: ++netSeq });
             if (state.hostExplosions.length > 24) state.hostExplosions.shift();
           } catch (e) { /* ignore */ }
         }
@@ -5096,7 +5328,12 @@ function buildSnapshot() {
     seenP.add(p);
     if (!p.__netId) p.__netId = ++netSeq;
     plants.push({ id: p.__netId, type: p.Plant_Type, l: p.lIndex, c: p.cIndex, hp: Math.round(p.health), dead: !!p.dead,
-      x: round1(p.worldPositionX), y: round1(p.worldPositionY), anim: animNameOf(p), animT: animTimeOf(p), food: !!p.fooding });
+      x: round1(p.worldPositionX), y: round1(p.worldPositionY), anim: animNameOf(p), animT: animTimeOf(p), food: !!p.fooding,
+      foodable: !!p.foodable, foodT: round2(p.anmControl ? p.anmControl.timeScale : 1),
+      armorStage: (p.armorStage != null ? Number(p.armorStage) : null), armorHealth: (p.armorHealth != null ? Math.round(p.armorHealth) : null),
+      armorToughness: (p.armorToughness != null ? Math.round(p.armorToughness) : null), hurtStage: (p.hurtStage != null ? Number(p.hurtStage) : null),
+      grown: (p.grown != null ? !!p.grown : null), activated: (p.activated != null ? !!p.activated : null),
+      growthCountdown: (p.growthCountdown_ != null ? round2(p.growthCountdown_) : null), deathAnm: String(p.deathAnm || '') });
   }
   const zombies = [];
   const seenZ = new Set();
@@ -5115,6 +5352,8 @@ function buildSnapshot() {
     zombies.push({ id: z.__netId, type: z.Zombie_Type, l, c: z.cIndex, x: round1(z.worldPositionX), y: round1(z.worldPositionY),
       ht: round1(z.height || 0), hp: Math.round(z.health), armor: armors, armors: armorFull, dead: !!z.dead, rev: !!z.reversed, hyp: !!z.hypnotized,
       freeze: round2(z.freeze || 0), chill: round2(z.chill || 0),
+      head: !!z.haveHead, arm: !!z.haveArm, pf: !!z.havePlantfood, sun: !!(Number(z.haveSun) > 0), green: !!z.chilibeanPoisoning,
+      stun: round2(z.stunned || 0), butter: round2(z.butterStun || 0), scale: round2(Number(z.scale) || 1),
       anim: animNameOf(z), animT: animTimeOf(z), eat: !!z.isEating, hurt: round2(z.hurting || 0) });
   }
   const suns = [];
@@ -5214,6 +5453,10 @@ function buildSnapshot() {
   let explosions = []; try { explosions = (state.hostExplosions || []).slice(-12); } catch { explosions = []; }
   let deathAnims = []; try { deathAnims = (state.hostDeathAnims || []).slice(-12); } catch { deathAnims = []; }
   let produceFx = []; try { produceFx = (state.hostProduceFx || []).slice(-12); } catch { produceFx = []; }
+  let plantDeaths = []; try { plantDeaths = (state.hostPlantDeaths || []).slice(-16); } catch { plantDeaths = []; }
+  let plantDeathDone = []; try { plantDeathDone = (state.hostPlantDeathDone || []).slice(-16); } catch { plantDeathDone = []; }
+  let headDrops = []; try { headDrops = (state.hostHeadDrops || []).slice(-12); } catch { headDrops = []; }
+  let armDrops = []; try { armDrops = (state.hostArmDrops || []).slice(-12); } catch { armDrops = []; }
   let conveyor = null; try { if (c.gameStarted || !chooserMode) conveyor = hostConveyorSnapshot(); } catch { conveyor = null; }
   let drops = []; try { drops = hostAllDrops().filter(d => d.kind !== 'sun').map(d => ({ id: d.id, kind: d.kind, value: d.value, gold: d.gold, x: d.x, y: d.y, h: d.h })); } catch { drops = []; }
   let graves = []; try { graves = hostTombs(); } catch { graves = []; }
@@ -5239,7 +5482,7 @@ function buildSnapshot() {
     paused: !!uiComp()?.paused,
     gs: (() => { try { return Number(M.UIExports?.gamingSpeed) || 1; } catch { return 1; } })(),
     lawn: M.FrontYard?.CurrentLawnID ?? null,
-    dyingZombies, ashFx, explosions, deathAnims, produceFx, conveyor, drops, graves,
+    dyingZombies, ashFx, explosions, deathAnims, produceFx, plantDeaths, plantDeathDone, headDrops, armDrops, conveyor, drops, graves,
   };
   snap.hash = computeSnapHash(snap);
   state.lastHash = snap.hash;
@@ -6304,9 +6547,11 @@ function destroyMirror(e) {
   // orphan visuals behind. Finish the native food end/cleanup first when applicable.
   try {
     if (e.__coopMirrorKind === 'plant' || e.__coopFooding) {
-      if (e.__coopFooding && typeof e.foodEnd === 'function') { try { e.foodEnd(); } catch (e2) { /* ignore */ } }
+      // Round 32: pure-visual teardown (never native foodEnd on a mirror).
+      if (e.__coopFooding) { try { guestPlantFoodVisualEnd(e); } catch (e2) { /* ignore */ } }
       e.__coopFooding = false;
       if (e.foodLightParticle && e.foodLightParticle.isValid !== false) { try { e.foodLightParticle.destroy(); } catch (e2) { /* ignore */ } }
+      try { if (e.body && e.node && e.node.isValid) e.body.setParent(e.node, true); } catch (e2) { /* ignore */ }
     }
   } catch (e2) { /* ignore */ }
   try { if (e.__coopMirrorKind === 'sun' || (M.droppings && e.DroppingType === 'sun')) M.droppings.deleteSun(e); } catch { /* ignore */ }
@@ -6326,6 +6571,10 @@ async function spawnPlantMirror(p) {
   silenceMirrorDb(ent);
   try { ent.unscheduleAllCallbacks?.(); } catch { /* ignore */ }
   updatePlantMirror(ent, p);
+  try {
+    const pend = co._pendingPlantDeaths && co._pendingPlantDeaths.get(p.id);
+    if (pend) { co._pendingPlantDeaths.delete(p.id); guestPlayPlantDeathAnim(ent, pend); }
+  } catch (e) { /* ignore */ }
   return ent;
 }
 // Round 4: animation name + progress sync (dragonBones gotoAndPlayByTime) for plants/zombies.
@@ -6333,6 +6582,9 @@ async function spawnPlantMirror(p) {
 // (PrjFunctions.shootOnePea) and the frozen Character.update guard.
 function applyAnimEx(e, animName, animT) {
   if (!animName || !e || !e.db) return;
+  // Round 32: plant death sequence is driven by host Plant.die + death-done events; snapshot
+  // animation names must not interrupt the one-shot death clip.
+  if (e.__coopPlantDying) return;
   // Round 30: once a mirror zombie's Death has been played, never restart Death from later
   // dying snapshots or native judgeDeath re-asserting the clip.
   if (e.__coopHostDead && e.__coopDeathPlayed && /^Death/i.test(String(animName || ''))) return;
@@ -6392,6 +6644,7 @@ function applyAnimEx(e, animName, animT) {
 }
 function maintainMirrorAnim(ent) {
   if (!ent || !ent.db || !ent.__coopAnim) return;
+  if (ent.__coopPlantDying) return;
   try {
     const clip = String(ent.__coopAnim || '');
     // Perf (Round 24): one-shot clips hold their final pose; nothing to maintain every frame.
@@ -6431,6 +6684,114 @@ function maintainMirrorAnim(ent) {
     }
   } catch (e) { /* ignore */ }
 }
+// Round 32: pure-visual Plant Food for guest mirrors. Never call native Plant.food()/foodEnd()
+// on the guest: they run specialPlantFood/health/armor/die side effects while the DB events
+// that normally finish them are silenced on mirrors. The host's snapshot drives fooding, armor
+// state and the Food animation name/playhead; here we only build/tear down the native visuals.
+function guestPlantFoodVisualStart(ent) {
+  try {
+    if (!ent || !ent.node || !ent.node.isValid || ent.__coopFooding) return;
+    ent.__coopFooding = true;
+    try { ent.parentBeforeFood = ent.node.parent; } catch (e) { /* ignore */ }
+    try { if (ent.SpawnAnming && ent.SpawnAnming.stop) ent.SpawnAnming.stop(); } catch (e) { /* ignore */ }
+    try { if (ent.body) { ent.body.position = new cc.Vec3(0, 0, 0); ent.body.scale = new cc.Vec3(1, 1, 1); } } catch (e) { /* ignore */ }
+    const ccx = getCC();
+    let light = null;
+    try {
+      const prefab = M.Particle && M.Particle.foodLight ? M.Particle.foodLight() : null;
+      if (prefab) {
+        light = ccx.instantiate(prefab);
+        const lower = (ent.inLnC && ent.inLnC.particleLowerPoint) || (ent.foodParent) || ent.node.parent;
+        light.parent = lower; try { light.setPosition(0, 0, 0); } catch (e) { /* ignore */ }
+        let ad = null;
+        try { ad = light.getComponent(ccx.dragonBones && ccx.dragonBones.ArmatureDisplay) || light.getComponent('ArmatureDisplay') || light.getComponent('cc.ArmatureDisplay'); } catch (e) { ad = null; }
+        if (ad && ad.playAnimation) ad.playAnimation('Start', 1);
+        try { const s = ent.inLnC && ent.inLnC.FoodLinkTile; if (s && s.foodLightColor && ad) ad.color = s.foodLightColor; } catch (e) { /* ignore */ }
+        ent.foodLightParticle = light;
+      }
+    } catch (e) { /* ignore */ }
+    const layer = ent.foodParent || (ent.inLane && ent.inLane.foodPlantLayer) || ent.node.parent;
+    try { if (ent.body && layer && ent.body.parent !== layer) ent.body.setParent(layer, true); } catch (e) { /* ignore */ }
+    try { ent.fooding = true; ent.hurting = 60; } catch (e) { /* ignore */ }
+    pushLog('foodfx', 'guest food visual start id=' + (ent.__netId || '?') + ' type=' + (ent.Plant_Type || ''));
+  } catch (e) { pushWarn('guestPlantFoodVisualStart: ' + (e && e.message || e)); }
+}
+function guestPlantFoodVisualEnd(ent) {
+  try {
+    if (!ent || !ent.__coopFooding) return;
+    ent.__coopFooding = false;
+    const lp = ent.foodLightParticle;
+    if (lp && lp.isValid) {
+      try {
+        const ccx = getCC();
+        const ad = lp.getComponent(ccx.dragonBones && ccx.dragonBones.ArmatureDisplay) || lp.getComponent('ArmatureDisplay') || lp.getComponent('cc.ArmatureDisplay');
+        if (ad && ad.playAnimation) ad.playAnimation('End', 1);
+      } catch (e) { /* ignore */ }
+      try { setTimeout(() => { try { if (lp.isValid) lp.destroy(); } catch (e) { /* ignore */ } }, 320); } catch (e) { /* ignore */ }
+    }
+    try { ent.foodLightParticle = null; } catch (e) { /* ignore */ }
+    try { if (ent.body && ent.node && ent.node.isValid) { ent.body.setParent(ent.node, true); ent.body.position = new cc.Vec3(0, 0, 0); } } catch (e) { /* ignore */ }
+    try { ent.fooding = false; ent.hurting = 60; } catch (e) { /* ignore */ }
+    pushLog('foodfx', 'guest food visual end id=' + (ent.__netId || '?') + ' type=' + (ent.Plant_Type || ''));
+  } catch (e) { pushWarn('guestPlantFoodVisualEnd: ' + (e && e.message || e)); }
+}
+// Round 32: play the exact host death clip/speed on a plant mirror and keep it until the host
+// fires its own death-complete event (PlayDeathParticle -> node.destroy on the host).
+function guestPlayPlantDeathAnim(ent, fx) {
+  try {
+    if (!ent || !ent.node || !ent.node.isValid) return false;
+    const an = String(fx && fx.anim || '');
+    ent.__coopPlantDying = true;
+    ent.__coopPlantDeathAnim = an;
+    ent.__coopHoldUntil = Date.now() + Math.max(1500, Number(fx && fx.maxHoldMs) || 6000);
+    ent.__coopHoldAnimUntil = ent.__coopHoldUntil;
+    ent.__coopVx = 0; ent.__coopVy = 0;
+    if (!an) return true;
+    const speed = Number(fx && fx.speed) || 1;
+    ent.__coopAnim = an; ent.__coopHostAnimActive = false; ent.__coopAnimLoop = false;
+    let played = false;
+    try {
+      const ctrl = ent.anmControl;
+      if (ctrl && typeof ctrl.playAnimation === 'function') {
+        try { if (ctrl.db) ctrl.db.timeScale = speed; } catch (e0) { /* ignore */ }
+        try { ctrl.timeScale = speed; } catch (e0) { /* ignore */ }
+        ctrl.playAnimation(an, 1, 0, speed);
+        played = true;
+      }
+    } catch (e1) { played = false; }
+    if (!played) {
+      try { if (ent.db) ent.db.timeScale = speed; if (ent.db && typeof ent.db.playAnimation === 'function') { ent.db.playAnimation(an, 1); played = true; } } catch (e2) { /* ignore */ }
+    }
+    pushLog('plantdeath', 'guest plant death anim id=' + (fx && fx.id) + ' anim=' + an + ' speed=' + speed + ' played=' + played);
+    return played;
+  } catch (e) { pushWarn('guestPlayPlantDeathAnim: ' + (e && e.message || e)); return false; }
+}
+// Round 32: run the same native dropHead/drop on a guest mirror without letting dropHead's
+// internal throwAllArmors spawn dropped armor nodes (we already remove armor mirrors ourselves).
+function guestDropZombieHead(ent, dir) {
+  try {
+    if (!ent || !ent.node || !ent.node.isValid) return false;
+    if (!ent.haveHead || !ent.zombieHead) return false;
+    try { if (Array.isArray(ent.armors) && ent.armors.length) { for (const a of ent.armors.concat()) { if (a && a.node && a.node.isValid) { try { a.node.destroy(); } catch (e0) { /* ignore */ } } } } ent.armors = []; } catch (e0) { /* ignore */ }
+    const origThrow = ent.throwAllArmors;
+    ent.throwAllArmors = function () { };
+    try {
+      const ret = ent.dropHead(dir);
+      try { if (ent.body && ent.body.showHead) ent.body.showHead(false); } catch (e0) { /* ignore */ }
+      pushLog('deathfx', 'guest dropHead id=' + (ent.__netId || '?'));
+      return !!ret || true;
+    } finally { try { delete ent.throwAllArmors; } catch (e0) { /* ignore */ } if (typeof origThrow === 'function') ent.throwAllArmors = origThrow; }
+  } catch (e) { pushWarn('guestDropZombieHead: ' + (e && e.message || e)); return false; }
+}
+function guestDropZombieArm(ent, dir) {
+  try {
+    if (!ent || !ent.node || !ent.node.isValid) return false;
+    if (!ent.haveArm || !ent.zombieArm) { try { if (ent.body && ent.body.showArm) ent.body.showArm(false); ent.haveArm = false; } catch (e0) { /* ignore */ } return false; }
+    ent.breakArm(dir);
+    pushLog('deathfx', 'guest breakArm id=' + (ent.__netId || '?'));
+    return true;
+  } catch (e) { pushWarn('guestDropZombieArm: ' + (e && e.message || e)); return false; }
+}
 function updatePlantMirror(ent, p) {
   updateCharacterPos(ent, p.x, p.y, null);
   try { if (p.hp != null && ent.health !== p.hp) ent.health = p.hp; } catch { /* ignore */ }
@@ -6438,16 +6799,35 @@ function updatePlantMirror(ent, p) {
   // Guest Plant.update is frozen, so transitions are driven by the host's snapshot `food` flag.
   try {
     const wantFood = !!p.food;
-    if (wantFood && !ent.__coopFooding) {
-      ent.__coopFooding = true;
-      try { if (typeof ent.food === 'function') ent.food(true); } catch (e) { /* ignore */ }
-    } else if (!wantFood && ent.__coopFooding) {
-      ent.__coopFooding = false;
-      try { if (typeof ent.foodEnd === 'function') ent.foodEnd(); } catch (e) { /* ignore */ }
-      try { ent.fooding = false; ent.hurting = 60; } catch (e) { /* ignore */ }
-    }
+    if (wantFood && !ent.__coopFooding) guestPlantFoodVisualStart(ent);
+    else if (!wantFood && ent.__coopFooding) guestPlantFoodVisualEnd(ent);
   } catch (e) { /* ignore */ }
-  applyAnimEx(ent, p.anim, p.animT);
+  // Round 32: mirror host plant state that native DB events would normally apply on the guest
+  // (Wall-nut Plant Food armor upgrade, hurt stage, potato mine grown/activated/countdown).
+  // Each field is guarded separately: some native fields are getter-only (armorToughness) and a
+  // single throw here used to abort the whole state sync (including armorStage / ArmorSlots).
+  try { if (p.foodable != null) ent.foodable = !!p.foodable; } catch (e) { /* ignore */ }
+  try { if (p.armorHealth != null && Number(ent.armorHealth) !== Number(p.armorHealth)) ent.armorHealth = Number(p.armorHealth); } catch (e) { /* ignore */ }
+  try { if (p.hurtStage != null) ent.hurtStage = Number(p.hurtStage); } catch (e) { /* ignore */ }
+  try { if (p.grown != null) ent.grown = !!p.grown; } catch (e) { /* ignore */ }
+  try { if (p.activated != null) ent.activated = !!p.activated; } catch (e) { /* ignore */ }
+  try { if (p.growthCountdown != null) ent.growthCountdown_ = Number(p.growthCountdown); } catch (e) { /* ignore */ }
+  try {
+    if (p.armorStage != null) {
+      const wantStage = Number(p.armorStage);
+      if (Number(ent.armorStage) !== wantStage) {
+        if (typeof ent.setArmor === 'function') {
+          ent.armorStage = wantStage;
+          ent.setArmor(wantStage);
+          pushLog('plant', 'guest armor stage=' + wantStage + ' id=' + (p.id != null ? p.id : '?'));
+        } else {
+          ent.armorStage = wantStage;
+          pushWarn('guest mirror has no setArmor() for armorStage=' + wantStage);
+        }
+      }
+    }
+  } catch (e) { pushWarn('guest setArmor: ' + (e && e.message || e)); }
+  if (!ent.__coopPlantDying) applyAnimEx(ent, p.anim, p.animT);
 }
 async function spawnZombieMirror(z) {
   let type = z.type || 'basic';
@@ -6574,10 +6954,34 @@ function updateZombieMirror(ent, z) {
       const hidden = !ent.displayed && ent.hiddenWhenTooFar && (x > 1200 || x < -200);
       if (hidden) db.color = new cc.Color(255, 255, 255, 0);
       else if (ent.coloredWhenHypnotized && ent.hypnotized) db.color = new cc.Color(150, 255, 150, 255);
+      else if (ent.chilibeanPoisoning) db.color = new cc.Color(140, 235, 140, 255);
       else db.color = new cc.Color(255, 255, 255, 255);
     }
   } catch { /* ignore */ }
-  applyAnimEx(ent, z.anim, z.animT);
+  // Round 32: mirror head/arm visibility and Plant Food carrying state. The host's
+  // body.showHead/showArm and shouldMaterial('plantfood' uniform) drive the visible head/arm
+  // and green pulsing glow; guest mirrors normally never run those because they are frozen.
+  try {
+    if (z.head != null && ent.haveHead !== !!z.head) ent.haveHead = !!z.head;
+    if (z.arm != null && ent.haveArm !== !!z.arm) ent.haveArm = !!z.arm;
+    if (ent.body && ent.body.showHead && !ent.__coopZombieDying) { try { ent.body.showHead(!!z.head); } catch (e) { /* ignore */ } }
+    if (ent.body && ent.body.showArm) { try { ent.body.showArm(!!z.arm); } catch (e) { /* ignore */ } }
+    if (z.pf != null) ent.havePlantfood = !!z.pf;
+    if (z.sun != null) ent.haveSun = z.sun ? Math.max(1, Number(ent.haveSun) || 1) : 0;
+    if (z.green != null) ent.chilibeanPoisoning = !!z.green;
+    if (z.stun != null) ent.stunned = Number(z.stun) || 0;
+    if (z.butter != null) ent.butterStun = Number(z.butter) || 0;
+    if (z.scale != null) ent.scale = Number(z.scale) || 1;
+  } catch (e) { /* ignore */ }
+  // Round 32: guest Character.update is frozen, so drive native plantFoodPar (PFLightning
+  // particle every 3-6s) using the host's authoritative havePlantfood flag.
+  try {
+    if (z.pf && !z.dead && typeof ent.plantFoodPar === 'function') {
+      const nowP = Date.now(); const dtP = ent.__coopPfParAt ? Math.min(0.6, (nowP - ent.__coopPfParAt) / 1000) : 0.2; ent.__coopPfParAt = nowP;
+      ent.plantFoodPar(dtP);
+    }
+  } catch (e) { /* ignore */ }
+  if (!ent.__coopZombieDying) applyAnimEx(ent, z.anim, z.animT);
 }
 
 function spawnSunMirror(s) {
@@ -7154,13 +7558,20 @@ function applySnapshot(snap) {
         if (z.__coopDeathPlayed) continue;
         z.__coopDeathPlayed = true;
         co._deathHandledIds.set(fx.id, Date.now());
-        z.__coopHostDead = true; z.__coopHoldUntil = Date.now() + 900; z.__coopHoldAnimUntil = Date.now() + 900;
+        z.__coopHostDead = true; z.__coopZombieDying = true;
+        const an = fx.anim || (z.body && z.body.DeathAnm) || 'Death';
+        let durMs = 1400;
+        try { const cn = String(an); const arm = z.db.armature && z.db.armature(); const st = arm && arm.animation && arm.animation.getState ? arm.animation.getState(cn) : null; if (st && Number(st.totalTime) > 0) durMs = Math.max(1000, Number(st.totalTime) * 1000 + 350); } catch (e2) { durMs = 1400; }
+        z.__coopHoldUntil = Date.now() + durMs; z.__coopHoldAnimUntil = Date.now() + durMs;
         z.__coopVx = 0; z.__coopVy = 0;
         z.__coopTx = z.worldPositionX; z.__coopTy = z.worldPositionY;
-        const an = fx.anim || (z.body && z.body.DeathAnm) || 'Death';
+        // Round 32: host playDie normally hides the head slot (body.showHead(false)) even when
+        // the zombie has no separate head prefab. Mirror that here; real dropHead/breakArm are
+        // replayed from the headDrops/armDrops events with the host's exact direction.
+        try { if (fx.head !== false && z.body && z.body.showHead) z.body.showHead(false); } catch (e2) { /* ignore */ }
         try { if (z.db && typeof z.db.playAnimation === 'function') z.db.playAnimation(String(an), 1); } catch (e2) { /* ignore */ }
         z.__coopAnim = String(an); z.__coopHostAnimActive = false;
-        pushLog('deathfx', 'guest death animation id=' + fx.id + ' anim=' + an);
+        pushLog('deathfx', 'guest death animation id=' + fx.id + ' anim=' + an + ' headHide=' + (fx.head !== false) + ' hold=' + durMs);
       }
     }
     if (!co._produceSeen) co._produceSeen = new Set();
@@ -7173,10 +7584,17 @@ function applySnapshot(snap) {
       let pe = mirror.plants.get(fx.id); let ent = pe && pe.entity;
       if (!ent) { for (const e2 of mirror.plants.values()) { const x = e2.entity; if (!x || !x.node) continue; const d = e2.data || {}; if (Number(d.l) === Number(fx.l) && Number(d.c) === Number(fx.c) && (!fx.type || String(x.Plant_Type || '') === fx.type)) { ent = x; break; } } }
       if (ent && ent.node && ent.node.isValid) {
-        ent.__coopHoldAnimUntil = Date.now() + 520;
-        try { if (ent.db && typeof ent.db.playAnimation === 'function') ent.db.playAnimation('Produce', 1); } catch (e2) { /* ignore */ }
-        ent.__coopAnim = 'Produce'; ent.__coopHostAnimActive = false;
-        pushLog('producefx', 'guest produce animation id=' + fx.id);
+        const foodNow = !!ent.__coopFooding || !!(ent.fooding) || !!(Array.isArray(snap.plants) && snap.plants.some(pl => pl && pl.id === fx.id && pl.food));
+        if (foodNow || ent.__coopPlantDying) {
+          // Round 32: during Plant Food the native Food clip owns its Produce frame; forcing a
+          // separate Produce clip here cut the Food animation short (Wall-nut/Sunflower).
+          pushLog('producefx', 'guest produce skipped during food id=' + fx.id);
+        } else {
+          ent.__coopHoldAnimUntil = Date.now() + 520;
+          try { if (ent.db && typeof ent.db.playAnimation === 'function') ent.db.playAnimation('Produce', 1); } catch (e2) { /* ignore */ }
+          ent.__coopAnim = 'Produce'; ent.__coopHostAnimActive = false;
+          pushLog('producefx', 'guest produce animation id=' + fx.id);
+        }
       }
     }
     if (!co._expSeen) co._expSeen = new Set();
@@ -7200,6 +7618,67 @@ function applySnapshot(snap) {
       if (co._ashSeen.size > 300) { const first = co._ashSeen.values().next().value; co._ashSeen.delete(first); }
       const e = mirror.zombies.get(fx.id); const z = e && e.entity;
       if (z && z.node && z.node.isValid) guestPlayZombieAsh(z, fx);
+    }
+  } catch (e) { /* ignore */ }
+  // Round 32: host-driven plant death sequences, plant death done, and zombie head/arm drops.
+  try {
+    if (!co._plantDeathSeen) co._plantDeathSeen = new Set();
+    for (const fx of (Array.isArray(snap.plantDeaths) ? snap.plantDeaths : [])) {
+      if (!fx || fx.id == null) continue;
+      const dkey = 'pd|' + fx.id + '|' + String(fx.ts || fx.seq || '');
+      if (co._plantDeathSeen.has(dkey)) continue;
+      co._plantDeathSeen.add(dkey);
+      if (co._plantDeathSeen.size > 500) { const first = co._plantDeathSeen.values().next().value; co._plantDeathSeen.delete(first); }
+      const pe = mirror.plants.get(fx.id); const ent = pe && pe.entity;
+      if (ent && ent.node && ent.node.isValid) {
+        if (!ent.__coopPlantDying) guestPlayPlantDeathAnim(ent, fx);
+      } else {
+        if (!co._pendingPlantDeaths) co._pendingPlantDeaths = new Map();
+        co._pendingPlantDeaths.set(fx.id, fx);
+      }
+    }
+    if (!co._plantDeathDoneSeen) co._plantDeathDoneSeen = new Set();
+    for (const fx of (Array.isArray(snap.plantDeathDone) ? snap.plantDeathDone : [])) {
+      if (!fx || fx.id == null) continue;
+      const dkey = 'pdd|' + fx.id + '|' + String(fx.ts || fx.seq || '');
+      if (co._plantDeathDoneSeen.has(dkey)) continue;
+      co._plantDeathDoneSeen.add(dkey);
+      if (co._plantDeathDoneSeen.size > 500) { const first = co._plantDeathDoneSeen.values().next().value; co._plantDeathDoneSeen.delete(first); }
+      const pe = mirror.plants.get(fx.id); const ent = pe && pe.entity;
+      if (ent) {
+        // Mirror the host's playDeathParticle + node.destroy at the exact moment its death clip
+        // completes (PlayDeathParticle is called right before node.destroy in native Plant.die).
+        try { if (typeof ent.playDeathParticle === 'function') ent.playDeathParticle(); } catch (e0) { /* ignore */ }
+        try { if (pe.__coopHoldTimer) { clearTimeout(pe.__coopHoldTimer); pe.__coopHoldTimer = null; } } catch (e0) { /* ignore */ }
+        try { pe.removed = true; mirror.plants.delete(fx.id); destroyMirror(ent); } catch (e0) { /* ignore */ }
+        pushLog('plantdeath', 'guest plant death done id=' + fx.id);
+      }
+    }
+    if (!co._headDropSeen) co._headDropSeen = new Set();
+    for (const fx of (Array.isArray(snap.headDrops) ? snap.headDrops : [])) {
+      if (!fx || fx.id == null) continue;
+      const dkey = 'hd|' + fx.id + '|' + String(fx.ts || fx.seq || '');
+      if (co._headDropSeen.has(dkey)) continue;
+      co._headDropSeen.add(dkey);
+      if (co._headDropSeen.size > 300) { const first = co._headDropSeen.values().next().value; co._headDropSeen.delete(first); }
+      const ze = mirror.zombies.get(fx.id); const z = ze && ze.entity;
+      if (z && z.node && z.node.isValid && !z.__coopMirrorHeadDropped) {
+        z.__coopMirrorHeadDropped = true;
+        guestDropZombieHead(z, Number(fx.dir) || 0);
+      }
+    }
+    if (!co._armDropSeen) co._armDropSeen = new Set();
+    for (const fx of (Array.isArray(snap.armDrops) ? snap.armDrops : [])) {
+      if (!fx || fx.id == null) continue;
+      const dkey = 'ad|' + fx.id + '|' + String(fx.ts || fx.seq || '');
+      if (co._armDropSeen.has(dkey)) continue;
+      co._armDropSeen.add(dkey);
+      if (co._armDropSeen.size > 300) { const first = co._armDropSeen.values().next().value; co._armDropSeen.delete(first); }
+      const ze = mirror.zombies.get(fx.id); const z = ze && ze.entity;
+      if (z && z.node && z.node.isValid && !z.__coopMirrorArmDropped) {
+        z.__coopMirrorArmDropped = true;
+        guestDropZombieArm(z, Number(fx.dir) || 0);
+      }
     }
   } catch (e) { /* ignore */ }
   // Round 29: plant reconcile must run AFTER explosion/death FX marking so the mirror plant
@@ -7784,13 +8263,22 @@ async function guestOnNewLevelInstance(c) {
 
 // Destroy every mirrored entity and reset the guest's mirror tables. Used when a NEW host
 // session (host page refresh) takes over: the old host's __netId namespace is void.
-function clearMirrors() {
+function clearMirrors(keepHolds) {
+  const nowH = Date.now();
   for (const map of [mirror.plants, mirror.zombies, mirror.suns, mirror.projectiles, mirror.drops, mirror.tombs]) {
     for (const [id, e] of [...map]) {
+      const ent = e.entity;
+      // Round 32: resync must not destroy a plant/zombie death animation that is still
+      // playing under a host-event hold (it is intentionally absent from the snapshot lists).
+      if (keepHolds && ent && ((ent.__coopHoldUntil && nowH < ent.__coopHoldUntil) || (ent.__coopHoldAnimUntil && nowH < ent.__coopHoldAnimUntil))) continue;
       e.removed = true;
-      if (e.entity) destroyMirror(e.entity);
+      if (ent) destroyMirror(ent);
     }
-    map.clear();
+    for (const [id, e] of [...map]) {
+      const ent = e.entity;
+      if (keepHolds && ent && ((ent.__coopHoldUntil && nowH < ent.__coopHoldUntil) || (ent.__coopHoldAnimUntil && nowH < ent.__coopHoldAnimUntil))) continue;
+      map.delete(id);
+    }
   }
   state.snapshots = 0; state.snapAt = 0;
 }
@@ -8089,6 +8577,7 @@ function onDataMessage(m) {
       if (mainMenuReady && !sceneState.applying && Date.now() >= (sceneState.nextFollowAt || 0) && !guestSceneMatches(m)) void guestFollowHostScene(m);
       else if (m.scene === 'worldMapScene') guestApplyWorldMapX(m);
       else if (m.scene === 'mainScene') guestApplyMainPanels(m);
+      else if (m.scene === 'almanacScene' && sceneName() === 'almanacScene') guestApplyAlmanac(m);
     } else { onHostData(m); }
     return;
   }
