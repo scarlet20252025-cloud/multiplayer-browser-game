@@ -116,7 +116,7 @@ test('Round 32 hold protection: integrity/stale resync and clearMirrors do not r
 });
 
 test('Round 32 Almanac sync: module load, host window/plant/zombie/scroll snapshot, guest apply (with negated scroll offset), guest click direct hit-test', () => {
-  assert.match(COOP, /'Almanac', 'BodyGrouper'\]/);
+  assert.match(COOP, /'Almanac', 'BodyGrouper', 'NodePools'\]/);
   assert.match(COOP, /M\.Almanac = ns\.Almanac\?\.Almanac/);
   const scene = block('computeHostSceneInfo');
   assert.match(scene, /info\.almanac = almanacHostSnapshot\(\)/);

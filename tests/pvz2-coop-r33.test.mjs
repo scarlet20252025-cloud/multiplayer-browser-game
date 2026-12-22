@@ -65,7 +65,9 @@ test('Round 33 generic zombie buffs: backing fields for poison/perfume/potion (n
   assert.match(up, /\['_potionSpeedLevel', z\.pSpeed\]/);
   assert.match(up, /\['_potionToughnessLevel', z\.pTough\]/);
   assert.match(up, /ent\._poison_stacked = z\.poisoned \? \[\{ isValid: \(\) => true \}\] : \[\]/);
-  assert.match(up, /ent\._iceblock = z\.ice \? \(ent\._iceblock \|\| \{ dead: false, isIce: true \}\) : null/);
+  assert.match(up, /if \(z\.ice != null\) \{/);
+  assert.match(up, /ent\.iceblock = tomb/);
+  assert.match(up, /ent\.iceblock = null/);
   assert.match(up, /ent\.butterFace\.node\.active = ent\.butterStun > 0/);
   assert.match(up, /if \(Array\.isArray\(z\.col\) && z\.col\.length >= 3\)/);
   assert.match(up, /db\.color = new cc\.Color\(Number\(z\.col\[0\]\)/);
@@ -101,7 +103,7 @@ test('Round 33 exact death timing: host records real BodyGrouper/judgeDeath deat
   assert.match(hook, /ZP\.__coopJudgeDeathHook/);
   assert.match(hook, /hostRecordDeathStart\(this, this\.body\.DeathAnm \|\| 'Death', arguments\.length > 0 \? fade : this\.deathAnmFadeInTime, 1\)/);
   assert.match(hook, /silent: \(!!arguments\[0\] \|\| !!this\.blew\)/);
-  assert.match(COOP, /'BodyGrouper'\]/);
+  assert.match(COOP, /'BodyGrouper', 'NodePools'\]/);
   assert.match(COOP, /M\.BodyGrouper = ns\.BodyGrouper\?\.BodyGrouper \|\| null/);
   const snap = block('buildSnapshot');
   assert.match(snap, /let deathStarts = \[\]; try \{ deathStarts = \(state\.hostDeathStarts/);

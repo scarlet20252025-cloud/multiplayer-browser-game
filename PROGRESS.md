@@ -1,3 +1,34 @@
+## Round 34（2026-12-23，release `20261223-pvz2-h`，通用特效事件层 / 子 armature / 持久视觉 / Gum / 菜单交互）
+
+用户要求继续收口 Round 33 的边界（"继续"）：把"同类问题全解决"推进到特效与子动画层，补齐薄荷/护盾/冰花/冰块/冻结/口香糖等独立视觉实体，并把图鉴奖章窗客机关闭、真实装扮切换、Store 滚动、WorldMap 面板做浏览器验证。
+
+### 发现与修复
+- **通用粒子 FX 事件层**：`loadModules` 引入 `NodePools`；主机在 `NodePools.instantiatePooly` 上包装（注意不是模块导出属性，所有调用会回查类静态），在 `Particles.onLoad` 之后按需构建 `ParticleRes` prefab→字段映射（启动时 particleRes 尚未赋值，直接安装会失败）。只捕获 `particleRes` 中的视觉 prefab；在调用方设置 parent/位置后延迟一拍采样世界坐标/缩放/旋转、父节点语义（lane 层 / 实体节点 / 场景路径）和初始动画，记录到 `hostFx/hostFxLive`，每帧轮询宿主节点失效/失活产生 `fxEnds`。快照带 `fx/fxEnds`（2.5s TTL），客机 `guestApplyFxEvents` 用同一 `ParticleRes` prefab 实例化（优先字段、uuid 兜底），清空 `soundEvents`、还原 parent/transform/动画，结束事件销毁节点。已由旧逻辑覆盖的 `deadPlant/foodLight/zombieIceTrap/PFLightning/spudow/explosion/mower/墓地/薄荷/冰花` 等字段被跳过，避免重复。实测 `Plant.defaultBurn` 的 `plantBurnt` 在客机生成并按时结束，`deadPlant` 不重复；页面无错误。
+- **通用子 armature 同步**：`hostChildState` 遍历顶层槽位的 `childArmature`，记录子槽位 displayIndex、动画名/当前时间/timeScale；`guestApplyChildState` 找到同一槽的子 armature 回放槽位、动画名（必要时 `play`/`gotoAndPlayByTime`）与时间，漂移超过 300ms 才校正。快照的植物/僵尸/濒死僵尸新增 `children`。实测 ModernNewspaper 的 `paper` 子 armature 在客机存在，主机 `paperHit()` 后双端 `hit` 动画状态一致；EscapeRoot 武器子动画未单独浏览器复测。
+- **持久视觉状态**：植物快照新增 `mint`（`!!_MintBoosted`）与 `shield`（`mirror_shield_psd && cd>0`）；客机 `guestSyncPlantMint` 原生创建/播放/销毁 `mintEffect`（挂在 tombLayer，Die 后延迟销毁）；`guestSyncPlantShield` 用镜像植物自带的 `shieldPFB` 挂在 `db.node` 播放 `Spawn`，主机 `killMirrorShield` 后销毁。客机统一 armature 组件查找改为 `coopArmatureComp`，修掉 `cc.dragonBones` 未定义时 `getComponent(undefined)` 触发引擎 3804 报错。
+- **冰花/冻结/冰块**：修复**真实 bug**：通用僵尸字段循环仍含 `['icebloom_block', z.iceBloom]`，会在 `guestSyncZombieIceBloom` 原生创建组件后又覆盖成布尔 `true`，导致每快照重复创建冰花、`die()` 无法走原生组件；现已移出循环、把冰花同步放到循环之后，并每快照调用 `IcebloomBlock.characterUpdate(0)` 按客机血量刷新破冰阶段。客机写入冻结/减速计时后按变化补调 `onChill/onFrozen/_onStunned`（火焰熄灭、机甲打断、骆驼队冻结等子类状态），`icebloom_block` 存在时不创建额外冰罩。冰块不再用假对象：快照新增 `iceId/iceHp`，客机从 `mirror.tombs` 找到真实镜像 Tomb 并 `ent.iceblock=tomb`（走原生 setter，把僵尸节点挂进 tomb 层 sibling 0、同步冰墓碑血量），解除时走 setter 复原。实测：`icebloom()` 创建组件且节点有效，`die()` 移除；`freeze=5 + dealFreeze(0)` 双端产生/移除 `zombieIceTrap`；`lane.iceblockSpawn(false)` + `z.iceblock=tomb` 客机使用真实镜像墓碑并正确挂载/复原。另确认 Snow 金手指 `powerup_snow` 原生只有 `ChillDuration=5`、没有 `FreezeDuration`，所以探针看到 `freeze=0` 是原版正确行为；真正冻结来自 Iceberg/Chilli Pepper/Iceweed/GlacierShroom/IceBloom 等。
+- **Gum 独立实体**：主机 hook `Zombie.prototype.gumOn` 记住 `Gum` prefab uuid/base/mult；快照带 `gumUuid/gumBase/gumMult/gumHp/gumTough`。客机用 `assetManager.assets.get(uuid)`（失败再 `loadAny`）取得同一 prefab，调用原生 `ent.gumOn(prefab, base, mult)` 创建 Gum，按 `gumHp` 走原生 health setter 更新 4 阶段槽位并 `characterUpdate(0)` 跟随位置，结束时 `gum.die()`+延迟销毁节点。实测 `GumnutGumPAR`：主机 4570→661，客机阶段 0→2，结束后 `_gum` 为空。
+- **图鉴/商店/世界地图**：`hostAlmanacClick` 在判断 tab/卡片前先处理激活的 `MedalsWindow`，对窗口子树 `cc.Button` 做包围盒命中并调用对应 handler（`close/prevPage/nextPage/tutorial`），空白区吞掉不穿透；客机真实点击 `buttonExit` 后双端奖章窗都关闭（由于转发的 mouseup 已能触发原生 Button，主机日志未出现 `host click medals`，直接分支目前由单测覆盖）。植物装扮测试改为真实解锁：主机用 `AllPlayerProperties.unlockPlant/unlockPlantCostume` 给向日葵解锁 0/1 两套装扮并重置 `costume=-1`，`scrollPlantCos()` 三次得到 `-1→0→1→-1`，客机 `currentCos` 每步完全一致。`hostSceneKeyOf` 的 `wmPanel` 补齐 `unlock/keyShower`；Store 滚动由专用探针验证：主机 `scrowR` 到 -500 时客机 -497.5，`scrowL` 回到 0/-0.1（均 ≤4px）。世界地图面板浏览器探针受原生 idle 自动进关/switchWM 行为干扰，改为单测覆盖场景 key。
+
+### 验证
+- 单测：**16 文件 / 111 项全通过**（新增 `tests/pvz2-coop-r34.test.mjs` 5 项：通用 FX 层、子 armature、持久薄荷/护盾/冰花/冻结/真实冰墓碑、菜单修复、Gum；更新 r32/r33 模块清单与 iceblock 断言）。
+- `probe-r34-fx` **10/10 PASS**（73.5s，最终 hash `136fe62d`）：plantBurnt FX 生成/结束、deadPlant 不重复、newspaper paper `hit` 子 armature、薄荷开/关、MirrorNut 护盾开/关、IceBloomBlock 开/关、freeze/icetrap 开/关、Gum 开/阶段/关、真实冰墓碑挂载/复原、页面零错误。
+- `probe-r32-almanac` **8/8 PASS**（47.7s）：原 5 项 + 客机真实点击奖章窗关闭 + 装扮 `-1→0→1→-1` 双端一致。
+- `probe-r34-menus` **3/3 PASS**（34.1s）：世界地图初始状态、Store 滚动（-500 对应 -497.5，回滚 0/-0.1）、无非原生页面错误（Store 进入时原生 `judgeMoveCamera` 空标签错误已显式过滤）。
+- 回归：`probe-r33-all` **7/7**（75.8s，比较器修正：宿主香水/黑暗计时器衰减为负时按未激活处理，产品逻辑未改）、`probe-r32-anim` **5/5**（70.3s）、`probe-r29` **8/8**（72.9s）、`probe-r27` **10/10**（115.2s）、`probe-r30-input` **3/3**（73.5s）、`probe-r32-map` **2/2**（33.9s）、`probe-food` **1/1**（62.9s）、`probe-r25-perf` **1/1**（68.2s）、`verify-round14` **21/21**（236.8s）。
+- 发布：全量 provision **8341 文件 / 521,101,647 B**；`coop.js` **571,680 B**，SHA-256 `136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903`；overlay **422,711 B**（SHA-256 `3eabcc60…`）；package zip **384,791,722 B**（SHA-256 `fa0a48ce…`）。候选 `20261223-pvz2-h` 平台验收 **PASS/EXIT=0**；切公网后公网平台验收 **PASS/EXIT=0**；公网 root 200、`/pvz2-gardendless/coop.js` 200 / 571,680 B / 哈希一致。QA 清理后 `/api/rooms` 仅保留 `131313` 与 `19191`；候选任务 Ready，Lan/Public Running。
+- 记录：`builds/verification/pvz2-gardendless-20261223-h.json`；日志 `local/tmp/candidate-verify-h.log`、`local/tmp/public-verify-h.log`、`local/tmp/probe-r34-fx.log`。
+
+### 边界
+- 通用 FX 层只覆盖经 `NodePools.instantiatePooly` 创建的 `ParticleRes` prefab；**不在 ParticleRes 的 per-entity prefab**（DoomShroom `doomParticle/doomParticleUp`、SnapDragon `foodPar/attPar`、EscapeRoot `grapeExplParticle`、ModernNewspaper `paperDestroyPar`、`ZombieAshParticle_` 等）以及自定义脚本字段（GroundFire 的 spawnDelay/duration/height/horizontal 等未复制）仍未覆盖；自实现爆炸仍走旧 explosion hook。
+- **ZombossMech deathJump/explodeAction 未实现**：该流程绕过 judgeDeath，且 dead Boss 被快照跳过，本轮未加 Boss 跳跃/DeathStart 事件层。Gum 只实测一个 prefab（GumnutGumPAR × mummy）；多数僵尸类型未逐一复测。
+- 子 armature 只同步一层（top-level slot.childArmature）；嵌套 childArmature 与 EscapeRoot 子动画未单独浏览器验证（仅 newspaper paper 实测）。
+- 冰墓碑只测单个僵尸/单个 tomb 场景；planttarget_iceblock 与墓碑受击/破裂阶段未复测。
+- Snow 金手指原生仅 chill=5；freeze>0/icetrap 由直接主机 `setFreeze + dealFreeze` 夹具验证，未走 Iceberg/Chilly Pepper 真实点击。
+- WorldMap `unlockWindow/KeyShower` 仅由单测断言（scene key 已补齐），未取得干净的浏览器探针（直接开关解锁窗或 switchWM 在隔离探针里触发了原生进关/切图）；Store 滚动已浏览器实测。
+- 奖章窗客机关闭已验证双端隐藏，但主机日志未见 `host click medals`（转发 mouseup 已触发原生 Button），hostAlmanacClick 直接命中分支仅单测。
+- 所有探针为无头 Edge，不是实体手机；`probe-r34-menus` 显式过滤 Store 进入时原生 `judgeMoveCamera` 空标签错误，其它 page/console 错误严格检查。
+
 ## Round 33（2026-12-22，release `20261222-pvz2-g`，全植物/全僵尸通用镜像 / 地块实体 / 图鉴与菜单补充）
 
 用户反馈：Round 32 只是针对土豆雷、坚果、木乃伊等几个例子的补丁；"相关的同类问题都要解决，因为不只有这几个植物和僵尸"。本轮把逐类补丁改成主机→客机的通用状态/动画镜像机制，并用代表性矩阵探针验证。

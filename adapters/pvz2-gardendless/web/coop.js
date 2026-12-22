@@ -2093,7 +2093,7 @@ function computeHostSceneInfo() {
   }
   return info;
 }
-function hostSceneKeyOf(info) { return [info.scene, info.currentWM ?? '', info.levelEpoch ?? '', info.tab ?? '', info.choosing ? 1 : 0, info.award ? [info.award.type, info.award.param, info.award.next, info.award.toMap ? 1 : 0].join(',') : '', info.mainPanel ? [info.mainPanel.setting ? 1 : 0, info.mainPanel.players ? 1 : 0].join(',') : '', info.wmPanel ? [info.wmPanel.setting ? 1 : 0, info.wmPanel.arcade ? 1 : 0].join(',') : '', info.almanac ? [info.almanac.win, info.almanac.plant, info.almanac.zombie, info.almanac.costume ?? '', info.almanac.medals ? 1 : 0, info.almanac.scroll ? [info.almanac.scroll.x, info.almanac.scroll.y].join(',') : ''].join(',') : '', info.storeScroll ? [info.storeScroll.x, info.storeScroll.y].join(',') : ''].join('|'); }
+function hostSceneKeyOf(info) { return [info.scene, info.currentWM ?? '', info.levelEpoch ?? '', info.tab ?? '', info.choosing ? 1 : 0, info.award ? [info.award.type, info.award.param, info.award.next, info.award.toMap ? 1 : 0].join(',') : '', info.mainPanel ? [info.mainPanel.setting ? 1 : 0, info.mainPanel.players ? 1 : 0].join(',') : '', info.wmPanel ? [info.wmPanel.setting ? 1 : 0, info.wmPanel.arcade ? 1 : 0, info.wmPanel.unlock ? 1 : 0, info.wmPanel.keyShower ? 1 : 0].join(',') : '', info.almanac ? [info.almanac.win, info.almanac.plant, info.almanac.zombie, info.almanac.costume ?? '', info.almanac.medals ? 1 : 0, info.almanac.scroll ? [info.almanac.scroll.x, info.almanac.scroll.y].join(',') : ''].join(',') : '', info.storeScroll ? [info.storeScroll.x, info.storeScroll.y].join(',') : ''].join('|'); }
 function guestApplyMainPanels(info) {
   try {
     if (ROLE !== 'guest' || !info || info.scene !== 'mainScene' || !info.mainPanel) return;
@@ -2571,6 +2571,28 @@ function hostAlmanacClick(fx, fy) {
         const w = node.worldPosition; return !!w && Math.abs(w.x - pt.x) < 80 && Math.abs(w.y - pt.y) < 110;
       } catch (e) { return false; }
     };
+    // Round 34: MedalsWindow overlays the page and has its own cc.Button children (buttonExit,
+    // prev/next, tutorial). Handle those first so guest clicks (forwarded as click intents) can
+    // close/page the medals window; clicking empty window space must not fall through to cards.
+    try {
+      if (al.MedalsWindow && al.MedalsWindow.node && al.MedalsWindow.node.activeInHierarchy) {
+        const root = al.MedalsWindow.node;
+        let btns = []; try { btns = root.getComponentsInChildren(cc.Button) || []; } catch (e0) { btns = []; }
+        for (const b of btns) {
+          if (!b || !b.node || !inBox(b.node)) continue;
+          const evs = Array.isArray(b.clickEvents) ? b.clickEvents : [];
+          for (const ev of evs) {
+            const h = ev && ev.handler ? String(ev.handler) : '';
+            if (h && typeof al.MedalsWindow[h] === 'function') {
+              try { al.MedalsWindow[h](ev.customEventData != null ? ev.customEventData : 0); } catch (e0) { /* ignore */ }
+              pushLog('almanac', 'host click medals ' + String(b.node.name || h));
+            }
+          }
+          return true;
+        }
+        if (inBox(root)) return true;
+      }
+    } catch (e0) { /* ignore */ }
     const hitTab = (comp) => {
       try {
         let n = comp && (comp.node || comp); if (!n) return false;
@@ -3060,7 +3082,7 @@ function hostDyingZombies(aliveIds) {
         if (aliveIds && z.__netId != null && aliveIds.has(z.__netId)) continue;
         if (seen.has(z)) continue; seen.add(z);
         if (!z.__netId) z.__netId = ++netSeq;
-        out.push({ id: z.__netId, type: z.Zombie_Type, l, x: round1(z.worldPositionX), y: round1(z.worldPositionY), ht: round1(z.height || 0), head: !!z.haveHead, arm: !!z.haveArm, slots: hostSlotState(z), anim: animNameOf(z), animT: animTimeOf(z), hyp: !!z.hypnotized, rev: !!z.reversed, dead: true, armors: [] });
+        out.push({ id: z.__netId, type: z.Zombie_Type, l, x: round1(z.worldPositionX), y: round1(z.worldPositionY), ht: round1(z.height || 0), head: !!z.haveHead, arm: !!z.haveArm, slots: hostSlotState(z), children: hostChildState(z), anim: animNameOf(z), animT: animTimeOf(z), hyp: !!z.hypnotized, rev: !!z.reversed, dead: true, armors: [] });
       }
     }
   } catch { /* ignore */ }
@@ -3401,7 +3423,7 @@ async function loadModules() {
     'UI', 'Cards', 'SunCount', 'PlantFoodCount', 'FrontYard', 'Droppings', 'dropping', 'sun', 'Sunflower', 'LawnMower', 'CardUIUpper', 'Mouse',
     'ProjectileManager', 'Projectiles', 'NPC_Controller', 'commonShot', 'PauseScreen', 'SettingWindow', 'MultiLanguage', 'Levels',
     'mainScene', 'worldMapScene', 'awardScene', 'Store', 'PlayerProperties', 'Conveyor', 'CoinCount', 'GemCount', 'TicketCount', 'WorldMap',
-    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket', 'Armors', 'PowerupFingers', 'levelPrize', 'Plants', 'AnimationController', 'Particles', 'Almanac', 'BodyGrouper'];
+    'Tombs', 'coin', 'gem', 'plantFood', 'sprout', 'ticket', 'Armors', 'PowerupFingers', 'levelPrize', 'Plants', 'AnimationController', 'Particles', 'Almanac', 'BodyGrouper', 'NodePools'];
   const ns = {};
   for (const n of names) {
     try { ns[n] = await imp(n); } catch (e) { pushWarn('import ' + n + ': ' + (e.message || e)); }
@@ -3427,6 +3449,7 @@ async function loadModules() {
   M.PlantEnum = ns.Plants?.PlantEnum || null;
   M.AnimationController = ns.AnimationController?.AnimationController || null;
   M.Particle = ns.Particles?.particle || ns.Particles?.Particles || null;
+  M.NodePools = ns.NodePools?.NodePools || null;
   M.PowerupIndex = { Flame: 0, Snow: 1, Toss: 2, Zap: 3, Cherry: 4, Shovel: 5, Shuffle: 6 };
   M.levelPrize = ns.levelPrize?.levelPrize || null;
   M.LineSegment = ns.CharacterManager?.LineSegment || null;
@@ -4214,6 +4237,224 @@ function guestPlayZombieAsh(z, fx) {
     pushLog('deathfx', 'guest ash ' + (fx && fx.electric ? 'electric' : 'ash') + ' type=' + (fx && fx.type || ''));
     return true;
   } catch (e) { return false; }
+}
+// Round 34: generic host->guest FX event layer for visual-only prefabs created through
+// NodePools.instantiatePooly. We only capture prefabs that are fields of the native
+// Particles.particleRes resource set (plantBurnt/plantHeat/plantEvolve/plantWaterWave/
+// zombieWaterWave/empEffect/ground fire/...), never gameplay entities. Each spawn is sampled
+// after the caller has parented/positioned it, then sent with a prefab field + parent descriptor
+// (lane layer / entity node / scene path); lifecycle ends are polled while the host node is live.
+const FX_SKIP_FIELDS = new Set(['deadPlant', 'foodLight', 'zombieIceTrap', 'PFLightning', 'mintEffect', 'icebloom_block', 'spudow', 'spudowPrimal', 'explosion', 'cherryExplosion', 'mowerSpawn', 'graveSpawn', 'dirtSpawn']);
+function hostFxParentDesc(parent) {
+  try {
+    if (!parent || !parent.isValid) return null;
+    for (let l = 0; l < 5; l++) {
+      let lane = null; try { lane = M.Square.getLane(l); } catch (e0) { lane = null; }
+      if (!lane) continue;
+      for (const f of ['prjLayer', 'tombLayer', 'tileLiquidLayer', 'foodPlantLayer', 'plantPoint', 'zombieLayer', 'particleLowerPoint', 'tileLayer', 'blackholesLayer']) {
+        try { if (lane[f] === parent) return { k: 'lane', l, f }; } catch (e0) { /* ignore */ }
+      }
+    }
+    try {
+      const cm = getCm();
+      const zpool = [...(cm?.zombiePool || []), ...(cm?.hypnoZombiePool || [])];
+      for (const [pool, kind] of [[cm?.plantPool || [], 'p'], [zpool, 'z']]) {
+        for (const ent of pool) {
+          if (!ent) continue;
+          if (ent.node === parent) return { k: 'ent', t: kind, id: ent.__netId, f: 'node' };
+          if (ent.db && ent.db.node === parent) return { k: 'ent', t: kind, id: ent.__netId, f: 'dbnode' };
+        }
+      }
+    } catch (e0) { /* ignore */ }
+    const names = []; let n = parent; let guard = 0;
+    while (n && guard++ < 16) {
+      let sc = null; try { sc = getCC().director.getScene(); } catch (e0) { sc = null; }
+      if (sc && n === sc) break;
+      names.push(String(n.name || '')); n = n.parent;
+    }
+    names.reverse();
+    return names.length ? { k: 'path', names } : null;
+  } catch (e) { return null; }
+}
+function hostFxAnimOf(node) {
+  try {
+    const cs = node.components || node._components || [];
+    for (const c of cs) {
+      if (!c) continue;
+      let arm = null;
+      try {
+        if (c.db && c.db.armature) arm = c.db.armature();
+        else if (c.armature && typeof c.armature === 'function') arm = c.armature();
+      } catch (e0) { arm = null; }
+      const an = arm && arm.animation; const st = an && an.lastAnimationState;
+      if (st && st.name) {
+        const name = String(st.name);
+        let loop = false;
+        try { loop = !(Number(st.totalTime) > 0) || /^(Idle|Walk|Loop)/i.test(name); } catch (e0) { loop = false; }
+        return { anim: name, loop };
+      }
+    }
+  } catch (e) { /* ignore */ }
+  return null;
+}
+function flushHostFxPending() {
+  try {
+    const arr = state.hostFxPending; state.hostFxPending = null;
+    if (!arr || !arr.length || ROLE !== 'host') return;
+    state.hostFx = state.hostFx || []; state.hostFxLive = state.hostFxLive || new Map();
+    for (const it of arr) {
+      const node = it && it.node; if (!node || node.isValid === false || !node.parent) continue;
+      let wp = null, ws = null, rot = 0;
+      try { wp = node.worldPosition || node.position; ws = node.worldScale || node.scale; rot = Number((node.eulerAngles && node.eulerAngles.z) || node.angle) || 0; } catch (e0) { /* ignore */ }
+      if (!wp) continue;
+      const id = ++netSeq;
+      const ev = { id, f: it.hit.f, i: it.hit.i || 0, u: String(it.prefab.uuid || it.prefab._uuid || ''), nm: String(it.prefab.name || ''), x: round1(wp.x), y: round1(wp.y), z: round1(wp.z), sx: round2(ws ? ws.x : 1), sy: round2(ws ? ws.y : 1), sz: round2(ws ? ws.z : 1), rot: round2(rot), parent: hostFxParentDesc(node.parent), anim: hostFxAnimOf(node), ts: Date.now() };
+      state.hostFx.push(ev); if (state.hostFx.length > 48) state.hostFx.shift();
+      state.hostFxLive.set(id, { node, id });
+      if (state.hostFxLive.size > 96) { const first = state.hostFxLive.keys().next().value; state.hostFxLive.delete(first); }
+      pushLog('fx', 'host fx id=' + id + ' f=' + ev.f + ' at ' + ev.x + ',' + ev.y);
+    }
+  } catch (e) { pushWarn('flushHostFxPending: ' + (e && e.message || e)); }
+}
+function hostPruneFx() {
+  try {
+    if (ROLE !== 'host' || !state.hostFxLive) return;
+    state.hostFxEnds = state.hostFxEnds || [];
+    for (const [id, it] of [...state.hostFxLive]) {
+      const n = it && it.node;
+      if (n && n.isValid !== false && n.activeInHierarchy) continue;
+      state.hostFxLive.delete(id); state.hostFxEnds.push({ id, ts: Date.now() });
+    }
+    if (state.hostFxEnds.length > 48) state.hostFxEnds = state.hostFxEnds.slice(-48);
+  } catch (e) { /* ignore */ }
+}
+// Round 34: remember the native Gum prefab uuid used by Zombie.gumOn on the host, so the guest
+// can instantiate the same Gum visual entity (Gum stages follow health via its native setter).
+function installGumHook() {
+  try {
+    const ZP = M.Zombie && M.Zombie.prototype;
+    if (!ZP || ZP.__coopGumHook || typeof ZP.gumOn !== 'function') return;
+    const orig = ZP.gumOn;
+    ZP.gumOn = function (prefab, baseHp, mult) {
+      try {
+        if (ROLE === 'host' && prefab) {
+          state.hostGumPrefabUuid = String(prefab.uuid || prefab._uuid || '');
+          state.hostGumBase = Number(baseHp) || 1000; state.hostGumMult = Number(mult) || 1;
+          pushLog('gum', 'host gumOn prefab=' + (prefab.name || '?') + ' uuid=' + state.hostGumPrefabUuid.slice(0, 16) + ' base=' + state.hostGumBase + ' mult=' + state.hostGumMult);
+        }
+      } catch (e) { /* ignore */ }
+      return orig.apply(this, arguments);
+    };
+    ZP.__coopGumHook = true; pushLog('patch', 'gum prefab hook installed');
+  } catch (e) { /* ignore */ }
+}
+function installFxHooks() {
+  try {
+    if (ROLE !== 'host' || !M.NodePools || typeof M.NodePools.instantiatePooly !== 'function' || M.NodePools.__coopFxHook) return;
+    // Particles.onLoad assigns particleRes later (when the battle scene loads), so build the
+    // prefab->field map lazily on the first instantiatePooly call instead of at boot.
+    let map = null;
+    const ensureMap = () => {
+      if (map) return map;
+      const pr = M.Particle && M.Particle.particleRes; if (!pr) return null;
+      map = new Map();
+      for (const f of Object.keys(pr)) {
+        let v = null; try { v = pr[f]; } catch (e0) { v = null; }
+        if (Array.isArray(v)) { v.forEach((pf, i) => { if (pf && typeof pf === 'object' && !map.has(pf)) map.set(pf, { f, i }); }); }
+        else if (v && typeof v === 'object') { if (!map.has(v)) map.set(v, { f }); }
+      }
+      pushLog('patch', 'generic FX prefab map ready (' + map.size + ' entries)');
+      return map;
+    };
+    const orig = M.NodePools.instantiatePooly;
+    M.NodePools.instantiatePooly = function (prefab) {
+      const node = orig.apply(this, arguments);
+      try {
+        if (ROLE === 'host' && node && node.isValid !== false && sceneName() === 'inGameScene' && prefab) {
+          const mp = ensureMap(); const hit = mp && mp.get(prefab);
+          if (hit) {
+            if (!FX_SKIP_FIELDS.has(hit.f) && !node.__coopMirror) {
+            state.hostFxPending = state.hostFxPending || [];
+            state.hostFxPending.push({ node, hit, prefab, ts: Date.now() });
+            if (!state.hostFxFlushScheduled) {
+              state.hostFxFlushScheduled = true;
+              setTimeout(() => { try { state.hostFxFlushScheduled = false; flushHostFxPending(); } catch (e0) { /* ignore */ } }, 0);
+            }
+            }
+          }
+        }
+      } catch (e0) { /* ignore */ }
+      return node;
+    };
+    M.NodePools.__coopFxHook = true;
+    pushLog('patch', 'generic FX hook installed (lazy particleRes map)');
+  } catch (e) { pushWarn('installFxHooks: ' + (e && e.message || e)); }
+}
+function guestResolveFxParent(desc) {
+  try {
+    if (!desc) return null;
+    if (desc.k === 'lane') {
+      const lane = M.Square.getLane(Number(desc.l) | 0); if (!lane) return null;
+      return lane[desc.f] || lane.prjLayer || lane.node || null;
+    }
+    if (desc.k === 'ent') {
+      const m = desc.t === 'p' ? mirror.plants.get(desc.id) : mirror.zombies.get(desc.id);
+      const ent = m && m.entity; if (!ent) return null;
+      return desc.f === 'dbnode' ? (ent.db && ent.db.node) || ent.node : ent.node;
+    }
+    if (desc.k === 'path' && Array.isArray(desc.names)) {
+      let node = getCC().director.getScene();
+      for (const nm of desc.names) { if (!node || !node.getChildByName) return null; node = node.getChildByName(String(nm)); if (!node) return null; }
+      return node;
+    }
+  } catch (e) { /* ignore */ }
+  return null;
+}
+function guestApplyFxEvents(events, ends) {
+  try {
+    if (ROLE !== 'guest' || sceneName() !== 'inGameScene') return;
+    if (!co._fxNodes) co._fxNodes = new Map();
+    if (!co._fxSeen) co._fxSeen = new Set();
+    for (const en of (Array.isArray(ends) ? ends : [])) {
+      if (!en || en.id == null) continue;
+      const node = co._fxNodes.get(en.id); co._fxNodes.delete(en.id);
+      if (node && node.isValid) { try { node.destroy(); } catch (e0) { /* ignore */ } pushLog('fx', 'guest fx end id=' + en.id); }
+    }
+    for (const ev of (Array.isArray(events) ? events : [])) {
+      if (!ev || ev.id == null || co._fxSeen.has(ev.id)) continue;
+      co._fxSeen.add(ev.id); if (co._fxSeen.size > 600) { const first = co._fxSeen.values().next().value; co._fxSeen.delete(first); }
+      if (co._fxNodes.size >= 120) { pushLog('fx', 'guest fx cap skip id=' + ev.id); continue; }
+      let prefab = null;
+      try {
+        const pr = M.Particle && M.Particle.particleRes;
+        if (ev.f && pr) { prefab = pr[ev.f]; if (Array.isArray(prefab)) prefab = prefab[Number(ev.i) || 0]; }
+      } catch (e0) { prefab = null; }
+      if (!prefab && ev.u) { try { prefab = getCC().assetManager.assets.get(ev.u) || null; } catch (e0) { prefab = null; } }
+      if (!prefab) { pushLog('fx', 'guest fx missing prefab f=' + ev.f + ' id=' + ev.id); continue; }
+      const parent = guestResolveFxParent(ev.parent);
+      if (!parent) { pushLog('fx', 'guest fx missing parent f=' + ev.f + ' k=' + (ev.parent && ev.parent.k) + ' id=' + ev.id); continue; }
+      let node = null;
+      try {
+        node = getCC().instantiate(prefab);
+        try { for (const c of (node.components || node._components || [])) { if (c && Array.isArray(c.soundEvents)) c.soundEvents = []; } } catch (e0) { /* ignore */ }
+        node.parent = parent;
+        const ccx = getCC();
+        try { node.setWorldPosition(new ccx.Vec3(Number(ev.x) || 0, Number(ev.y) || 0, Number(ev.z) || 0)); } catch (e0) { /* ignore */ }
+        try { node.setWorldScale(new ccx.Vec3(Number(ev.sx) || 1, Number(ev.sy) || 1, Number(ev.sz) || 1)); } catch (e0) { /* ignore */ }
+        try { if (ev.rot) node.setWorldRotationFromEuler(0, 0, Number(ev.rot)); } catch (e0) { try { node.angle = Number(ev.rot) || 0; } catch (e2) { /* ignore */ } }
+        if (ev.anim && ev.anim.anim) {
+          try {
+            for (const c of (node.components || node._components || [])) {
+              if (!c || typeof c.playAnimation !== 'function') continue;
+              try { c.playAnimation(String(ev.anim.anim), ev.anim.loop ? 1 / 0 : 1); break; } catch (e0) { /* ignore */ }
+            }
+          } catch (e0) { /* ignore */ }
+        }
+        co._fxNodes.set(ev.id, node);
+        pushLog('fx', 'guest fx spawn id=' + ev.id + ' f=' + ev.f + ' parent=' + (ev.parent && ev.parent.k));
+      } catch (e) { pushWarn('guest fx spawn: ' + (e && e.message || e)); try { if (node && node.isValid) node.destroy(); } catch (e0) { /* ignore */ } }
+    }
+  } catch (e) { /* ignore */ }
 }
 function installPlantFxHooks() {
   try {
@@ -5470,6 +5711,82 @@ function guestApplySlotState(ent, arr) {
   } catch (e) { /* ignore */ }
   return false;
 }
+// Round 34: generic child-armature state. DragonBones slots can own a child armature whose own
+// animation/slots carry visible state (ModernNewspaper paper/hit/burn, EscapeRoot weapon attack,
+// etc.). Snapshot each top-level slot's childArmature animation name/time/timeScale + slot display
+// indexes; the guest replays the same child armature state without any per-class code.
+function hostChildState(e) {
+  const out = [];
+  try {
+    if (!e) return null;
+    const cands = [e.anmControl && e.anmControl.db, e.body && e.body.db, e.db];
+    for (const db of cands) {
+      if (!db || !db.armature) continue;
+      const arm = db.armature && db.armature(); const ss = arm && arm.getSlots ? arm.getSlots() : null;
+      if (!ss || !ss.length) continue;
+      for (let i = 0; i < ss.length; i++) {
+        const sl = ss[i]; let ca = null;
+        try { ca = sl && sl.childArmature; } catch (e0) { ca = null; }
+        if (!ca) continue;
+        const rec = { i, n: String(sl.name || ''), d: (() => { try { const v = sl._displayIndex != null ? sl._displayIndex : sl.displayIndex; return Number.isFinite(Number(v)) ? (Number(v) | 0) : 0; } catch (e0) { return 0; } })() };
+        try {
+          const css = ca.getSlots ? ca.getSlots() : null;
+          if (css && css.length) rec.slots = css.map(x => { try { const v = x._displayIndex != null ? x._displayIndex : x.displayIndex; return Number.isFinite(Number(v)) ? (Number(v) | 0) : 0; } catch (e0) { return 0; } });
+        } catch (e0) { /* ignore */ }
+        try {
+          const an = ca.animation;
+          const st = an && an.lastAnimationState;
+          if (st) { rec.a = String(st.name || ''); rec.t = Math.round((Number(st.currentTime) || 0) * 100) / 100; }
+          if (an && Number.isFinite(Number(an.timeScale))) rec.ts = Math.round(Number(an.timeScale) * 1000) / 1000;
+        } catch (e0) { /* ignore */ }
+        out.push(rec);
+      }
+      break;
+    }
+  } catch (e) { /* ignore */ }
+  return out.length ? out : null;
+}
+function guestApplyChildState(ent, arr) {
+  try {
+    if (!ent || !Array.isArray(arr) || !arr.length) return false;
+    const cands = [ent.anmControl && ent.anmControl.db, ent.body && ent.body.db, ent.db];
+    for (const db of cands) {
+      if (!db || !db.armature) continue;
+      const arm = db.armature && db.armature(); const ss = arm && arm.getSlots ? arm.getSlots() : null;
+      if (!ss || !ss.length) continue;
+      let touched = 0;
+      for (const rec of arr) {
+        let sl = null;
+        try { sl = (rec.n && ss.find(x => x && x.name === rec.n)) || (rec.i != null ? ss[rec.i | 0] : null); } catch (e0) { sl = null; }
+        if (!sl) continue;
+        let ca = null; try { ca = sl.childArmature; } catch (e0) { ca = null; }
+        if (!ca) continue;
+        try { if (Array.isArray(rec.slots) && ca.getSlots) { const css = ca.getSlots(); if (css && css.length === rec.slots.length) { for (let k = 0; k < css.length; k++) { const want = rec.slots[k] | 0; let cur = null; try { cur = css[k]._displayIndex != null ? css[k]._displayIndex : css[k].displayIndex; } catch (e0) { cur = null; } if (Number(cur) === want) continue; try { if (typeof css[k]._setDisplayIndex === 'function') css[k]._setDisplayIndex(want); else css[k].displayIndex = want; } catch (e0) { /* ignore */ } } } } } catch (e0) { /* ignore */ }
+        try {
+          const an = ca.animation; if (!an) continue;
+          let st = null; try { st = an.lastAnimationState || null; } catch (e0) { st = null; }
+          const wantA = rec.a ? String(rec.a) : '';
+          const curA = st && st.name != null ? String(st.name) : '';
+          if (wantA) {
+            if (curA !== wantA) {
+              try { an.play(wantA, 1 / 0); } catch (e0) { try { an.gotoAndPlayByTime(wantA, Number(rec.t) || 0, 1); } catch (e2) { /* ignore */ } }
+              st = null; try { st = an.getState ? an.getState(wantA) : an.lastAnimationState; } catch (e0) { st = null; } touched++;
+              pushLog('anim', 'guest child anim slot=' + rec.n + ' -> ' + wantA + ' id=' + (ent.__netId || '?'));
+            }
+            if (st && rec.t != null) {
+              const curT = Number(st.currentTime) || 0; const wantT = Number(rec.t) || 0;
+              if (Math.abs(curT - wantT) > 300) { try { st.currentTime = wantT; } catch (e0) { try { an.gotoAndPlayByTime(wantA, wantT, 1); } catch (e2) { /* ignore */ } } }
+            }
+          }
+          if (rec.ts != null) { try { if (Number(an.timeScale) !== Number(rec.ts)) an.timeScale = Number(rec.ts); } catch (e0) { /* ignore */ } }
+        } catch (e0) { /* ignore */ }
+      }
+      if (touched) ent.__coopChildAt = Date.now();
+      return true;
+    }
+  } catch (e) { /* ignore */ }
+  return false;
+}
 // Round 33: grid tiles (GoldLeaf goldtile / TileTurnip powertile / ice/freeze tiles etc.) are
 // independent GridItem entities not present in plantPool, so snapshot them per lane/cell and let
 // the guest re-create the same tile entities through native LnC.SpawnTile(type, {}, false).
@@ -5546,7 +5863,7 @@ function buildSnapshot() {
       headCount: (p.headCount != null ? Number(p.headCount) : null), upgraded: (p.upgraded != null ? !!p.upgraded : null),
       inMouth: (p.inMouthAmount != null ? Number(p.inMouthAmount) : null), leftBounce: (p.leftBounceTime != null ? Number(p.leftBounceTime) : null),
       spikeLeft: (p.spikeLeft != null ? Number(p.spikeLeft) : null), pinLeft: (p.leftPinCount != null ? Number(p.leftPinCount) : null),
-      cos: (p.anmControl && p.anmControl.currentCos != null ? Number(p.anmControl.currentCos) : null), slots: hostSlotState(p),
+      cos: (p.anmControl && p.anmControl.currentCos != null ? Number(p.anmControl.currentCos) : null), slots: hostSlotState(p), children: hostChildState(p),
       // Round 33: generic plant visual/material fields consumed by native Plant.shouldMaterial /
       // shouldColor (damage flash, Plantern hidden, invincibility glitter, cooldown scale, holo,
       // HighRed, evolution glow, fooded/chidden/resting states) + host body color.
@@ -5554,6 +5871,7 @@ function buildSnapshot() {
       addColor: round2(Number(p.addColor) || 0), cdScale: round2(Number(p._cdScaleByPlantCD) || 0), holo: round2(Number(p.extraHolo) || 0),
       highRedCD: round2(p.highRedCD || 0), evolve: round2(p.evolvableCD || 0), chill: !!(p.plantInLnC && (p.plantInLnC.PlantChilling || p.plantInLnC.iceblock)),
       fooded: !!p.fooded, chidden: !!p.chidden, resting: !!p.resting, showType: (p.showPlantType != null ? Number(p.showPlantType) : null),
+      mint: !!p._MintBoosted, shield: !!(p.mirror_shield_psd && Number(p.mirror_shield_cd) > 0),
       lifeCD: round2(p.LifeCD || 0), baseCol: (() => { try { const c = p.anmControl && p.anmControl.bodyPartsDB && p.anmControl.bodyPartsDB[0] && p.anmControl.bodyPartsDB[0].db && p.anmControl.bodyPartsDB[0].db.color; if (c) return [Math.round(c.r), Math.round(c.g), Math.round(c.b), Math.round(c.a)]; } catch (e) { /* ignore */ } return null; })() });
   }
   const zombies = [];
@@ -5580,10 +5898,14 @@ function buildSnapshot() {
       pSpeed: round2(Number(z.potionSpeedLevel) || 0), pTough: round2(Number(z.potionToughnessLevel) || 0), invis: !!z.potionInvisible,
       glitter: round2(Number(z.glittering) || 0), spore: !!z.CarriedSporeShroom, tele: !!z.teleporting,
       ice: !!z.iceblock, iceBloom: !!z.icebloom_block, stuck: !!z.displayedStuck, silent: false,
+      iceId: (() => { try { if (z.iceblock) { if (z.iceblock.__netId == null) z.iceblock.__netId = ++netSeq; return z.iceblock.__netId; } } catch (e) { /* ignore */ } return null; })(),
+      iceHp: (() => { try { if (z.iceblock && z.iceblock.health != null) return Math.round(z.iceblock.health); } catch (e) { /* ignore */ } return null; })(),
       teleColor: round2(Number(z.teleport_Color) || 0), totalRgb: round2(Number(z.TotalRGB) || 0),
       chiliStun: round2(Number(z.chiliStun) || 0), honey: !!(z._stickyrice || z.stickyriced), gum: !!(z._gum || z.gummed),
+      gumUuid: (z._gum ? String(state.hostGumPrefabUuid || '') : ''), gumBase: round1(state.hostGumBase || 1000), gumMult: round2(state.hostGumMult || 1),
+      gumHp: (z._gum && z._gum.health != null ? round1(z._gum.health) : null), gumTough: (z._gum && z._gum.toughness != null ? round1(z._gum.toughness) : null),
       col: (() => { try { const ccx = getCC(); const c = z.body && z.body.db && z.body.db.color; if (c) return [Math.round(c.r), Math.round(c.g), Math.round(c.b), Math.round(c.a)]; } catch (e) { /* ignore */ } return null; })(),
-      slots: hostSlotState(z),
+      slots: hostSlotState(z), children: hostChildState(z),
       anim: animNameOf(z), animT: animTimeOf(z), eat: !!z.isEating, hurt: round2(z.hurting || 0) });
   }
   const suns = [];
@@ -5693,6 +6015,8 @@ function buildSnapshot() {
   let drops = []; try { drops = hostAllDrops().filter(d => d.kind !== 'sun').map(d => ({ id: d.id, kind: d.kind, value: d.value, gold: d.gold, x: d.x, y: d.y, h: d.h })); } catch { drops = []; }
   let graves = []; try { graves = hostTombs(); } catch { graves = []; }
   let tiles = []; try { tiles = hostTilesSnapshot(); } catch { tiles = []; }
+  let fx = [], fxEnds = [];
+  try { hostPruneFx(); const nowFx = Date.now(); fx = (state.hostFx || []).filter(e => nowFx - e.ts < 2500); fxEnds = (state.hostFxEnds || []).filter(e => nowFx - e.ts < 2500); } catch { /* ignore */ }
   const snap = {
     t: 'snapshot', seq: ++snapSeq,
     levelId: CURRENT_LEVEL, levelEpoch: sceneState.hostLevelEpoch,
@@ -5715,7 +6039,7 @@ function buildSnapshot() {
     paused: !!uiComp()?.paused,
     gs: (() => { try { return Number(M.UIExports?.gamingSpeed) || 1; } catch { return 1; } })(),
     lawn: M.FrontYard?.CurrentLawnID ?? null,
-    dyingZombies, ashFx, explosions, deathAnims, deathStarts, armorDrops, produceFx, plantDeaths, plantDeathDone, headDrops, armDrops, conveyor, drops, graves, tiles,
+    dyingZombies, ashFx, explosions, deathAnims, deathStarts, armorDrops, produceFx, plantDeaths, plantDeathDone, headDrops, armDrops, conveyor, drops, graves, tiles, fx, fxEnds,
   };
   snap.hash = computeSnapHash(snap);
   state.lastHash = snap.hash;
@@ -6784,7 +7108,19 @@ function destroyMirror(e) {
       if (e.__coopFooding) { try { guestPlantFoodVisualEnd(e); } catch (e2) { /* ignore */ } }
       e.__coopFooding = false;
       if (e.foodLightParticle && e.foodLightParticle.isValid !== false) { try { e.foodLightParticle.destroy(); } catch (e2) { /* ignore */ } }
+      try { if (e.__coopMintNode && e.__coopMintNode.isValid) e.__coopMintNode.destroy(); } catch (e2) { /* ignore */ }
+      try { if (e.__coopShieldNode && e.__coopShieldNode.isValid) e.__coopShieldNode.destroy(); } catch (e2) { /* ignore */ }
+      e.__coopMintNode = null; e.__coopMintOn = false; e._MintParCHA = undefined;
+      e.__coopShieldNode = null; e.mirror_shield_psd = undefined;
       try { if (e.body && e.node && e.node.isValid) e.body.setParent(e.node, true); } catch (e2) { /* ignore */ }
+    }
+  } catch (e2) { /* ignore */ }
+  try {
+    if (e.__coopMirrorKind === 'zombie') {
+      const ib = e.icebloom_block || null;
+      if (ib) { e.icebloom_block = null; try { if (ib.node && ib.node.isValid) ib.node.destroy(); } catch (e2) { /* ignore */ } }
+      try { if (e.__coopIceBloomNode && e.__coopIceBloomNode.isValid) e.__coopIceBloomNode.destroy(); } catch (e2) { /* ignore */ }
+      e.__coopIceBloomNode = null;
     }
   } catch (e2) { /* ignore */ }
   try { if (e.__coopMirrorKind === 'sun' || (M.droppings && e.DroppingType === 'sun')) M.droppings.deleteSun(e); } catch { /* ignore */ }
@@ -6921,6 +7257,88 @@ function maintainMirrorAnim(ent) {
 // on the guest: they run specialPlantFood/health/armor/die side effects while the DB events
 // that normally finish them are silenced on mirrors. The host's snapshot drives fooding, armor
 // state and the Food animation name/playhead; here we only build/tear down the native visuals.
+// Round 34: persistent attached plant visuals that are stateful native components, not
+// one-shot particle spawns: mint boost aura (_MintParCHA) and MirrorNut's shield (mirror_shield_psd),
+// plus IcebloomBlock for zombies. They must be created/kept/destroyed with the host state.
+function coopArmatureComp(node) {
+  try {
+    const ccx = getCC(); const AD = ccx.dragonBones && ccx.dragonBones.ArmatureDisplay;
+    let c = null;
+    if (AD && node && typeof node.getComponent === 'function') { try { c = node.getComponent(AD); } catch (e0) { c = null; } }
+    if (!c) { try { c = node.getComponent('ArmatureDisplay'); } catch (e0) { c = null; } }
+    if (!c) { try { c = node.getComponent('cc.ArmatureDisplay'); } catch (e0) { c = null; } }
+    if (!c) { try { for (const x of (node.components || node._components || [])) { if (x && typeof x.playAnimation === 'function') { c = x; break; } } } catch (e0) { /* ignore */ } }
+    return c || null;
+  } catch (e) { return null; }
+}
+function guestSyncPlantMint(ent, want) {
+  try {
+    if (!ent || !ent.node || !ent.node.isValid) return;
+    want = !!want;
+    if (!!ent.__coopMintOn === want) return;
+    if (want) {
+      const prefab = M.Particle && M.Particle.mintEffect ? M.Particle.mintEffect() : null; if (!prefab) return;
+      const ccx = getCC(); const node = ccx.instantiate(prefab);
+      const layer = (ent.inLane && (ent.inLane.tombLayer || ent.inLane.prjLayer)) || ent.node.parent;
+      if (layer) node.parent = layer;
+      try { node.worldPosition = ent.node.worldPosition.clone(); } catch (e0) { /* ignore */ }
+      const ad = coopArmatureComp(node);
+      if (ad) { try { ad.playAnimation('Spawn', 1); } catch (e0) { /* ignore */ } try { ad.node = node; } catch (e0) { /* ignore */ } }
+      ent._MintParCHA = ad || undefined; ent.__coopMintNode = node; ent.__coopMintOn = true;
+    } else {
+      const ad = ent._MintParCHA; const node = ent.__coopMintNode;
+      if (ad) { try { ad.playAnimation('Die', 1); } catch (e0) { /* ignore */ } try { ad.willBeKilled = true; } catch (e0) { /* ignore */ } }
+      try { if (node && node.isValid) setTimeout(() => { try { if (node.isValid) node.destroy(); } catch (e0) { /* ignore */ } }, 420); } catch (e0) { /* ignore */ }
+      ent._MintParCHA = undefined; ent.__coopMintNode = null; ent.__coopMintOn = false;
+    }
+    pushLog('plant', 'guest mint visual=' + want + ' id=' + (ent.__netId || '?'));
+  } catch (e) { pushWarn('guest mint visual: ' + (e && e.message || e)); }
+}
+function guestSyncPlantShield(ent, want) {
+  try {
+    if (!ent || !ent.node || !ent.node.isValid) return;
+    want = !!want;
+    if (want) {
+      let node = ent.__coopShieldNode;
+      if (node && node.isValid) return;
+      const prefab = ent.shieldPFB || null; if (!prefab) return;
+      const ccx = getCC(); node = ccx.instantiate(prefab);
+      const hostNode = ent.db && ent.db.node ? ent.db.node : ent.node;
+      node.parent = hostNode; try { node.scale = new ccx.Vec3(1, 1, 1); } catch (e0) { /* ignore */ }
+      const ad = coopArmatureComp(node);
+      if (ad) { try { ad.playAnimation('Spawn', 1 / 0); } catch (e0) { /* ignore */ } try { ad.node = node; } catch (e0) { /* ignore */ } }
+      ent.mirror_shield_psd = ad || undefined; ent.__coopShieldNode = node;
+      pushLog('plant', 'guest mirror shield create id=' + (ent.__netId || '?'));
+    } else {
+      const node = ent.__coopShieldNode;
+      if (node && node.isValid) { try { node.destroy(); } catch (e0) { /* ignore */ } }
+      ent.__coopShieldNode = null; ent.mirror_shield_psd = undefined;
+    }
+  } catch (e) { pushWarn('guest mirror shield: ' + (e && e.message || e)); }
+}
+function guestSyncZombieIceBloom(ent, want) {
+  try {
+    if (!ent || !ent.node || !ent.node.isValid) return;
+    want = !!want;
+    if (want && !ent.icebloom_block) {
+      if (typeof ent.icebloom === 'function') { ent.icebloom(); pushLog('buff', 'guest icebloom create id=' + (ent.__netId || '?')); }
+      else {
+        const prefab = M.Particle && M.Particle.icebloom_block ? M.Particle.icebloom_block() : null;
+        if (prefab) {
+          const ccx = getCC(); const node = ccx.instantiate(prefab); node.parent = ent.node.parent;
+          try { node.worldPosition = ent.shadeWorldPosition ? ent.shadeWorldPosition.toVec3() : ent.node.worldPosition; } catch (e0) { /* ignore */ }
+          let comp = null; try { comp = node.getComponent('IcebloomBlock'); } catch (e0) { comp = null; }
+          if (comp && typeof comp.setZombie === 'function') { comp.setZombie(ent); ent.icebloom_block = comp; ent.__coopIceBloomNode = node; }
+        }
+      }
+    } else if (!want && ent.icebloom_block) {
+      const b = ent.icebloom_block; ent.icebloom_block = null;
+      try { if (typeof b.die === 'function') b.die(); else if (b.node && b.node.isValid) b.node.destroy(); } catch (e0) { /* ignore */ }
+      try { if (ent.__coopIceBloomNode && ent.__coopIceBloomNode.isValid) ent.__coopIceBloomNode.destroy(); } catch (e0) { /* ignore */ }
+      ent.__coopIceBloomNode = null; pushLog('buff', 'guest icebloom remove id=' + (ent.__netId || '?'));
+    }
+  } catch (e) { pushWarn('guest icebloom: ' + (e && e.message || e)); }
+}
 function guestPlantFoodVisualStart(ent) {
   try {
     if (!ent || !ent.node || !ent.node.isValid || ent.__coopFooding) return;
@@ -6937,7 +7355,7 @@ function guestPlantFoodVisualStart(ent) {
         const lower = (ent.inLnC && ent.inLnC.particleLowerPoint) || (ent.foodParent) || ent.node.parent;
         light.parent = lower; try { light.setPosition(0, 0, 0); } catch (e) { /* ignore */ }
         let ad = null;
-        try { ad = light.getComponent(ccx.dragonBones && ccx.dragonBones.ArmatureDisplay) || light.getComponent('ArmatureDisplay') || light.getComponent('cc.ArmatureDisplay'); } catch (e) { ad = null; }
+        try { ad = coopArmatureComp(light); } catch (e) { ad = null; }
         if (ad && ad.playAnimation) ad.playAnimation('Start', 1);
         try { const s = ent.inLnC && ent.inLnC.FoodLinkTile; if (s && s.foodLightColor && ad) ad.color = s.foodLightColor; } catch (e) { /* ignore */ }
         ent.foodLightParticle = light;
@@ -6957,7 +7375,7 @@ function guestPlantFoodVisualEnd(ent) {
     if (lp && lp.isValid) {
       try {
         const ccx = getCC();
-        const ad = lp.getComponent(ccx.dragonBones && ccx.dragonBones.ArmatureDisplay) || lp.getComponent('ArmatureDisplay') || lp.getComponent('cc.ArmatureDisplay');
+        const ad = coopArmatureComp(lp);
         if (ad && ad.playAnimation) ad.playAnimation('End', 1);
       } catch (e) { /* ignore */ }
       try { setTimeout(() => { try { if (lp.isValid) lp.destroy(); } catch (e) { /* ignore */ } }, 320); } catch (e) { /* ignore */ }
@@ -7085,7 +7503,8 @@ function updatePlantMirror(ent, p) {
       } catch (e) { /* ignore */ }
     } else { try { if (typeof ent.shouldColor === 'function') ent.shouldColor(); } catch (e) { /* ignore */ } }
   } catch (e) { /* ignore */ }
-  if (!ent.__coopPlantDying) { applyAnimEx(ent, p.anim, p.animT); guestApplySlotState(ent, p.slots); }
+  try { if (p.mint != null) guestSyncPlantMint(ent, p.mint); if (p.shield != null) guestSyncPlantShield(ent, p.shield); } catch (e) { /* ignore */ }
+  if (!ent.__coopPlantDying) { applyAnimEx(ent, p.anim, p.animT); guestApplySlotState(ent, p.slots); guestApplyChildState(ent, p.children); }
 }
 async function spawnZombieMirror(z) {
   let type = z.type || 'basic';
@@ -7205,8 +7624,21 @@ function updateZombieMirror(ent, z) {
   // update doesn't run while frozen, so apply the ice trap / colour here each snapshot).
   {
     const wantF = Number(z.freeze) || 0, wantC = Number(z.chill) || 0;
+    const prevF = Number(ent.freeze) || 0, prevC = Number(ent.chill) || 0;
     try { ent.freeze = wantF; ent.chill = wantC; } catch { /* ignore */ }
-    if (wantF > 0 && !ent.icetrapDB && typeof ent.dealFreeze === 'function') {
+    // Round 34: native setFreeze/setChill call onChill/onFrozen/_onStunned on subclasses
+    // (e.g. extinguish fire, interrupt mech attacks, camel team freeze). Guest writes the
+    // authoritative timers directly, so replay those state transitions once per change.
+    try {
+      if (wantF > 0 && (prevF <= 0 || Math.abs(prevF - wantF) > 0.25)) {
+        if (typeof ent.onChill === 'function') ent.onChill(wantC || wantF);
+        if (typeof ent.onFrozen === 'function') ent.onFrozen(wantF);
+        if (typeof ent._onStunned === 'function') ent._onStunned(wantF);
+      } else if (wantC > 0 && prevC <= 0 && wantF <= 0 && typeof ent.onChill === 'function') {
+        ent.onChill(wantC);
+      }
+    } catch (e0) { /* subclass side effect must not break sync */ }
+    if (wantF > 0 && !ent.icebloom_block && !ent.icetrapDB && typeof ent.dealFreeze === 'function') {
       try { ent.dealFreeze(0); } catch { /* ignore */ }
     } else if (wantF <= 0 && ent.icetrapDB) {
       try { ent.icetrapDB.playAnimation('Die', 1); } catch { /* ignore */ }
@@ -7261,17 +7693,63 @@ function updateZombieMirror(ent, z) {
     // teleport color, chili/honey/gum, butter face) without per-zombie code.
     // Write backing fields directly: native setters for perfume/potionSpeedLevel/
     // potionToughnessLevel spawn particles or scale tweens, and `poisoned` is getter-only.
-    for (const [k, v] of [['_perfume', z.perfume ? 1 : 0], ['darkmatter', z.dark], ['warningCD', z.warn], ['oldestCD', z.oldest], ['_potionSpeedLevel', z.pSpeed], ['_potionToughnessLevel', z.pTough], ['potionInvisible', z.invis], ['glittering', z.glitter], ['CarriedSporeShroom', z.spore], ['teleporting', z.tele], ['teleport_Color', z.teleColor], ['TotalRGB', z.totalRgb], ['chiliStun', z.chiliStun], ['icebloom_block', z.iceBloom], ['displayedStuck', z.stuck]]) {
+    for (const [k, v] of [['_perfume', z.perfume ? 1 : 0], ['darkmatter', z.dark], ['warningCD', z.warn], ['oldestCD', z.oldest], ['_potionSpeedLevel', z.pSpeed], ['_potionToughnessLevel', z.pTough], ['potionInvisible', z.invis], ['glittering', z.glitter], ['CarriedSporeShroom', z.spore], ['teleporting', z.tele], ['teleport_Color', z.teleColor], ['TotalRGB', z.totalRgb], ['chiliStun', z.chiliStun], ['displayedStuck', z.stuck]]) {
       if (v !== undefined && v !== null) { try { ent[k] = v; } catch (e) { /* getter-only or absent */ } }
     }
     try {
       if (z.poisoned != null) ent._poison_stacked = z.poisoned ? [{ isValid: () => true }] : [];
     } catch (e) { /* ignore */ }
     try {
-      if (z.ice != null) ent._iceblock = z.ice ? (ent._iceblock || { dead: false, isIce: true }) : null;
+      if (z.ice != null) {
+        if (z.ice) {
+          let tomb = null;
+          try { if (z.iceId != null) { const te = mirror.tombs.get(z.iceId); tomb = te && te.entity && te.entity.node && te.entity.node.isValid ? te.entity : null; } } catch (e0) { tomb = null; }
+          if (tomb) {
+            if (ent._iceblock !== tomb) { try { ent.iceblock = tomb; } catch (e0) { ent._iceblock = tomb; } }
+            try { if (z.iceHp != null && tomb.health != null && Number(tomb.health) !== Number(z.iceHp)) tomb.health = Number(z.iceHp); } catch (e0) { /* ignore */ }
+          } else if (!ent._iceblock) {
+            ent._iceblock = { dead: false, isIce: true };
+          }
+        } else if (ent._iceblock) {
+          try { ent.iceblock = null; } catch (e0) { try { ent._iceblock = null; } catch (e2) { /* ignore */ } }
+        }
+      }
     } catch (e) { /* ignore */ }
     if (z.butter != null) { try { ent.butterStun = Number(z.butter) || 0; if (ent.butterFace && ent.butterFace.node) ent.butterFace.node.active = ent.butterStun > 0; } catch (e) { /* ignore */ } }
     if (z.green != null) ent.chilibeanPoisoning = !!z.green;
+    // Round 34: after the generic field loop (never let it overwrite the component with a bool).
+    if (z.iceBloom != null) { try { guestSyncZombieIceBloom(ent, z.iceBloom); } catch (e) { /* ignore */ } }
+    try { if (ent.icebloom_block && ent.icebloom_block.zombie && typeof ent.icebloom_block.characterUpdate === 'function') ent.icebloom_block.characterUpdate(0); } catch (e) { /* ignore */ }
+    // Round 34: Gum is an independent Character entity (_gum); recreate it with the same prefab
+    // uuid + base/mult and follow native health stages/position without running host logic.
+    try {
+      if (z.gum != null) {
+        if (z.gum) {
+          let g = ent._gum || null;
+          if (!g && typeof ent.gumOn === 'function') {
+            let prefab = co._gumPrefab || null;
+            const uuid = z.gumUuid || co._gumUuid || '';
+            if (!prefab) { try { if (uuid) prefab = getCC().assetManager.assets.get(uuid) || null; } catch (e0) { prefab = null; } }
+            if (prefab) {
+              co._gumPrefab = prefab; co._gumUuid = uuid;
+              try { ent.gumOn(prefab, Number(z.gumBase) || 1000, Number(z.gumMult) || 1); g = ent._gum || null; pushLog('gum', 'guest gum create id=' + (ent.__netId || '?')); } catch (e0) { pushWarn('guest gum create: ' + (e0 && e0.message || e0)); }
+            } else if (uuid && !co._gumLoading && !ent.__coopGumLoadTried) {
+              ent.__coopGumLoadTried = true; co._gumLoading = true;
+              try { getCC().assetManager.loadAny({ uuid }, (err, asset) => { co._gumLoading = false; if (!err && asset) { co._gumPrefab = asset; co._gumUuid = uuid; try { if (!ent._gum && ent.node && ent.node.isValid) { ent.gumOn(asset, Number(z.gumBase) || 1000, Number(z.gumMult) || 1); pushLog('gum', 'guest gum create(async) id=' + (ent.__netId || '?')); } } catch (e0) { /* ignore */ } } else { pushLog('gum', 'guest gum load failed uuid=' + uuid.slice(0, 16)); } }); } catch (e0) { co._gumLoading = false; }
+            }
+          }
+          if (g) {
+            try { if (z.gumHp != null && Math.abs(Number(g.health) - Number(z.gumHp)) > 1) g.health = Number(z.gumHp); } catch (e0) { /* ignore */ }
+            try { if (typeof g.characterUpdate === 'function') g.characterUpdate(0); } catch (e0) { /* ignore */ }
+          }
+        } else if (ent._gum) {
+          const g = ent._gum; const gn = g && g.node;
+          try { if (typeof g.die === 'function') g.die(); } catch (e0) { /* ignore */ }
+          try { if (gn && gn.isValid) setTimeout(() => { try { if (gn.isValid) gn.destroy(); } catch (e0) { /* ignore */ } }, 500); } catch (e0) { /* ignore */ }
+          ent._gum = null; pushLog('gum', 'guest gum remove id=' + (ent.__netId || '?'));
+        }
+      }
+    } catch (e) { /* ignore */ }
   } catch (e) { /* ignore */ }
   // Round 32: guest Character.update is frozen, so drive native plantFoodPar (PFLightning
   // particle every 3-6s) using the host's authoritative havePlantfood flag.
@@ -7281,7 +7759,7 @@ function updateZombieMirror(ent, z) {
       ent.plantFoodPar(dtP);
     }
   } catch (e) { /* ignore */ }
-  if (!ent.__coopZombieDying) { applyAnimEx(ent, z.anim, z.animT); if (Array.isArray(z.slots)) { guestApplySlotState(ent, z.slots); } }
+  if (!ent.__coopZombieDying) { applyAnimEx(ent, z.anim, z.animT); if (Array.isArray(z.slots)) { guestApplySlotState(ent, z.slots); } guestApplyChildState(ent, z.children); }
 }
 
 function spawnSunMirror(s) {
@@ -8086,6 +8564,8 @@ function applySnapshot(snap) {
   }
   // Round 33: grid tile entities (GoldLeaf/TileTurnip/ice tiles) tied to the snapshot.
   try { if (Array.isArray(snap.tiles)) guestApplyTiles(snap.tiles); } catch (e) { /* ignore */ }
+  // Round 34: generic one-shot/attached visual FX events (ParticleRes prefabs) + lifecycle ends.
+  try { if (Array.isArray(snap.fx) || Array.isArray(snap.fxEnds)) guestApplyFxEvents(snap.fx, snap.fxEnds); } catch (e) { /* ignore */ }
 }
 
 let guestSoundMod = null;
@@ -9142,6 +9622,8 @@ async function main() {
     try { installDeathFxHooks(); } catch (e) { /* ignore */ }
   try { installExplosionFxHooks(); } catch (e) { /* ignore */ }
   try { installPlantFxHooks(); } catch (e) { /* ignore */ }
+    try { installFxHooks(); } catch (e) { /* ignore */ }
+    try { installGumHook(); } catch (e) { /* ignore */ }
     installFreezeWatchdog();
     installPauseRestartPatch();
     installPauseSync();

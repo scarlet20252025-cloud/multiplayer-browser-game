@@ -1,0 +1,177 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261223-pvz2-h",
+  "game": "pvz2-gardendless",
+  "version": "0.16.31",
+  "cocosEngine": "3.8.4",
+  "previousRelease": "20261222-pvz2-g",
+  "verifiedAt": "2026-12-22T17:02:15Z",
+  "product": {
+    "release": "20261223-pvz2-h",
+    "coopBytes": 571680,
+    "coopSha256": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903",
+    "packageFiles": 8341,
+    "packageBytes": 521101647,
+    "overlayBytes": 422711,
+    "overlaySha256": "3eabcc60505be357a22899dd4ec0b8df9d3ed8b86693c33d73ac6c292e249b91",
+    "packageZipBytes": 384791722,
+    "packageZipSha256": "fa0a48ceeea663fbd4c903d2526d281b5a93ff92164e722318bdd448de44b7c1"
+  },
+  "changes": {
+    "genericFxLayer": {
+      "problem": "Round 33 still missed most visual-only plants/zombie FX generated through NodePools (plantBurnt, plantHeat, plantEvolve, water waves, ground fire, buff particles, etc.) because only a few native explosion hooks were mirrored.",
+      "fix": "load NodePools, install a host-only wrapper on NodePools.instantiatePooly that lazily maps Particles.particleRes prefabs to field names, captures spawns of visual-only ParticleRes prefabs after the caller has parented/positioned them, and records prefab field/index, world pos/scale/rotation, parent descriptor (lane layer / entity node / scene path), initial animation, and lifecycle ends (polled when the host node becomes invalid/inactive). Snapshots carry fx/fxEnds (2.5s TTL); guest replays through cc.instantiate with soundEvents cleared, same particleRes prefab, parent/transform/animation, and destroys on end; known already-mirrored prefabs (deadPlant/foodLight/zombieIceTrap/PFLightning/spudow/explosion/mower/tomb spawns/mintEffect/icebloom_block) are skipped. FX prefab map is built lazily because Particles.onLoad assigns particleRes after boot."
+    },
+    "childArmature": {
+      "problem": "Top-level DragonBones slot sync did not carry childArmature state (ModernNewspaper paper hit/burn, EscapeRoot weapon attack/Idle, FIRE child armatures), and the guest silences DB events so child animations never advanced.",
+      "fix": "hostChildState walks top-level slots with childArmature and records slot name/index/display, child slot display indexes, animation name/currentTime/timeScale; guestApplyChildState finds the same slot's child armature and replays slots + animation name (play/gotoAndPlayByTime), time synchronization when drift >300ms, timeScale, and logs guest child anim. Snapshot plants/zombies/dyingZombies include children."
+    },
+    "persistentVisuals": {
+      "problem": "Mint aura (_MintParCHA), MirrorNut shield (mirror_shield_psd via shieldPFB), IceBloomBlock and freeze/icetrap had no reliable state-driven guest visuals; the generic zombie field loop also overwrote icebloom_block with a boolean.",
+      "fix": "Plant snapshot adds mint (!!_MintBoosted) and shield (mirror_shield_psd && cd>0); guestSyncPlantMint creates/plays/removes native mintEffect; guestSyncPlantShield instantiates ent.shieldPFB under db.node, plays Spawn and removes it; guestSyncZombieIceBloom calls native ent.icebloom()/die(), is invoked AFTER the generic field loop, icebloom_block was removed from the boolean field list, and IcebloomBlock.characterUpdate(0) refreshes its stage from mirrored health. All are cleaned in destroyMirror."
+    },
+    "freezeIceblock": {
+      "problem": "Guest wrote freeze/chill directly so subclass onChill/onFrozen/_onStunned transitions never ran; dealFreeze could create an extra icy shell while icebloom blocked it; zombie iceblock used a fake truthy object with no real viscometry.",
+      "fix": "Guest replays onChill/onFrozen/_onStunned once when freeze/chill transitions, skips icetrap creation while icebloom_block exists. Zombie snapshot adds iceId/iceHp; guest looks up the mirrored real Tomb via mirror.tombs and assigns ent.iceblock=tomb (native setter reparents into tomb layer at sibling 0), syncs tomb health, and clears via the setter when the host iceblock ends."
+    },
+    "gum": {
+      "problem": "Gum (Gumnut hit) is an independent Character entity referenced by z._gum; guest only had a boolean and never created it.",
+      "fix": "Host hook wraps Zombie.prototype.gumOn to remember Gum prefab uuid/base/mult; snapshot includes gumUuid/gumBase/gumMult/gumHp/gumTough. Guest resolves the prefab from assetManager.assets (fallback loadAny by uuid), calls native ent.gumOn(prefab, base, mult), follows Gum health via its native setter and calls characterUpdate(0), removes via gum.die()/delayed node destroy. Verified single-prefab Gum on a mummy."
+    },
+    "menuFixes": {
+      "problem": "MedalsWindow buttons were not in hostAlmanacClick hit-testing; WorldMap scene key omitted unlock/keyShower so panel changes could wait for the 700ms periodic broadcast.",
+      "fix": "hostAlmanacClick now checks an active MedalsWindow first, hit-tests its cc.Button children and invokes the matching handler (close/prevPage/nextPage/tutorial) or swallows blank window clicks; guest real click on MedalsWindow/buttonExit closes the window on both sides. hostSceneKeyOf includes wmPanel unlock/keyShower. Store scroll sync and real-store scroll behavior were exercised in a dedicated probe (scrowR -500, scrowL 0; guest within 2.5px)."
+    }
+  },
+  "verification": {
+    "unit": {
+      "files": 16,
+      "tests": 111,
+      "pass": 111,
+      "fail": 0,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903",
+      "notes": "new tests/pvz2-coop-r34.test.mjs (5 tests: generic FX layer, child armature, persistent mint/shield/icebloom/freeze/real iceblock, menu fixes, Gum); updated r32/r33 loadModules and iceblock assertions."
+    },
+    "probeR34Fx": {
+      "pass": true,
+      "checks": "10/10",
+      "seconds": 73.5,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903",
+      "notes": "host Plant.defaultBurn -> guest plantBurnt spawn + end; deadPlant not duplicated; ModernNewspaper paper child armature idle->hit mirrored; mint visual create/remove; MirrorNut shield create/remove; IceBloomBlock create/remove; freeze=5 + dealFreeze(0) icetrap create/remove on both sides; Gum create from same GumnutGumPAR uuid, health 4570->661 stage 0->2 and die removal; lane.iceblockSpawn + zombie.iceblock -> guest real mirrored Tomb (parent into tomb layer sibling 0) and clear; no page/console errors."
+    },
+    "probeR32Almanac": {
+      "pass": true,
+      "checks": "8/8",
+      "seconds": 47.7,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903",
+      "notes": "original 5 checks + medals open/close (guest real click on buttonExit, both hidden) + real costume switch: host unlocked 2 sunflower costumes and scrollPlantCos produced currentCos -1->0->1->-1 mirrored by guest each step."
+    },
+    "probeR34Menus": {
+      "pass": true,
+      "checks": "3/3",
+      "seconds": 34.1,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903",
+      "notes": "WorldMap initial panel parity; host real storeButton click -> storeScene both sides; host scrowR offset -500 -> guest -497.5 (<=4px), scrowL back to 0/-0.1; no non-native page/console errors (native judgeMoveCamera null-label error on Store entry filtered explicitly)."
+    },
+    "probeR33All": {
+      "pass": true,
+      "checks": "7/7",
+      "seconds": 75.8,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903",
+      "notes": "18 plant types, 5 zombie buff types, material, armor, death timing, goldtile; probe comparator relaxed to treat host negative decaying perfume/dark timers as inactive (host logic unchanged)."
+    },
+    "probeR32Anim": {
+      "pass": true,
+      "checks": "5/5",
+      "seconds": 70.3,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903"
+    },
+    "probeR29": {
+      "pass": true,
+      "checks": "8/8",
+      "seconds": 72.9,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903"
+    },
+    "probeR27": {
+      "pass": true,
+      "checks": "10/10",
+      "seconds": 115.2,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903",
+      "notes": "Snow powerup chill=5 both sides; freeze=0 on Snow is native (powerup_snow has no FreezeDuration; IceBlockLevel only affects plants). Freeze>0/icetrap covered separately by probeR34Fx."
+    },
+    "probeR30Input": {
+      "pass": true,
+      "checks": "3/3",
+      "seconds": 73.5,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903"
+    },
+    "probeR32Map": {
+      "pass": true,
+      "checks": "2/2",
+      "seconds": 33.9,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903"
+    },
+    "probeFood": {
+      "pass": true,
+      "checks": "1/1",
+      "seconds": 62.9,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903"
+    },
+    "perf": {
+      "pass": true,
+      "checks": "1/1",
+      "seconds": 68.2,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903"
+    },
+    "verifyRound14": {
+      "pass": true,
+      "checks": "21/21",
+      "seconds": 236.8,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903",
+      "notes": "real-mouse menu/level select/pause/restart/exit/store/return flows on both sides, run concurrently with public verification."
+    },
+    "candidatePlatformVerify": {
+      "pass": true,
+      "exit": 0,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903",
+      "log": "local/tmp/candidate-verify-h.log"
+    },
+    "publicPlatformVerify": {
+      "pass": true,
+      "exit": 0,
+      "testedOn": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903",
+      "log": "local/tmp/public-verify-h.log",
+      "coopHttp": 200,
+      "coopBytes": 571680,
+      "coopSha256": "136fe62d7d0fd69f494e3472e3306a0e7688e816e651d1379a8d14465ca89903",
+      "notes": "public root 200; /pvz2-gardendless/coop.js 200/571680 with matching hash; full room flow PASS EXIT=0."
+    },
+    "qaCleanup": {
+      "roomsPublicRemoved": 1,
+      "roomsCandidateRemoved": 1,
+      "kept": [
+        "131313",
+        "19191"
+      ],
+      "tasksRestarted": [
+        "GameLobby-Lan",
+        "GameLobby-Public"
+      ],
+      "endpointRoomsAfter": [
+        "131313",
+        "19191"
+      ],
+      "candidateTaskStopped": true
+    }
+  },
+  "knownLimits": [
+    "Generic FX replay covers ParticleRes prefabs spawned through NodePools.instantiatePooly. Per-entity prefabs not in ParticleRes (DoomShroom doomParticle/doomParticleUp, SnapDragon foodPar/attPar, EscapeRoot grapeExplParticle, ModernNewspaper paperDestroyPar, ZombieAshParticle_ etc.) and special FX scripts whose custom component fields (e.g. GroundFire spawnDelay/duration/height/horizontal) are not copied are still not fully covered; custom explosion hooks remain separate.",
+    "ZombossMech deathJump/explodeAction still bypass judgeDeath and dead Bosses are skipped by the zombie snapshot; no boss jump/DeathStart event layer was implemented this round. Gum sync was verified for one prefab (GumnutGumPAR on a mummy); multiple Gum prefabs or gum on special zombie types were not retested.",
+    "Child-armature sync is one level deep (top-level slot.childArmature); nested child armatures and EscapeRoot's child animations were not browser-tested (ModernNewspaper paper verified).",
+    "Iceblock uses the hostTombs-mirrored real tomb when available; only the single zombie/tomb scenario was tested. Plant-target iceblock and tomb damage/break stages were not retested.",
+    "Snow powerup natively applies only chill=5 (no FreezeDuration); the freeze>0/icetrap branch was verified by direct host setFreeze/dealFreeze fixtures, not by clicking Iceberg Lettuce/Chilly Pepper in-game.",
+    "WorldMap unlockWindow/KeyShower panel sync is covered by unit assertions (scene key now includes both), not by a clean browser probe: direct unlock-window toggling and switchWM in the isolated probe triggered native world-map/level transitions; Store scroll was browser-verified.",
+    "Almanac guest buttonExit click closed MedalsWindow on both sides, but the host log showed no hostAlmanacClick medals line because the forwarded synthetic mouseup already reached the native Button; the direct hostAlmanacClick medals fallback is unit-tested only.",
+    "Probes are headless Edge emulation, not physical phones. probe-r34-menus filters one pre-existing native judgeMoveCamera null-label page error triggered by Store entry in this fixture; all other page/console errors are checked."
+  ]
+}
