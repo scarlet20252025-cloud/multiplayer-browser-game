@@ -51,7 +51,7 @@ test('freeze watchdog records errors/WebGL loss and never auto-reloads: manual o
 test('mirror animations loop known loops natively, hold one-shots, and only replay active host animations', () => {
   const applyEx = COOP.match(/function applyAnimEx\(e, animName, animT\)[\s\S]*?\n\}/);
   assert.ok(applyEx, 'applyAnimEx not found');
-  assert.match(applyEx[0], /const loopClip = \/\^\(Walk\|/);
+  assert.match(applyEx[0], /const loopClip = \/\^\(Walk/);
   assert.match(applyEx[0], /playAnimation\(animName, loopClip \? -1 : 1\)/);
   assert.match(applyEx[0], /__coopHostAnimT/);
   assert.match(applyEx[0], /__coopHostAnimActive/);

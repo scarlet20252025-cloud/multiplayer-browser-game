@@ -1,3 +1,44 @@
+## Round 36（2026-12-23，release `20261223-pvz2-j`，动画衔接 / 土豆雷飞行平滑 / 掉头掉肢淡出 / 阳光与 Ra 吸收同步）
+
+用户实机反馈（m17930、m17955、m17972）：
+1. 向日葵自然循环与阳光生产动画衔接停顿、循环不稳定；土豆地雷叶绿素大招飞出两个土豆帧数极低，要求再做相关性能优化；
+2. 客机断头/断肢又不出现，正常应像主机死亡或半血状态掉落并过一段时间淡化消失，而不是直接突然删除；
+3. 少数情况阳光只有一侧能捡、另一侧捡不到，可能与偷阳光的 Ra 僵尸有关。
+
+### 根因（实机探针 + 运行时证据）
+- **向日葵循环被当成 one-shot**：`applyAnimEx` 的 `loopClip` 只列了 `Walk/Idle/Random/Rand1/Eat/Food/Attack/Absorbing/Fly`，实际向日葵的自然循环名是 `Rand2/Rand3/.../Rand12/Idle1/Rand11` 等；这些循环无法以 `-1` 循环，播完被 `maintainMirrorAnim` 或下一次快照重新 `play`，在循环边界出现停顿/重启。
+- **Produce 被重复触发且带 520ms 硬 hold**：`Produce` 既不在 `oneShotHere/oneShotClip`（会被 drift 重播），`produceFx` 还在 `applyAnimEx` 已播 `Produce` 后再无条件 `playAnimation('Produce',1)`，并写 `__coopHoldAnimUntil=now+520`；它不只是重播，还在 520ms 内拒绝主机已经切回 `Idle` 的快照，造成明显停顿。
+- **土豆雷 PF 飞出的土豆按 12Hz 跳步**：客机镜像植物一直用 `updateCharacterPos` 直接赋值，`Flying` 也不在循环集合；正常流畅需要 60Hz 插值，实机探针原先只能看到 3–4 个位置点。
+- **客机掉头/断肢缺失与突然删除**：主机 `Zombie.drop` 生成的 `commonShot` 寿命可能短于 12Hz 快照间隔（Gargantuar 头飞出屏幕时 <83ms 就销毁），`hostPartDropsSnapshot` 从未采到它，客机自然从未收到；即便收到，旧实现只在 `partDrops` 消失时 `node.destroy()`，没有淡出，并且首次 prefab 走 `loadAny` 异步加载，可能在加载完前掉落已过期。另一个关键细节：掉头/断肢 prefab 的颜色在 `ArmatureDisplay` 等组件的 `color` 上，不在 `cc.UIOpacity/cc.Sprite`；用 `getComponentsInChildren(cc.UIOpacity)` 还可能因该版本未导出类而每帧报 Cocos 3804。
+- **阳光只有一侧能捡（与 Ra 相关）**：客机镜像阳光复用了宿主/自身池里的 `sun` 实例；一次本地收集视觉会在实例上留下 `specialGoToUI/specialUICall` 空实现、`__coopLocalFly=true`、`__coopIntentSent`、`collected` 等影子状态，池复用后新阳光可能不可见/不可点/跳过更新。Ra 开始吸收后阳光进入 `mode=Red`、`absorber=ra`、最终 `shrink(.2)`；客机快照原先只有 `mode/fly`，缺少吸收状态。
+
+### 修复（`adapters/pvz2-gardendless/web/coop.js`）
+- **循环/一次性动画**：`loopClip` 改为覆盖 `Walk(_*)`, `Idle*`, `Random*`, `Rand*`, `Eat(_*)`, `Food`, `Attack`, `Absorbing`, `Fly`, `Flying`, `Swim`, `Move`, `Run`；`oneShotHere/oneShotClip` 增加 `Produce*`。`produceFx` 先读当前 DB 实际动画，若已是 `Produce` 就不重启；不再设置 520ms hold；播放后由主机下一次快照自然切回 `Idle/RandN`（本地采样确认 `Rand2` 为无限循环、Produce 不粘住）。
+- **植物位置平滑**：`updatePlantMirror` 改 `ent.__coopSmooth=true; captureMirrorSnapVel(...); updateCharacterPosSmooth(...,520)`；`smoothProjectileMirrors` 每帧对植物调用 `predictedPositionStep(...,frameDt,10,'plant')`（预测阈值 520），失败则 `step(ent,0.34,false)`。实机土豆雷 PF 两个土豆从 3–4 个跳点变为 23 个连续位置采样。
+- **掉落可靠性/淡出**：
+  - 客机在 `spawnZombieMirror` 与 `guestDropZombieHead/Arm` 时用 `rememberPartDropPrefab` 缓存僵尸自身的 `zombieHead/zombieArm/armorDROP` prefab，`guestCreatePartDropNode` 优先同步使用缓存，不再等 `loadAny`；
+  - 创建节点后递归禁用所有 `commonShot`（包括子节点/字符串 `getComponent` 查不到的子类组件）；
+  - 主机 `Zombie.drop` 包装器新增 `state.hostPartSpawns`（3s TTL），快照带 `partSpawns`（id/uuid/初始世界变换/父层）；客机 `guestApplyPartSpawns` 用 `_partSpawnSeen` 去重，即使掉落实体在两次快照之间就消失也能立即出现；
+  - 主机 `hostDropAlpha` 沿 `_components/children` 读取 `UIOpacity.opacity` 与任意组件 `color.a`，快照 `partDrops.a`；客机 `guestApplyPartDropAlpha` 写 `UIOpacity` 与组件 `color`（clone 后改 alpha）；掉落从快照消失时不再立刻 destroy，而是 `removingAt + 420ms` 线性淡出，rAF `smoothPartDropMirrors` 同时处理位置/旋转/缩放/alpha。合成 `commonShot` 被禁用后头部/断肢只由主机快照驱动。
+- **阳光与 Ra**：`spawnSunMirror` 每次复用池对象都重置 `collected/__coopLocalFly/__coopFly/__coopIntentSent/__coopIntentAt/__coopMode`，并 `delete ent.specialGoToUI; delete ent.specialUICall` 恢复原型方法；快照阳光新增 `absorbing: !!(s && s.absorber)`，客机 `updateSunMirror` 记录 `__coopAbsorbing`。Ra 开始吸收（`mode=Red`）时客机与主机一样进入吸收锁定视觉，客机点击仍发 `collectSun` 意图，由主机权威收集。
+- **测试**：新增 `tests/pvz2-coop-r36.test.mjs`（5 项）；更新 r22 loop 断言、r35 `partDrops.a`/淡出断言；最终 `tests/pvz2-*.test.mjs` **18 文件 / 121 tests / 121 pass**。新增 `local/pvz2-gardendless/dev/probe-r36.mjs`（有头 Edge：真实开战、向日葵循环与 Produce、土豆雷 PF 飞行、Gargantuar 掉落淡出、Ra 吸收/阳光复用；5 项）。
+
+### 验证结果（最终产品哈希 `e2cce000`，594,284 B）
+- **`probe-r36`：PASS 5/5，68.0s**：
+  - 向日葵：主机/客机看到 `Idle`/`Rand2` 且在客机 `loop=true`；`_produce` 触发日志 2 次，Produce 结束后回 Idle，无 520ms hold；
+  - 土豆雷 PF：客机 2 个 `Flying` 土豆（宿主 529,261 → 693,213/715,151 等），`distinctPos=23`，0.1s 采样连续移动；
+  - 掉落：主机 drop id/头/Death 事件齐全；客机 `_partDropPrefabs=4`，即使主机节点在两次快照间销毁，客机也通过 `partSpawns` 出现并显示 alpha 255→242→153→107→18→…→1，420ms 后清空；无 `commonShot` enabled；0 页面/控制台/请求错误；
+  - Ra/阳光：强制 Ra `enteredLawn+specialZombieUpdate` 后主机阳光 `mode=Red, absorber=true`，客机 `mode=Red, absorbing=true`；客机对吸收中的阳光调用 `collect()` 发 intent，主机收集成功，客机播放本地飞行；新阳光镜像 `localFly/intent/hasOwnGo/collected` 均为 false。
+- **最终哈希复跑**：`probe-r33-all` **7/7**（66.4s）、`probe-r35-live` **5/5**（64.7s，掉落跟随/虚影/像素）、`probe-r29` **8/8**（64.5s，Produce 轮询到 Produce 且 1 次）、`probe-r34-fx` **10/10**（70.0s，最终哈希复跑）、`probe-r32-anim` **5/5**（62.4s，最终哈希复跑）、`probe-r27` **10/10**（104.1s）、`probe-r30-input` **3/3**（46.0s）、`probe-r32-almanac` **8/8**（40.5s）、`probe-r34-menus` **3/3**（23.6s；探针改为等待世界地图 `isBusy` 结束再点 Store，避开原生闲置自动进关）、`probe-r32-map` **2/2**（23.9s）、`probe-food` **1/1**（51.5s）、`probe-r25-perf` **1/1**（63.5s）、`verify-round14` **21/21**（190.8s）。上述全部探针（含 `probe-r32-anim`/`probe-r34-fx`/`probe-r33-all`/`probe-r35-live`/`probe-r29`/`probe-r36`）均在最终 `e2cce000` 上复验；最终阶段唯一产品增量是客机掉头/断肢 `commonShot` 递归禁用，所有探针均在包含该改动的最终哈希上通过。
+- **构建与发布**：provision **8341 文件 / 521,124,251 B**；`coop.js` **594,284 B**，SHA-256 `e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e`；overlay **432,511 B**，SHA-256 `0927a1d69413b04eb95099238b850b493d98fdc378cf10f9c57b789cd87ef780`；package zip **384,797,800 B**，SHA-256 `6d4728fe1b7ef4ebbdf641753c79f6e8ac519e3963a5a60e86fe70ae884fa131`，payload 8342 文件 + 826 目录，`testzip=None`。候选 release `20261223-pvz2-j` 平台验收 **PASS/EXIT=0**（`local/tmp/candidate-verify-j.log`）；切公网后公网验收 **PASS/EXIT=0**（`local/tmp/public-verify-j.log`），公网 root 200、`/pvz2-gardendless/coop.js` 200 / 594,284 B / SHA 与本地一致。QA 清理 public 删 1 房 1 blob（剩 2）、lan 0、candidate 删 1 房 1 blob（剩 0）；重启 Lan/Public 后 `/api/rooms` 仅 `131313` 与 `19191`，任务 Running。
+- **记录**：`builds/verification/pvz2-gardendless-20261223-j.json`；日志 `local/tmp/probe-r36.log`、`local/tmp/r36-reg-*.log`、`local/tmp/r36-reg2-*.log`、`local/tmp/r36-final-r33all.log`、`local/tmp/candidate-verify-j.log`、`local/tmp/public-verify-j.log`；截图 `local/pvz2-gardendless/dev/shots/probe-r36-guest-sunflower.png`。
+
+### 边界
+- Ra 吸收场景用主机夹具强制 `enteredLawn=true` 并调用一次 `specialZombieUpdate(0.1,lane,0.1)`，未等待其自然走入草坪吸收；客机吸收态与吸收中收集路径已实测。
+- 土豆雷 PF 用主机 `p.food(true)` 触发，不是真实点击能量豆卡片；飞行位置平滑由 `probe-r36` 0.1s 采样 + `probe-r33-all` 槽位/材质检查覆盖，未逐帧像素比对。
+- 掉落淡出是主机节点缺失后客机侧 420ms 线性淡出；若主机自身在存活时通过 `ArmatureDisplay/UIOpacity` 淡出，快照 `partDrops.a` 会直接透传，未对每个僵尸掉落 prefab 逐一验证动画曲线；`partSpawns` TTL 3s、快照最多 16 条。探针/公网验收仍为有头或 headless Edge 仿真，不是物理手机。
+- 沿用 Round 35 边界：非 ParticleRes per-entity FX、ZombossMech `deathJump`、一层 child armature、Gum 单 prefab、WorldMap `unlock/keyShower` 面板等未新增实测；Round36 未改动这些机制。
+
 ## Round 35（2026-12-23，release `20261223-pvz2-i`，实机修复：客机植物全黑 / 僵尸头与断肢悬浮 / 主机远端虚影过淡）
 
 用户实机反馈（附截图）："客机植物全部发黑，而且僵尸头和断肢悬浮空中"、"主机看客机的植物预览虚影太淡了，应该跟客机看到的一样"，并要求"要做实机验证"。本轮用有头（可见窗口）Edge 真实点击运行游戏取证并逐项修复，而不是只做静态/单测。

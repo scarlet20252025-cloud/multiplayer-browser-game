@@ -4348,6 +4348,30 @@ function hostPruneFx() {
 }
 // Round 34: remember the native Gum prefab uuid used by Zombie.gumOn on the host, so the guest
 // can instantiate the same Gum visual entity (Gum stages follow health via its native setter).
+function walkDropComponents(n, fn) {
+  try {
+    if (!n || !n.isValid) return;
+    const comps = n._components || n.components || [];
+    for (const c of comps) { if (c) { try { fn(c); } catch (e0) { /* ignore */ } } }
+    const kids = n.children || [];
+    for (const ch of kids) walkDropComponents(ch, fn);
+  } catch (e) { /* ignore */ }
+}
+function hostDropAlpha(n) {
+  try {
+    let min = 1;
+    walkDropComponents(n, (c) => {
+      // Cocos 3 uses a standalone UIOpacity component; DragonBones ArmatureDisplay and Sprite
+      // expose their tint through a Color. Never pass cc.UIOpacity/Sprite to getComponents*
+      // (some builds do not export them and getComponent logs error 3804 every snapshot).
+      const cls = String((c && (c.__classname__ || (c.constructor && c.constructor.name))) || '');
+      if (/UIOpacity/i.test(cls) && c.opacity != null) { min = Math.min(min, Number(c.opacity) / 255); }
+      const col = c && c.color;
+      if (col && typeof col === 'object' && col.a != null) min = Math.min(min, Number(col.a) / 255);
+    });
+    return Math.round(Math.max(0, Math.min(1, min)) * 100) / 100;
+  } catch (e) { return 1; }
+}
 function hostPartDropsSnapshot() {
   try {
     if (ROLE !== 'host' || !state.hostDropsLive) return [];
@@ -4359,7 +4383,7 @@ function hostPartDropsSnapshot() {
       }
       const wp = n.worldPosition || n.position || { x: 0, y: 0, z: 0 };
       const ws = n.worldScale || n.scale || { x: 1, y: 1, z: 1 };
-      out.push({ id, k: it.kind, u: it.uuid || '', n: String(it.name || '').slice(0, 48), x: round1(wp.x), y: round1(wp.y), z: round1(wp.z || 0), rot: round2(Number(n.angle) || 0), sx: round2(Number(ws.x) || 1), sy: round2(Number(ws.y) || 1), parent: hostFxParentDesc(n.parent) });
+      out.push({ id, k: it.kind, u: it.uuid || '', n: String(it.name || '').slice(0, 48), x: round1(wp.x), y: round1(wp.y), z: round1(wp.z || 0), rot: round2(Number(n.angle) || 0), sx: round2(Number(ws.x) || 1), sy: round2(Number(ws.y) || 1), parent: hostFxParentDesc(n.parent), a: hostDropAlpha(n) });
       if (out.length >= 32) break;
     }
     return out;
@@ -4635,6 +4659,16 @@ function installDeathFxHooks() {
             state.hostDropsLive = state.hostDropsLive || new Map();
             state.hostDropsLive.set(id, { node: ret.node, id, kind, uuid, name: nm, ts: Date.now(), parent: hostFxParentDesc(ret.node.parent) });
             if (state.hostDropsLive.size > 64) { const first = state.hostDropsLive.keys().next().value; state.hostDropsLive.delete(first); }
+            // Round 36: fast drops (e.g. a Gargantuar head flying off-screen) can be destroyed
+            // before the 12Hz partDrops snapshot ever includes them. Record the birth event with
+            // its initial transform/prefab so the guest can show it immediately and fade it.
+            try {
+              const wp0 = ret.node.worldPosition || ret.node.position || { x: 0, y: 0, z: 0 };
+              const ws0 = ret.node.worldScale || ret.node.scale || { x: 1, y: 1, z: 1 };
+              state.hostPartSpawns = state.hostPartSpawns || [];
+              state.hostPartSpawns.push({ id, k: kind, u: uuid, n: String(nm || '').slice(0, 48), x: round1(wp0.x), y: round1(wp0.y), z: round1(wp0.z || 0), rot: round2(Number(ret.node.angle) || 0), sx: round2(Number(ws0.x) || 1), sy: round2(Number(ws0.y) || 1), parent: hostFxParentDesc(ret.node.parent), ts: Date.now() });
+              if (state.hostPartSpawns.length > 24) state.hostPartSpawns.shift();
+            } catch (e0) { /* ignore */ }
             pushLog('deathfx', 'host drop part id=' + id + ' kind=' + kind + ' name=' + nm + ' uuid=' + uuid.slice(0, 12));
           }
         } catch (e0) { /* ignore */ }
@@ -5992,7 +6026,7 @@ function buildSnapshot() {
       if (!d || d.kind !== 'sun') continue;
       const s = (getDroppingsController()?.sunPool || []).find(x => x && x.__netId === d.id) || null;
       sunSeen.add(d.id);
-      suns.push({ id: d.id, v: d.value, x: d.x, y: d.y, h: d.h || 0, mode: (s && s.mode) || 'Normal', fly: false });
+      suns.push({ id: d.id, v: d.value, x: d.x, y: d.y, h: d.h || 0, mode: (s && s.mode) || 'Normal', fly: false, absorbing: !!(s && s.absorber) });
     }
     // Collected/flying suns stay in sunPool until their flight ends; keep sending them with
     // fly=true so the guest can play the sunCollected flight (and doesn't drop the mirror early).
@@ -6000,14 +6034,14 @@ function buildSnapshot() {
       if (!s || !s.node || !s.node.isValid) continue;
       if (!s.__netId) s.__netId = ++netSeq;
       if (sunSeen.has(s.__netId)) continue;
-      suns.push({ id: s.__netId, v: s.value, x: round1(s.worldPositionX), y: round1(s.worldPositionY), h: round1(s.height || 0), mode: s.mode || 'Normal', fly: !!s.collected });
+      suns.push({ id: s.__netId, v: s.value, x: round1(s.worldPositionX), y: round1(s.worldPositionY), h: round1(s.height || 0), mode: s.mode || 'Normal', fly: !!s.collected, absorbing: !!s.absorber });
     }
   } catch (e) { /* ignore */ }
   if (!suns.length) {
     for (const s of (getDroppingsController()?.sunPool || [])) {
       if (!s || !s.node || !s.node.isValid) continue;
       if (!s.__netId) s.__netId = ++netSeq;
-      suns.push({ id: s.__netId, v: s.value, x: round1(s.worldPositionX), y: round1(s.worldPositionY), h: round1(s.height || 0), mode: s.mode || 'Normal', fly: !!s.collected });
+      suns.push({ id: s.__netId, v: s.value, x: round1(s.worldPositionX), y: round1(s.worldPositionY), h: round1(s.height || 0), mode: s.mode || 'Normal', fly: !!s.collected, absorbing: !!s.absorber });
     }
   }
   // Projectiles: type id is tagged in projectileRes.getProjectile (installProjectileTagging).
@@ -6091,6 +6125,7 @@ function buildSnapshot() {
   let fx = [], fxEnds = [];
   try { hostPruneFx(); const nowFx = Date.now(); fx = (state.hostFx || []).filter(e => nowFx - e.ts < 2500); fxEnds = (state.hostFxEnds || []).filter(e => nowFx - e.ts < 2500); } catch { /* ignore */ }
   let partDrops = []; try { partDrops = hostPartDropsSnapshot(); } catch { partDrops = []; }
+  let partSpawns = []; try { const nowPS = Date.now(); partSpawns = (state.hostPartSpawns || []).filter(e => e && nowPS - e.ts < 3000).slice(-16); } catch { partSpawns = []; }
   const snap = {
     t: 'snapshot', seq: ++snapSeq,
     levelId: CURRENT_LEVEL, levelEpoch: sceneState.hostLevelEpoch,
@@ -6113,7 +6148,7 @@ function buildSnapshot() {
     paused: !!uiComp()?.paused,
     gs: (() => { try { return Number(M.UIExports?.gamingSpeed) || 1; } catch { return 1; } })(),
     lawn: M.FrontYard?.CurrentLawnID ?? null,
-    dyingZombies, ashFx, explosions, deathAnims, deathStarts, armorDrops, produceFx, plantDeaths, plantDeathDone, headDrops, armDrops, partDrops, conveyor, drops, graves, tiles, fx, fxEnds,
+    dyingZombies, ashFx, explosions, deathAnims, deathStarts, armorDrops, produceFx, plantDeaths, plantDeathDone, headDrops, armDrops, partDrops, partSpawns, conveyor, drops, graves, tiles, fx, fxEnds,
   };
   snap.hash = computeSnapHash(snap);
   state.lastHash = snap.hash;
@@ -7135,12 +7170,13 @@ function updateCharacterPos(e, x, y, ht) {
 }
 // Round 4: zombie/sun position targets are written here and smoothed at 60Hz between 12.5Hz
 // snapshots in smoothProjectileMirrors(); big jumps (spawn / teleport) snap immediately.
-function updateCharacterPosSmooth(e, x, y, ht) {
+function updateCharacterPosSmooth(e, x, y, ht, snapLimit) {
   try { e.__coopTx = x; e.__coopTy = y; if (ht != null) e.__coopTz = ht; } catch { /* ignore */ }
   try {
     if (!e.node || !e.node.isValid) return;
+    const lim = Number(snapLimit) > 0 ? Number(snapLimit) : 160;
     const dx = Math.abs((e.worldPositionX ?? x) - x), dy = Math.abs((e.worldPositionY ?? y) - y);
-    if (dx > 160 || dy > 160) {
+    if (dx > lim || dy > lim) {
       e.worldPositionX = x; e.worldPositionY = y; if (ht != null) e.height = ht;
     }
   } catch { /* ignore */ }
@@ -7254,7 +7290,7 @@ function applyAnimEx(e, animName, animT) {
       const db = e.db; const ar = db && (typeof db.armature === 'function' ? db.armature() : null); const an = ar && ar.animation;
       actualName = an ? (an.lastAnimationName || (an.lastAnimation && an.lastAnimation.name) || null) : null;
     } catch (e2) { actualName = null; }
-    const oneShotHere = /^(Shoot|Plant|AbsorbStart|Death|Die|Grow|Activate|Charging|Explode|Spawn|Spawn_[A-Za-z0-9_]+)\b/i.test(String(animName));
+    const oneShotHere = /^(Shoot|Plant|AbsorbStart|Death|Die|Grow|Activate|Charging|Explode|Spawn|Spawn_[A-Za-z0-9_]+|Produce[A-Za-z0-9_]*)\b/i.test(String(animName));
     // Round 31: never drift-restart a one-shot clip (Shoot/Grow/Death/...): native auto-switches
     // to Idle after one pass, and re-asserting the one-shot every snapshot restarted frame 0 ->
     // shooting/growing stutter. Only looping clips (Food/Walk/Idle/Random/...) are re-asserted.
@@ -7276,7 +7312,7 @@ function applyAnimEx(e, animName, animT) {
       // Round 28: play known looping clips infinitely on the mirror. Previously they played one
       // pass then waited for the next snapshot/maintain tick to replay, leaving an 80–250ms frozen
       // gap every loop (visible stutter on plant food Food loop, Idle/Random/Walk/Eat).
-      const loopClip = /^(Walk|Walk_[A-Za-z0-9_]+|Idle|Idle_[A-Za-z0-9_]+|Random|Rand1|Eat|Eat_[A-Za-z0-9_]+|Food|Attack|Absorbing|Fly)\b/i.test(animName);
+      const loopClip = /^(Walk(?:_[A-Za-z0-9_]+)?|Idle[A-Za-z0-9_]*|Random[A-Za-z0-9_]*|Rand[A-Za-z0-9_]*|Eat(?:_[A-Za-z0-9_]+)?|Food|Attack|Absorbing|Fly|Flying|Swim|Move|Run)\b/i.test(animName);
       try { e.db.playAnimation(animName, loopClip ? -1 : 1); } catch { /* ignore */ }
       e.__coopAnimLoop = loopClip;
       e.__coopAnimAt = nowA;
@@ -7291,7 +7327,7 @@ function maintainMirrorAnim(ent) {
   try {
     const clip = String(ent.__coopAnim || '');
     // Perf (Round 24): one-shot clips hold their final pose; nothing to maintain every frame.
-    const oneShotClip = /^(Shoot|Plant|AbsorbStart|Death|Die|Grow|Activate|Charging|Explode|Spawn|Spawn_[A-Za-z0-9_]+)\b/i.test(clip);
+    const oneShotClip = /^(Shoot|Plant|AbsorbStart|Death|Die|Grow|Activate|Charging|Explode|Spawn|Spawn_[A-Za-z0-9_]+|Produce[A-Za-z0-9_]*)\b/i.test(clip);
     if (oneShotClip) return;
     // Round 28: if the host playhead is no longer advancing (final pose hold), never replay.
     if (ent.__coopHostAnimActive === false) return;
@@ -7497,12 +7533,36 @@ function guestPlayPlantDeathAnim(ent, fx) {
 // floating heads/limbs left at the spawn point). Native guest drop calls below are still used
 // only for their state side effects (hide head/arm, remove armor, sounds/hooks); their own
 // commonShot spawn is suppressed via a temporary ent.drop no-op.
+function rememberPartDropPrefab(pf) {
+  try {
+    if (!pf) return null;
+    const id = String(pf.uuid || pf._uuid || ''); if (!id) return pf;
+    if (!co._partDropPrefabs) co._partDropPrefabs = {};
+    co._partDropPrefabs[id] = pf; return pf;
+  } catch (e) { return pf; }
+}
+function guestApplyPartDropAlpha(node, a) {
+  try {
+    if (!node || !node.isValid || a == null || !Number.isFinite(Number(a))) return;
+    const ccx = getCC(); const al = Math.max(0, Math.min(1, Number(a))); const target = Math.round(255 * al);
+    walkDropComponents(node, (c) => {
+      const cls = String((c && (c.__classname__ || (c.constructor && c.constructor.name))) || '');
+      if (/UIOpacity/i.test(cls) && c.opacity != null) { if (Math.round(Number(c.opacity)) !== target) c.opacity = target; }
+      const col = c && c.color;
+      if (col && typeof col === 'object' && col.a != null && Math.round(Number(col.a)) !== target) {
+        try { const nc = col.clone ? col.clone() : new ccx.Color(col.r, col.g, col.b, col.a); nc.a = target; c.color = nc; } catch (e0) { /* ignore */ }
+      }
+    });
+  } catch (e) { /* ignore */ }
+}
+function nowMsNow() { return (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now(); }
 function guestApplyPartDropSample(node, smp) {
   try {
     const ccx = getCC();
     node.setWorldPosition(new ccx.Vec3(Number(smp.x) || 0, Number(smp.y) || 0, Number(smp.z) || 0));
     try { node.angle = Number(smp.rot) || 0; } catch (e0) { /* ignore */ }
     node.setWorldScale(new ccx.Vec3(Number(smp.sx) || 1, Number(smp.sy) || 1, 1));
+    if (smp.a != null) guestApplyPartDropAlpha(node, smp.a);
   } catch (e) { /* ignore */ }
 }
 function guestCreatePartDropNode(ent) {
@@ -7518,20 +7578,47 @@ function guestCreatePartDropNode(ent) {
       if (!parent) { try { const lane = M.Square.getLane(Number(ent.l) | 0); parent = lane && (lane.prjLayer || lane.zombieLayer); } catch (e0) { parent = null; } }
       if (!parent) { try { parent = ccx.find('Canvas/LawnCommon') || ccx.find('Canvas'); } catch (e0) { parent = null; } }
       if (!parent) { try { node.destroy(); } catch (e0) { /* ignore */ } return; }
-      // Freeze the guest-side commonShot: only host samples drive this visual.
+      // Freeze every guest-side commonShot (root or nested prefab child): only host samples
+      // drive this visual. String getComponent can miss inherited/subclass components, so walk
+      // the node tree's components by class name as well.
       try { const cs = node.getComponent && node.getComponent('commonShot'); if (cs) { cs.enabled = false; } } catch (e0) { /* ignore */ }
+      try { walkDropComponents(node, (c) => { const cls = String((c && (c.__classname__ || (c.constructor && c.constructor.name))) || ''); if (/commonShot/i.test(cls) && c.enabled) c.enabled = false; }); } catch (e0) { /* ignore */ }
       node.parent = parent;
       ent.node = node;
       const smp = ent.latest || ent.to || { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };
+      let smpA = smp; if (ent.removingAt) { const kk = Math.max(0, Math.min(1, (nowMsNow() - ent.removingAt) / (ent.removeDur || 420))); smpA = { ...smp, a: (ent.removeFrom != null ? ent.removeFrom : 1) * (1 - kk) }; }
       ent.from = smp; ent.to = smp; ent._cur = smp;
-      guestApplyPartDropSample(node, smp);
+      guestApplyPartDropSample(node, smpA);
     } catch (e0) { /* ignore */ }
   };
   let pf = null;
-  try { const am = getCC().assetManager; if (am && am.assets && ent.uuid) pf = am.assets.get(ent.uuid) || null; } catch (e0) { pf = null; }
+  try { pf = (co._partDropPrefabs && ent.uuid && co._partDropPrefabs[ent.uuid]) || null; } catch (e0) { pf = null; }
+  if (!pf) { try { const am = getCC().assetManager; if (am && am.assets && ent.uuid) pf = am.assets.get(ent.uuid) || null; } catch (e0) { pf = null; } }
   if (pf) { finish(pf); return; }
   if (!ent.uuid) { ent.loading = false; return; }
   try { getCC().assetManager.loadAny({ uuid: ent.uuid }, (err, asset) => { ent.loading = false; if (!err && asset) finish(asset); }); } catch (e0) { ent.loading = false; }
+}
+function guestApplyPartSpawns(list) {
+  try {
+    if (ROLE !== 'guest' || !Array.isArray(list) || !list.length) return;
+    if (!co._partDrops) co._partDrops = new Map();
+    if (sceneName() !== 'inGameScene') return;
+    const now = nowMsNow();
+    if (!co._partSpawnSeen) co._partSpawnSeen = new Set();
+    for (const d of list) {
+      if (!d || d.id == null) continue;
+      const sk = String(d.id);
+      if (co._partSpawnSeen.has(sk)) continue;
+      co._partSpawnSeen.add(sk);
+      if (co._partSpawnSeen.size > 600) { const first = co._partSpawnSeen.values().next().value; co._partSpawnSeen.delete(first); }
+      if (co._partDrops.has(d.id)) continue;
+      const smp = { x: Number(d.x) || 0, y: Number(d.y) || 0, z: Number(d.z) || 0, rot: Number(d.rot) || 0, sx: Number(d.sx) || 1, sy: Number(d.sy) || 1, a: 1 };
+      const ent = { id: d.id, node: null, loading: false, latest: smp, from: smp, to: smp, _cur: smp, t0: now, dur: 80, _sampleAt: now, parent: d.parent || null, parentKey: JSON.stringify(d.parent || null), l: null, uuid: String(d.u || ''), name: String(d.n || ''), kind: d.k, alpha: 1, removingAt: 0 };
+      co._partDrops.set(d.id, ent);
+      try { if (ent.parent && ent.parent.k === 'lane') ent.l = ent.parent.l; } catch (e0) { /* ignore */ }
+      guestCreatePartDropNode(ent);
+    }
+  } catch (e) { /* ignore */ }
 }
 function guestApplyPartDrops(list) {
   try {
@@ -7542,21 +7629,30 @@ function guestApplyPartDrops(list) {
       co._partDrops.clear(); return;
     }
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    // Finish drops whose fade-out elapsed; everything else is updated or marked removing below.
+    for (const [id0, e0] of [...co._partDrops]) {
+      if (e0 && e0.removingAt && now - e0.removingAt >= (e0.removeDur || 420)) {
+        try { if (e0.node && e0.node.isValid) e0.node.destroy(); } catch (e00) { /* ignore */ }
+        co._partDrops.delete(id0);
+      }
+    }
     const seen = new Set();
     for (const d of (Array.isArray(list) ? list : [])) {
       if (!d || d.id == null) continue; seen.add(d.id);
-      const smp = { x: Number(d.x) || 0, y: Number(d.y) || 0, z: Number(d.z) || 0, rot: Number(d.rot) || 0, sx: Number(d.sx) || 1, sy: Number(d.sy) || 1 };
+      const da = d.a != null ? Math.max(0, Math.min(1, Number(d.a))) : 1;
+      const smp = { x: Number(d.x) || 0, y: Number(d.y) || 0, z: Number(d.z) || 0, rot: Number(d.rot) || 0, sx: Number(d.sx) || 1, sy: Number(d.sy) || 1, a: da };
       let ent = co._partDrops.get(d.id);
       if (!ent) {
-        ent = { id: d.id, node: null, loading: false, latest: smp, from: smp, to: smp, _cur: smp, t0: now, dur: 80, _sampleAt: now, parent: d.parent || null, parentKey: JSON.stringify(d.parent || null), l: null, uuid: String(d.u || ''), name: String(d.n || ''), kind: d.k };
+        ent = { id: d.id, node: null, loading: false, latest: smp, from: smp, to: smp, _cur: smp, t0: now, dur: 80, _sampleAt: now, parent: d.parent || null, parentKey: JSON.stringify(d.parent || null), l: null, uuid: String(d.u || ''), name: String(d.n || ''), kind: d.k, alpha: da, removingAt: 0 };
         co._partDrops.set(d.id, ent);
         // Resolve lane from parent descriptor when possible (hostFxParentDesc lane form).
         try { if (ent.parent && ent.parent.k === 'lane') ent.l = ent.parent.l; } catch (e0) { /* ignore */ }
         guestCreatePartDropNode(ent);
       } else {
         const from = ent._cur || ent.to || smp;
-        ent.latest = smp; ent.from = from; ent.to = smp;
+        ent.latest = smp; ent.from = from; ent.to = smp; ent.alpha = da; ent.removingAt = 0;
         ent.t0 = now; ent.dur = Math.max(50, Math.min(140, now - (ent._sampleAt || now) || 80)); ent._sampleAt = now;
+        ent.name = String(d.n || ent.name || ''); ent.kind = d.k || ent.kind;
         const pKey = JSON.stringify(d.parent || null);
         if (pKey !== ent.parentKey) {
           ent.parentKey = pKey; ent.parent = d.parent || null;
@@ -7566,8 +7662,13 @@ function guestApplyPartDrops(list) {
     }
     for (const [id, ent] of [...co._partDrops]) {
       if (seen.has(id)) continue;
-      try { if (ent && ent.node && ent.node.isValid) ent.node.destroy(); } catch (e0) { /* ignore */ }
-      co._partDrops.delete(id);
+      if (!ent || ent.removingAt) continue;
+      // Round 36: host snapshots drop a part as soon as the host node is inactive/destroyed.
+      // Instead of popping the guest visual out, fade it over 420ms (and honour host alpha
+      // while alive) so heads/arms/armor do not vanish abruptly; if the host itself fades
+      // (partDrops.a) that value is applied directly during the live samples.
+      ent.removingAt = now; ent.removeDur = 420; ent.removeFrom = ent.alpha != null ? ent.alpha : 1;
+      if (!ent.node) { try { guestCreatePartDropNode(ent); } catch (e0) { /* ignore */ } }
     }
   } catch (e) { /* ignore */ }
 }
@@ -7579,7 +7680,12 @@ function smoothPartDropMirrors() {
       const node = ent && ent.node; if (!node || !node.isValid) continue;
       const a = ent.from || ent.to || ent.latest; const b = ent.to || ent.from || ent.latest; if (!a || !b) continue;
       const k = ent.dur > 0 ? Math.max(0, Math.min(1, (now - (ent.t0 || 0)) / ent.dur)) : 1;
-      const smp = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: (a.z || 0) + ((b.z || 0) - (a.z || 0)) * k, rot: a.rot + (b.rot - a.rot) * k, sx: a.sx + (b.sx - a.sx) * k, sy: a.sy + (b.sy - a.sy) * k };
+      const smp = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: (a.z || 0) + ((b.z || 0) - (a.z || 0)) * k, rot: a.rot + (b.rot - a.rot) * k, sx: a.sx + (b.sx - a.sx) * k, sy: a.sy + (b.sy - a.sy) * k, a: ent.alpha != null ? ent.alpha : 1 };
+      if (ent.removingAt) {
+        const rk = Math.max(0, Math.min(1, (now - ent.removingAt) / (ent.removeDur || 420)));
+        smp.a = (ent.removeFrom != null ? ent.removeFrom : 1) * (1 - rk);
+        if (rk >= 1) { try { if (node.isValid) node.destroy(); } catch (e0) { /* ignore */ } try { co._partDrops.delete(ent.id); } catch (e0) { /* ignore */ } continue; }
+      }
       ent._cur = smp;
       guestApplyPartDropSample(node, smp);
     }
@@ -7589,6 +7695,7 @@ function guestDropZombieHead(ent, dir) {
   try {
     if (!ent || !ent.node || !ent.node.isValid) return false;
     if (!ent.haveHead || !ent.zombieHead) return false;
+    try { rememberPartDropPrefab(ent.zombieHead); } catch (e0) { /* ignore */ }
     try { if (Array.isArray(ent.armors) && ent.armors.length) { for (const a of ent.armors.concat()) { if (a && a.node && a.node.isValid) { try { a.node.destroy(); } catch (e0) { /* ignore */ } } } } ent.armors = []; } catch (e0) { /* ignore */ }
     const origThrow = ent.throwAllArmors;
     ent.throwAllArmors = function () { };
@@ -7607,6 +7714,7 @@ function guestDropZombieHead(ent, dir) {
 function guestDropZombieArm(ent, dir) {
   try {
     if (!ent || !ent.node || !ent.node.isValid) return false;
+    try { if (ent.zombieArm) rememberPartDropPrefab(ent.zombieArm); } catch (e0) { /* ignore */ }
     if (!ent.haveArm || !ent.zombieArm) { try { if (ent.body && ent.body.showArm) ent.body.showArm(false); ent.haveArm = false; } catch (e0) { /* ignore */ } return false; }
     const origDrop = ent.drop; ent.drop = function () { return null; };
     try {
@@ -7617,7 +7725,9 @@ function guestDropZombieArm(ent, dir) {
   } catch (e) { pushWarn('guestDropZombieArm: ' + (e && e.message || e)); return false; }
 }
 function updatePlantMirror(ent, p) {
-  updateCharacterPos(ent, p.x, p.y, null);
+  // Round 36: use snapshot velocity + 60Hz interpolation for moving mirror plants (Potato Mine
+  // Plant Food 'Flying' children, etc.) instead of teleporting them every 83ms snapshot.
+  try { ent.__coopSmooth = true; captureMirrorSnapVel(ent, p.x, p.y, false); updateCharacterPosSmooth(ent, p.x, p.y, null, 520); } catch (e0) { updateCharacterPos(ent, p.x, p.y, null); }
   try { if (p.hp != null && ent.health !== p.hp) ent.health = p.hp; } catch { /* ignore */ }
   // Round 27: mirror Plant.food() visuals (food light particle, body lift/reparent, food animation).
   // Guest Plant.update is frozen, so transitions are driven by the host's snapshot `food` flag.
@@ -7717,6 +7827,7 @@ async function spawnZombieMirror(z) {
     throw lastErr || new Error('SpawnZombieByZombieType returned none for ' + type);
   }
   ent.__coopMirror = true; ent.__coopMirrorKind = 'zombie'; ent.__netId = z.id; ent.__coopType = type;
+  try { rememberPartDropPrefab(ent.zombieHead); rememberPartDropPrefab(ent.zombieArm); for (const a0 of (ent.armors || [])) { if (a0 && a0.armorDROP) rememberPartDropPrefab(a0.armorDROP); } } catch (e0) { /* ignore */ }
   // Round 29: native CharacterManager.playZombieGroan reads z.groanSound.length / z.groanAudioNames.length;
   // SpawnZombieByZombieType on some variants left them null, throwing inside the Cocos update loop.
   try { if (!Array.isArray(ent.groanSound)) ent.groanSound = []; if (!Array.isArray(ent.groanAudioNames)) ent.groanAudioNames = []; } catch (e) { /* ignore */ }
@@ -7959,6 +8070,14 @@ function spawnSunMirror(s) {
   if (!ent) throw new Error('produceSun returned none');
   for (let i = 1; i < arr.length; i++) { try { arr[i].node.destroy(); } catch { /* ignore */ } }
   ent.__coopMirror = true; ent.__coopMirrorKind = 'sun'; ent.__netId = s.id;
+  // Round 36: pooled suns keep per-instance shadows/flags from a previous local collect
+  // (specialGoToUI/specialUICall stubs, __coopLocalFly, collected, intent). A reused mirror
+  // otherwise stayed invisible/unclickable or skipped updates, making suns collectable on only
+  // one side. Reset every instance flag and restore the prototype methods on each spawn.
+  try {
+    ent.collected = false; ent.__coopLocalFly = false; ent.__coopFly = false; ent.__coopIntentSent = false; ent.__coopIntentAt = 0; ent.__coopMode = s.mode || 'Normal';
+    delete ent.specialGoToUI; delete ent.specialUICall;
+  } catch (e0) { /* ignore */ }
   silenceMirrorDb(ent);
   try {
     ent.value = s.v;
@@ -7984,7 +8103,7 @@ function updateSunMirror(ent, s) {
       ent.mode = s.mode || 'Normal'; ent.__coopMode = ent.mode;
       try { ent.db?.playAnimation(ent.mode === 'Red' ? 'N-R' : ent.mode === 'Blue' ? 'N-B' : 'Normal', 1 / 0); } catch { /* ignore */ }
     }
-    ent.__coopFly = !!s.fly;
+    ent.__coopFly = !!s.fly; ent.__coopAbsorbing = !!s.absorbing;
     // allow a re-click if the host did not collect it in a while
     if (!ent.__coopFly && ent.__coopIntentSent && Date.now() - (ent.__coopIntentAt || 0) > 600) ent.__coopIntentSent = false;
   } catch { /* ignore */ }
@@ -8042,7 +8161,8 @@ function predictedPositionStep(ent, tx, ty, tz, dt, alpha, kind) {
     const speed = Math.hypot(vx, vy);
     if (speed < 0.02 || dt <= 0 || dt > 0.08) return false;
     const x = ent.worldPositionX ?? tx, y = ent.worldPositionY ?? ty, h = ent.height ?? tz;
-    if (Math.abs(tx - x) > 160 || Math.abs(ty - y) > 160) return false;
+    const lim = kind === 'plant' ? 520 : 160;
+    if (Math.abs(tx - x) > lim || Math.abs(ty - y) > lim) return false;
     const a = Math.min(0.6, dt * alpha);
     let nx = x + vx * dt; let ny = y + vy * dt;
     nx += (tx - nx) * a; ny += (ty - ny) * a;
@@ -8115,7 +8235,14 @@ function smoothProjectileMirrors() {
     const tx = ent.__coopTx, ty = ent.__coopTy, tz = ent.__coopTz || 0;
     if (!predictedPositionStep(ent, tx, ty, tz, frameDt, 7, 'projectile')) step(ent, 0.45, false);
   }
-  for (const e of mirror.plants.values()) { const ent = e.entity; if (!ent || e.removed) continue; maintainMirrorAnim(ent); }
+  for (const e of mirror.plants.values()) {
+    const ent = e.entity; if (!ent || e.removed || !ent.node || !ent.node.isValid) continue;
+    const ptx = ent.__coopTx, pty = ent.__coopTy, ptz = ent.__coopTz || 0;
+    if (ent.__coopSmooth === true && ptx != null && pty != null) {
+      if (!predictedPositionStep(ent, ptx, pty, ptz, frameDt, 10, 'plant')) step(ent, 0.34, false);
+    }
+    maintainMirrorAnim(ent);
+  }
   const zSmoothK = co._powerAnyActive ? 0.5 : 0.22;
   for (const e of mirror.zombies.values()) {
     const ent = e.entity; if (!ent || e.removed) continue;
@@ -8584,10 +8711,21 @@ function applySnapshot(snap) {
           // separate Produce clip here cut the Food animation short (Wall-nut/Sunflower).
           pushLog('producefx', 'guest produce skipped during food id=' + fx.id);
         } else {
-          ent.__coopHoldAnimUntil = Date.now() + 520;
-          try { if (ent.db && typeof ent.db.playAnimation === 'function') ent.db.playAnimation('Produce', 1); } catch (e2) { /* ignore */ }
-          ent.__coopAnim = 'Produce'; ent.__coopHostAnimActive = false;
-          pushLog('producefx', 'guest produce animation id=' + fx.id);
+          // Round 36: snapshot applyAnimEx may already have started this Produce this tick.
+          // Never restart the same one-shot from frame 0; that doubled the visible Produce clip
+          // and the old 520ms hold then rejected Idle, causing a visible stall between loops.
+          let actualP = null;
+          try { const ar = ent.db && ent.db.armature && ent.db.armature(); const an = ar && ar.animation; actualP = an ? (an.lastAnimationName || (an.lastAnimation && an.lastAnimation.name) || null) : null; } catch (e2) { actualP = null; }
+          const sameProduce = ent.__coopAnim === 'Produce' && actualP === 'Produce';
+          if (!sameProduce) {
+            try { if (ent.db && typeof ent.db.playAnimation === 'function') ent.db.playAnimation('Produce', 1); } catch (e2) { /* ignore */ }
+            ent.__coopAnim = 'Produce'; ent.__coopAnimAt = Date.now(); ent.__coopAnimEndedAt = 0; ent.__coopAnimReplayAt = 0;
+            pushLog('producefx', 'guest produce animation id=' + fx.id);
+          } else {
+            pushLog('producefx', 'guest produce already playing id=' + fx.id);
+          }
+          ent.__coopHoldAnimUntil = 0;
+          ent.__coopHostAnimActive = false;
         }
       }
     }
@@ -8753,6 +8891,7 @@ function applySnapshot(snap) {
   try { if (Array.isArray(snap.tiles)) guestApplyTiles(snap.tiles); } catch (e) { /* ignore */ }
   // Round 34: generic one-shot/attached visual FX events (ParticleRes prefabs) + lifecycle ends.
   try { if (Array.isArray(snap.fx) || Array.isArray(snap.fxEnds)) guestApplyFxEvents(snap.fx, snap.fxEnds); } catch (e) { /* ignore */ }
+  try { if (Array.isArray(snap.partSpawns)) guestApplyPartSpawns(snap.partSpawns); } catch (e) { /* ignore */ }
   try { if (Array.isArray(snap.partDrops)) guestApplyPartDrops(snap.partDrops); } catch (e) { /* ignore */ }
 }
 

@@ -53,9 +53,9 @@ test('Round 35 host part drop capture: Zombie.drop hook records head/arm/armor n
   const snap = block('hostPartDropsSnapshot');
   assert.match(snap, /if \(ROLE !== 'host' \|\| !state\.hostDropsLive\) return \[\];/);
   assert.match(snap, /n\.isValid === false \|\| !n\.parent \|\| n\.activeInHierarchy === false/);
-  assert.match(snap, /out\.push\(\{ id, k: it\.kind, u: it\.uuid \|\| '', n: String\(it\.name \|\| ''\)\.slice\(0, 48\), x: round1\(wp\.x\), y: round1\(wp\.y\), z: round1\(wp\.z \|\| 0\), rot: round2\(Number\(n\.angle\) \|\| 0\), sx: round2\(Number\(ws\.x\) \|\| 1\), sy: round2\(Number\(ws\.y\) \|\| 1\), parent: hostFxParentDesc\(n\.parent\) \}\);/);
+  assert.match(snap, /out\.push\(\{ id, k: it\.kind, u: it\.uuid \|\| '', n: String\(it\.name \|\| ''\)\.slice\(0, 48\), x: round1\(wp\.x\), y: round1\(wp\.y\), z: round1\(wp\.z \|\| 0\), rot: round2\(Number\(n\.angle\) \|\| 0\), sx: round2\(Number\(ws\.x\) \|\| 1\), sy: round2\(Number\(ws\.y\) \|\| 1\), parent: hostFxParentDesc\(n\.parent\), a: hostDropAlpha\(n\) \}\);/);
   assert.match(block('buildSnapshot'), /let partDrops = \[\]; try \{ partDrops = hostPartDropsSnapshot\(\); \}/);
-  assert.match(block('buildSnapshot'), /headDrops, armDrops, partDrops, conveyor, drops, graves/);
+  assert.match(block('buildSnapshot'), /headDrops, armDrops, partDrops, partSpawns, conveyor, drops, graves/);
 });
 
 test('Round 35 guest part drop mirror: plain prefab nodes (commonShot disabled) follow host transforms, interpolate per frame, reparent live, and are destroyed when absent', () => {
@@ -65,7 +65,8 @@ test('Round 35 guest part drop mirror: plain prefab nodes (commonShot disabled) 
   assert.match(apply, /ent\.latest = smp; ent\.from = from; ent\.to = smp;/);
   assert.match(apply, /const pKey = JSON\.stringify\(d\.parent \|\| null\);/);
   assert.match(apply, /if \(np && np !== ent\.node\.parent\) ent\.node\.parent = np;/);
-  assert.match(apply, /if \(ent && ent\.node && ent\.node\.isValid\) ent\.node\.destroy\(\);[\s\S]*co\._partDrops\.delete\(id\)/);
+  assert.match(apply, /if \(e0 && e0\.removingAt && now - e0\.removingAt >= \(e0\.removeDur \|\| 420\)\) \{[\s\S]*?co\._partDrops\.delete\(id0\);[\s\S]*?\}/);
+  assert.match(apply, /ent\.removingAt = now; ent\.removeDur = 420; ent\.removeFrom = ent\.alpha != null \? ent\.alpha : 1;/);
   const create = block('guestCreatePartDropNode');
   assert.match(create, /const ccx = getCC\(\); const node = ccx\.instantiate\(prefab\);/);
   assert.match(create, /const cs = node\.getComponent && node\.getComponent\('commonShot'\); if \(cs\) \{ cs\.enabled = false; \}/);

@@ -1,0 +1,202 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261223-pvz2-j",
+  "game": "pvz2-gardendless",
+  "version": "0.16.31",
+  "cocosEngine": "3.8.4",
+  "previousRelease": "20261223-pvz2-i",
+  "verifiedAt": "2026-12-23T04:40:55Z",
+  "product": {
+    "release": "20261223-pvz2-j",
+    "buildId": "20261223-pvz2-j",
+    "previousRelease": "20261223-pvz2-i",
+    "game": "pvz2-gardendless",
+    "version": "0.16.31",
+    "cocosEngine": "3.8.4",
+    "coopBytes": 594284,
+    "coopSha256": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+    "packageFiles": 8341,
+    "packageBytes": 521124251,
+    "overlayBytes": 432511,
+    "overlaySha256": "0927a1d69413b04eb95099238b850b493d98fdc378cf10f9c57b789cd87ef780",
+    "packageZipBytes": 384797800,
+    "packageZipSha256": "6d4728fe1b7ef4ebbdf641753c79f6e8ac519e3963a5a60e86fe70ae884fa131"
+  },
+  "changes": {
+    "sunflowerAnimation": {
+      "problem": "Guest RandN/IdleN loops were treated as one-shots and stalled/restarted at loop boundaries; Produce was not a one-shot and produceFx unconditionally replayed it with a 520ms hold that rejected the host Idle transition.",
+      "fix": "loopClip covers Rand*/Idle*/Flying/Swim/Move/Run; oneShot includes Produce*; produceFx checks the actual DB clip and skips an already-playing Produce, removes the 520ms hold, and lets the next host snapshot switch naturally to Idle/RandN.",
+      "evidence": "probe-r36: host/guest sunflower Rand2 with guest loop=true; produce events logged; Produce not stuck; probe-r29 final hash observed Produce via snapshot."
+    },
+    "plantPositionSmoothing": {
+      "problem": "Mirror plants (Potato Mine Plant Food Flying children) teleported at 12Hz snapshots and Flying was not a loop clip.",
+      "fix": "updatePlantMirror sets __coopSmooth, captures snapshot velocity, updates targets with 520 snap limit; 60Hz smoother runs predictedPositionStep(...,10,plant) or step(0.34).",
+      "evidence": "probe-r36: guest two Flying potato children sampled at 23 distinct positions over 0.1s sampling; previously 3-4."
+    },
+    "partDropsReliability": {
+      "problem": "Short-lived host drops could die between 12Hz snapshots and never reach partDrops; guest prefab async load could miss them; removed drops were destroyed immediately; prefab alpha lives on ArmatureDisplay/component color, not cc.UIOpacity/cc.Sprite.",
+      "fix": "Guest caches zombieHead/zombieArm/armorDROP prefabs from mirrored zombies; recursively disables nested commonShot; host Zombie.drop records partSpawns birth events (3s TTL); guest applies spawns once via _partSpawnSeen; hostDropAlpha reads UIOpacity and component color.a, snapshot partDrops.a; guest applies alpha and fades removed drops for 420ms (removingAt) instead of popping.",
+      "evidence": "probe-r36: host node died between snapshots, guest still showed drop with alpha 255->242->153->107->18->...->1 and cleared after 420ms; 0 commonShot enabled; probe-r35-live 5/5."
+    },
+    "sunPoolAndRaAbsorber": {
+      "problem": "Pooled guest sun instances retained local-collect shadows (specialGoToUI/specialUICall stubs, __coopLocalFly, intent, collected), making reused suns invisible/unclickable/not updated; Ra absorber state was not in snapshots.",
+      "fix": "spawnSunMirror resets all per-instance flags and deletes instance specialGoToUI/specialUICall to restore prototype methods; snapshot suns include absorbing (host sun.absorber); guest updateSunMirror tracks __coopAbsorbing.",
+      "evidence": "probe-r36 forced Ra enteredLawn + specialZombieUpdate: host sun mode=Red absorber=true, guest mode=Red absorbing=true; guest collect() intent while absorbed collected by host; new sun mirror flags false."
+    }
+  },
+  "verification": {
+    "unit": {
+      "files": 18,
+      "tests": 121,
+      "pass": 121,
+      "fail": 0,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "notes": "new tests/pvz2-coop-r36.test.mjs (5 tests: loop/one-shot regex, produceFx dedupe/no hold, plant smoothing, sun reset/absorbing, drop prefab cache/alpha/spawn events/420ms fade); updated r22 loop regex, r35 partDrops.a/partSpawns assertions."
+    },
+    "probeR36": {
+      "pass": true,
+      "checks": "5/5",
+      "seconds": 68.0,
+      "headed": true,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "notes": "Round 36 focused headed Edge probe: sunflower RandN/Produce continuity; Potato Mine Plant Food two Flying children with 23 distinct sampled positions; Gargantuar drop visible via partSpawns and alpha fade 255->...->1; Ra absorber sync and collected absorbed sun; no page/console/network errors."
+    },
+    "probeR35LiveHeaded": {
+      "pass": true,
+      "checks": "5/5",
+      "seconds": 64.7,
+      "headed": true,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "notes": "Real-click planting, colored guest plants, native-parity remote ghost (random Idle/Rand pose accepted), dropped heads/arms/armor follow host, 0 errors; run on final hash."
+    },
+    "probeR33All": {
+      "pass": true,
+      "checks": "7/7",
+      "seconds": 66.4,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "notes": "18 plants, 5 zombie buffs, armor, drop events, death timing, tiles pass on final hash."
+    },
+    "probeR29": {
+      "pass": true,
+      "checks": "8/8",
+      "seconds": 64.5,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "notes": "Produce sampled via short polling after playProduceAnimation; all 8 checks pass on final hash."
+    },
+    "probeR32Anim": {
+      "pass": true,
+      "checks": "5/5",
+      "seconds": 62.4,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "notes": "Final-hash rerun: Wall-nut armor, potato mine death, PF zombie, head hide/drop, Gargantuar dropHead; pass."
+    },
+    "probeR34Fx": {
+      "pass": true,
+      "checks": "10/10",
+      "seconds": 70.0,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "notes": "Final-hash rerun: generic ParticleRes FX, newspaper child armature, mint/shield/icebloom, freeze/icetrap, Gum, iceblock; pass."
+    },
+    "probeR27": {
+      "pass": true,
+      "checks": "10/10",
+      "seconds": 104.1,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "notes": "Full battle regression batch pass."
+    },
+    "probeR30Input": {
+      "pass": true,
+      "checks": "3/3",
+      "seconds": 46.0,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e"
+    },
+    "probeR32Almanac": {
+      "pass": true,
+      "checks": "8/8",
+      "seconds": 40.5,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e"
+    },
+    "probeR34Menus": {
+      "pass": true,
+      "checks": "3/3",
+      "seconds": 23.6,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "notes": "Probe fixture now waits for WorldMap isBusy to clear before clicking Store (avoids native world-map idle auto-entry race); Store scroll sync passes."
+    },
+    "probeR32Map": {
+      "pass": true,
+      "checks": "2/2",
+      "seconds": 23.9,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e"
+    },
+    "probeFood": {
+      "pass": true,
+      "checks": "1/1",
+      "seconds": 51.5,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e"
+    },
+    "perf": {
+      "pass": true,
+      "checks": "1/1",
+      "seconds": 63.5,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "notes": "probe-r25-perf passes."
+    },
+    "verifyRound14": {
+      "pass": true,
+      "checks": "21/21",
+      "seconds": 190.8,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "notes": "Full level/menu/pause/restart/exit flow."
+    },
+    "candidatePlatformVerify": {
+      "pass": true,
+      "exit": 0,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "log": "local/tmp/candidate-verify-j.log"
+    },
+    "publicPlatformVerify": {
+      "pass": true,
+      "exit": 0,
+      "testedOn": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e",
+      "log": "local/tmp/public-verify-j.log",
+      "coopHttp": 200,
+      "coopBytes": 594284,
+      "coopSha256": "e2cce000b8ddc16fda64bf9c46f300deedc6ab111786888b115b9d1c595a100e"
+    },
+    "qaCleanup": {
+      "removed": {
+        "public": 1,
+        "publicBlobs": 1,
+        "lan": 0,
+        "candidate": 1,
+        "candidateBlobs": 1
+      },
+      "kept": [
+        "131313",
+        "19191"
+      ],
+      "tasksRestarted": [
+        "GameLobby-Lan",
+        "GameLobby-Public"
+      ],
+      "tasksFinal": {
+        "GameLobby-Lan": "Running",
+        "GameLobby-Public": "Running",
+        "GameLobby-Pvz2Candidate": "Ready"
+      },
+      "endpointRoomsAfter": [
+        "131313",
+        "19191"
+      ]
+    }
+  },
+  "knownLimits": [
+    "Ra sun absorption was exercised with a host fixture forcing enteredLawn=true and one specialZombieUpdate(0.1,lane,0.1); natural walk-in absorption timing was not awaited, though guest absorbing state and collection of an absorbed sun were verified.",
+    "Potato Mine Plant Food flight was triggered by host p.food(true), not a real Plant Food card click; smoothness was measured by 0.1s position sampling, not pixel-by-pixel frame comparison.",
+    "Guest part-drop fade is a 420ms linear fade after the host node leaves snapshots; host component color/UIOpacity alpha is mirrored while alive, but every drop prefab curve was not inspected individually. partSpawns TTL is 3s with at most 16 per snapshot.",
+    "Focused probes and public platform verification use headed or headless Edge emulation, not physical phones.",
+    "Existing Round 33-35 boundaries remain: non-ParticleRes per-entity FX, ZombossMech deathJump, one-level child armatures, single Gum prefab, WorldMap unlock/keyShower panels were not newly browser-verified in Round 36.",
+    "The r34-menus Store probe was updated to wait for the WorldMap isBusy transition before clicking instead of relying on machine timing; this is a test fixture change, not a product behavior change."
+  ]
+}
