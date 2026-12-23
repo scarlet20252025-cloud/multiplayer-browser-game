@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "buildId": "20261223-pvz2-k",
+  "game": "pvz2-gardendless",
+  "version": "0.16.31",
+  "cocosEngine": "3.8.4",
+  "previousRelease": "20261223-pvz2-j",
+  "verifiedAt": "2026-12-23T06:40:39Z",
+  "product": {
+    "release": "20261223-pvz2-k",
+    "buildId": "20261223-pvz2-k",
+    "previousRelease": "20261223-pvz2-j",
+    "game": "pvz2-gardendless",
+    "version": "0.16.31",
+    "cocosEngine": "3.8.4",
+    "coopBytes": 598302,
+    "coopSha256": "b3405f3a18bc75f21cfbb07f8a2c18d5b2881d223ab5ba1899e0a115c7e262dd",
+    "packageFiles": 8341,
+    "packageBytes": 521128269,
+    "overlayBytes": 434451,
+    "overlaySha256": "1477e48d325c441086fa2e8ce74eb7273886b3d02eff40b2dbd560b3f378daa0",
+    "packageZipBytes": 384798668,
+    "packageZipSha256": "963cc622a025efe11186d235ab2cbf9f74e66df14b7fa2bb56644ab2f5bf5d09"
+  },
+  "changes": {
+    "nativeGuestDrops": {
+      "problem": "Bare cc.instantiate(prefab) guest drop nodes kept prefab layer 0x40000000 while lane/native drops are on layer 16; nodes existed/active/moved but were culled by the camera, so severed head/arm/armor drops were invisible.",
+      "fix": "Guest dropHead/breakArm/throwArmor now create native zombieDrop/DragonBones nodes; Zombie.drop guest branch captures them with owner+kind; partSpawns carries owner; adoptGuestNativePart maps owner+kind FIFO into _partDrops; adopted and raw fallback nodes inherit parent.layer; pendingRemove gives a full 420ms fade after async creation; alpha only from ArmatureDisplay/UIOpacity."
+    }
+  },
+  "verification": {
+    "unit": {
+      "files": 18,
+      "tests": 121,
+      "pass": 121,
+      "fail": 0,
+      "testedOn": "b3405f3a18bc75f21cfbb07f8a2c18d5b2881d223ab5ba1899e0a115c7e262dd",
+      "notes": "updated r35 drop assertions for native capture/adoption/layer; r36 tests still pass."
+    },
+    "probeR37": {
+      "pass": true,
+      "checks": "2/2",
+      "seconds": 80.9,
+      "headed": true,
+      "testedOn": "b3405f3a18bc75f21cfbb07f8a2c18d5b2881d223ab5ba1899e0a115c7e262dd",
+      "notes": "Natural host dealDamage half-health breakArm and death dropHead across 7 zombie types; all arms/heads adopted as native guest nodes with layer === parentLayer (16) and guest adopted/captured logs; 0 errors."
+    },
+    "probeR36": {
+      "pass": true,
+      "checks": "5/5",
+      "seconds": 74.1,
+      "headed": true,
+      "testedOn": "b3405f3a18bc75f21cfbb07f8a2c18d5b2881d223ab5ba1899e0a115c7e262dd"
+    },
+    "probeR35Live": {
+      "pass": true,
+      "checks": "5/5",
+      "seconds": 64.0,
+      "headed": true,
+      "testedOn": "b3405f3a18bc75f21cfbb07f8a2c18d5b2881d223ab5ba1899e0a115c7e262dd",
+      "notes": "drop assertion updated to native nodes (commonShot may be enabled; movement/landing and cleanup verified)."
+    },
+    "probeR33All": {
+      "pass": true,
+      "checks": "7/7",
+      "seconds": 64.3,
+      "testedOn": "b3405f3a18bc75f21cfbb07f8a2c18d5b2881d223ab5ba1899e0a115c7e262dd",
+      "notes": "standalone rerun; concurrent run had fixtures killed by leftover hazards."
+    },
+    "probeR32Anim": {
+      "pass": true,
+      "checks": "5/5",
+      "seconds": 59.0,
+      "testedOn": "b3405f3a18bc75f21cfbb07f8a2c18d5b2881d223ab5ba1899e0a115c7e262dd"
+    },
+    "probeR29": {
+      "pass": true,
+      "checks": "8/8",
+      "seconds": 67.2,
+      "testedOn": "b3405f3a18bc75f21cfbb07f8a2c18d5b2881d223ab5ba1899e0a115c7e262dd",
+      "notes": "death log window expanded to include guest adopted native drop lines."
+    },
+    "candidatePlatformVerify": {
+      "pass": true,
+      "exit": 0,
+      "testedOn": "b3405f3a18bc75f21cfbb07f8a2c18d5b2881d223ab5ba1899e0a115c7e262dd",
+      "log": "local/tmp/candidate-verify-k.log"
+    },
+    "publicPlatformVerify": {
+      "pass": true,
+      "exit": 0,
+      "testedOn": "b3405f3a18bc75f21cfbb07f8a2c18d5b2881d223ab5ba1899e0a115c7e262dd",
+      "log": "local/tmp/public-verify-k.log",
+      "coopHttp": 200,
+      "coopBytes": 598302,
+      "coopSha256": "b3405f3a18bc75f21cfbb07f8a2c18d5b2881d223ab5ba1899e0a115c7e262dd"
+    },
+    "qaCleanup": {
+      "removed": {
+        "public": 1,
+        "publicBlobs": 1,
+        "lan": 0,
+        "candidate": 1,
+        "candidateBlobs": 1
+      },
+      "kept": [
+        "131313",
+        "19191"
+      ],
+      "tasksRestarted": [
+        "GameLobby-Lan",
+        "GameLobby-Public"
+      ],
+      "tasksFinal": {
+        "GameLobby-Lan": "Running",
+        "GameLobby-Public": "Running",
+        "GameLobby-Pvz2Candidate": "Ready"
+      },
+      "endpointRoomsAfter": [
+        "131313",
+        "19191"
+      ]
+    }
+  },
+  "knownLimits": [
+    "Verified native node identity, layer parity and host-driven transforms at runtime; not per-prefab pixel screenshots.",
+    "Host remains the physics authority; guest nodes are visual mirrors driven by snapshots; zombieDrop component stays enabled while frozen guest does not advance its physics.",
+    "Drop fade after host removal is a 420ms guest-side visual; pending async prefab creation gets its own full window.",
+    "Other non-drop regressions (r27, r34-fx, verify-round14, menu/map/food/perf) were verified on release j and not rerun on k; k only changed guest drop node handling, layer, alpha scope and pending-load lifetime.",
+    "Edge headed/headless emulation, not physical phones."
+  ]
+}

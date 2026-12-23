@@ -49,7 +49,7 @@ test('Round 35 host part drop capture: Zombie.drop hook records head/arm/armor n
   assert.match(hook, /if \(ROLE === 'host' && !this\.__coopMirror && ret && ret\.node && ret\.node\.isValid\)/);
   assert.match(hook, /if \(pf && this\.zombieHead && pf === this\.zombieHead\) kind = 'head';/);
   assert.match(hook, /else if \(pf && this\.zombieArm && pf === this\.zombieArm\) kind = 'arm';/);
-  assert.match(hook, /state\.hostDropsLive\.set\(id, \{ node: ret\.node, id, kind, uuid, name: nm, ts: Date\.now\(\), parent: hostFxParentDesc\(ret\.node\.parent\) \}\);/);
+  assert.match(hook, /state\.hostDropsLive\.set\(id, \{ node: ret\.node, id, kind, uuid, name: nm, owner, ts: Date\.now\(\), parent: hostFxParentDesc\(ret\.node\.parent\) \}\);/);
   const snap = block('hostPartDropsSnapshot');
   assert.match(snap, /if \(ROLE !== 'host' \|\| !state\.hostDropsLive\) return \[\];/);
   assert.match(snap, /n\.isValid === false \|\| !n\.parent \|\| n\.activeInHierarchy === false/);
@@ -71,6 +71,7 @@ test('Round 35 guest part drop mirror: plain prefab nodes (commonShot disabled) 
   assert.match(create, /const ccx = getCC\(\); const node = ccx\.instantiate\(prefab\);/);
   assert.match(create, /const cs = node\.getComponent && node\.getComponent\('commonShot'\); if \(cs\) \{ cs\.enabled = false; \}/);
   assert.match(create, /parent = lane && \(lane\.prjLayer \|\| lane\.zombieLayer\);/);
+  assert.match(create, /node\.layer = parent\.layer/);
   assert.match(create, /getCC\(\)\.assetManager\.loadAny\(\{ uuid: ent\.uuid \}/);
   assert.match(block('guestApplyPartDropSample'), /node\.setWorldPosition\(new ccx\.Vec3\(/);
   const smooth = block('smoothPartDropMirrors');
@@ -80,19 +81,33 @@ test('Round 35 guest part drop mirror: plain prefab nodes (commonShot disabled) 
   assert.match(block('applySnapshot'), /if \(Array\.isArray\(snap\.partDrops\)\) guestApplyPartDrops\(snap\.partDrops\);/);
 });
 
-test('Round 35 no frozen guest drops: guest dropHead/breakArm/throwArmor suppress native ent.drop commonShot spawn but still perform native state removal and logs', () => {
+test('Round 37 native guest drops: guest dropHead/breakArm/throwArmor let the native node spawn, capture it, and adopt it for host partSpawns instead of instantiating a bare prefab', () => {
   const head = block('guestDropZombieHead');
-  assert.match(head, /const origDrop = ent\.drop; ent\.drop = function \(\) \{ return null; \};/);
+  assert.ok(!/ent\.drop = function \(\) \{ return null; \}/.test(head), 'must not suppress native ent.drop');
   assert.match(head, /ent\.dropHead\(dir\);/);
   assert.match(head, /guest dropHead id=/);
-  assert.match(head, /if \(origDrop === undefined\) delete ent\.drop; else ent\.drop = origDrop;/);
   const arm = block('guestDropZombieArm');
-  assert.match(arm, /const origDrop = ent\.drop; ent\.drop = function \(\) \{ return null; \};/);
+  assert.ok(!/ent\.drop = function \(\) \{ return null; \}/.test(arm), 'must not suppress native ent.drop');
   assert.match(arm, /ent\.breakArm\(dir\);/);
   assert.match(arm, /guest breakArm id=/);
   const apply = block('applySnapshot');
-  assert.match(apply, /const zOrigDrop = z\.drop; try \{ z\.drop = function \(\) \{ return null; \}; if \(typeof z\.throwArmor === 'function'\) z\.throwArmor\(arm/);
-  assert.match(apply, /if \(zOrigDrop === undefined\) delete z\.drop; else z\.drop = zOrigDrop;/);
+  assert.ok(!/z\.drop = function \(\) \{ return null; \}/.test(apply), 'armor drop must also keep native drop node');
+  assert.match(apply, /if \(typeof z\.throwArmor === 'function'\) z\.throwArmor\(arm/);
+  const hook = block('installDeathFxHooks');
+  assert.match(hook, /else if \(ROLE === 'guest' && ret && ret\.node && ret\.node\.isValid\)/);
+  assert.match(hook, /co\._guestNativeParts\.push\(\{ node: ret\.node, owner: Number\(this\.__netId\) \|\| 0, kind, ts: Date\.now\(\) \}\);/);
+  assert.match(hook, /guest native drop captured owner=/);
+  const spawns = block('guestApplyPartSpawns');
+  assert.match(spawns, /if \(!adoptGuestNativePart\(ent, d\)\) guestCreatePartDropNode\(ent\);/);
+  const adopt = block('adoptGuestNativePart');
+  assert.match(adopt, /Number\(it\.owner\) !== owner/);
+  assert.match(adopt, /ent\.node = node;/);
+  assert.match(adopt, /guest adopted native drop id=/);
+  assert.match(adopt, /node\.layer = node\.parent\.layer/);
+  assert.match(COOP, /function pruneGuestNativeParts\(\)/);
+  const drops = block('guestApplyPartDrops');
+  assert.match(drops, /pruneGuestNativeParts\(\);/);
+  assert.match(drops, /if \(!e0\.node && e0\.loading\) \{ e0\.removingAt = 0; e0\.pendingRemove = true; continue; \}/);
 });
 
 test('Round 35 remote plant ghost parity: native plantDIS on the ghost layer at plantPoint (+currentPlantStartingHeight), sibling of ghostPoint (survives native destroyAllChildren), no faint alpha tint, same idle/costume setup', () => {

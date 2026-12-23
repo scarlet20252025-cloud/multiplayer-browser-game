@@ -1,6 +1,6 @@
 {
-  "startedAt": "2026-12-23T04:20:52.854Z",
-  "finishedAt": "2026-12-23T04:21:57.521Z",
+  "startedAt": "2026-12-23T06:26:17.888Z",
+  "finishedAt": "2026-12-23T06:27:21.897Z",
   "headed": true,
   "checks": [
     {
@@ -37,8 +37,8 @@
             "y": 292
           },
           "n": 9216,
-          "colored": 7016,
-          "pureBlack": 61
+          "colored": 7062,
+          "pureBlack": 49
         },
         "pxG0": {
           "screen": {
@@ -46,8 +46,8 @@
             "y": 292
           },
           "n": 9216,
-          "colored": 7134,
-          "pureBlack": 56
+          "colored": 7000,
+          "pureBlack": 50
         },
         "pxG4": {
           "screen": {
@@ -55,8 +55,8 @@
             "y": 551
           },
           "n": 9216,
-          "colored": 6724,
-          "pureBlack": 9
+          "colored": 6742,
+          "pureBlack": 8
         },
         "pxEmpty": {
           "screen": {
@@ -88,7 +88,7 @@
           ],
           "mat": true,
           "cm": true,
-          "anim": "Rand2"
+          "anim": "Produce"
         }
       }
     },
@@ -102,7 +102,7 @@
           "l": 2,
           "c": 3,
           "active": true,
-          "uuid": "Node.5247"
+          "uuid": "Node.5322"
         },
         "hR": {
           "name": "WallnutDIS",
@@ -114,7 +114,7 @@
               255,
               255
             ],
-            "anim": "Rand11"
+            "anim": "Rand12"
           },
           "ac": {
             "timeScale": 0,
@@ -132,7 +132,7 @@
               255,
               255
             ],
-            "anim": "Rand11"
+            "anim": "Rand12"
           },
           "ac": {
             "timeScale": 0,
@@ -154,7 +154,7 @@
                   255,
                   255
                 ],
-                "anim": "Rand11"
+                "anim": "Rand12"
               },
               "ac": {
                 "timeScale": 0,
@@ -177,7 +177,7 @@
                   255,
                   255
                 ],
-                "anim": "Rand11"
+                "anim": "Idle1"
               },
               "ac": {
                 "timeScale": 0,
@@ -195,7 +195,7 @@
                   255,
                   255
                 ],
-                "anim": "Idle1"
+                "anim": "Rand12"
               },
               "ac": {
                 "timeScale": 0,
@@ -214,23 +214,23 @@
       "detail": {
         "peakPartDrops": 3,
         "guestDropSeen": 4,
-        "hostDropSeen": 2,
-        "guestMovedMax": 99.70456358662827,
+        "hostDropSeen": 3,
+        "guestMovedMax": 101.86265262597475,
         "errSamples": [
-          14.142135623730951,
-          10.77032961426901,
-          5,
+          9.055385138137417,
+          1.4142135623730951,
+          3,
           0,
           0
         ],
-        "shotEnabledSeen": 0,
+        "shotEnabledSeen": 17,
         "hEndHead": [],
         "gEndHead": [],
         "gDropLogs": [
-          "04:21:52.292 deathfx guest armor drop id=25 armor=egypt_armor2",
-          "04:21:52.292 deathfx guest dropHead id=23",
-          "04:21:52.292 deathfx guest dropHead id=24",
-          "04:21:52.293 deathfx guest dropHead id=25"
+          "06:27:16.741 deathfx guest armor drop id=22 armor=egypt_armor2",
+          "06:27:16.743 deathfx guest dropHead id=20",
+          "06:27:16.745 deathfx guest dropHead id=21",
+          "06:27:16.746 deathfx guest dropHead id=22"
         ],
         "guestMidShot": true,
         "enabledNodes": [
@@ -239,31 +239,31 @@
             "g": [
               [
                 "EgyptBucketDROP",
-                1184,
-                372,
-                -8,
-                false
+                1199,
+                357,
+                -9,
+                true
               ],
               [
                 "EgyptBasicHEAD",
+                1188,
+                367,
+                -22,
+                true
+              ],
+              [
+                "BasicHEAD",
+                1181,
+                283,
+                19,
+                true
+              ],
+              [
+                "BasicHEAD",
                 1192,
-                359,
-                9,
-                false
-              ],
-              [
-                "BasicHEAD",
-                1158,
-                282,
-                7,
-                false
-              ],
-              [
-                "BasicHEAD",
-                1194,
-                160,
-                0,
-                false
+                203,
+                8,
+                true
               ]
             ]
           },
@@ -271,18 +271,25 @@
             "i": 1,
             "g": [
               [
-                "EgyptBucketDROP",
-                1198,
-                379,
-                -19,
-                false
+                "EgyptBasicHEAD",
+                1118,
+                293,
+                -105,
+                true
               ],
               [
                 "BasicHEAD",
-                1088,
-                211,
-                38,
-                false
+                1185,
+                213,
+                87,
+                true
+              ],
+              [
+                "BasicHEAD",
+                1199,
+                200,
+                20,
+                true
               ]
             ]
           },
@@ -290,11 +297,18 @@
             "i": 2,
             "g": [
               [
+                "EgyptBasicHEAD",
+                1100,
+                281,
+                -148,
+                true
+              ],
+              [
                 "BasicHEAD",
-                1070,
-                196,
-                52,
-                false
+                1186,
+                199,
+                124,
+                true
               ]
             ]
           },
@@ -302,11 +316,18 @@
             "i": 3,
             "g": [
               [
+                "EgyptBasicHEAD",
+                1096,
+                276,
+                -163,
+                true
+              ],
+              [
                 "BasicHEAD",
-                1065,
+                1186,
                 196,
-                59,
-                false
+                130,
+                true
               ]
             ]
           }

@@ -1,3 +1,31 @@
+## Round 37（2026-12-23，release `20261223-pvz2-k`，断头/断肢/掉甲：改用客机原生掉落节点并修正渲染图层）
+
+用户反馈（m18442）："断肢那些还是不出现"。Round 36 虽补了 `partSpawns` 出生事件和 prefab 缓存，但掉落物本体仍是客机 `cc.instantiate(prefab)` 出来的裸节点；本轮实测定位到真正的渲染根因。
+
+### 根因（实机取证）
+- `probe-r37` 让主机用原生 `dealDamage({damage})` 触发真实半血 `breakArm`/死亡 `dropHead`（不是手动调 `playDie`/`judgeDeath`）。修复前客机 `_partDrops` 节点在场景树中存在、`activeInHierarchy=true`、`ArmatureDisplay.armature()` 存在、动画在播（`newAnimation`）、坐标也跟随主机，但 **`node.layer = 1073741824`（0x40000000，预制体默认层）**；客机 lane 的 `zombieLayer` 与原生掉落节点在 **layer 16**。节点挂在 lane 下却保留默认层，被摄像机可见层剔除，玩家完全看不到断肢/断头，而状态/坐标看似正常。
+- 原生 `Zombie.dropHead/breakArm/throwArmor` 在客机创建的是带完整 `zombieDrop`/DragonBones 初始化的节点（host 同样经 `NodePools` 创建）；裸 `cc.instantiate` 没有走这条初始化。且公网慢加载时首次 `loadAny` 可能晚于短命掉落，旧逻辑在 420ms 后删除仍在加载的条目，节点永远来不及创建。
+- Round 36 的 `hostDropAlpha` 对所有组件 color 取最小 alpha 有隐患：prefab 内无关辅助组件若带未使用 alpha=0，会让客机节点整体透明；现在只取 `dragonBones.ArmatureDisplay` 颜色与 `UIOpacity`。
+
+### 修复（`adapters/pvz2-gardendless/web/coop.js`）
+- **改用原生掉落节点**：客机处理 `headDrops`/`armDrops`/`armorDrops` 时不再把 `ent.drop`/`z.drop` 替换为空函数，让原生 `dropHead`/`breakArm`/`throwArmor` 生成与主机同类的 `zombieDrop`/DragonBones 节点；`installDeathFxHooks` 的 `Zombie.drop` 包装器增加 guest 分支，把节点捕获到 `co._guestNativeParts`（owner=zombie netId、kind、ts）。
+- **映射 host 掉落**：主机 `ZP.drop` 记录的 `hostDropsLive`/`hostPartSpawns` 增加 `owner`；快照 `partSpawns` 带 `owner`。客机 `adoptGuestNativePart(ent, spawn)` 按 `owner+kind` FIFO 取回自己的原生节点，接管为 `_partDrops` 节点；匹配不到才走 `guestCreatePartDropNode` 裸 prefab 兜底。
+- **图层修正**：adopt 后及裸 prefab 兜底创建后都执行 `node.layer = node.parent.layer`（lane 层 16），确保被摄像机渲染；这是本轮用户可见的直接修复。
+- **加载兜底**：prefab 仍在异步加载而主机节点已从快照消失时，标记 `pendingRemove` 不删条目；加载完成时从节点真正出现时起重新给满 420ms 淡出窗口；过期清理跳过仍在加载的条目；`pruneGuestNativeParts` 每快照回收 2.5s 未匹配的原生节点并处理场景切换。
+- **alpha 精准化**：`hostDropAlpha`/`guestApplyPartDropAlpha` 只处理 ArmatureDisplay/`color` 与 `UIOpacity`，不再被辅助组件 color 干扰。
+- **测试/探针**：更新 `tests/pvz2-coop-r35.test.mjs` 掉落断言为原生捕获/接管/图层；新增 `local/pvz2-gardendless/dev/probe-r37.mjs`（真实 `dealDamage` 半血/死亡 + 7 类僵尸：mummy、conehead、buckethead、piratepelican、kongfubronzestrong、lostcitygargantuar、newspaper）。单测最终 **18 文件 / 121 项通过**。
+
+### 验证（最终哈希 `b3405f3a`，598,302 B）
+- **`probe-r37`：PASS 2/2，80.9s**：7 类僵尸半血全部产生客机 `arm` 节点、死亡全部产生 `head` 节点；日志均出现 `guest native drop captured owner=... kind=...` 与 `guest adopted native drop id=...`；节点 `layer === parentLayer` 全为 16（0 图层不匹配），`ArmatureDisplay` 正常；0 page/console/error。
+- 最终哈希回归：`probe-r36` **5/5**（74.1s）、`probe-r35-live` **5/5**（64.0s；掉落不再要求 commonShot disabled，改为跟随主机位置/落地清空）、`probe-r33-all` **7/7**（64.3s，单独重跑规避并发夹具被残留攻击打死）、`probe-r32-anim` **5/5**（59.0s）、`probe-r29` **8/8**（67.2s，日志窗口扩到 5 条以容纳新增 adopted 日志）。未在 k 上重跑 r27/r34-fx/verify14 等非掉落专项；它们上一版 j 已通过，k 仅改客机掉落节点/图层与 pending 加载，影响面集中在掉落。
+- **发布**：provision **8341 文件 / 521,128,269 B**；`coop.js` **598,302 B**，SHA-256 `b3405f3a18bc75f21cfbb07f8a2c18d5b2881d223ab5ba1899e0a115c7e262dd`；overlay **434,451 B**，SHA-256 `1477e48d325c441086fa2e8ce74eb7273886b3d02eff40b2dbd560b3f378daa0`；package zip **384,798,668 B**，SHA-256 `963cc622a025efe11186d235ab2cbf9f74e66df14b7fa2bb56644ab2f5bf5d09`。候选 release `20261223-pvz2-k` PASS/EXIT=0（`local/tmp/candidate-verify-k.log`）；公网切 k 后 PASS/EXIT=0（`local/tmp/public-verify-k.log`），公网 root 200、`/pvz2-gardendless/coop.js` 200 / 598,302 B / SHA 与本地一致；QA 清理保留 `131313`/`19191`，Lan/Public Running、Candidate Ready。
+- **记录**：`builds/verification/pvz2-gardendless-20261223-k.json`；日志 `local/tmp/r37-reg-probe-r37.log`、`local/tmp/r37-reg-probe-r35-live.log`、`local/tmp/r37-reg-probe-r36.log`、`local/tmp/r37-reg2-*.log`、`local/tmp/candidate-verify-k.log`、`local/tmp/public-verify-k.log`。
+
+### 边界
+- 本轮探针验证了客机原生掉落节点存在、图层与父层一致、被主机快照驱动且生命周期清空；没有逐个 prefab 做像素级截图对比，但修复前（节点存在却在默认层 0x40000000）与修复后（layer=16，同 lane 渲染层）已在运行时对比证明。
+- 物理模拟仍在主机；客机节点仅视觉跟随；`zombieDrop` 组件保持启用但冻结客机不推进物理；`pendingRemove` 的 420ms 淡出是客机视觉兜底。
+- 沿用既有边界：非 ParticleRes per-entity FX、ZombossMech deathJump、单层 child armature、单 Gum prefab、WorldMap unlock/KeyShower 面板、有头/无头 Edge 仿真非实体手机。
+
 ## Round 36（2026-12-23，release `20261223-pvz2-j`，动画衔接 / 土豆雷飞行平滑 / 掉头掉肢淡出 / 阳光与 Ra 吸收同步）
 
 用户实机反馈（m17930、m17955、m17972）：

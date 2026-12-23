@@ -4366,8 +4366,10 @@ function hostDropAlpha(n) {
       // (some builds do not export them and getComponent logs error 3804 every snapshot).
       const cls = String((c && (c.__classname__ || (c.constructor && c.constructor.name))) || '');
       if (/UIOpacity/i.test(cls) && c.opacity != null) { min = Math.min(min, Number(c.opacity) / 255); }
+      // Only the drop's own DragonBones renderer tint is authoritative; unrelated helper
+      // components (Particles/etc.) can carry an unused color alpha=0 and would hide the drop.
       const col = c && c.color;
-      if (col && typeof col === 'object' && col.a != null) min = Math.min(min, Number(col.a) / 255);
+      if (col && typeof col === 'object' && col.a != null && (/ArmatureDisplay/i.test(cls) || (typeof c.armature === 'function'))) min = Math.min(min, Number(col.a) / 255);
     });
     return Math.round(Math.max(0, Math.min(1, min)) * 100) / 100;
   } catch (e) { return 1; }
@@ -4656,8 +4658,9 @@ function installDeathFxHooks() {
             const uuid = String((pf && (pf.uuid || pf._uuid)) || '');
             const nm = String((pf && (pf.name || '')) || ret.node.name || '');
             try { ret.node.__coopDropId = id; } catch (e0) { /* ignore */ }
+            const owner = Number(this.__netId) || 0;
             state.hostDropsLive = state.hostDropsLive || new Map();
-            state.hostDropsLive.set(id, { node: ret.node, id, kind, uuid, name: nm, ts: Date.now(), parent: hostFxParentDesc(ret.node.parent) });
+            state.hostDropsLive.set(id, { node: ret.node, id, kind, uuid, name: nm, owner, ts: Date.now(), parent: hostFxParentDesc(ret.node.parent) });
             if (state.hostDropsLive.size > 64) { const first = state.hostDropsLive.keys().next().value; state.hostDropsLive.delete(first); }
             // Round 36: fast drops (e.g. a Gargantuar head flying off-screen) can be destroyed
             // before the 12Hz partDrops snapshot ever includes them. Record the birth event with
@@ -4666,10 +4669,26 @@ function installDeathFxHooks() {
               const wp0 = ret.node.worldPosition || ret.node.position || { x: 0, y: 0, z: 0 };
               const ws0 = ret.node.worldScale || ret.node.scale || { x: 1, y: 1, z: 1 };
               state.hostPartSpawns = state.hostPartSpawns || [];
-              state.hostPartSpawns.push({ id, k: kind, u: uuid, n: String(nm || '').slice(0, 48), x: round1(wp0.x), y: round1(wp0.y), z: round1(wp0.z || 0), rot: round2(Number(ret.node.angle) || 0), sx: round2(Number(ws0.x) || 1), sy: round2(Number(ws0.y) || 1), parent: hostFxParentDesc(ret.node.parent), ts: Date.now() });
+              state.hostPartSpawns.push({ id, k: kind, owner, u: uuid, n: String(nm || '').slice(0, 48), x: round1(wp0.x), y: round1(wp0.y), z: round1(wp0.z || 0), rot: round2(Number(ret.node.angle) || 0), sx: round2(Number(ws0.x) || 1), sy: round2(Number(ws0.y) || 1), parent: hostFxParentDesc(ret.node.parent), ts: Date.now() });
               if (state.hostPartSpawns.length > 24) state.hostPartSpawns.shift();
             } catch (e0) { /* ignore */ }
             pushLog('deathfx', 'host drop part id=' + id + ' kind=' + kind + ' name=' + nm + ' uuid=' + uuid.slice(0, 12));
+          } else if (ROLE === 'guest' && ret && ret.node && ret.node.isValid) {
+            // Round 37: keep the native drop node created by the guest's own Zombie.dropHead/
+            // breakArm/throwArmor (same NodePools prefab + zombieDrop setup as the host) instead
+            // of instantiating a bare prefab. The host snapshot drives its transforms; the frozen
+            // guest never runs its physics.
+            let kind = 'armor';
+            try {
+              if (prefab && this.zombieHead && prefab === this.zombieHead) kind = 'head';
+              else if (prefab && this.zombieArm && prefab === this.zombieArm) kind = 'arm';
+              else if (ret.node.name && /head/i.test(String(ret.node.name))) kind = 'head';
+              else if (ret.node.name && /arm/i.test(String(ret.node.name))) kind = 'arm';
+            } catch (e0) { /* ignore */ }
+            co._guestNativeParts = co._guestNativeParts || [];
+            co._guestNativeParts.push({ node: ret.node, owner: Number(this.__netId) || 0, kind, ts: Date.now() });
+            if (co._guestNativeParts.length > 24) { const old = co._guestNativeParts.shift(); try { if (old && old.node && old.node.isValid) old.node.destroy(); } catch (e0) { /* ignore */ } }
+            pushLog('deathfx', 'guest native drop captured owner=' + (Number(this.__netId) || 0) + ' kind=' + kind);
           }
         } catch (e0) { /* ignore */ }
         return ret;
@@ -7549,7 +7568,7 @@ function guestApplyPartDropAlpha(node, a) {
       const cls = String((c && (c.__classname__ || (c.constructor && c.constructor.name))) || '');
       if (/UIOpacity/i.test(cls) && c.opacity != null) { if (Math.round(Number(c.opacity)) !== target) c.opacity = target; }
       const col = c && c.color;
-      if (col && typeof col === 'object' && col.a != null && Math.round(Number(col.a)) !== target) {
+      if (col && typeof col === 'object' && col.a != null && Math.round(Number(col.a)) !== target && (/ArmatureDisplay/i.test(cls) || (typeof c.armature === 'function'))) {
         try { const nc = col.clone ? col.clone() : new ccx.Color(col.r, col.g, col.b, col.a); nc.a = target; c.color = nc; } catch (e0) { /* ignore */ }
       }
     });
@@ -7584,11 +7603,19 @@ function guestCreatePartDropNode(ent) {
       try { const cs = node.getComponent && node.getComponent('commonShot'); if (cs) { cs.enabled = false; } } catch (e0) { /* ignore */ }
       try { walkDropComponents(node, (c) => { const cls = String((c && (c.__classname__ || (c.constructor && c.constructor.name))) || ''); if (/commonShot/i.test(cls) && c.enabled) c.enabled = false; }); } catch (e0) { /* ignore */ }
       node.parent = parent;
+      // Same layer fix as adopted native drops: inherit the lane layer so the camera renders it.
+      try { node.layer = parent.layer; } catch (e0) { /* ignore */ }
       ent.node = node;
       const smp = ent.latest || ent.to || { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };
-      let smpA = smp; if (ent.removingAt) { const kk = Math.max(0, Math.min(1, (nowMsNow() - ent.removingAt) / (ent.removeDur || 420))); smpA = { ...smp, a: (ent.removeFrom != null ? ent.removeFrom : 1) * (1 - kk) }; }
+      // A pending drop whose prefab loaded after the host node was already gone still gets a
+      // full 420ms visible/fade cycle from the moment its node actually exists.
+      if (ent.pendingRemove || ent.removingAt) {
+        ent.pendingRemove = false; ent.removingAt = nowMsNow(); ent.removeDur = 420; ent.removeFrom = 1;
+        ent.from = smp; ent.to = smp; ent._cur = smp; guestApplyPartDropSample(node, { ...smp, a: 1 });
+        ent.alpha = 1; return;
+      }
       ent.from = smp; ent.to = smp; ent._cur = smp;
-      guestApplyPartDropSample(node, smpA);
+      guestApplyPartDropSample(node, smp);
     } catch (e0) { /* ignore */ }
   };
   let pf = null;
@@ -7597,6 +7624,32 @@ function guestCreatePartDropNode(ent) {
   if (pf) { finish(pf); return; }
   if (!ent.uuid) { ent.loading = false; return; }
   try { getCC().assetManager.loadAny({ uuid: ent.uuid }, (err, asset) => { ent.loading = false; if (!err && asset) finish(asset); }); } catch (e0) { ent.loading = false; }
+}
+function adoptGuestNativePart(ent, d) {
+  try {
+    const q = co._guestNativeParts; if (!Array.isArray(q) || !q.length || !ent) return false;
+    const owner = Number(d && d.owner) || 0, kind = String(d && d.k || '');
+    let idx = -1;
+    for (let i = 0; i < q.length; i++) {
+      const it = q[i]; if (!it || !it.node || !it.node.isValid) continue;
+      if (owner && Number(it.owner) !== owner) continue;
+      if (kind && String(it.kind) !== kind) continue;
+      idx = i; break;
+    }
+    if (idx < 0) return false;
+    const it = q.splice(idx, 1)[0]; const node = it.node;
+    try { node.active = true; } catch (e0) { /* ignore */ }
+    // Round 37 root cause: a bare cc.instantiate(prefab) kept the prefab's default layer
+    // (0x40000000) while the native lane drop sits on the lane's layer (e.g. 16); the camera
+    // culls the wrong layer, so the drop existed/active/moved in the tree but was never drawn.
+    try { if (node.parent) node.layer = node.parent.layer; } catch (e0) { /* ignore */ }
+    ent.node = node;
+    const smp = ent.latest || ent.from || ent.to || { x: 0, y: 0, z: 0, rot: 0, sx: 1, sy: 1, a: 1 };
+    ent.from = smp; ent.to = smp; ent._cur = smp;
+    guestApplyPartDropSample(node, smp);
+    pushLog('deathfx', 'guest adopted native drop id=' + ent.id + ' owner=' + it.owner + ' kind=' + it.kind);
+    return true;
+  } catch (e) { return false; }
 }
 function guestApplyPartSpawns(list) {
   try {
@@ -7616,7 +7669,20 @@ function guestApplyPartSpawns(list) {
       const ent = { id: d.id, node: null, loading: false, latest: smp, from: smp, to: smp, _cur: smp, t0: now, dur: 80, _sampleAt: now, parent: d.parent || null, parentKey: JSON.stringify(d.parent || null), l: null, uuid: String(d.u || ''), name: String(d.n || ''), kind: d.k, alpha: 1, removingAt: 0 };
       co._partDrops.set(d.id, ent);
       try { if (ent.parent && ent.parent.k === 'lane') ent.l = ent.parent.l; } catch (e0) { /* ignore */ }
-      guestCreatePartDropNode(ent);
+      if (!adoptGuestNativePart(ent, d)) guestCreatePartDropNode(ent);
+    }
+  } catch (e) { /* ignore */ }
+}
+function pruneGuestNativeParts() {
+  try {
+    const q = co._guestNativeParts; if (!Array.isArray(q) || !q.length) return;
+    const now = nowMsNow();
+    for (let i = q.length - 1; i >= 0; i--) {
+      const it = q[i];
+      if (!it || !it.node || !it.node.isValid || now - (it.ts || 0) > 2500) {
+        try { if (it && it.node && it.node.isValid) it.node.destroy(); } catch (e0) { /* ignore */ }
+        q.splice(i, 1);
+      }
     }
   } catch (e) { /* ignore */ }
 }
@@ -7624,14 +7690,18 @@ function guestApplyPartDrops(list) {
   try {
     if (ROLE !== 'guest') return;
     if (!co._partDrops) co._partDrops = new Map();
+    pruneGuestNativeParts();
     if (sceneName() !== 'inGameScene') {
       for (const ent of co._partDrops.values()) { try { if (ent && ent.node && ent.node.isValid) ent.node.destroy(); } catch (e0) { /* ignore */ } }
-      co._partDrops.clear(); return;
+      co._partDrops.clear();
+      if (Array.isArray(co._guestNativeParts)) { for (const it of co._guestNativeParts) { try { if (it && it.node && it.node.isValid) it.node.destroy(); } catch (e0) { /* ignore */ } } co._guestNativeParts.length = 0; }
+      return;
     }
     const now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     // Finish drops whose fade-out elapsed; everything else is updated or marked removing below.
     for (const [id0, e0] of [...co._partDrops]) {
       if (e0 && e0.removingAt && now - e0.removingAt >= (e0.removeDur || 420)) {
+        if (!e0.node && e0.loading) { e0.removingAt = 0; e0.pendingRemove = true; continue; }
         try { if (e0.node && e0.node.isValid) e0.node.destroy(); } catch (e00) { /* ignore */ }
         co._partDrops.delete(id0);
       }
@@ -7667,6 +7737,7 @@ function guestApplyPartDrops(list) {
       // Instead of popping the guest visual out, fade it over 420ms (and honour host alpha
       // while alive) so heads/arms/armor do not vanish abruptly; if the host itself fades
       // (partDrops.a) that value is applied directly during the live samples.
+      if (!ent.node && ent.loading) { ent.pendingRemove = true; continue; }
       ent.removingAt = now; ent.removeDur = 420; ent.removeFrom = ent.alpha != null ? ent.alpha : 1;
       if (!ent.node) { try { guestCreatePartDropNode(ent); } catch (e0) { /* ignore */ } }
     }
@@ -7699,7 +7770,6 @@ function guestDropZombieHead(ent, dir) {
     try { if (Array.isArray(ent.armors) && ent.armors.length) { for (const a of ent.armors.concat()) { if (a && a.node && a.node.isValid) { try { a.node.destroy(); } catch (e0) { /* ignore */ } } } } ent.armors = []; } catch (e0) { /* ignore */ }
     const origThrow = ent.throwAllArmors;
     ent.throwAllArmors = function () { };
-    const origDrop = ent.drop; ent.drop = function () { return null; };
     try {
       ent.dropHead(dir);
       try { if (ent.body && ent.body.showHead) ent.body.showHead(false); } catch (e0) { /* ignore */ }
@@ -7707,7 +7777,6 @@ function guestDropZombieHead(ent, dir) {
       return true;
     } finally {
       try { delete ent.throwAllArmors; } catch (e0) { /* ignore */ } if (typeof origThrow === 'function') ent.throwAllArmors = origThrow;
-      try { if (origDrop === undefined) delete ent.drop; else ent.drop = origDrop; } catch (e0) { /* ignore */ }
     }
   } catch (e) { pushWarn('guestDropZombieHead: ' + (e && e.message || e)); return false; }
 }
@@ -7716,12 +7785,11 @@ function guestDropZombieArm(ent, dir) {
     if (!ent || !ent.node || !ent.node.isValid) return false;
     try { if (ent.zombieArm) rememberPartDropPrefab(ent.zombieArm); } catch (e0) { /* ignore */ }
     if (!ent.haveArm || !ent.zombieArm) { try { if (ent.body && ent.body.showArm) ent.body.showArm(false); ent.haveArm = false; } catch (e0) { /* ignore */ } return false; }
-    const origDrop = ent.drop; ent.drop = function () { return null; };
     try {
       ent.breakArm(dir);
       pushLog('deathfx', 'guest breakArm id=' + (ent.__netId || '?'));
       return true;
-    } finally { try { if (origDrop === undefined) delete ent.drop; else ent.drop = origDrop; } catch (e0) { /* ignore */ } }
+    } catch (e) { pushWarn('guestDropZombieArm: ' + (e && e.message || e)); return false; }
   } catch (e) { pushWarn('guestDropZombieArm: ' + (e && e.message || e)); return false; }
 }
 function updatePlantMirror(ent, p) {
@@ -8797,7 +8865,7 @@ function applySnapshot(snap) {
       if (co._armorDropSeen.size > 300) { const first = co._armorDropSeen.values().next().value; co._armorDropSeen.delete(first); }
       let arm = null; try { if (fx.armorId != null && Array.isArray(z.armors)) arm = z.armors.find(a => a && armorAliasOf(a.ID != null ? a.ID : a.Zombie_Armor_Type) === fx.armorId) || z.armors[0] || null; } catch (e0) { arm = null; }
       if (arm) {
-        const zOrigDrop = z.drop; try { z.drop = function () { return null; }; if (typeof z.throwArmor === 'function') z.throwArmor(arm, fx.dir == null ? null : (Number(fx.dir) || 0)); } catch (e0) { /* ignore */ } finally { try { if (zOrigDrop === undefined) delete z.drop; else z.drop = zOrigDrop; } catch (e0) { /* ignore */ } }
+        try { if (typeof z.throwArmor === 'function') z.throwArmor(arm, fx.dir == null ? null : (Number(fx.dir) || 0)); } catch (e0) { /* ignore */ }
         try { if (arm.node && arm.node.isValid) arm.node.destroy(); } catch (e0) { /* ignore */ }
         try { const idx = z.armors.indexOf(arm); if (idx >= 0) z.armors.splice(idx, 1); } catch (e0) { /* ignore */ }
         pushLog('deathfx', 'guest armor drop id=' + fx.id + ' armor=' + (fx.armorId != null ? fx.armorId : '?'));

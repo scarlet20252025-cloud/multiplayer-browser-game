@@ -84,6 +84,14 @@ Reports: `local/pvz2-gardendless/REPORT-INTEGRATION.md` (design),
   Levels: `0→egypt1`, `1→egypt2`, `2→egypt3`. Known limits: only straight pea projectiles are mirrored, animations are
   approximate on the guest, no host migration (a reloaded host must re-enter the same level for the guest to resync).
 
+## Round 37 (2026-12-23, release `20261223-pvz2-k`) — severed head/arm/armor drops use the native guest drop node and render on the lane layer
+
+- **Root cause found in the real damage flow**: `probe-r37` triggers natural half-health `breakArm` and death `dropHead` through host `dealDamage`. Before this fix the guest `_partDrops` node existed, was active, had a playing `ArmatureDisplay` (`newAnimation`) and followed host coordinates — but its `node.layer` was `1073741824` (0x40000000, prefab default), while lane `zombieLayer`/native drops render on layer `16`. The camera culled it, so players saw no severed limbs even though state looked correct.
+- **Fix**: guest `dropHead`/`breakArm`/`throwArmor` are no longer intercepted by a no-op `ent.drop`; the native guest drop node is captured by the `Zombie.drop` hook (`_guestNativeParts`, owner + kind), matched to host `partSpawns` by `owner+kind`, and adopted into `_partDrops`; adopted and bare-prefab fallback nodes both inherit `parent.layer` (16). Host snapshots drive transforms and alpha as before.
+- **Robustness**: async-loaded drops that finish after the host node disappeared get a full 420ms fade from actual creation (`pendingRemove`); stale native nodes are pruned after 2.5s/scene change; alpha only follows `ArmatureDisplay` color and `UIOpacity`.
+- **Verification**: `probe-r37` 2/2 on mummy, conehead, buckethead, piratepelican, kongfubronzestrong, lostcitygargantuar, newspaper (all half-health arms and death heads adopted as native nodes, `layer === parentLayer`, 0 errors); `probe-r36` 5/5, `probe-r35-live` 5/5, `probe-r33-all` 7/7, `probe-r32-anim` 5/5, `probe-r29` 8/8; 18 test files / 121 tests pass. Release `20261223-pvz2-k` passed candidate and public platform verification; QA cleanup left rooms `131313`/`19191`.
+- **Boundary**: runtime layer/native-node evidence, not per-prefab pixel screenshots; other non-drop regressions (r27/r34-fx/verify14) were passed on release j before this narrow guest-drop change and not rerun on k.
+
 ## Round 36 (2026-12-23, release `20261223-pvz2-j`) — animation continuity, smoothed Potato Mine PF flight, reliable fading part drops, sun reuse/Ra absorber sync
 
 - **Sunflower loop/Produce fixes**: `applyAnimEx`'s `loopClip` now recognizes `RandN`, `IdleN`, `Flying`, `Swim`, `Move`, `Run` plus the existing loops; `Produce*` is a one-shot. `produceFx` no longer double-starts `Produce` when the snapshot already started it and no longer applies the old 520ms hold that rejected the host's `Idle/RandN` transitions. Headed probe observed guest `Rand2` with `loop=true` and Produce playing once per host produce.
